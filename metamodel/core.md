@@ -1540,7 +1540,13 @@ Function fills JSON Path with Body Template.
        filled and cannot be refuses the call naming that path, and a malformed template
        refuses naming the path it fills. validation.md's Violation Template is the precedent
        for {name}; lambda's tpl:fill is the
-       one filler. -->
+       one filler.
+
+       WHAT RULES ALONE DECIDE LEAVES NO HOLE. A fact type marked * or ** is closed by its
+       rules: where they conclude no fact of the subject, there is none, and nothing to send.
+       So a path sent from such a fact type is left out of the body there, and so is a path
+       whose template takes its values from such fact types alone. A template that also takes
+       a value that is entered is refused where it lacks one that it must have. -->
 
 Object Type has URI.
   Each Object Type has at most one URI.

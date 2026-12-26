@@ -121,6 +121,8 @@ Event Type 'Order is acknowledged' can be created by Predicate 'send receipt'.
 
 The last sentence is a permission: without it, the answer of a call can't add that fact.
 
+A call that lacks a value isn't sent, and its answer names the JSON path. Only a value that rules alone conclude may be absent: where a derived fact type (`*` or `**`) holds nothing for the order, the field is left out.
+
 A fact can make the call too, without a transition:
 
 ```forml2

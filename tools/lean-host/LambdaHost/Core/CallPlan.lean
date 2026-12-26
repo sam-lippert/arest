@@ -27,7 +27,9 @@ def model (A : Serve.App) (plans : List Obj) (schema : Option Schema := none)
     return (sql, ns.length)
   let roles := schema.map fun s => s.fts.flatMap fun f =>
     f.roles.mapIdx fun i p => (p.1, f.name, i)
-  { name, read, wording, roles }
+  let entered := A.enters.map (·.ft)
+  let concluded := Std.HashSet.ofList ((ruleHeads A.S.lv).filter (!entered.contains ·))
+  { name, read, wording, roles, closed := concluded.contains }
 
 /-- Resolve the identity against the reconstructed primary reading, even if the call
 names an alternate. Only standalone packages use the one-based suffix convention. -/
@@ -51,7 +53,7 @@ def boundRole (m : Model) (ft role : String) : Option (String × Nat) := do
 
 /-- The declarations of one Function. Missing bindings stay refusals, so an incomplete declaration
 cannot silently become a different request. -/
-def plan (m : Model) (rows : Rows) (U : List (String × List Nat))
+def plan (m : Model) (rows : Rows) (U : List (String × List Nat)) (own : Spec → List (String × Nat))
     (fn fed conn : String) : Spec := Id.run do
   let about (k a : String) := (rows k).filterMap fun r => if r.head? == some a then some r.tail else none
   let fields (k : String) := about k fn
@@ -131,11 +133,12 @@ def plan (m : Model) (rows : Rows) (U : List (String × List Nat))
     cred := match one "FederationAuthenticatesWithHeader" fed with
       | some h => [h, (one "FederationHasCredentialEncoding" fed).getD ""]
       | none => [] }
-  return {
+  let spec : Spec := {
     base, federation := fed, via, sends := sends.toList, queryRoles := queryRoles.toList,
     headerRoles := headerRoles.toList, lists := lists.toList, orders := orders.toList,
     fills := pairs "FunctionFillsJSONPathWithBodyTemplate" fn,
     success := success.toList, reread := !(fields "FunctionIsReadAgainUntilItsAnswerYields").isEmpty, missing := missing.toList }
+  return { spec with own := own spec }
 
 def owed := Serve.owed
 def performed := Serve.performed
@@ -168,11 +171,37 @@ def connection (rows : Rows) (fn fed : String) : Option String := do
   let [c] := candidates.eraseDups.filter (fun c => ds.isEmpty || ds.any (fun d => c == d ++ "." ++ fed)) | none
   return c
 
+/-- The object types that a Function is called about: those whose machine has a Transition that performs it, and those
+that an API of its takes as a parameter. -/
+def subjects (rows : Rows) (fn : String) : List String :=
+  let at_ (k : String) (a : String) := (rows k).filterMap fun r => match r with
+    | [x, y] => if x == a then some y else none
+    | _ => none
+  let moved := (at_ "PredicateIsPerformedDuringTransition" fn).flatMap fun t =>
+    (at_ "TransitionIsDefinedInStateMachineDefinition" t).flatMap (at_ "StateMachineDefinitionIsForObjectType")
+  let taken := (rows "APIAcceptsObjectTypeAsParameter").filterMap fun r => match r with
+    | [a, t] => if a.endsWith ("." ++ fn) then some t else none
+    | _ => none
+  (moved ++ taken).eraseDups
+
+/-- Of the two roles of a binary, the one sent is the subject's own where the type that the call is about can play it and
+cannot play the other. Where it can play both, the value is that of the other role. -/
+def ownRoles (A : Serve.App) (types : List String) (s : Spec) : List (String × Nat) :=
+  let players (k : String) := (A.fts.lookup k).getD []
+  let above (t : String) := t :: (A.up.lookup t).getD []
+  let about := match s.via with
+    | some (k, i) => ((players k)[1 - i]?).toList
+    | none => types
+  let plays (k : String) (i : Nat) := (players k)[i]?.any fun p =>
+    about.any fun t => (above t).contains p || (above p).contains t
+  ((s.sends ++ s.queryRoles ++ s.headerRoles).map fun x => (x.1, x.2.1)).eraseDups.filter fun (k, i) =>
+    (players k).length == 2 && plays k i && !plays k (1 - i)
+
 def plans (m : Model) (rows : Rows) (A : Serve.App) : List Spec :=
   if !A.names.contains owed || !A.names.contains performed then [] else
   (rows "FunctionIsBackedByFederation").eraseDups.filterMap fun r => do
     let [fn, fed] := r | none
     let c ← connection rows fn fed
-    return plan m rows A.S.ucs fn fed c
+    return plan m rows A.S.ucs (ownRoles A (subjects rows fn)) fn fed c
 
 end Core.Calls

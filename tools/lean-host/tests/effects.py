@@ -372,6 +372,29 @@ Event Type 'Crate has Check Code' can be created by Predicate 'check crate'.
 Event Type 'Crate has Part Code' can be created by Predicate 'check crate'.
 Event Type 'Crate has Flaw' can be created by Predicate 'check crate'.
 Event Type 'Inspector finds Flaw' can be created by Predicate 'check crate'.
+Crate is fragile.
+Crate is rented.
+Crate is insured.
+Crate is packed.
+Crate is handled under Crate Code. *
+* Crate is handled under Crate Code iff that Crate has that Crate Code and that Crate is fragile.
+Crate goes back under Crate Code. *
+* Crate goes back under Crate Code iff that Crate has that Crate Code and that Crate is rented.
+Crate is followed under Crate Code. *
+* Crate is followed under Crate Code iff that Crate has that Crate Code and that Crate is insured.
+Fact Type 'Crate is packed' is activated by Predicate 'pack crate'.
+API 'CrateIsPacked.pack crate' accepts Object Type 'Crate' as parameter.
+Function 'pack crate' is backed by Federation 'depot'.
+Function 'pack crate' has callback URI '/pack'.
+Function 'pack crate' is called with HTTP Method 'POST'.
+Function 'pack crate' sends Role 'CrateHasCrateCode.1' to Header 'Idempotency-Key'.
+Function 'pack crate' sends Fact Type 'Crate has Crate Code' with Role 'CrateHasCrateCode.2' to JSON Path 'code'.
+Function 'pack crate' sends Fact Type 'Crate is handled under Crate Code' with Role 'CrateIsHandledUnderCrateCode.2' to JSON Path 'care'.
+Function 'pack crate' sends Fact Type 'Crate goes back under Crate Code' with Role 'CrateGoesBackUnderCrateCode.2' to JSON Path 'back'.
+Function 'pack crate' sends Fact Type 'Crate is followed under Crate Code' with Role 'CrateIsFollowedUnderCrateCode.2' to JSON Path 'trail.last'.
+Function 'pack crate' fills JSON Path 'marks.Hold-On' with Body Template '<{care}>'.
+Function 'pack crate' fills JSON Path 'marks.top' with Body Template 'up {care}'.
+Function 'pack crate' fills JSON Path 'slip' with Body Template '{code}{?back}, {care}{/back}'.
 Crate 'seed-crate' has Trace Code 'T-0'.
 Crate 'seed-crate' is checked.
 
@@ -2265,6 +2288,24 @@ class Effects(unittest.TestCase):
         result = self.call("assert", list(facts))
         self.assertEqual(result[0], "committed", result)
         return [e[:4] for e in dict(r for r in result[1:] if len(r) == 2 and r[0] == "effects").get("effects", [])]
+
+    def test_what_rules_decide_is_left_out(self):
+        # Where a rule concludes no value there is nothing to send. A template with a value that is entered has a gap.
+        self.mode("live")
+
+        def pack(crate, *said):
+            facts = [["CrateHasCrateCode", crate, "K-" + crate], *([k, crate] for k in said), ["CrateIsPacked", crate]]
+            return self.effect(self.call("assert", facts))[:4]
+        self.assertEqual(pack("c1"), ["pack crate", "c1", "sent", "201"])
+        self.assertEqual(pack("c2", "CrateIsFragile"), ["pack crate", "c2", "sent", "201"])
+        self.assertEqual(pack("c3", "CrateIsFragile", "CrateIsRented", "CrateIsInsured"), ["pack crate", "c3", "sent", "201"])
+        self.assertEqual(pack("c4", "CrateIsRented", "CrateIsInsured"), ["pack crate", "c4", "refused", "care"])
+        # A role that the subject of the call plays is sent as the subject.
+        self.assertEqual(self.server.keys, ["c1", "c2", "c3"])
+        marks = lambda crate: {"Hold-On": f"<K-{crate}>", "top": f"up K-{crate}"}
+        self.assertEqual([json.loads(body) for _, _, body in self.server.calls], [
+            {"slip": "K-c1"}, {"slip": "K-c2", "marks": marks("c2")},
+            {"slip": "K-c3, K-c3", "marks": marks("c3"), "trail": {"last": "K-c3"}}])
 
     def test_read_again_until_it_yields(self):
         self.mode("live")

@@ -2,7 +2,11 @@ import LambdaHost.Core.CallSpec
 
 /- A performed Function's request. Each read is the store's own projection, with its roles in primary
 order. The instance is bound once, at ?1. The only SQL supplied by the model is its compiled projections.
-A body is a JSON tree, even for a form, whose names and values we then write from the leaves. -/
+A body is a JSON tree, even for a form, whose names and values we then write from the leaves.
+
+A field with no value is a gap, and a request with a gap is not sent. What rules alone decide leaves none: where they
+conclude no such fact there is nothing to send, and the field is left out. A template over such values alone is decided
+as they are. One that also takes a value that is entered is a gap where it lacks any. -/
 namespace Core.Calls
 open Core.Fed (lit tail1)
 
@@ -53,13 +57,13 @@ private def sources (m : Model) (s : Spec) (slots : List String) : List Source :
     let cols := ", ".intercalate ((List.range n).map fun j => s!"c{j}")
     return ⟨k, t, n, s!"{t}({cols}) AS ({sql})"⟩
 
-/-- A scalar send may take the first or second role of a binary. More than one distinct answer is
-a hole, as is no answer. In higher arity the first role names the subject. -/
-private def scalar (src : List Source) (key : String) (i : Nat) (entity : String) : String :=
+/-- A scalar send may take the first or second role of a binary, or the role that the subject plays itself (own). More
+than one distinct answer is a hole, as is no answer. In higher arity the first role names the subject. -/
+private def scalar (src : List Source) (key : String) (i : Nat) (entity : String) (own : Bool := false) : String :=
   match src.find? (·.key == key) with
   | some f =>
     if i ≥ f.arity then "NULL" else
-    let j := if f.arity == 2 then 1 - i else 0
+    let j := if own then i else if f.arity == 2 then 1 - i else 0
     s!"(SELECT CASE WHEN count(DISTINCT c{i}) = 1 THEN CAST(min(c{i}) AS TEXT) END " ++
       s!"FROM {f.table} WHERE c{j} = {entity})"
   | none => "NULL"
@@ -115,6 +119,8 @@ private structure BodyEnv where
   src : List Source
   entity : String
   vals : Bindings
+  /-- the values that rules alone decide -/
+  closed : List String
 
 private def lookup (e : BodyEnv) (name : String) : Option String :=
   if name.startsWith "#" then sentences e.model e.src e.entity name false
@@ -125,13 +131,17 @@ private def arraySlot : Pieces → Option String
   | _ => none
 
 /-- A template's literals and insertions are concatenated by the same filler as a Source uses.
-Conditions guard both the insertion and its requirement. A closed, absent section adds empty text. -/
-private def fill (e : BodyEnv) (ps : Pieces) : Option (String × Holes) := do
-  if let some t := arraySlot ps then return (← sentences e.model e.src e.entity t true, [])
+Conditions guard both the insertion and its requirement. A closed, absent section adds empty text.
+The last of the answer is when the field is left out. -/
+private def fill (e : BodyEnv) (ps : Pieces) : Option (String × Holes × List String) := do
+  if let some t := arraySlot ps then return (← sentences e.model e.src e.entity t true, [], [])
+  let decided := ps.all fun (slot, t) =>
+    !slot || t.startsWith "?" || t.startsWith "/" || (e.vals.lookup (slotName t)).any e.closed.contains
   let mut stack : List (String × String) := []
   let mut out : Array (Bool × String) := #[]
   let mut vals : Bindings := []
   let mut holes : Holes := []
+  let mut gone : List String := []
   for (slot, t) in ps do
     let n := slotName t
     if slot && t.startsWith "?" then
@@ -154,9 +164,13 @@ private def fill (e : BodyEnv) (ps : Pieces) : Option (String × Holes) := do
           | [_] => some ""
           | [_, f] => if f.isEmpty then none else some f
           | _ => none
-        sql ← filtered (← lookup e n) f
-        if !n.startsWith "#" || (f != "" && f != "quoted") then
-          let active := if stack.isEmpty then "" else held ++ " AND "
+        let v ← lookup e n
+        sql ← filtered v f
+        let active := if stack.isEmpty then "" else held ++ " AND "
+        if decided then
+          gone := s!"({active}{v} IS NULL)" :: gone
+          if f != "" then holes := (s!"{active}{v} IS NOT NULL AND {sql} IS NULL", n) :: holes
+        else if !n.startsWith "#" || (f != "" && f != "quoted") then
           holes := (s!"{active}{sql} IS NULL", n) :: holes
       if !stack.isEmpty then sql := s!"(CASE WHEN {held} THEN {sql} ELSE '' END)"
       let key := toString out.size
@@ -164,9 +178,10 @@ private def fill (e : BodyEnv) (ps : Pieces) : Option (String × Holes) := do
       out := out.push (true, key)
   guard stack.isEmpty
   let expr ← Fed.tplExpr (fun k => (vals.lookup k).getD "NULL") none out.toList
-  return (expr, holes.reverse)
+  return (expr, holes.reverse, gone.reverse)
 
-private abbrev Field := List String × String
+/-- The steps to a field, its encoded value, and when it is left out, if it can be. -/
+private abbrev Field := List String × String × Option String
 private abbrev Templates := List (String × Pieces)
 
 private def steps (p : String) : List String :=
@@ -188,41 +203,57 @@ indices. A conflicting path cannot silently replace another field. Each leaf is 
 private def tree : Nat → List Field → Option String
   | 0, _ => none
   | n + 1, xs => do
-    if let [([], v)] := xs then return v
+    if let [([], v, _)] := xs then return v
     let names := (xs.map fun f => f.1.headD "").eraseDups
     guard (!names.contains "" && !names.contains "*")
     let array := names.any (·.toNat?.isSome)
     let keys := if array then (List.range names.length).map toString else names
     let vs ← keys.mapM fun k => do
-      let children := xs.filterMap fun (path, v) =>
-        if path.head? == some k then some (path.tail, v) else none
+      let children := xs.filterMap fun (path, f) =>
+        if path.head? == some k then some (path.tail, f) else none
       guard (!children.isEmpty)
       let v ← tree n children
       return (if array then "" else lit k ++ ", ") ++ s!"json({v})"
     return (if array then "json_array(" else "json_object(") ++ ", ".intercalate vs ++ ")"
 
-private def document (xs : List Field) : Option String :=
-  tree (xs.foldl (fun d f => max d f.1.length) 0 + 1) xs
+/-- An object goes with its fields where every one of them is left out. -/
+private def document (xs : List Field) : Option String := do
+  let whole ← tree (xs.foldl (fun d f => max d f.1.length) 0 + 1) xs
+  let places := (xs.filter (·.2.2.isSome)).flatMap fun f => (List.range f.1.length).map fun i => f.1.take (i + 1)
+  return places.eraseDups.foldl (fun doc at_ =>
+    match (xs.filter fun f => at_.isPrefixOf f.1).mapM (·.2.2) with
+    | none => doc
+    | some gone =>
+      let path := "$" ++ String.join (at_.map fun k => s!".\"{k}\"")
+      s!"(SELECT CASE WHEN {" AND ".intercalate gone} THEN json_remove(d, {lit path}) ELSE d END " ++
+        s!"FROM (SELECT {doc} AS d))") whole
 
 private structure Scope where
   table : String
   cte : String
   vals : Bindings
+  closed : List String
 
 /-- Name each role value once. A template may refer to a sibling either by its full path or
 by its path within the element. The selected values are never reinterpreted as templates. -/
-private def scopeFor (src : List Source) (s : Spec) (scope : Option String) (i : Nat) (rows : String) : Scope :=
+private def scopeFor (m : Model) (src : List Source) (s : Spec) (scope : Option String) (i : Nat) (rows : String) :
+    Scope :=
   let table := s!"_e3_b{i}"
   let sends := s.sends.filter fun x => (within scope x.2.2).isSome
-  let cols := sends.mapIdx fun j (k, r, _) => s!", {scalar src k r "u.id"} AS v{j}"
+  let cols := sends.mapIdx fun j (k, r, _) =>
+    s!", {scalar src k r "u.id" (scope.isNone && s.own.contains (k, r))} AS v{j}"
   let vals := sends.mapIdx fun j (_, _, p) => (p, s!"{table}.v{j}")
   let localVals := if scope.isNone then [] else vals.map fun (p, v) =>
     (".".intercalate ((within scope p).getD []), v)
-  ⟨table, s!"{table} AS MATERIALIZED (SELECT u.*{String.join cols} FROM ({rows}) AS u)", vals ++ localVals⟩
+  let closed := (sends.zip (vals.map Prod.snd)).filterMap fun ((k, _), v) => if m.closed k then some v else none
+  ⟨table, s!"{table} AS MATERIALIZED (SELECT u.*{String.join cols} FROM ({rows}) AS u)", vals ++ localVals, closed⟩
 
 private def fields (m : Model) (src : List Source) (s : Spec) (ts : Templates)
-    (scope : Option String) (b : Scope) (globals : Bindings := []) : Except String (List Field × Holes) := do
-  let e : BodyEnv := ⟨m, src, b.table ++ ".id", b.vals ++ globals⟩
+    (scope : Option String) (b : Scope) (globals : Bindings := []) (decided : List String := []) :
+    Except String (List Field × Holes) := do
+  let e : BodyEnv := ⟨m, src, b.table ++ ".id", b.vals ++ globals, b.closed ++ decided⟩
+  -- an element of an array has its place by its number, so none is left out
+  let numbered := fun (parts : List String) => parts.any (·.toNat?.isSome)
   let mut fs := #[]
   let mut hs := #[]
   for (_, _, p) in s.sends do
@@ -232,19 +263,22 @@ private def fields (m : Model) (src : List Source) (s : Spec) (ts : Templates)
         path == p || ps.any fun (slot, t) =>
           slot && (slotName t == p || ((within scope path).isSome && b.vals.lookup (slotName t) == some v))
       if !consumed then
-        fs := fs.push (parts, s!"json_quote({v})")
-        hs := hs.push (s!"{v} IS NULL", p)
+        let spared := b.closed.contains v && !numbered parts
+        fs := fs.push (parts, s!"json_quote({v})", if spared then some s!"{v} IS NULL" else none)
+        if !spared then hs := hs.push (s!"{v} IS NULL", p)
   for (path, ps) in ts do
     if let some parts := within scope path then
       let array := (arraySlot ps).isSome
-      let some (v, holes) := fill e ps | do
+      let some (v, holes, gone) := fill e ps | do
         if !array then
           for (slot, t) in ps do
             let name := slotName t
             if slot && !t.startsWith "/" && name.startsWith "#" && (lookup e name).isNone then throw name
         throw path
-      fs := fs.push (parts, if array then v else s!"json_quote({v})")
-      hs := hs ++ holes.toArray
+      let spared := !gone.isEmpty && !numbered parts
+      fs := fs.push (parts, if array then v else s!"json_quote({v})",
+        if spared then some s!"({" OR ".intercalate gone})" else none)
+      hs := hs ++ holes.toArray ++ (if spared then #[] else (gone.map (·, path)).toArray)
   return (fs.toList, hs.toList)
 
 /-- In the absence of an ordering declaration preserve population order. Otherwise sort by
@@ -256,14 +290,14 @@ private def listField (m : Model) (src : List Source) (s : Spec) (ts : Templates
   let byKey := s.orders.lookup path
   let ord := byKey.map (fun k => scalar src k 1 "x.c1") |>.getD "1"
   let rows := s!"SELECT x.c1 AS id, {ord} AS ord FROM {f.table} AS x, {root.table} WHERE x.c0 = {root.table}.id"
-  let b := scopeFor src s (some path) i rows
-  let (fs, holes) ← fields m src s ts (some path) b root.vals
+  let b := scopeFor m src s (some path) i rows
+  let (fs, holes) ← fields m src s ts (some path) b root.vals root.closed
   let some doc := if fs.isEmpty then some s!"json_quote({b.table}.id)" else document fs | throw path
   let bad := missing ((s!"{b.table}.ord IS NULL", path) :: holes)
   let t := s!"_e3_list{i}"
   let cte := s!"{t} AS MATERIALIZED (SELECT {doc} AS doc, {bad} AS bad, {b.table}.ord FROM {b.table}, {root.table})"
   let items := if byKey.isSome then s!"(SELECT doc FROM {t} ORDER BY ord COLLATE BINARY)" else t
-  return ([b.cte, cte], (steps path, s!"(SELECT json_group_array(json(doc)) FROM {items})"),
+  return ([b.cte, cte], (steps path, s!"(SELECT json_group_array(json(doc)) FROM {items})", none),
     s!"(SELECT bad FROM {t} WHERE bad IS NOT NULL LIMIT 1)")
 
 /-- The bytes that an HTML form leaves unescaped are ASCII letters and digits and '*-._'.
@@ -285,9 +319,9 @@ private def asForm (doc : String) : String :=
   "SELECT coalesce(group_concat(pair, '&'), '') FROM (SELECT " ++ encoded "n.name" ++ " || '=' || " ++
   encoded "t.atom" ++ " AS pair FROM nodes t JOIN names n ON t.id = n.id WHERE t.atom IS NOT NULL ORDER BY t.id))"
 
-private def pairs (src : List Source) (subject : String) (fixed : Bindings)
+private def pairs (src : List Source) (subject : String) (own : List (String × Nat)) (fixed : Bindings)
     (roles : List (String × Nat × String)) : String × Holes :=
-  let sent := roles.map fun (k, i, n) => (n, scalar src k i subject)
+  let sent := roles.map fun (k, i, n) => (n, scalar src k i subject (own.contains (k, i)))
   let all := (fixed.map fun (n, v) => (n, lit v)) ++ sent
   let vs := all.map fun (n, v) => s!"json_array({lit n}, {v})"
   (s!"json_array({", ".intercalate vs})", sent.map fun (n, v) => (s!"{v} IS NULL", n))
@@ -307,7 +341,7 @@ private def compileRequest (m : Model) (s : Spec) : Except String String := do
     if i > 1 || !src.any (fun f => f.key == k && f.arity == 2) then throw k
     sub := scalar src k (1 - i) "?1"
     hs := [("_e3_b0.id IS NULL", k)]
-  let root := scopeFor src s none 0 s!"SELECT {sub} AS id"
+  let root := scopeFor m src s none 0 s!"SELECT {sub} AS id"
   let subject := root.table ++ ".id"
   let mut ctes := src.map (·.cte) ++ [root.cte]
   let (fs, holes) ← fields m src s ts none root
@@ -318,12 +352,12 @@ private def compileRequest (m : Model) (s : Spec) : Except String String := do
     ctes := ctes ++ more
     fieldsOut := fieldsOut ++ [field]
     misses := misses ++ [bad]
-  let (params, paramHoles) := pairs src subject s.base.params s.queryRoles
-  let (headers, headerHoles) := pairs src subject s.base.headers s.headerRoles
+  let (params, paramHoles) := pairs src subject s.own s.base.params s.queryRoles
+  let (headers, headerHoles) := pairs src subject s.own s.base.headers s.headerRoles
   misses := misses ++ [missing (paramHoles ++ headerHoles)]
   let mut body := (s.base.body.map lit).getD "NULL"
   if !fieldsOut.isEmpty then
-    let some doc := document fieldsOut | throw (".".intercalate (fieldsOut.headD ([], "")).1)
+    let some doc := document fieldsOut | throw (".".intercalate (fieldsOut.headD ([], "", none)).1)
     let form := s.base.headers.any fun (h, v) =>
       h.toLower == "content-type" && v.toLower.startsWith "application/x-www-form-urlencoded"
     body := if form then asForm doc else s!"('' || {doc})"

@@ -10,6 +10,9 @@ structure Model where
   /-- Role identity, fact type and zero-based index in its primary reading.
   Only a package without the metamodel lacks this relation. -/
   roles : Option (List (String × String × Nat)) := none
+  /-- Whether rules alone conclude a fact type. A fact that such a type does not hold is known not to be, and
+  one that a person or a call could have entered is not. -/
+  closed : String → Bool := fun _ => false
 
 /-- A performed Function's bindings. In the binary step to the subject, the index selects the
 entity. Each other role index selects the value sent, in primary role order, counted from zero. -/
@@ -22,6 +25,8 @@ structure Spec where
   lists : List (String × String) := []
   orders : List (String × String) := []
   fills : List (String × String) := []
+  /-- The roles that the subject of the call plays itself. The value sent for such a role is the subject. -/
+  own : List (String × Nat) := []
   success : List (String × Nat) := []
   /-- Whether the Function is read again until its answer yields. -/
   reread : Bool := false
