@@ -43,23 +43,29 @@ const apndl = (y, x) => {
   const n = len(x);
   return n > 8 ? new Seq(null, 0, n + 1, y, x) : [y, ...items(x)];
 };
+// x as the last members of an array that is made to grow, and is no sequence by itself
+const growing = x => {
+  x = Array.isArray(x) ? new Seq(x, 0, x.length, null, null) : flat(x);
+  if (x.b.grows && x.o + x.n === x.b.length) return x;
+  const b = x.b.slice(x.o, x.o + x.n);
+  b.grows = true;
+  return new Seq(b, 0, x.n, null, null);
+};
 const apndr = (x, y) => {
   if (Array.isArray(x) && x.length < 8) return [...x, y];
-  x = Array.isArray(x) ? new Seq(x.slice(), 0, x.length, null, null) : flat(x);
-  const b = x.o + x.n === x.b.length ? x.b : x.b.slice(x.o, x.o + x.n), o = b === x.b ? x.o : 0;
-  b.push(y);
-  return new Seq(b, o, x.n + 1, null, null);
+  x = growing(x);
+  x.b.push(y);
+  return new Seq(x.b, x.o, x.n + 1, null, null);
 };
 const cat = (x, y) => {
   const n = len(x), m = len(y);
   if (m === 0) return x;
   if (n === 0) return y;
-  if (x instanceof Seq && flat(x).o + n === x.b.length) {
-    for (const z of items(y)) x.b.push(z);
-    return new Seq(x.b, x.o, n + m, null, null);
-  }
-  const b = items(x).concat(items(y));
-  return b.length <= 8 ? b : new Seq(b, 0, b.length, null, null);
+  const more = items(y);
+  if (n + m <= 8) return [...items(x), ...more];
+  x = growing(x);
+  for (let i = 0; i < m; i++) x.b.push(more[i]);
+  return new Seq(x.b, x.o, n + m, null, null);
 };
 const extract = (x, i, j) => {
   const n = len(x), k = Math.min(j, n);
