@@ -2007,49 +2007,50 @@ def fetchSpecs (rowsOf : String → List (List String)) (callModel : Core.Calls.
   let mut unresolved : Nat := 0
   let mut specs : Array Core.Fed.Spec := #[]
   for (src, fn) in pairsOf "SourceUsesConnector" do
-    if let some fetcher := valOf "ConnectorFetchesWithFetcher" fn then
-      let fed := (valOf "FunctionIsBackedByFederation" fn).getD ""
-      let base := (valOf "FederationHasURL" fed).getD ""
-      let address := match valOf "FunctionHasCallbackURI" fn with
-        | some u => if u.startsWith "http" then u
-            else (if base.endsWith "/" && u.startsWith "/" then String.ofList base.toList.dropLast else base) ++ u
-        | none => (valOf "SourceHasURL" src).getD base
-      let ys := (rowsOf "FunctionYieldsFactTypeWithRoleFromJSONPath").filterMap fun r => match r with
-        | [f, ft, role, path] => if f == fn then some (ft, role, path) else none
-        | _ => none
-      let named := ys.filterMap fun (ft, role, path) => do
-        let (n, pos) ← Core.Calls.boundRole callModel ft role
-        some (n, pos, path)
-      unresolved := unresolved + (ys.length - named.length)
-      let yields := (named.map (·.1)).eraseDups.map fun n =>
-        let arity := ((fts.find? (·.1 == n)).map (·.2.length)).getD 0
-        (n, (List.range arity).map fun i => ((named.find? fun x => x.1 == n && x.2.1 == i).map (·.2.2)).getD "")
-      specs := specs.push {
-        src, fn, fetcher, address, yields,
-        registered := valOf "FunctionHasDefinitionOrigin" fetcher == some "registered",
-        conn := (Core.Calls.connection rowsOf fn fed).getD "",
-        method := (valOf "FunctionIsCalledWithHTTPMethod" fn).getD "GET",
-        params := (rowsOf "FunctionHasQueryParameterWithParameterValue").filterMap fun r => match r with
-          | [f, n, v] => if f == fn then some (n, v) else none
-          | _ => none,
-        headers := (rowsOf "FederationHasHeaderWithHeaderValue").filterMap fun r => match r with
-          | [f, h, v] => if f == fed then some (h, v) else none
-          | _ => none,
-        body := valOf "FunctionSendsQueryText" fn,
-        rows := (valOf "FunctionReadsRowsAtJSONPath" fn).getD "$",
-        conds := (rowsOf "FunctionReadsRowsWhereJSONPathEqualsConditionValue").filterMap fun r => match r with
-          | [f, p, v] => if f == fn then some (p, v) else none
-          | _ => none,
-        more := valOf "FunctionPagesWhileJSONPath" fn,
-        pagesBy := valOf "FunctionPagesByQueryParameter" fn,
-        pagesFrom := valOf "FunctionPagesFromJSONPath" fn,
-        -- a fact type the store does not declare counts as holding, and the Source is read whatever holds
-        needs := let ns := ((pairsOf "SourceIsReadWhileFactTypeHolds").filter (·.1 == src)).map fun x =>
-            callModel.name x.2
-          if ns.any (·.isNone) then [] else ns.filterMap id,
-        cred := match valOf "FederationAuthenticatesWithHeader" fed with
-          | some h => [h, (valOf "FederationHasCredentialEncoding" fed).getD ""]
-          | none => [] }
+    -- a Connector that declares no Fetcher reads by HTTP (metamodel/federation.md)
+    let fetcher := (valOf "ConnectorFetchesWithFetcher" fn).getD "fetch"
+    let fed := (valOf "FunctionIsBackedByFederation" fn).getD ""
+    let base := (valOf "FederationHasURL" fed).getD ""
+    let address := match valOf "FunctionHasCallbackURI" fn with
+      | some u => if u.startsWith "http" then u
+          else (if base.endsWith "/" && u.startsWith "/" then String.ofList base.toList.dropLast else base) ++ u
+      | none => (valOf "SourceHasURL" src).getD base
+    let ys := (rowsOf "FunctionYieldsFactTypeWithRoleFromJSONPath").filterMap fun r => match r with
+      | [f, ft, role, path] => if f == fn then some (ft, role, path) else none
+      | _ => none
+    let named := ys.filterMap fun (ft, role, path) => do
+      let (n, pos) ← Core.Calls.boundRole callModel ft role
+      some (n, pos, path)
+    unresolved := unresolved + (ys.length - named.length)
+    let yields := (named.map (·.1)).eraseDups.map fun n =>
+      let arity := ((fts.find? (·.1 == n)).map (·.2.length)).getD 0
+      (n, (List.range arity).map fun i => ((named.find? fun x => x.1 == n && x.2.1 == i).map (·.2.2)).getD "")
+    specs := specs.push {
+      src, fn, fetcher, address, yields,
+      registered := valOf "FunctionHasDefinitionOrigin" fetcher == some "registered",
+      conn := (Core.Calls.connection rowsOf fn fed).getD "",
+      method := (valOf "FunctionIsCalledWithHTTPMethod" fn).getD "GET",
+      params := (rowsOf "FunctionHasQueryParameterWithParameterValue").filterMap fun r => match r with
+        | [f, n, v] => if f == fn then some (n, v) else none
+        | _ => none,
+      headers := (rowsOf "FederationHasHeaderWithHeaderValue").filterMap fun r => match r with
+        | [f, h, v] => if f == fed then some (h, v) else none
+        | _ => none,
+      body := valOf "FunctionSendsQueryText" fn,
+      rows := (valOf "FunctionReadsRowsAtJSONPath" fn).getD "$",
+      conds := (rowsOf "FunctionReadsRowsWhereJSONPathEqualsConditionValue").filterMap fun r => match r with
+        | [f, p, v] => if f == fn then some (p, v) else none
+        | _ => none,
+      more := valOf "FunctionPagesWhileJSONPath" fn,
+      pagesBy := valOf "FunctionPagesByQueryParameter" fn,
+      pagesFrom := valOf "FunctionPagesFromJSONPath" fn,
+      -- a fact type the store does not declare counts as holding, and the Source is read whatever holds
+      needs := let ns := ((pairsOf "SourceIsReadWhileFactTypeHolds").filter (·.1 == src)).map fun x =>
+          callModel.name x.2
+        if ns.any (·.isNone) then [] else ns.filterMap id,
+      cred := match valOf "FederationAuthenticatesWithHeader" fed with
+        | some h => [h, (valOf "FederationHasCredentialEncoding" fed).getD ""]
+        | none => [] }
   return (specs.toList, unresolved)
 
 /-- The fact types filled from outside the rules: those a function's answer or a federated field states, and own, the ones

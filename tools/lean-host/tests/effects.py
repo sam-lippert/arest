@@ -151,7 +151,6 @@ Domain 'trial' connects to Federation 'inbox'.
 Federation 'inbox' has URL 'SERVER'.
 Source 'releases' has URL 'SERVER/releases'.
 Source 'releases' uses Connector 'read releases'.
-Connector 'read releases' fetches with Fetcher 'fetch'.
 Connector 'read releases' translates with Translator 'json'.
 Function 'read releases' belongs to Domain 'trial'.
 Function 'read releases' is backed by Federation 'inbox'.
@@ -506,6 +505,7 @@ class Effects(unittest.TestCase):
         self.assertEqual(warnings, "warnings")
         self.assertEqual([name for name, _ in unmet], [
             "It is obligatory that each Object Type plays some Role.",
+            "It is obligatory that each Connector fetches with some Fetcher.",
             "It is obligatory that if some State Machine Definition is for some Object Type then some Status is terminal"
             " in that State Machine Definition.",
             "It is forbidden that some Federation reaches into some CIDR Block."])
