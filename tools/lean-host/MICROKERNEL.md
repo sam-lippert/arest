@@ -358,7 +358,8 @@ The eight seed relations still require exact agreement with the reviewed seed.
 
 The signature oracle in `CENSUS_BOOT` is
 test data. [KernelQuery](KernelQuery.lean) takes only the JSON population
-of `[relation, [value, ...]]` pairs in `CENSUS_POPULATION`. It accepts a
+of `[relation, [value, ...]]` pairs in `CENSUS_POPULATION`: the facts
+that the declarations are, then those the readings say. It accepts a
 filename or `-` for standard input, then `inventory`, `program`, `rows TYPE`
 or `member TYPE VALUE ...`.
 
@@ -366,7 +367,8 @@ or `member TYPE VALUE ...`.
 
 The `program` command exports the whole admitted snapshot as JSON.
 It includes the population, so handle it like the original data. Regenerate
-it when the facts or design change. [KernelRecipes](LambdaHost/Core/KernelRecipes.lean)
+it when the facts or design change. A relation that the inventory lists as
+unavailable is left out, and a host asked for it refuses. [KernelRecipes](LambdaHost/Core/KernelRecipes.lean)
 groups the recovered rules by head and orders their dependencies.
 [KernelMotion](LambdaHost/Core/KernelMotion.lean) resolves the machines,
 files governed members using the server's filing rules and selects the

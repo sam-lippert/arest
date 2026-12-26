@@ -1,17 +1,28 @@
-// Run with node --test tools/monoview/contracts.test.js from the repository root.
+// Run with node --test tools/monoview/contracts.test.js from the repository root, after lake build readings-census
+// kernel-query in tools/lean-host.
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const { resolve } = require('node:path');
-const { reader, sources } = require('../js-runner/cold.js');
+const { Ev: run } = require('../js-runner/arest.js');
+const { boot } = require('../js-runner/kernel-query.js');
 const { loadLayout, prepare } = require('../js-runner/layout.js');
-const { readFileSync } = require('node:fs');
+const { readFileSync, rmSync } = require('node:fs');
 
-const run = reader();
-loadLayout();
+const built = resolve(__dirname, '../lean-host/.lake/build');
+const tool = (name, args, env = {}) => execFileSync(resolve(built, 'bin', name), args,
+  { env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 2 ** 30 });
 let db;
 before(() => {
-  db = run('k:cold_boot', sources(['../../metamodel', 'readings', 'field.md'].map(p => resolve(__dirname, p))));
-  assert.notEqual(db, '#');
+  const facts = resolve(built, `contracts-${process.pid}.json`);
+  try {
+    tool('readings-census', ['--meanings', ...['../../metamodel', 'readings', 'field.md'].map(p => resolve(__dirname, p))],
+      { CENSUS_POPULATION: facts });
+    db = boot(tool('kernel-query', [facts, 'program']), 'lambda/base');
+  } finally {
+    rmSync(facts, { force: true });
+  }
+  loadLayout();
 });
 function rows(name) {
   const result = run('k:rho', [[name], ['rows', db]]);

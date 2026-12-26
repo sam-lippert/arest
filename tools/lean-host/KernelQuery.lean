@@ -47,8 +47,8 @@ def query (p : List Fact) (args : List String) : Except String Lean.Json := do
   let plan ← KernelRecipes.forPopulation defs p
   match args with
   | ["program"] =>
-    unless plan.unavailable.isEmpty do throw "cannot export an incomplete model"
-    return programJson (← plan.program p)
+    -- What the kernel cannot derive whole goes unsaid, so that a host asked for it refuses as it does an unknown name.
+    return programJson (← plan.program (p.filter fun f => (plan.unavailable.lookup f.1).isNone))
   | ["inventory"] =>
     -- Count an installation only after the evaluator accepts the plan.
     let _ ← plan.boot defs p

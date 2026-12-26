@@ -13,16 +13,22 @@ Run from the AREST repository root with Node 22 or later.
 
 ```powershell
 node --test tools/js-runner-tests/grid-layout.test.js tools/js-runner-tests/grid-placement.test.js tools/js-runner-tests/grid-measure.test.js tools/monoview/contracts.test.js
-node tools/js-runner/cold.js metamodel tools/monoview/readings -- member SurfaceContractExposesContractMember iFactr.UI.IGridCell iFactr.UI.IGridBase.Padding
-node tools/js-runner/cold.js metamodel tools/monoview/readings tools/monoview/field.md -- rows SelectionRequestConsultsContractMember
+$bin = 'tools/lean-host/.lake/build/bin'
+$env:CENSUS_POPULATION = 'tools/lean-host/.lake/build/field-facts.json'
+& "$bin/readings-census.exe" --meanings metamodel tools/monoview/readings tools/monoview/field.md
+& "$bin/kernel-query.exe" $env:CENSUS_POPULATION program > tools/lean-host/.lake/build/field.json
+node tools/js-runner/kernel-query.js tools/lean-host/.lake/build/field.json member SurfaceContractExposesContractMember iFactr.UI.IGridCell iFactr.UI.IGridBase.Padding
+node tools/js-runner/kernel-query.js tools/lean-host/.lake/build/field.json rows SelectionRequestConsultsContractMember
 ```
 
 The first query returns true through inheritance. The second returns the
 accessory link and the main navigation link for their respective requests.
-An event handled by a subscriber produces no default link. Each command
-reads the metamodel and source files from scratch, which can take a minute
-or more. No database, iFactr binaries, network, Lean or platform bindings
-are needed.
+An event handled by a subscriber produces no default link. Build
+readings-census and kernel-query first, with `lake build` in
+tools/lean-host. The first reads the metamodel and the sources, the second
+writes the program of what they say, and the JavaScript evaluator answers
+from that alone. No database, iFactr binaries, network or platform
+bindings are needed.
 
 ## Scope
 
@@ -78,14 +84,15 @@ direction must resolve to options of the right enum.
 
 The [JavaScript adapter](../js-runner/layout.js) passes measurement
 questions to the target. For example, inside an async function with a
-target callback named `measure`, run the following from the repo root.
+target callback named `measure`, run the following from the repo root,
+over the `field.json` of the commands above.
 
 ```js
-const { reader, sources } = require('./tools/js-runner/cold.js');
+const { readFileSync } = require('node:fs');
+const { boot } = require('./tools/js-runner/kernel-query.js');
 const { loadLayout, prepare } = require('./tools/js-runner/layout.js');
-const run = reader();
+const db = boot(readFileSync('tools/lean-host/.lake/build/field.json', 'utf8'), 'lambda/base');
 loadLayout();
-const db = run('k:cold_boot', sources(['metamodel', 'tools/monoview/readings', 'tools/monoview/field.md']));
 const field = prepare(db, 'before');
 const missing = field.missing(['render:switch', 'render:label']);
 const frame = await field.arrange({ width: 176n, height: 100n, rowCapacity: 3n }, measure);

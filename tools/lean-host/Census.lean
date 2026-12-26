@@ -1445,7 +1445,9 @@ def auditMeanings (S : Segmenter) (objs : List Obj) (stored : List BReading) : I
     throw (IO.userError "the installed validator uses an operation outside the pure basis")
   IO.println s!"{seed.length} seed rows recovered from {b.facts.length} structural rows, validator closed over {Core.KernelClosure.basis.length} FP operations"
   if let some path ← IO.getEnv "CENSUS_POPULATION" then
-    IO.FS.writeFile path (Lean.toJson b.facts).compress
+    let declared := Std.HashSet.ofList b.facts
+    let entered := ((Core.factsOf objs).filter (!declared.contains ·)).eraseDups
+    IO.FS.writeFile path (Lean.toJson (b.facts ++ entered)).compress
   -- Keep the expected signatures separate from the rows given to the
   -- kernel. They are used to check the result, never to dispatch facts.
   if let some path ← IO.getEnv "CENSUS_BOOT" then
