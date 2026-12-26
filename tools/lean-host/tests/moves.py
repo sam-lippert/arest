@@ -42,6 +42,20 @@ Status 'cancelled' is terminal in State Machine Definition 'order'.
 """ + "".join(TRANSITION.format(*step, "order") for step in reversed(STEPS)) + """
 Guard 'payment' guards Transition 'ship'.
 Guard 'payment' references Fact Type 'OrderIsPaid'.
+Courier is trained.
+Courier is booked.
+Courier is free. *
+* Courier is free iff that Courier is trained and it is not true that that Courier is booked.
+Courier is overbooked. *
+* Courier is overbooked iff that Courier is booked and it is not true that that Courier is free.
+State Machine Definition 'courier' is for Object Type 'Courier'.
+Status 'idle' is initial in State Machine Definition 'courier'.
+Status 'reserved' is terminal in State Machine Definition 'courier'.
+Status 'dropped' is terminal in State Machine Definition 'courier'.
+""" + "".join(TRANSITION.format(*step, "courier") for step in [
+    ("reserve", "idle", "reserved", "Courier is booked"), ("drop", "idle", "dropped", "Courier is overbooked")]) + """
+Guard 'free' guards Transition 'reserve'.
+Guard 'free' references Fact Type 'Courier is free'.
 Order 'said' is reviewed.
 Order 'said' is placed.
 """
@@ -285,6 +299,21 @@ class Moves(unittest.TestCase):
         # Nor does a guard that is no longer met take a step back.
         self.write("retract", ["Order", "o1"], [PAID, "T"])
         self.stands("o1", "shipped", "place", "check", "approve", "ship")
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_a_guard_is_asked_over_what_the_event_finds(self):
+        # A courier who is booked is not free, so the event of the step denies its own guard.
+        booked, trained = "CourierIsBooked", "CourierIsTrained"
+        self.write("assert", [trained, "Bob"])
+        answer = dict(self.call(*self.offered("Bob")["reserve"]["submit"], []))
+        self.assertEqual((answer["status"], answer["state"]), ("200", "reserved"))
+        self.stands("Bob", "reserved", "reserve")
+        # What is said with the event is there when it arrives.
+        self.write("assert", [booked, "Eve"], [trained, "Eve"])
+        self.stands("Eve", "reserved", "reserve")
+        self.assertNotIn("reserve", self.offered("Una"))
+        self.write("assert", [booked, "Una"])
+        self.stands("Una", "dropped", "drop")
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_withdrawn_trigger_takes_the_last_step_back(self):

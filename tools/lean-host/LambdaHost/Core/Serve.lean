@@ -807,8 +807,10 @@ def followedF : Form :=
 A trigger is applied when a write states its fact (Moves): the event is the input, whether or not the store holds the
 fact already. So a trigger that found no Transition is stated again to take one. A write's triggers are the facts of
 the fact types that trigger a Transition among its additions, but for those it withdraws too, as a replaced row does
-with what it leaves alone; after them come the ones its rules newly derive. They are judged over the facts the write
-leaves, and each moves its instance from the Status it holds, a stored fact. Triggers a rule derives from a Status can
+with what it leaves alone; after them come the ones its rules newly derive. Each moves its instance from the Status it
+holds, a stored fact. A guard is asked when its event arrives, over the facts that the event finds: those of the store
+and those said with it, and not what rules conclude from the event. So a Transition that a page offers is taken. An
+event that rules derive finds the facts that the write leaves. Triggers a rule derives from a Status can
 move an instance again. Withdrawing the trigger of the step an instance took last takes the step back, so what is owed
 for it is owed no more. -/
 namespace Motion
@@ -830,17 +832,19 @@ private def guardsF (A : App) : Form :=
   let all := Form.comp loadFactsF (.pair (.sel 1) (.const (atoms (kinds.filter A.names.contains))))
   .cond (op "null" (deltaF (decls (.sel 2)) (decls (.sel 3)))) load (overlay all (decls (.sel 2)) (decls (.sel 3)))
 
-/-- ⟨database, old, base, guards, triggers⟩ to the facts the guards ask for: those of the fact types they reference
-that name a player of a trigger first. They tell a guard alone and are never stored. -/
+/-- ⟨database, old, base, guards, triggers, stated, ⟨old, base⟩ as the triggers find them⟩ to the facts the guards ask
+for: those of the fact types they reference that name a player of a trigger first. They tell a guard alone and are never
+stored. -/
 private def witnessesF (A : App) : Form :=
   let keys := uniq (col 3 (rows Guard.references (.sel 4)))
   let players := op "concat" (each (.prim "tl") (.sel 5))
   .comp (overlay (bin "app:roles" (.sel 1) (.comp (Guard.probesF A.names) (.pair (.sel 4) (.sel 5))))
       (byKey 1 (.sel 2) (.sel 4)) (byKey 1 (.sel 3) (.sel 4)))
-    (listF [.sel 1, .sel 2, .sel 3, keys, players])
+    (listF [.sel 1, .comp (.sel 1) (.sel 7), .comp (.sel 2) (.sel 7), keys, players])
 
-/-- ⟨database, old, base, guards, triggers, instances whose Status the write states⟩ to the instances they move, over
-the facts by fact type. An instance whose Status is stated stands there and does not move. -/
+/-- ⟨database, old, base, guards, triggers, instances whose Status the write states, ⟨old, base⟩ as the triggers find
+them⟩ to the instances they move, over the facts by fact type. An instance whose Status is stated stands there and does
+not move. -/
 private def movesF (A : App) : Form :=
   let over := catF [rows A.ik (.sel 3), rows A.cur (.sel 3), .sel 4, witnessesF A]
   let moves := Form.comp (movedF A) (.pair (keyed over) (.sel 5))
@@ -916,24 +920,25 @@ private def bringF (A : App) (kinds : List String := (A.roles.opened.map Prod.fs
         minusF (.sel 2) (.comp (.sel 3) (.sel 1))]) read)))
     asked
 
-/-- Over ⟨⟨database, old, now⟩, triggers, instances whose Status the write states, triggers to judge after them⟩, where
-there is a trigger: the same with the moves made and what follows from them, and with the triggers to judge next: those
-newly derived, and the later ones that still hold. -/
+/-- Over ⟨⟨database, old, now⟩, triggers, instances whose Status the write states, triggers to judge after them, ⟨old,
+now⟩ as the triggers find them⟩, where there is a trigger: the same with the moves made and what follows from them, and
+with the triggers to judge next: those newly derived, and the later ones that still hold. They find what there is then. -/
 private def applyF (A : App) : Form :=
   let ids := Form.comp (Change.callF A.apart "subject ") (.pair (.sel 4) nilF)
-  let flat := listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), .sel 2, .sel 3, .sel 4]
-  -- ⟨database, old, now, triggers, stated, later⟩
-  let read := Form.comp flat (listF [.comp (standingAtF A ids) flat, .sel 2, .sel 3, .sel 4])
+  let flat := listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), .sel 2, .sel 3, .sel 4,
+    .sel 5]
+  -- ⟨database, old, now, triggers, stated, later, found⟩
+  let read := Form.comp flat (listF [.comp (standingAtF A ids) flat, .sel 2, .sel 3, .sel 4, .sel 5])
   let moves := Form.comp (movesF A) (listF [.sel 1, .sel 2, .sel 3,
-    .comp (guardsF A) (listF [.sel 1, .sel 2, .sel 3, .sel 4]), .sel 4, .sel 5])
-  let next := Form.comp followedF (listF [.sel 1, .sel 2, .sel 3, .comp (makeF A) (.pair (.sel 3) (.sel 7))])
-  let after := Form.comp (.sel 3) (.sel 8)
+    .comp (guardsF A) (listF [.sel 1, .sel 2, .sel 3, .sel 4]), .sel 4, .sel 5, .sel 7])
+  let next := Form.comp followedF (listF [.sel 1, .sel 2, .sel 3, .comp (makeF A) (.pair (.sel 3) (.sel 8))])
+  let after := Form.comp (.sel 3) (.sel 9)
   let judge := if (given A).isEmpty then nilF else
     appendF (minusF (pick givenF after) (.sel 3)) (minusF (.sel 6) (minusF (.sel 6) after))
-  .comp (.cond (op "null" (.sel 7)) (listF [listF [.sel 1, .sel 2, .sel 3], .sel 6, .sel 5, nilF])
-      (.comp (listF [.sel 8, judge, .sel 5, nilF])
-        (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, .sel 7, next])))
-    (.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, moves]) read)
+  .comp (.cond (op "null" (.sel 8)) (listF [listF [.sel 1, .sel 2, .sel 3], .sel 6, .sel 5, nilF, .pair (.sel 2) (.sel 3)])
+      (.comp (listF [.sel 9, judge, .sel 5, nilF, .pair (.comp (.sel 2) (.sel 9)) after])
+        (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, .sel 7, .sel 8, next])))
+    (.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, .sel 7, moves]) read)
 
 /-- ⟨database, old, additions, withdrawals⟩ to ⟨database, old, now⟩. A write that brings no trigger follows its edit
 once and reads nothing of a machine. The triggers that it states are judged first: what rules conclude from an event
@@ -953,12 +958,17 @@ def model (A : App) : Form :=
   let held := minusF (byKey 2 (rows A.cur (.sel 2)) (.sel 5)) (.sel 6)
   let placed := Form.cond (op "null" (.sel 5)) (.sel 3) (minusF (.sel 3) held)
   let brought := listF [.sel 1, .sel 2, base, entering, stated, .sel 3]
-  -- ⟨the state, triggers, stated, old⟩
-  let started := Form.comp (listF [filed (follow placed), .sel 4, .sel 5, .sel 2]) brought
+  -- ⟨the state that the stated triggers find, triggers, stated, old⟩, and the state with them in its place and what
+  -- they found last
+  let found := Form.comp (listF [filed (follow (minusF placed (.sel 4))), .sel 4, .sel 5, .sel 2]) brought
+  let of := fun i => Form.comp (.sel i) (.sel 1)
+  let there := appendF (of 3) (.sel 2)
+  let arrived := Form.cond (op "null" (.sel 2)) (.sel 1) (filed (.comp followedF (listF [of 1, of 2, of 3, uniq there])))
+  let started := Form.comp (listF [arrived, .sel 2, .sel 3, .sel 4, .pair (of 2) there]) found
   let derived := if (given A).isEmpty then nilF else
-    minusF (pick givenF (.comp (.sel 3) (.sel 1))) (appendF (.sel 4) (.sel 2))
-  let first := Form.comp (.cond (op "null" (.sel 2)) (listF [.sel 1, .sel 4, .sel 3, nilF]) (.prim "id"))
-    (.comp (listF [.sel 1, .sel 2, .sel 3, derived]) started)
+    minusF (pick givenF (of 3)) (appendF (.sel 4) (.sel 2))
+  let first := Form.comp (.cond (op "null" (.sel 2)) (listF [.sel 1, .sel 4, .sel 3, nilF, .sel 5]) (.prim "id"))
+    (.comp (listF [.sel 1, .sel 2, .sel 3, derived, .sel 5]) started)
   let applied := Form.iter (rounds A) (.cond (op "null" (.sel 2)) (.prim "id") (applyF A))
   filed (.comp (settleF A) (.comp (.sel 1) (.comp applied first)))
 

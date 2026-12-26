@@ -66,7 +66,7 @@ Guard 'payment' guards Transition 'ship'.
 Guard 'payment' references Fact Type 'Order is paid'.
 ```
 
-It is asked when the trigger is stated. An order that is shipped before it is paid stays where it is, and paying it moves nothing. State the shipping again to take the step.
+It is asked when the trigger is stated, over the facts that the event finds: those of the store and those stated with it, and not what rules conclude from the event. So an action that a page offers is an action that is taken. An order that is shipped before it is paid stays where it is, and paying it moves nothing. State the shipping again to take the step.
 
 To take a step as soon as a condition holds, make the condition the trigger, as a derived fact type:
 
