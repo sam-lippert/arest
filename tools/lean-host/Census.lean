@@ -2096,6 +2096,7 @@ end Census
 
 open Census in
 set_option maxRecDepth 4096 in
+set_option maxHeartbeats 400000 in
 def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO UInt32 := do
   if args == ["--ui-laws"] then return ← viewLaws
   if args == ["--ui-proof"] then return ← viewProof none true
@@ -2115,6 +2116,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let mut files : Array System.FilePath := #[]
   let mut envFile : Option String := none
   -- a directory holding a package.json is a package, read as an app's check composes it (packageFiles)
+  let home := (← args.findM? fun a => (System.FilePath.mk a / "package.json").pathExists).map normPath
   for a in args do
     if !(← System.FilePath.pathExists a) then
       IO.eprintln s!"no such file or directory: {a}"
@@ -3089,6 +3091,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- DEF of its own and called by name where it recurs (Core.Share): the forms counted over all of them, then each DEF
     -- written with its forms named; CENSUS_SHARE=0 writes each DEF whole
     let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => v.2.toV)
+    -- what the host applies under its key to a value stored through a Function, and where the package is, whose .env may
+    -- hold that key
+    let through := said00.filter fun f => f.1 == "ObjectTypeIsStoredThroughFunction"
+    let ofHost : Core.Publication.Definitions :=
+      (if through.isEmpty then [] else [("hook:write", fun (_ : Unit) => (Core.Serve.throughF through).toV)]) ++
+      (home.toList.map fun p => ("app:package", fun (_ : Unit) => (Core.Form.const (.a p)).toV))
     let initDefs : Core.Publication.Definitions := [
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
         ("app:plain", fun _ => (constant (saidRead.filter fun f => !sealing f)).toV),
@@ -3109,7 +3117,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (if !armed && reads.isEmpty then [] else [("app:assert", Core.Serve.enterF A)]) ++
       (if !armed then [] else [("app:calls", hooks), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)])
-    let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix served ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
+    let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix served ++ ofHost ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
     -- each form built in turn, its values counted where CENSUS_TIME asks
     let mut made : Array (String × V) := #[]
     for (name, form) in mk.toArray.map fun (name, f) => (name, Task.spawn fun _ => f ()) do

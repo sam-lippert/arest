@@ -393,6 +393,7 @@ class Depot(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         self.server.calls.append((self.command, self.path, body.decode()))
         self.server.keys.append(self.headers.get("Idempotency-Key"))
+        self.server.credentials.append(self.headers.get("Authorization"))
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -467,7 +468,7 @@ class Effects(unittest.TestCase):
         shutil.rmtree(cls.root)
 
     def setUp(self):
-        self.server.calls, self.server.keys, self.server.codes = [], [], []
+        self.server.calls, self.server.keys, self.server.codes, self.server.credentials = [], [], [], []
         self.server.code = 201
         self.server.first = {"id": "s1", "tier": "HIGH", "label": "Door A", "active": True}
         self.store = self.root / self._testMethodName
@@ -2177,6 +2178,33 @@ class Effects(unittest.TestCase):
         self.assertNotIn("PredicateIsPerformedForObjectTypeInstance", facts)
         self.assertEqual(self.server.calls, [])
 
+    def test_credential_given_to_a_verb(self):
+        # A Secret Reference is kept as the Function it is stored through makes it, whatever writes it, and is open in
+        # the call alone.
+        carries, token = "DomainConnectsToFederationCarriesSecretReference", "the vault's {token}"
+        given = [[carries, "trial.vault", token]]
+        answers = [self.call("assert", given), self.call("query", carries), self.call("facts")]
+        self.assertEqual(answers[0][0], "committed", answers[0])
+        [[connection, sealed]] = answers[1]
+        self.assertEqual(connection, "trial.vault")
+        # One text is one ciphertext, so the fact given again is the one that is held.
+        self.assertEqual(self.call("assert", given)[:3], ["committed", [], []])
+        self.assertEqual(self.call("query", carries), answers[1])
+        self.mode("live", "trial.vault")
+        answers.append(self.call("assert", [["DispatchIsArchived", "d2"]]))
+        self.assertEqual(self.effect(answers[-1])[:3], ["file parcel", "d2", "sent"])
+        self.assertEqual(self.server.credentials, [token])
+        # It is withdrawn as it was given, and by what is held.
+        for held in token, sealed:
+            answers.append(self.call("retract", [["Domain Connects To Federation", "trial.vault"], [carries, held]]))
+            self.assertEqual(answers[-1][0], "committed", answers[-1])
+            self.assertEqual(self.call("query", carries), [])
+            self.assertEqual(self.call("assert", given)[0], "committed")
+            self.assertEqual(self.call("query", carries), answers[1])
+        self.assertNotIn(token, json.dumps(answers))
+        self.stop_host()
+        self.assertNotIn(token.encode(), (self.store / "store.db").read_bytes())
+
     def test_failure(self):
         self.server.code = 503
         self.mode("live")
@@ -2223,7 +2251,7 @@ class Effects(unittest.TestCase):
         self.assertNotIn("ResponseAnswersFunction", self.facts("take back"))
         # The next write makes the call once something listens there, and makes it once.
         yard = HTTPServer(self.yard, Depot)
-        yard.calls, yard.keys, yard.codes, yard.code = [], [], [], 201
+        yard.calls, yard.keys, yard.codes, yard.credentials, yard.code = [], [], [], [], 201
         self.addCleanup(yard.server_close)
         threading.Thread(target=yard.serve_forever, daemon=True).start()
         self.addCleanup(yard.shutdown)
@@ -2356,6 +2384,57 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.facts("b1")["BayIsAvailable"], [["b1"]])
         self.assertEqual(self.call("retract", [["Bay", "b1"], ["BayIsAvailable", "T"]])[0], "committed")
         self.assertEqual(len(self.server.calls), 1)
+
+
+class PackageKey(unittest.TestCase):
+    """An app that stores a value through a Function has its key in its package's .env."""
+
+    rpc, call, stop_host = Effects.rpc, Effects.call, Effects.stop_host
+
+    def test_key_of_a_package(self):
+        build = CENSUS.parent.parent.resolve()
+        self.root, self.host = build / ("key-" + os.urandom(12).hex()), None
+        self.root.mkdir()
+        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(self.stop_host)
+        package, self.store = self.root / "package", self.root / "compiled"
+        package.mkdir()
+        (package / "package.json").write_text("{}", encoding="utf-8")
+        (package / "safes.md").write_text(
+            "Domain 'safes' has Description 'What each safe opens with.'.\n\nSafe(.Name) is an entity type.\n"
+            "Safe opens with Secret Reference.\n  Each Safe opens with at most one Secret Reference.\n", encoding="utf-8")
+        mine, others, word = os.urandom(32).hex(), os.urandom(32).hex(), "open {sesame}"
+        env = package / ".env"
+        env.write_text(f"AREST_MASTER_KEY={mine}\n\nSafe 'a' opens with Secret Reference '{word}'.\n", encoding="utf-8")
+        keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
+        self.env = {k: os.environ[k] for k in keys if k in os.environ}
+        self.env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
+                        AREST_CENSUS=str(CENSUS.with_suffix(".exe") if os.name == "nt" else CENSUS))
+        built = subprocess.run([*JAVA, "Compile", package, self.store], cwd=self.root, env=self.env, timeout=180,
+                               capture_output=True, encoding="utf-8", errors="replace")
+        self.assertEqual(built.returncode, 0, built.stderr[-1800:] + built.stdout[-500:])
+        for said in built.stdout, built.stderr, (self.store / "app.lam").read_text(encoding="utf-8"):
+            self.assertNotIn(mine, said)
+            self.assertNotIn(word, said)
+        opens = "SafeOpensWithSecretReference"
+        [[_, sealed]] = self.call("query", opens)
+        self.stop_host()
+
+        def given(safe, **env):
+            self.env.pop("AREST_MASTER_KEY", None)
+            self.env.update(env)
+            result = self.rpc("tools/call", {"name": "assert", "arguments": {"args": [[[opens, safe, word]]]}})
+            held = dict(self.call("query", opens)).get(safe)
+            self.stop_host()
+            return result["isError"], held
+        # The package's goes before the environment's, which goes before none.
+        self.assertEqual(given("b"), (False, sealed))
+        self.assertEqual(given("c", AREST_MASTER_KEY=others), (False, sealed))
+        env.unlink()
+        self.assertEqual(given("d", AREST_MASTER_KEY=mine), (False, sealed))
+        refused, held = given("e", AREST_MASTER_KEY=others)
+        self.assertFalse(refused)
+        self.assertNotIn(held, (None, word, sealed))
 
 
 if __name__ == "__main__":

@@ -36,12 +36,19 @@ public static class Registrations
 
     static string Hex(byte[] b) { var sb = new StringBuilder(); foreach (var x in b) sb.Append(x.ToString("x2")); return sb.ToString(); }
 
-    // The master key: the environment's, else the AREST_MASTER_KEY line of the .env beside the lambda. Never printed.
+    // The master key: the AREST_MASTER_KEY line of the .env in the app's own package (app:package), else the
+    // environment's, else that line of the .env beside the lambda. Never printed.
     static string MasterKey(string root)
     {
+        var own = Arest.DEFS.ContainsKey("app:package") ? KeyIn(Text(Arest.Ev("app:package", ""))) : null;
+        if (Present(own)) return own;
         var env = Environment.GetEnvironmentVariable(KEY);
-        if (Present(env)) return env;
-        var p = Path.Combine(root, ".env");
+        return Present(env) ? env : KeyIn(root);
+    }
+
+    static string KeyIn(string dir)
+    {
+        var p = Path.Combine(dir, ".env");
         if (!File.Exists(p)) return null;
         foreach (var line in File.ReadAllText(p).Split('\n'))
         {
@@ -100,7 +107,7 @@ public static class Registrations
         Arest.Register("crypt:encrypt", Encrypt);
         Arest.Register("crypt:decrypt", Decrypt);
         // <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this
-        // host's key. Its iv is drawn from the key and the value, so one value seals to one ciphertext.
+        // host's key.
         Arest.Register("env:seal", x => EnvSeal(x, MasterKey(root)));
         Arest.Register("crypt:genkey", GenKey);
         // <algorithm, key, text, signature> -> boolean: whether the signature is the text's under the public key, by
@@ -277,11 +284,14 @@ public static class Registrations
 
     static object Encrypt(object x)
     {
-        return EncryptWith(Text(Arest.At(x, 0)), Encoding.UTF8.GetBytes(Text(Arest.At(x, 1))), RandomNumberGenerator.GetBytes(12));
+        return Sealed(Text(Arest.At(x, 0)), Encoding.UTF8.GetBytes(Text(Arest.At(x, 1))));
     }
 
-    static string EncryptWith(string key, byte[] plain, byte[] iv)
+    // The iv is drawn from the key and the text, so one text is one ciphertext.
+    static string Sealed(string key, byte[] plain)
     {
+        byte[] iv;
+        using (var mac = new HMACSHA256(Sha256(Encoding.UTF8.GetBytes("iv " + key)))) iv = mac.ComputeHash(plain).Take(12).ToArray();
         var ct = new byte[plain.Length]; var tag = new byte[16];
         using (var g = new AesGcm(Sha256(Encoding.UTF8.GetBytes(key)), 16)) g.Encrypt(iv, plain, ct, tag);
         return Convert.ToBase64String(iv.Concat(tag).Concat(ct).ToArray());
@@ -296,9 +306,7 @@ public static class Registrations
         if (off < 1 || len < 0 || off + len >= all.Length || all[off - 1] != 39 || all[off + len] != 39)
             throw new Exception("env:seal: " + p + " is not as it was compiled from; compile the app again");
         if (!Present(key)) throw new Exception("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
-        var plain = all.AsSpan(off, len).ToArray();
-        using (var mac = new HMACSHA256(Sha256(Encoding.UTF8.GetBytes("iv " + key))))
-            return EncryptWith(key, plain, mac.ComputeHash(plain).Take(12).ToArray());
+        return Sealed(key, all.AsSpan(off, len).ToArray());
     }
 
     // ---- fetch ---------------------------------------------------------------------------------------------

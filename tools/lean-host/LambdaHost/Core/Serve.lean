@@ -1064,6 +1064,34 @@ def unplacedF (A : App) : Form :=
   listF [.const (.a "refused"), .comp (namedF ["is derived, and not entered", "fits no fact type"])
     (.pair (.filter (.comp (.prim "not") unknown)) (.filter unknown))]
 
+/-- ⟨database, additions, withdrawals⟩ with each value of an object type stored through a Function as that Function
+makes it (hook:seal), so that it is weighed, kept and answered so and never as it was given. A value that the store
+holds in that role stays as it is. -/
+def sealF (A : App) : Form :=
+  let places := A.fts.filterMap fun (k, ns) =>
+    let ps := (ns.mapIdx fun i n => (i, n)).filter fun x => A.sealed.contains x.2
+    if ps.isEmpty then none else some (k, ns.length, ps)
+  -- on ⟨fact, database⟩
+  let value := fun (k : String) (ps : List (Nat × String)) (i : Nat) =>
+    let v := Form.comp (.sel (i + 2)) (.sel 1)
+    match ps.lookup i with
+    | none => v
+    | some n =>
+      let held := Form.comp (.prim "app:roles") (.pair (.sel 2) (listF [.pair (.const (.q [.a k, .n (i + 1)])) v]))
+      .cond (.comp (.prim "null") held) (.comp (.prim "hook:seal") (listF [.const (.a n), v, .sel 2])) v
+  let fact := places.foldr (fun (k, n, ps) rest =>
+    .cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (.const (.a k))))
+      (listF (.const (.a k) :: (List.range n).map (value k ps))) rest) (.sel 1)
+  let facts := fun i => Form.comp (.alpha fact) (.comp (.prim "distr") (.pair (.sel i) (.sel 1)))
+  if places.isEmpty then .prim "id" else listF [.sel 1, facts 2, facts 3]
+
+/-- ⟨key, object type, value, store⟩ to the value as the Function its object type is stored through makes it under the
+key, or as it is where the object type is stored through none. The host applies it under its key (hook:seal). -/
+def throughF (rows : List Fact) : Form :=
+  rows.foldr (fun f rest => match f.2 with
+    | [n, g] => .cond (.comp (.prim "eq") (.pair (.sel 2) (.const (.a n)))) (.comp (.prim g) (.pair (.sel 1) (.sel 3))) rest
+    | _ => rest) (.sel 3)
+
 /-- What a user, a call or a page supposes: a change of facts that can be entered, weighed (weighF). It is refused
 where a membership it withdraws would still follow, each with the facts or the subtype it follows from (standsF). -/
 def changeF (A : App) : Form :=
@@ -1076,7 +1104,7 @@ def changeF (A : App) : Form :=
     listF [.sel 1, bothF A (.sel 2), bothF A (appendF (.sel 3) called), .const T]
   .cond (.comp (.prim "null") unfit)
     (.comp (.cond stands (listF [.const (.a "refused"), .sel 5]) (.prim "id"))
-      (.comp (.prim "app:weigh") change))
+      (.comp (.prim "app:weigh") (.comp change (sealF A))))
     (.comp (.prim "app:unplaced") unfit)
 
 /-- ⟨database, additions, withdrawals⟩ to the change made: it is supposed

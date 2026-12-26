@@ -20,12 +20,16 @@ function text(x) {
 const present = (s) => s !== undefined && s !== null && s !== "";
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest();
 
-// The master key: the environment's, else the AREST_MASTER_KEY line of the .env beside the lambda, a dev key kept on
-// disk in plaintext. Never printed. An agent that holds the key (as git asks a credential helper, or
-// a key in pageant) goes before the file.
+// The master key: the AREST_MASTER_KEY line of the .env in the app's own package (app:package), else the environment's,
+// else that line of the .env beside the lambda, a dev key kept on disk in plaintext. Never printed. An agent that holds
+// the key (as git asks a credential helper, or a key in pageant) goes before the files.
 function masterKey(root) {
-  if (present(process.env[KEY])) return process.env[KEY];
-  const p = nodePath.join(root, ".env");
+  const own = CORE.has("app:package") ? keyIn(text(CORE.Ev("app:package", ""))) : undefined;
+  return present(own) ? own : present(process.env[KEY]) ? process.env[KEY] : keyIn(root);
+}
+
+function keyIn(dir) {
+  const p = nodePath.join(dir, ".env");
   if (!fs.existsSync(p)) return undefined;
   for (const line of fs.readFileSync(p, "utf8").split(/\r?\n/)) {
     const m = /^\s*AREST_MASTER_KEY\s*=(.*)$/.exec(line);
@@ -37,8 +41,9 @@ function masterKey(root) {
   return undefined;
 }
 
-function register(lambdaPath, lambdaText, store, kept) {
+function register(lambdaPath, lambdaText, store, kept, evaluator = A) {
   STORE = store || defaultStorage(kept);
+  CORE = evaluator;
   const root = nodePath.dirname(nodePath.resolve(lambdaPath)).replace(/\\/g, "/");
   ROOT = root;
   const reg = A.register;
@@ -85,11 +90,11 @@ function register(lambdaPath, lambdaText, store, kept) {
   reg("crypt:digest", (x) => sha256(Buffer.from(text(x), "utf8")).toString("hex"));
   // text -> text: the base64 of its UTF-8 bytes
   reg("text:base64", (x) => Buffer.from(text(x), "utf8").toString("base64"));
-  // AES-256-GCM under the SHA-256 of the key's text, as one text atom: base64 of iv (12) || tag (16) || ciphertext
-  world("crypt:encrypt", encrypt);
+  // AES-256-GCM under the SHA-256 of the key's text, as one text atom: base64 of iv (12) || tag (16) || ciphertext, the
+  // iv drawn from the key and the text, so one text is one ciphertext
+  reg("crypt:encrypt", encrypt);
   reg("crypt:decrypt", decrypt);
   // <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this host's key.
-  // Its iv is drawn from the key and the value, so one value seals to one ciphertext.
   world("env:seal", envSeal);
   // env-path -> key-fingerprint: a new key appended to the file, never answered; refused where a key is set or
   // already in the file
@@ -194,9 +199,10 @@ function round(x) {
 
 // ---- crypt --------------------------------------------------------------------------------------------------
 
-function encrypt(x) { return encryptWith(text(A.at(x, 0)), Buffer.from(text(A.at(x, 1)), "utf8"), crypto.randomBytes(12)); }
+function encrypt(x) { return sealed(text(A.at(x, 0)), Buffer.from(text(A.at(x, 1)), "utf8")); }
 
-function encryptWith(key, plain, iv) {
+function sealed(key, plain) {
+  const iv = crypto.createHmac("sha256", sha256(Buffer.from("iv " + key, "utf8"))).update(plain).digest().subarray(0, 12);
   const c = crypto.createCipheriv("aes-256-gcm", sha256(Buffer.from(key, "utf8")), iv);
   const body = Buffer.concat([c.update(plain), c.final()]);
   return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
@@ -210,7 +216,7 @@ function envSeal(x) {
     throw new Error("env:seal: " + p + " is not as it was compiled from; compile the app again");
   const key = masterKey(ROOT), plain = all.subarray(off, off + len);
   if (!present(key)) throw new Error("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
-  return encryptWith(key, plain, crypto.createHmac("sha256", sha256(Buffer.from("iv " + key, "utf8"))).update(plain).digest().subarray(0, 12));
+  return sealed(key, plain);
 }
 
 function decrypt(x) {
@@ -307,6 +313,8 @@ function fetch(x) {
 let STORE = null;
 // the lambda root register was given, where the dev key file is looked for
 let ROOT = ".";
+// what holds the app's DEFs and applies them
+let CORE = A;
 function defaultStorage(kept) {
   const files = storage.fileStorage(kept);
   // 1 names the database AREST_STORE_DB names, so a suite run over a store's database can be run over it as a Durable
@@ -340,4 +348,4 @@ function run(x) {
 let OBSERVER = null;
 const observe = (f) => { OBSERVER = f; };
 
-module.exports = { register, settled, waiting, observe, store: () => STORE };
+module.exports = { register, settled, waiting, observe, store: () => STORE, masterKey: () => masterKey(ROOT) || "" };

@@ -57,11 +57,13 @@ public final class Registrations {
     // the directory the composition's lambda was read from, where the dev key's .env is
     static String root;
 
-    // The master key: the environment's, else the AREST_MASTER_KEY line of the .env beside the
-    // lambda or in the directory above it (the repository's, beside lambda/), a dev key kept on disk in plaintext.
-    // Never printed. An agent that holds the key (as git asks a credential helper, or a key in pageant) goes before
-    // the file.
+    // The master key: the AREST_MASTER_KEY line of the .env in the app's own package (app:package), else the
+    // environment's, else that line of the .env beside the lambda or in the directory above it (the repository's, beside
+    // lambda/), a dev key kept on disk in plaintext. Never printed. An agent that holds the key (as git asks a
+    // credential helper, or a key in pageant) goes before the files.
     static String masterKey() {
+        String own = Arest.DEFS.containsKey("app:package") ? keyIn(Paths.get(text(Arest.Ev("app:package", "")), ".env")) : null;
+        if (own != null) return own;
         String k = System.getenv(KEY);
         if (present(k)) return k;
         if (root == null) return null;
@@ -137,14 +139,14 @@ public final class Registrations {
         Arest.register("text:base64", x -> java.util.Base64.getEncoder().encodeToString(text(x).getBytes(StandardCharsets.UTF_8)));
         // key-and-text -> ciphertext; key-and-ciphertext -> text. AES-256-GCM
         // under the SHA-256 of the key's text, as one text atom: base64 of
-        // iv (12) || tag (16) || ciphertext
+        // iv (12) || tag (16) || ciphertext, the iv drawn from the key and the
+        // text, so one text is one ciphertext
         Arest.register("crypt:encrypt", Registrations::encrypt);
         Arest.register("crypt:decrypt", Registrations::decrypt);
         // <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this host's
         // key, as `Object Type 'Secret Reference' is stored through Function 'crypt:encrypt'` asks of a value the store
         // takes. The census names the place and never the value, which is read here and goes no further than the cipher.
-        // Its iv is drawn from the key and the value, so one value seals to one ciphertext and a store built again holds
-        // what it held. Only a value between quotes in a file named .env is read.
+        // A store built again holds what it held. Only a value between quotes in a file named .env is read.
         Arest.register("env:seal", Registrations::envSeal);
         // env-path -> key-fingerprint: a new key appended to the file, never
         // answered; refused where a key is set or already in the file
@@ -308,18 +310,17 @@ public final class Registrations {
 
     // ---- crypt --------------------------------------------------------------
 
+    // A function answers one value for one argument, so the iv is drawn from the key and the text.
     static Object encrypt(Object x) {
-        byte[] iv = new byte[12];
-        ENTROPY.nextBytes(iv);
-        return encryptWith(Arest.at(x, 0), text(Arest.at(x, 1)), iv);
-    }
-
-    // a text under the key with the iv given, as one text atom: base64 of iv (12) || tag (16) || ciphertext
-    static String encryptWith(Object key, String text, byte[] iv) {
+        Object key = Arest.at(x, 0);
+        byte[] plain = text(Arest.at(x, 1)).getBytes(StandardCharsets.UTF_8);
         try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(sha256(("iv " + text(key)).getBytes(StandardCharsets.UTF_8)), "HmacSHA256"));
+            byte[] iv = java.util.Arrays.copyOf(mac.doFinal(plain), 12);
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.ENCRYPT_MODE, aesKey(key), new GCMParameterSpec(128, iv));
-            byte[] sealed = c.doFinal(text.getBytes(StandardCharsets.UTF_8));
+            byte[] sealed = c.doFinal(plain);
             // the platform answers ciphertext || tag; the atom carries iv || tag || ciphertext
             int body = sealed.length - 16;
             byte[] out = new byte[12 + sealed.length];
@@ -837,15 +838,7 @@ public final class Registrations {
         String key = masterKey();
         if (!present(key))
             throw new RuntimeException("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
-        String plain = new String(all, off, len, StandardCharsets.UTF_8);
-        try {
-            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(sha256(("iv " + key).getBytes(StandardCharsets.UTF_8)), "HmacSHA256"));
-            byte[] iv = java.util.Arrays.copyOf(mac.doFinal(plain.getBytes(StandardCharsets.UTF_8)), 12);
-            return encryptWith(key, plain, iv);
-        } catch (java.security.GeneralSecurityException e) {
-            throw new RuntimeException("env:seal: " + e.getClass().getSimpleName());
-        }
+        return encrypt(new Object[] { key, new String(all, off, len, StandardCharsets.UTF_8) });
     }
 
     // ---- fetch --------------------------------------------------------------

@@ -29,7 +29,7 @@ let db = null, core = A;
 function serve(database, base, store, evaluator = A) {
   db = database;
   core = evaluator;
-  registrations.register(base, undefined, store, db);
+  registrations.register(base, undefined, store, db, evaluator);
   if (core.bridge) core.bridge();
 }
 

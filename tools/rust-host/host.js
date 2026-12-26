@@ -9,6 +9,7 @@
 // AREST_WASM names the module, by default where cargo writes it.
 "use strict";
 const A = require("../js-runner/arest.js");
+const registrations = require("../js-runner/registrations.js");
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const SPELT = { "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t" };
@@ -39,8 +40,9 @@ function evaluator(module) {
   const arest_host_call = (np, nl, ap, al) => {
     let out;
     try {
-      const f = A.PRIMS.get(text(np >>> 0, nl));
-      if (!f) throw new Error("no registration " + text(np >>> 0, nl));
+      // the key is asked for by the module's own hook:seal, and is no registration that a DEF could apply
+      const name = text(np >>> 0, nl), f = name === "platform:master_key" ? registrations.masterKey : A.PRIMS.get(name);
+      if (!f) throw new Error("no registration " + name);
       out = "V" + write(f(A.readValue(text(ap >>> 0, al))));
     } catch (e) { out = "E" + String(e && e.message); }
     const [p, n] = put(out);

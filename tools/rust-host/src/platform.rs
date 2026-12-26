@@ -24,10 +24,15 @@ fn sha256(b: &[u8]) -> Vec<u8> { use sha2::Digest; sha2::Sha256::digest(b).to_ve
 
 fn err<E: std::fmt::Display>(e: E) -> String { e.to_string() }
 
-// The master key: the environment's, else the AREST_MASTER_KEY line of the .env beside the lambda. Never printed.
+// The master key: the AREST_MASTER_KEY line of the .env in the app's own package (app:package), else the environment's,
+// else that line of the .env beside the lambda. Never printed.
 fn master_key(root: &str) -> Option<String> {
-    if let Ok(v) = std::env::var(KEY) { if !v.is_empty() { return Some(v); } }
-    let p = std::path::Path::new(root).join(".env");
+    let package = if crate::defined("app:package") { ev(&a("app:package"), &q(vec![])).and_then(|p| text(&p)).ok() } else { None };
+    package.and_then(|p| key_in(&p)).or_else(|| std::env::var(KEY).ok().filter(|v| !v.is_empty())).or_else(|| key_in(root))
+}
+
+fn key_in(dir: &str) -> Option<String> {
+    let p = std::path::Path::new(dir).join(".env");
     let t = std::fs::read_to_string(p).ok()?;
     for line in t.lines() {
         let l = line.trim_start();
@@ -80,13 +85,18 @@ fn verify(x: &V) -> R {
     Ok(a(if valid().is_some() { "T" } else { "F" }))
 }
 
-// AES-256-GCM under the SHA-256 of the key's text, one text atom: base64 of iv (12) || tag (16) || ciphertext
+// AES-256-GCM under the SHA-256 of the key's text, one text atom: base64 of iv (12) || tag (16) || ciphertext, the iv
+// drawn from the key and the text, so one text is one ciphertext
 fn encrypt(x: &V) -> R {
-    encrypt_with(&text(&at(x, 0)?)?, text(&at(x, 1)?)?.as_bytes(), random(12)?)
+    sealed(&text(&at(x, 0)?)?, text(&at(x, 1)?)?.as_bytes())
 }
 
-fn encrypt_with(key: &str, plain: &[u8], iv: Vec<u8>) -> R {
+fn sealed(key: &str, plain: &[u8]) -> R {
     use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
+    use hmac::Mac;
+    let mut mac = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&sha256(format!("iv {}", key).as_bytes())).map_err(err)?;
+    mac.update(plain);
+    let iv = mac.finalize().into_bytes()[..12].to_vec();
     let c = Aes256Gcm::new_from_slice(&sha256(key.as_bytes())).map_err(err)?;
     let out = c.encrypt(Nonce::from_slice(&iv), plain).map_err(err)?;
     let (ct, tag) = out.split_at(out.len() - 16);
@@ -124,9 +134,7 @@ fn genkey(x: &V) -> R {
 }
 
 // <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this host's key.
-// Its iv is drawn from the key and the value, so one value seals to one ciphertext.
 fn env_seal(x: &V, key: Option<String>) -> R {
-    use hmac::Mac;
     let p = text(&at(x, 0)?)?;
     let place = |i| text(&at(x, i)?)?.parse::<usize>().map_err(err);
     let (off, len) = (place(1)?, place(2)?);
@@ -136,10 +144,7 @@ fn env_seal(x: &V, key: Option<String>) -> R {
         return Err(format!("env:seal: {} is not as it was compiled from; compile the app again", p));
     }
     let key = key.ok_or_else(|| format!("env:seal: there is no {} to store a value of {} through crypt:encrypt", KEY, p))?;
-    let plain = &all[off..off + len];
-    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(&sha256(format!("iv {}", key).as_bytes())).map_err(err)?;
-    mac.update(plain);
-    encrypt_with(&key, plain, mac.finalize().into_bytes()[..12].to_vec())
+    sealed(&key, &all[off..off + len])
 }
 
 // ---- fetch -------------------------------------------------------------------------------------------

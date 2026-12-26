@@ -40,6 +40,14 @@ DomainConnectsToFederation 'orders.crm' carries Secret Reference '<the token>'.
 
 The compile seals the value with the key in `AREST_MASTER_KEY` and stores only the sealed form. The host opens it with the same key at the moment it sends a request. A host without the key can't use the credential.
 
+A credential that you give to a verb, such as `assert`, is sealed in the same way before anything else is done with it. No answer shows it as you gave it. The metamodel says which object types are stored so, and you can say it of your own:
+
+```forml2
+Object Type 'Secret Reference' is stored through Function 'crypt:encrypt'.
+```
+
+Keep the app's key in the `.env` of its own package, as the line `AREST_MASTER_KEY=<the key>`. The compile and the host look there first, then in their environment, and last in the `.env` of the `arest` checkout. An app that seals nothing needs no key.
+
 The URL is used as written. Nothing checks whether it leads into your own network, so only name services you trust.
 
 ## An object type that lives elsewhere
