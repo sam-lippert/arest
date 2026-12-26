@@ -445,8 +445,8 @@ structure App where
   player of that role (Calls.activations). -/
   calls : List (String × Nat × String) := []
 
-/-- The calls that facts ask for and those that were made (instances.md). -/
-def activated := "PredicateIsActivatedForObjectTypeInstance"
+/-- The calls that are to be made and those that were made (instances.md). -/
+def owed := "PredicateIsOwedForObjectTypeInstance"
 def performed := "PredicateIsPerformedForObjectTypeInstance"
 
 /-- The schema with what is entered of a derived fact type as a fact type of its own (EnteredKept). -/
@@ -940,15 +940,16 @@ def model (A : App) : Form :=
   let applied := Form.iter (rounds A) (.cond (op "null" (.sel 2)) (.prim "id") (applyF A))
   filed (.comp (settleF A) (.comp (.sel 1) (.comp applied first)))
 
-/-- ⟨database, old, now⟩ to the same with the calls that the write's facts ask for, and what follows from them: a fact
-the store did not hold activates, for the player of each role that is a parameter, the Predicate its fact type is
-activated by. -/
+/-- ⟨database, old, now⟩ to the same with the calls that the write's facts ask for, and what follows from them: for a
+fact the store did not hold, the Predicate that its fact type is activated by is owed for the player of each role that
+is a parameter. The call is entered as owed, beside those that a rule concludes. -/
 def callsF (A : App) : Form :=
+  let entered := ((A.enters.find? (·.ft == owed)).map (·.mark)).getD owed
   let kinds := (A.calls.map (·.1)).eraseDups
   let fresh := minusF (pick (bin "member" (.sel 1) (.const (atoms kinds))) (.sel 3)) (.sel 2)
   let asked := catF (A.calls.map fun (k, i, p) =>
-    each (listF [.const (.a activated), .const (.a p), .sel (i + 2)]) (rows k (.sel 4)))
-  let asks := Form.comp (bringF A [activated]) (.comp followedF
+    each (listF [.const (.a entered), .const (.a p), .sel (i + 2)]) (rows k (.sel 4)))
+  let asks := Form.comp (bringF A [owed]) (.comp followedF
     (listF [.sel 1, .sel 2, .sel 3, uniq (appendF (.sel 3) asked)]))
   .comp (.cond (op "null" (.sel 4)) (listF [.sel 1, .sel 2, .sel 3]) asks) (listF [.sel 1, .sel 2, .sel 3, fresh])
 
@@ -1047,8 +1048,8 @@ def changeF (A : App) : Form :=
   let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
   let stands := .cond (.comp (.prim "eq") (.pair (.sel 1) (.const (.a "committed"))))
     (.comp (.prim "not") (.comp (.prim "null") (.sel 5))) (.const F)
-  -- a call that the change says was made is activated no more
-  let called := Form.comp (.alpha (listF [.const (.a activated), .sel 2, .sel 3])) (.comp (typeF performed) (.sel 2))
+  -- a call that the change says was made is owed no more
+  let called := Form.comp (.alpha (listF [.const (.a owed), .sel 2, .sel 3])) (.comp (typeF performed) (.sel 2))
   let change := if A.calls.isEmpty then listF [.sel 1, bothF A (.sel 2), bothF A (.sel 3)] else
     listF [.sel 1, bothF A (.sel 2), bothF A (appendF (.sel 3) called), .const T]
   .cond (.comp (.prim "null") unfit)

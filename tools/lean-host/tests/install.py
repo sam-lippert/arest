@@ -219,6 +219,46 @@ Constraint 'sign-off-by-clerk' has modality of Modality Type 'Alethic'.
         self.assertEqual(sorted(self.facts("ann")[signs]), [["ann", "p1"], ["ann", "p2"]])
         self.write("retract", ["Clerk", "ann"], [signs, "p1"], answer="refused")
 
+    def test_what_is_owed(self):
+        # What an instance has passed, the calls made for it and those asked for again are carried as they were entered:
+        # a store built anew owes the calls the old one owed, and makes none twice.
+        owed, passed, performed = ("PredicateIsOwedForObjectTypeInstance", "ObjectTypeInstanceHasPassedTransition",
+                                   "PredicateIsPerformedForObjectTypeInstance")
+        model = defaults.MODEL + """
+Parcel is sent off.
+Parcel is checked.
+State Machine Definition 'parcel' is for Object Type 'Parcel'.
+Status 'waiting' is initial in State Machine Definition 'parcel'.
+Status 'gone' is terminal in State Machine Definition 'parcel'.
+Transition 'send off' is defined in State Machine Definition 'parcel'.
+Transition 'send off' is from Status 'waiting'.
+Transition 'send off' is to Status 'gone'.
+Transition 'send off' is triggered by Event Type 'Parcel is sent off'.
+Predicate 'tell depot' is performed during Transition 'send off'.
+Fact Type 'Parcel is checked' is activated by Predicate 'weigh parcel'.
+API 'ParcelIsChecked.weigh parcel' accepts Object Type 'Parcel' as parameter.
+"""
+        said, compiled = self.compile(model)
+        self.assertTrue(compiled, said[-1500:])
+        self.write("assert", ["ParcelIsSentOff", "p1"], ["ParcelIsSentOff", "p2"])
+        self.write("assert", *(["ParcelIsChecked", p] for p in ("p1", "p2", "p3")))
+        self.write("assert", [performed, "tell depot", "p2"], [performed, "weigh parcel", "p2"],
+                   [performed, "weigh parcel", "p3"])
+        self.write("retract", ["Parcel", "p3"], ["ParcelIsChecked", "T"])
+        self.write("assert", ["ParcelIsChecked", "p3"])
+        held = lambda: {k: sorted(self.call("query", k)) for k in (owed, passed, performed)}
+        before = held()
+        self.assertEqual(before, {
+            owed: [["tell depot", "p1"], ["weigh parcel", "p1"], ["weigh parcel", "p3"]],
+            passed: [["p1", "send off"], ["p2", "send off"]],
+            performed: [["tell depot", "p2"], ["weigh parcel", "p2"], ["weigh parcel", "p3"]]})
+        self.stop_host()
+        self.install(model + "\nParcel is bulky.\n")
+        self.assertEqual(held(), before)
+        self.stop_host()
+        self.store = self.root / (self._testMethodName + "-anew")
+        self.assertEqual(held(), before)
+
     def test_a_fact_type_that_holds_a_fact(self):
         said, compiled = self.compile(defaults.MODEL + "\nDepot is near Depot.\nDepot 'north' is near Depot 'south'.\n")
         self.assertTrue(compiled, said[-1500:])
