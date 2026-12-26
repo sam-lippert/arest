@@ -146,7 +146,8 @@ class Explain(defaults.Defaults):
                                                      for e in (("ann", "v1"), ("ann", "v2"), ("bob", "v3"))})
         [[tag, events, [[name, facts]]]] = self.explain([WET, "hall"], events=[[TURNED, "bob", "v1"]])
         self.assertEqual((tag, events), ("is inconsistent", [[TURNED, "bob", "v1"]]))
-        self.assertIn("subset", name)
+        self.assertEqual(name, "If some Person turned some Valve then that Person was in some Room where that Valve is "
+                               "in that Room.")
         self.assertEqual(facts, [["PersonWasInRoom", "bob", "v1"]])
         # Nobody was in the shed, so its own valve was not turned. Water from another room takes a second event.
         self.assertEqual(self.explain([WET, "shed"], events=[[TURNED, "ann", "v4"]])[0][0], "is inconsistent")
