@@ -255,6 +255,10 @@ class Moves(unittest.TestCase):
         self.stands("o2", "cancelled", "place", "cancel")
         self.write("assert", [PLACED, "o3"], [REFUNDED, "o3"])
         self.stands("o3", "cancelled", "place", "cancel")
+        # What rules conclude in a write is judged after what the write states, so the review comes first.
+        self.write("assert", [PLACED, "o4"])
+        self.write("assert", [REVIEWED, "o4"], [REFUNDED, "o4"])
+        self.stands("o4", "checked", "place", "check")
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_compile_carries_the_status(self):

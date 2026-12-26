@@ -80,6 +80,8 @@ Transition 'ship' is triggered by Event Type 'Order is settled'.
 
 The write that makes `Order is settled` true is the event. Where the rule reads a status, one step can lead to the next in the same write.
 
+A write can state one trigger and make a rule conclude another. The stated one is taken first, and the concluded one is then judged from the status that the instance has reached.
+
 ## Doing something on a transition
 
 A predicate can be performed during one transition, or in a status, which means during every transition that enters it:

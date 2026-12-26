@@ -5,9 +5,10 @@ import LambdaHost.Admissibility
 /-! # The live step of a machine (AREST, Proposition 2)
 
 A trigger is applied when a write states it, and the current Status is a stored fact. A write moves an instance from the
-Status it holds by the triggers the write brings, in the order of the machine's Transitions (ordered): each takes the
-first of them that leaves that Status, is triggered by the fact type and has every guard met. Where that is the end of a
-machine nested in this one, the same trigger takes it on by the first that leaves it, as often as machines are nested.
+Status it holds by the triggers the write states, in the order of the machine's Transitions (ordered), and then by those
+that rules give (Motion.model): each takes the first Transition that leaves that Status, is triggered by the fact type
+and has every guard met. Where that is the end of a machine nested in this one, the same trigger takes it on by the
+first that leaves it, as often as machines are nested.
 A trigger that finds none moves nothing, then or later, unless it is stated again. So a write reads the Statuses of the
 instances its triggers name and no history of theirs.
 

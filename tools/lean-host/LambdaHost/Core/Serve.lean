@@ -549,13 +549,13 @@ private def keyed (xs : Form) := bin "theta:keyed" (.const (.n 1)) xs
 /-- The fact types that trigger a Transition and that rules give. -/
 def given (A : App) : List String := (eventKeys A.ms).filter (ruleHeads A.S.lv).contains
 
-/-- How often a write's triggers are applied at most: once, and once more for each step whose trigger rules derive
-from a Status or a passage. -/
+/-- How often a write's triggers are applied at most: those it states once, those that rules give once, and once more
+for each step whose trigger rules derive from a Status or a passage. -/
 def rounds (A : App) : Nat :=
   let moving := (given A).filter fun k =>
     let from' := closeOver (upward A.S) [k]
     from'.contains A.cur || from'.contains A.passed
-  1 + ((A.ms.flatMap (·.steps)).filter (moving.contains ·.k)).length
+  (if (given A).isEmpty then 1 else 2) + ((A.ms.flatMap (·.steps)).filter (moving.contains ·.k)).length
 
 /-- ⟨the facts by fact type, triggers⟩ to the instances they move, each with the Status it held, the one it stands in
 now and the Transitions it passed (Moves.moved). -/
@@ -569,16 +569,20 @@ private def makeF (A : App) : Form :=
     (bin "distl" (.sel 1) (.sel 4))) (.sel 2))
   uniq (catF [minusF (.sel 1) (row 2), row 3, steps])
 
-/-- Filed facts to them with the moves of all their triggers, those rules give among them, as facts said together are
-the first write of a store. The triggers rules give once an instance has moved are judged after it. -/
+/-- Filed facts to them with the moves of all their triggers, as facts said together are the first write of a store:
+the triggers said are judged first, and those that rules give once they have moved the instances (model). -/
 def arriveF (A : App) : Form :=
   let closed := Form.comp (.comp (fileModelF A) (closeF A)) (.sel 1)
-  -- ⟨facts, triggers judged, whether an instance moved⟩, with ⟨triggers to judge, the facts' model⟩ after them
-  let asked := Form.comp (listF [.sel 1, .sel 2, minusF (pick triggerF (.sel 3)) (.sel 2), .sel 3])
-    (listF [.sel 1, .sel 2, closed])
+  let said := minusF (pick triggerF (.sel 1)) (.sel 2)
+  -- ⟨facts, triggers judged, whether more may follow⟩, with ⟨triggers to judge, the facts' model, the triggers said⟩
+  -- after them
+  let asked := Form.comp (listF [.sel 1, .sel 2,
+      .cond (op "null" (.sel 4)) (minusF (pick triggerF (.sel 3)) (.sel 2)) (.sel 4), .sel 3, .sel 4])
+    (listF [.sel 1, .sel 2, closed, said])
   let moves := Form.comp (listF [.sel 1, appendF (.sel 2) (.sel 3),
-    .comp (movedF A) (.pair (keyed (.sel 4)) (.sel 3))]) asked
-  let judge := Form.comp (listF [.comp (makeF A) (.pair (.sel 1) (.sel 3)), .sel 2, op "not" (op "null" (.sel 3))]) moves
+    .comp (movedF A) (.pair (keyed (.sel 4)) (.sel 3)), .sel 5]) asked
+  let judge := Form.comp (listF [.comp (makeF A) (.pair (.sel 1) (.sel 3)), .sel 2,
+    op "not" (bin "and" (op "null" (.sel 3)) (op "null" (.sel 4)))]) moves
   let first := Form.comp judge (listF [.prim "id", nilF, .const T])
   let run := Form.comp (.sel 1) (.comp (.iter (rounds A - 1) (.cond (.sel 3) judge (.prim "id"))) first)
   if A.ms.isEmpty then .prim "id" else
@@ -901,24 +905,30 @@ private def bringF (A : App) (kinds : List String := (A.roles.opened.map Prod.fs
         minusF (.sel 2) (.comp (.sel 3) (.sel 1))]) read)))
     asked
 
-/-- Over ⟨⟨database, old, now⟩, triggers, instances whose Status the write states⟩, where there is a trigger: the same
-with the moves made and what follows from them, and the triggers newly derived. -/
+/-- Over ⟨⟨database, old, now⟩, triggers, instances whose Status the write states, triggers to judge after them⟩, where
+there is a trigger: the same with the moves made and what follows from them, and with the triggers to judge next: those
+newly derived, and the later ones that still hold. -/
 private def applyF (A : App) : Form :=
   let ids := Form.comp (Change.callF A.apart "subject ") (.pair (.sel 4) nilF)
-  let flat := listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), .sel 2, .sel 3]
-  -- ⟨database, old, now, triggers, stated⟩
-  let read := Form.comp flat (listF [.comp (standingAtF A ids) flat, .sel 2, .sel 3])
+  let flat := listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .comp (.sel 3) (.sel 1), .sel 2, .sel 3, .sel 4]
+  -- ⟨database, old, now, triggers, stated, later⟩
+  let read := Form.comp flat (listF [.comp (standingAtF A ids) flat, .sel 2, .sel 3, .sel 4])
   let moves := Form.comp (movesF A) (listF [.sel 1, .sel 2, .sel 3,
     .comp (guardsF A) (listF [.sel 1, .sel 2, .sel 3, .sel 4]), .sel 4, .sel 5])
-  let next := Form.comp followedF (listF [.sel 1, .sel 2, .sel 3, .comp (makeF A) (.pair (.sel 3) (.sel 6))])
-  let fresh := if (given A).isEmpty then nilF else minusF (pick givenF (.comp (.sel 3) (.sel 7))) (.sel 3)
-  .comp (.cond (op "null" (.sel 6)) (listF [listF [.sel 1, .sel 2, .sel 3], nilF, .sel 5])
-      (.comp (listF [.sel 7, fresh, .sel 5]) (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, next])))
-    (.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, moves]) read)
+  let next := Form.comp followedF (listF [.sel 1, .sel 2, .sel 3, .comp (makeF A) (.pair (.sel 3) (.sel 7))])
+  let after := Form.comp (.sel 3) (.sel 8)
+  let judge := if (given A).isEmpty then nilF else
+    appendF (minusF (pick givenF after) (.sel 3)) (minusF (.sel 6) (minusF (.sel 6) after))
+  .comp (.cond (op "null" (.sel 7)) (listF [listF [.sel 1, .sel 2, .sel 3], .sel 6, .sel 5, nilF])
+      (.comp (listF [.sel 8, judge, .sel 5, nilF])
+        (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, .sel 7, next])))
+    (.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, .sel 6, moves]) read)
 
 /-- ⟨database, old, additions, withdrawals⟩ to ⟨database, old, now⟩. A write that brings no trigger follows its edit
-once and reads nothing of a machine. Where the additions state the Status of an instance, as those carried from
-another store do, it takes the place of the one held, and no trigger among them arrives anew. -/
+once and reads nothing of a machine. The triggers that it states are judged first: what rules conclude from an event
+comes after it, so a trigger they give is judged where the event has left the instance, if it still holds. Where the
+additions state the Status of an instance, as those carried from another store do, it takes the place of the one held,
+and no trigger among them arrives anew. -/
 def model (A : App) : Form :=
   let follow (base : Form) := Form.comp followedF (listF [.sel 1, .sel 2, .sel 2, base])
   let filed := Form.comp (bringF A)
@@ -936,7 +946,8 @@ def model (A : App) : Form :=
   let started := Form.comp (listF [filed (follow placed), .sel 4, .sel 5, .sel 2]) brought
   let derived := if (given A).isEmpty then nilF else
     minusF (pick givenF (.comp (.sel 3) (.sel 1))) (appendF (.sel 4) (.sel 2))
-  let first := Form.comp (listF [.sel 1, appendF (.sel 2) derived, .sel 3]) started
+  let first := Form.comp (.cond (op "null" (.sel 2)) (listF [.sel 1, .sel 4, .sel 3, nilF]) (.prim "id"))
+    (.comp (listF [.sel 1, .sel 2, .sel 3, derived]) started)
   let applied := Form.iter (rounds A) (.cond (op "null" (.sel 2)) (.prim "id") (applyF A))
   filed (.comp (settleF A) (.comp (.sel 1) (.comp applied first)))
 
