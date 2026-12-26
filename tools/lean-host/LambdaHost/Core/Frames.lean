@@ -260,19 +260,22 @@ private def width (i : Nat) : Form :=
   .comp (.cond (binary "gt" (.prim "id") (num 32)) (.prim "id") (num 32))
     (.comp (.prim "cn:atoi") (.comp (.prim "system:numtext") (atF 2 (atF i (.sel 2)))))
 
+/-- Whether a screen starts with the resource: it is given as its own parent. -/
+private def first : Form := binary "eq" (.comp (value 3) (.sel 4)) (.comp (value 3) (.sel 1))
+
 /-- Over ⟨current resource, widths, registered, parent resource⟩. A wide
 screen keeps the parent visible. On a single pane BackLink serves that role. -/
 private def panes (profile : Layout.Profile) : Form :=
   let place := placeWith profile
   let screen (i : Nat) (resource rows : Form) := Form.comp place
     (listF [width i, .comp (value 3) resource, rows])
-  let root := isEmpty (.comp (value 3) (.sel 1))
   let intro := Form.comp place (listF [width 2, empty,
-    listF [content (text "Choose a collection to see its entries.")]])
+    listF [content (.cond (isEmpty (.comp (value 3) (.sel 1))) (text "Choose a collection to see its entries.")
+      (text "Choose an entry to see what it holds."))]])
   let current := Form.comp controls (.sel 1)
   let master := prop "master" (screen 1 (.sel 1) current)
   .cond (isEmpty (.comp (.prim "tl") (.sel 2))) (listF [master])
-    (.cond root (listF [master, prop "detail" intro])
+    (.cond first (listF [master, prop "detail" intro])
       (listF [prop "master" (screen 1 (.sel 4) parentControls), prop "detail" (screen 2 (.sel 1) current)]))
 
 /-- Return each control kind the platform cannot draw. Include the alert,
@@ -383,9 +386,13 @@ def tabs : Form :=
 
 def frameWith (plan : SurfacePlan.Plan) : Form :=
   let path := Form.comp (value 3) (.sel 1)
-  let master := prop "master" (.comp trail path)
-  let split := listF [prop "master" (.comp trail (.comp (value 3) (.sel 4))),
-    prop "detail" (.cond (isEmpty path) empty (listF [path]))]
+  -- A tab has a stack of its own, which begins at its list and not at the root.
+  let stack := fun (p : Form) => Form.cond (.cond (isEmpty p) (.const F)
+      (binary "member" (listF [atF 1 p]) (.comp (.alpha (.sel 2)) (.sel 6))))
+    (.comp (.prim "tl") (.comp trail p)) (.comp trail p)
+  let master := prop "master" (stack path)
+  let split := listF [prop "master" (stack (.comp (value 3) (.sel 4))),
+    prop "detail" (.cond first empty (listF [path]))]
   let stacks := Form.cond (isEmpty (.comp (.prim "tl") (.sel 2))) (listF [master]) split
   let error := binary "eq" (.comp (value 2) (.sel 1)) (text "error")
   let alert := Form.cond error (prop "alert" (listF [prop "Title" (text "Resource unavailable"),
@@ -404,20 +411,24 @@ def openedAt : Form :=
   .cond (binary "gt" (.comp (.prim "length") (.sel 3)) (num 6)) (.cond (isEmpty (argF 7)) (text "") (argF 7)) (text "")
 
 def resourcesWith (singleOnly : Bool) : Form :=
-  let path := Form.cond (binary "eq" (argF 2) (listF [empty])) empty (argF 2)
-  let read (p : Form) := Form.comp (.prim "verb:resource") (listF [dbF, .sel 2, listF [p, openedAt]])
-  let widths := if singleOnly then listF [atF 1 (argF 3)] else argF 3
-  let single := isEmpty (.comp (.prim "tl") widths)
-  let above := Form.cond single empty (.cond (isEmpty path) empty (read (parent path)))
-  -- Share the root result between the two panes.
-  let receipt := Form.cond (binary "gt" (.prim "length") (num 3)) (.sel 4) empty
   let lists := Form.cond (binary "member" (text "render:tabitem") (argF 4))
     (.comp (.prim "app:lists") (listF [dbF, .sel 2, listF [empty, openedAt]])) empty
+  -- ⟨the call, those lists⟩: where tabs are drawn, the first of them is open at the start.
+  let ofCall := fun (f : Form) => Form.comp f (.sel 1)
+  let given := Form.cond (binary "eq" (ofCall (argF 2)) (listF [empty])) empty (ofCall (argF 2))
+  let path := Form.cond (isEmpty given) (.cond (isEmpty (.sel 2)) empty (atF 2 (atF 1 (.sel 2)))) given
+  let read (p : Form) := Form.comp (.prim "verb:resource") (listF [ofCall dbF, atF 2 (.sel 1), listF [p, ofCall openedAt]])
+  let widths := if singleOnly then listF [ofCall (atF 1 (argF 3))] else ofCall (argF 3)
+  let single := isEmpty (.comp (.prim "tl") widths)
+  let starts := Form.cond (isEmpty path) (.const T) (binary "member" path (.comp (.alpha (.sel 2)) (.sel 2)))
+  let above := Form.cond single empty (.cond starts empty (read (parent path)))
+  -- Share the root result between the two panes.
+  let receipt := Form.cond (binary "gt" (ofCall (.prim "length")) (num 3)) (atF 4 (.sel 1)) empty
   .comp (listF [.sel 1, .sel 2, .sel 3, .cond (isEmpty (.sel 4)) (.sel 1) (.sel 4), .sel 5, .sel 6])
     -- Only the host can supply the already authorized post-submit
     -- projection. Client arguments are nested under operand three.
-    (listF [.cond (binary "gt" (.prim "length") (num 4)) (.sel 5) (read path),
-      widths, argF 4, above, receipt, lists])
+    (.comp (listF [.cond (binary "gt" (ofCall (.prim "length")) (num 4)) (atF 5 (.sel 1)) (read path),
+      widths, ofCall (argF 4), above, receipt, .sel 2]) (.pair (.prim "id") lists))
 
 def resources := resourcesWith false
 
@@ -425,7 +436,7 @@ end Frames
 
 /-- navigate [stacks, address, widths, registered, defaults, from, app?]
 returns [stacks, style, panes, unpaired, alert] for the addressed resource.
-What the App lists is on its root, and is the tabs of a platform that has them.
+What the App lists is on its root, and is the tabs of a platform that has them, the first of them open at the start.
 An internal fourth operand carries a submit outcome, separate from the
 client's arguments. The shared renderer pairs the alert with the frame. -/
 def navigateF : Form := .comp Frames.frame Frames.resources

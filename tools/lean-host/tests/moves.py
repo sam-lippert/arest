@@ -201,9 +201,20 @@ class Moves(unittest.TestCase):
             panes = dict(self.call("navigate", [], path, [["master", 400]], controls.split(), [], [], "desk")[2])
             return [(p["Title"], p["NavigationLink"], p.get("Selected")) for kind, p in
                     ((row[0], dict(row[-1])) for row in panes.get("tabs", [])) if kind == "tabitem"]
-        for path, marked in ([], None), (["Batch"], "Batch"), (["SealedBatch"], "Sealed Batch"), (["Ticket"], None):
+        for path, marked in ([], "Batch"), (["Batch"], "Batch"), (["SealedBatch"], "Sealed Batch"), (["Ticket"], None):
             self.assertEqual(tabs(path), [(n, a, "true" if n == marked else None) for n, a in lists])
         self.assertEqual(tabs([], "render:listview"), [])
+
+        # A tab has a stack of its own, which begins at its list, on one pane and on two.
+        def stacks(path, *widths):
+            answer = self.call("navigate", [], path, [[w, 400] for w in widths], ["render:tabitem"], [], [], "desk")
+            return answer[0]
+        batch = [["Batch"], ["Batch", "b1"]]
+        self.write("assert", ["BatchIsHeavy", "b1"])
+        self.assertEqual(stacks([], "master"), [["master", batch[:1]]])
+        self.assertEqual(stacks(batch[1], "master"), [["master", batch]])
+        self.assertEqual(stacks([], "master", "detail"), [["master", batch[:1]], ["detail", []]])
+        self.assertEqual(stacks(batch[1], "master", "detail"), [["master", batch[:1]], ["detail", batch[1:]]])
 
     def test_a_list_leads_to_its_parts(self):
         kind = "ObjectTypeInstanceIsInstanceOfObjectType"
