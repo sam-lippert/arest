@@ -89,40 +89,52 @@ def dutyPath (c : String) := c ++ ".path"
 def dutySubset (c : String) := c ++ ".subset"
 def dutySuperset (c : String) := c ++ ".superset"
 
+/-- The name of each constraint of the deontic schema D, after the fact type it is of, in the order the facts say
+them. -/
+def dutyNames (D : CSchema) : List String := Id.run do
+  let mut seen : Counts := {}
+  let mut out := #[]
+  for owner in D.ucs.map Prod.fst ++ D.mcs.map (·.2.1) ++ D.tests.map testOwner ++ D.xucs.map (·.head) ++
+      D.subs.map (·.1.head) do
+    let (c, counted) := seen.next owner ".duty."
+    seen := counted
+    out := out.push c
+  return out.toList
+
 /-- The facts that say the deontic schema D, its constraints occurring from the ordinal first on. -/
 def dutyFacts (s : Schema) (D : CSchema) (first : Nat) : Except String (List Fact) := do
   let mut rows : Array Fact := #[]
   let mut n := first
-  let mut seen : Counts := {}
+  let mut names := dutyNames D
   let rolesOf := fun (k : String) => ((s.fts.find? (·.name == k)).map (·.roles.map Prod.fst)).getD []
   let read := fun (rs : List Join.JRule) => (rs.flatMap fun r => r.legs.flatMap fun l => rolesOf l.ft).eraseDups
   let say := fun (c kind : String) (roles : List String) =>
     [(classified, [c, kind]), (modality, [c, "Deontic"])] ++ roles.map (fun r => (spans, [c, r])) ++ numbering c roles
   for (k, ks) in D.ucs do
     let some roles := ks.mapM fun j => (rolesOf k)[j]? | throw s!"unknown uniqueness obligation on {k}"
-    let (c, counted) := seen.next k ".duty."
-    seen := counted
+    let c :: more := names | break
+    names := more
     rows := rows.push (occurs, [c, toString n]) ++ (say c "UC" roles).toArray
     n := n + 1
   for (_, k, j) in D.mcs do
     let some role := (rolesOf k)[j]? | throw s!"unknown mandatory obligation of {k}"
-    let (c, counted) := seen.next k ".duty."
-    seen := counted
+    let c :: more := names | break
+    names := more
     rows := rows.push (occurs, [c, toString n]) ++ (say c "MC" [role]).toArray
     n := n + 1
   for t in D.tests do
-    let (c, counted) := seen.next (testOwner t) ".duty."
-    seen := counted
+    let c :: more := names | break
+    names := more
     rows := rows ++ (say c "DF_pop" (read [t])).toArray ++ (pathFacts (dutyPath c) n "prohibition" t).toArray
     n := n + 1
   for x in D.xucs do
-    let (c, counted) := seen.next x.head ".duty."
-    seen := counted
+    let c :: more := names | break
+    names := more
     rows := rows ++ (say c "UC" (read [x])).toArray ++ (pathFacts (dutyPath c) n "external uniqueness" x).toArray
     n := n + 1
   for (a, b) in D.subs do
-    let (c, counted) := seen.next a.head ".duty."
-    seen := counted
+    let c :: more := names | break
+    names := more
     rows := rows ++ (say c "SS" (read [a, b])).toArray ++ (pathFacts (dutySubset c) n "subset" a).toArray ++
       (pathFacts (dutySuperset c) (n + 1) "superset" b).toArray
     n := n + 2

@@ -672,6 +672,14 @@ class Defaults(unittest.TestCase):
         self.assertEqual(warned("retract", ["Depot", "north"], [posts, "Closed"]), [])
         self.assertEqual(warned("assert", [AT, "p2", "east"]), ["It is obligatory that each Depot posts some Notice."])
         self.assertEqual(warned("assert", [posts, "east", "Open"]), [])
+        # Its sentence is the text of each, so that one no Predicate decides can be judged.
+        text = dict(self.call("query", "ConstraintHasText"))
+        self.assertEqual([text.get(k) for k in (f"{posts}.duty.1", f"{posts}.duty.2", "LetterBreaksStyleRule.duty.1")], [
+            "It is obligatory that each Depot posts at most one Notice.", "It is obligatory that each Depot posts some Notice.",
+            "It is forbidden that some Letter breaks some Style Rule."])
+        judged = [k for k, modality in self.call("query", "ConstraintHasModalityOfModalityType") if modality == "Deontic"]
+        self.assertEqual([k for k in judged if k not in text], [])
+        self.assertIn([f"{posts}.duty.1"], self.call("query", "ConstraintIsSemantic"))
 
     def test_last_entered_fact(self):
         self.write("assert", [AT, "p1", "south"], [AT, "p2", "south"], [BY, "p2", "green"], [AT, "p3", "south"])

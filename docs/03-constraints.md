@@ -19,6 +19,8 @@ It is forbidden that some Order is returned.
 
 Use the first for what can't be otherwise, and the second for rules that people sometimes break. Any constraint below can be said after `It is obligatory that`.
 
+The sentence of a deontic constraint is also stored as its text, in `Constraint has Text`. A rule can read it, for example to list what a reviewer has to check.
+
 ## Uniqueness and mandatory roles
 
 ```forml2

@@ -2770,7 +2770,20 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           (Core.subtypePairs objs.toList).eraseDups.map
             (fun (a, b) => .fact subR [" ".intercalate a, " ".intercalate b]) ++
           (Core.Bootstrap.kindFacts objs.toList).map fun f => .fact kindR f.2)
-    let bootFacts := (boot.map (·.facts)).getD []
+    -- what each obligation gives of the constraints that warn, with its tests over typed instances
+    let owed := said.toList.flatMap fun (s, o) => (Core.obliged o).map (s, ·)
+    let owing := (owed.map Prod.fst).zip (Core.Bootstrap.withFiled objs.toList (dsch, sh)
+      (owed.map fun (_, x) => (x, oneOb x)))
+    -- what each sentence gives of the constraints that refuse a write, and of those that warn, for a violation to be
+    -- answered with the sentence
+    let told := fun (s : String) => String.ofList (s.toList.dropWhile fun c => c == '*' || c == '+' || c == ' ') ++ "."
+    let refusing := (Core.Bootstrap.withFiled objs.toList (parsed, sh) ((claimed.map Prod.snd).zip given)).zip
+      (claimed.map fun (s, _) => told s) ++ (Core.Bootstrap.withImplied objs.toList (parsed, sh)).map fun (c, o) =>
+        (c, Core.Join.sentenceText (Verbalization.verbalize o))
+    let warning := owing.map (fun (s, d) => (d, told s)) ++ refusing
+    let playerOf : String → Nat → String := fun ft k =>
+      (((fts.find? (·.1 == ft)).bind (·.2[k]?)).map (" ".intercalate ·)).getD "object"
+    let bootFacts := (boot.map fun b => b.facts ++ Core.Serve.dutyTexts dsch playerOf warning).getD []
     let reflRead := (reflect.filterMap readFact).map Prod.fst ++ bootFacts
     IO.println s!"the schema's own facts: {reflect.length + bootFacts.length}, read: {reflRead.length}"
     -- each role an entity type plays filed under that type and each of its supertypes (Core.Serve.Filing), where the
@@ -2890,8 +2903,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "plays" pl.roles.length
     -- how synthesize speaks and checks an entity: each fact type's reading as it is said, the deontic schema, and
     -- each obligation no constraint states, by the nouns it names
-    let playerOf : String → Nat → String := fun ft k =>
-      (((fts.find? (·.1 == ft)).bind (·.2[k]?)).map (" ".intercalate ·)).getD "object"
     let rd := if let some b := boot then Core.Publication.speech b.model
       else Id.run do
       let mut seen : Std.HashSet Verbalization.BReading := {}
@@ -2907,21 +2918,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         i := i + 1
       return out.toList
     if timed then stamp "speech" rd.length
-    -- what each obligation gives of the constraints that warn, with its tests over typed instances: one that gives
-    -- none is for a judgment
-    let owed := said.toList.flatMap fun (s, o) => (Core.obliged o).map (s, ·)
-    let owing := (owed.map Prod.fst).zip (Core.Bootstrap.withFiled objs.toList (dsch, sh)
-      (owed.map fun (_, x) => (x, oneOb x)))
+    -- an obligation that gives none of the constraints that warn is for a judgment
     let judged := owing.filterMap fun (s, d) => if Core.Contribution.gives d then none else some s
     let named := nounsSaid (Std.HashSet.ofList nouns) (nouns.foldl (fun m n => max m n.length) 0)
     let ob := judged.flatMap fun s => (named s).map (·, s)
-    -- what each sentence gives of the constraints that refuse a write, and of those that warn, for a violation to be
-    -- answered with the sentence
-    let told := fun (s : String) => String.ofList (s.toList.dropWhile fun c => c == '*' || c == '+' || c == ' ') ++ "."
-    let refusing := (Core.Bootstrap.withFiled objs.toList (parsed, sh) ((claimed.map Prod.snd).zip given)).zip
-      (claimed.map fun (s, _) => told s) ++ (Core.Bootstrap.withImplied objs.toList (parsed, sh)).map fun (c, o) =>
-        (c, Core.Join.sentenceText (Verbalization.verbalize o))
-    let warning := owing.map (fun (s, d) => (d, told s)) ++ refusing
     let ns := Core.Serve.tnames sch playerOf refusing
     let says : Core.Serve.Says :=
       { rd := rd, D := dsch, dns := Core.Serve.tnames dsch playerOf warning "deontic ", ob := ob }

@@ -58,15 +58,26 @@ def givesAll (S s : CSchema) : Bool :=
   s.ucs.all S.ucs.contains && s.mcs.all S.mcs.contains && s.tests.all S.tests.contains &&
     s.xucs.all S.xucs.contains && s.subs.all S.subs.contains
 
-/-- Each constraint's name in vnames' order: the sentence that says it, since a violation is answered with the canonical
-reading of its constraint (Definition 5), given what each sentence gives; the first where several say it, and where none
-does its name by its roles (vnames) after a prefix. -/
-def tnames (S : CSchema) (player : String → Nat → String) (sayings : List (CSchema × String)) (untold : String := "") :
-    List String :=
-  let ix : Std.HashMap String (List (CSchema × String)) := sayings.foldr (fun g m =>
+/-- Each constraint's name in vnames' order with the sentence that says it, by what each sentence gives: the first where
+several say it. -/
+def saidBy (S : CSchema) (player : String → Nat → String) (sentences : List (CSchema × String)) :
+    List (String × Option String) :=
+  let ix : Std.HashMap String (List (CSchema × String)) := sentences.foldr (fun g m =>
     (vnames g.1 player).foldl (fun m n => m.insert n (g :: m.getD n [])) m) {}
   (singles S).flatMap fun s => (vnames s player).map fun n =>
-    (((ix.getD n []).find? fun g => givesAll g.1 s).map (·.2)).getD (untold ++ n)
+    (n, ((ix.getD n []).find? fun g => givesAll g.1 s).map (·.2))
+
+/-- What a violation of each constraint is answered with, in vnames' order: the sentence that says it, the canonical
+reading of its constraint (Definition 5), and where none does its name by its roles (vnames) after a prefix. -/
+def tnames (S : CSchema) (player : String → Nat → String) (sentences : List (CSchema × String))
+    (untold : String := "") : List String :=
+  (saidBy S player sentences).map fun (n, s) => s.getD (untold ++ n)
+
+/-- The Text of each constraint of the deontic schema D, the sentence that says it. The judge of a draft reads it, and a
+constraint that no Predicate decides is judged by its Text (Constraint is semantic, metamodel/core.md). -/
+def dutyTexts (D : CSchema) (player : String → Nat → String) (sentences : List (CSchema × String)) : List Fact :=
+  ((Bootstrap.dutyNames D).zip (saidBy D player sentences)).filterMap fun (c, _, s) =>
+    s.map fun t => ("ConstraintHasText", [c, t])
 
 /-- What each constraint of a schema finds, in vnames' order, as it is told: the violations of a uniqueness constraint
 are pairs of rows, each pair both ways round, and it is told by the rows, each once. -/
