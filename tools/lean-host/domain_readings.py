@@ -15,6 +15,7 @@ import uuid
 
 HOST = Path(__file__).resolve().parent
 METAMODEL = HOST.parent.parent / "metamodel"
+DEFINITION = re.compile(r"[*+]+ Each (.+?) is an? (.+?) that ")
 
 
 def declarations(folder):
@@ -30,8 +31,15 @@ def declarations(folder):
                 continue
             if fenced or not original.strip() or original.lstrip().startswith("#"):
                 continue
-            for r in original.strip(" .+*\t").split(" / "):
-                result.setdefault(r, []).append((path.name, line, original.strip()))
+            said = original.strip()
+            for r in said.strip(" .+*\t").split(" / "):
+                result.setdefault(r, []).append((path.name, line, said))
+            # The first definition of a subtype declares the fact type of its members, and an acyclic ring
+            # constraint the one of the pairs its facts lead between.
+            if defined := DEFINITION.match(said):
+                result.setdefault(f"{defined[2]} is {defined[1]}", [(path.name, line, said)])
+            elif said.endswith(" is acyclic."):
+                result.setdefault(f"{said.removesuffix(' is acyclic.')} via traversals", [(path.name, line, said)])
     return result
 
 

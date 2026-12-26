@@ -42,11 +42,14 @@ def structureKeys : List Entry :=
    (Bootstrap.textOf, ["Reading", "Text"], "Reading has Text"),
    (Bootstrap.uses, ["Reading", "Predicate"], "Reading is used by Predicate"),
    (Bootstrap.sub, ["Object Type", "Object Type"], "Object Type is subtype of Object Type"),
+   (Bootstrap.descends, ["Object Type", "Object Type"], "Object Type descends from Object Type"),
    (Bootstrap.absorption, ["Fact Type", "Assimilation Absorption Choice"], "Fact Type has Assimilation Absorption Choice"),
    (Bootstrap.preferred, ["Subtype Fact"], "Subtype Fact provides preferred identifier"),
    (Bootstrap.refMode, ["Entity Type", "Reference Mode"], "Entity Type has Reference Mode"),
    (Bootstrap.independent, ["Object Type"], "Object Type is independent"),
    (Bootstrap.objectKind, ["Object Type", "Object Kind"], "Object Type is of Object Kind"),
+   ("ObjectTypeIsDeclaredOpenWorld", ["Object Type"], "Object Type is declared open-world"),
+   ("ConstraintHasText", ["Constraint", "Text"], "Constraint has Text"),
    (Bootstrap.impliesMandatory, ["Object Type", "Constraint"], "Object Type implies mandatory Constraint"),
    (Bootstrap.assertedAt, ["Fact Type", "Declaration Order"], "Fact Type is asserted at Declaration Order")]
 
@@ -141,10 +144,13 @@ def accessKeys : List Entry :=
 
 /-- FieldDesign and SurfacePlan use the conceptual type for the portable
 value representation and the format for refinements. A format can supply
-its own JSON format independently of the underlying type. -/
+its own JSON format independently of the underlying type. TableView names
+the SQL type of a column by it. -/
 def fieldKeys : List Entry :=
   [("ObjectTypeHasConceptualDataType", ["Object Type", "Conceptual Data Type"],
     "Object Type has Conceptual Data Type"),
+   ("ConceptualDataTypeHasAbstractSQLType", ["Conceptual Data Type", "Abstract SQL Type"],
+    "Conceptual Data Type has Abstract SQL Type"),
    ("ObjectTypeHasFormat", ["Object Type", "Format"], "Object Type has Format"),
    ("FormatIsBuiltOnConceptualDataType", ["Format", "Conceptual Data Type"],
     "Format is built on Conceptual Data Type"),
@@ -271,7 +277,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 143
+#guard required.length == 147
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 
