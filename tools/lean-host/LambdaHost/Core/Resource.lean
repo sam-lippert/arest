@@ -12,10 +12,20 @@ namespace Resource
 
 private def literal (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
 
+/-- The link from an item to the other page of the same entity, where a type and
+a supertype have a table each and both hold a row of it. -/
+def alike (m : Bootstrap.Mapping) : List (String × String) :=
+  let paged := Bootstrap.items m.tables
+  let tables := m.kinds.map fun (a, b) => (String.join (m.top a), String.join (m.top b))
+  let pairs := tables.filter fun (s, t) => s != t && paged.contains s && paged.contains t
+  let both := (pairs ++ pairs.map Prod.swap).eraseDups
+  both.map fun (s, t) =>
+    (s, s!"SELECT '', '3', {literal t}, ?1 WHERE EXISTS (SELECT 1 FROM {Sql.quote t} WHERE {Sql.quote t} = ?1)")
+
 /-- What the routes' SQL shares, computed once for the whole map: each fact
 type's conceptual name by the name of its pages, the link from an item to each,
-by the table of the type its pages begin with, and the fact types read from
-another role. -/
+by the table of the type its pages begin with, and to its other pages, and the
+fact types read from another role. -/
 structure Shared where
   own : Std.HashMap String String
   links : List (String × String)
@@ -26,7 +36,7 @@ def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared 
   let ts := m.turned fts
   { own := .ofList (fs.map (fun (k, _) => (m.own k, k)) ++ ts.map fun c => (c.name, c.fact))
     turned := .ofList (ts.map fun c => (c.name, c))
-    links := ((ts.filter (!·.columns.isEmpty)).map fun c =>
+    links := alike m ++ ((ts.filter (!·.columns.isEmpty)).map fun c =>
       (c.player, s!"SELECT '', '3', {literal c.name}, ?1 WHERE EXISTS ({c.witness})")) ++
      fs.filterMap fun (k, ns) => do
       let n ← ns.head?

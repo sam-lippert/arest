@@ -60,6 +60,11 @@ App 'desk' displays Object Type 'Sealed Batch'.
 App 'desk' displays Object Type 'Ticket'.
 Batch(.Name) is an entity type.
 Sealed Batch is a subtype of Batch.
+Foreign Batch is a subtype of Batch.
+Fact Type 'ForeignBatchIsASubtypeOfBatch' has Assimilation Absorption Choice 'Separate'.
+Customs Code is a value type.
+Foreign Batch has Customs Code.
+  Each Foreign Batch has at most one Customs Code.
 Batch is heavy.
 Batch is sorted.
 Ticket is in Batch.
@@ -208,12 +213,18 @@ class Moves(unittest.TestCase):
         entries = [[b, ["Batch", b]] for b in ("b1", "b2", "b3")]
         whole, sealed = ["Batch", ["Batch"]], ["Sealed Batch", ["SealedBatch"]]
         heavy, sorted_ = ["Batch is heavy", ["BatchIsHeavy"]], ["Batch is sorted", ["BatchIsSorted"]]
-        self.assertEqual(page("Batch"), (entries, [heavy, sorted_, sealed]))
+        foreign = ["Foreign Batch", ["ForeignBatch"]]
+        self.assertEqual(page("Batch"), (entries, [heavy, sorted_, foreign, sealed]))
         # A part leads back to the list. It holds entries of it, each at its own address, which leads to the lists it is in.
         self.assertEqual(page("BatchIsSorted"), (entries[1:], [whole]))
         self.assertEqual(page("SealedBatch"), (entries[2:], [whole]))
         self.assertEqual(page("Batch", "b1")[1], [whole, heavy])
         self.assertEqual(page("Batch", "b2")[1], [whole, sorted_])
+        # A subtype with a table of its own has a page of its own for an entry, and each of the two leads to the other.
+        self.write("assert", ["BatchIsHeavy", "b4"], ["ForeignBatchHasCustomsCode", "b4", "7208"])
+        self.assertEqual(page("ForeignBatch"), ([["b4", ["ForeignBatch", "b4"]]], [whole]))
+        self.assertEqual(page("ForeignBatch", "b4"), ([["Batch", ["Batch", "b4"]]], [foreign]))
+        self.assertEqual(page("Batch", "b4"), ([["ForeignBatch", ["ForeignBatch", "b4"]]], [whole, heavy]))
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_guard_met_later_moves_nothing(self):

@@ -25,6 +25,8 @@ An object type has a collection if something is recorded about it. One of which 
 
 A unary fact type divides a collection: some orders are paid, and the others aren't. So does a subtype. Each has a page that is the collection held to those entries, such as `/OrderIsPaid`. The collection links to it, and so does each order that is paid.
 
+A subtype can also be stored in a table of its own, beside its supertype's. An entity of it then has a page for each, and the two link to each other.
+
 The answers leave out what the caller isn't authorized to see or do. An entity whose facts have been taken back offers nothing.
 
 ## The hierarchy of the object types

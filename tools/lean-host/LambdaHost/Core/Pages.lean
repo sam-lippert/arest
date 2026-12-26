@@ -98,15 +98,17 @@ def Mapping.turned (m : Mapping) (fts : List (String × List Words)) : List Turn
 def Mapping.pages (m : Mapping) (fts : List (String × List Words)) : Tables :=
   m.tables ++ (m.turned fts).map fun c => (c.name, c.columns, c.columns)
 
+/-- The declared subtype pairs but those below the type that every instance is of, which divide nothing. -/
+def Mapping.kinds (m : Mapping) : List (Words × Words) := m.links.filter (·.2 != Join.instanceNoun)
+
 /-- What an object type's list is divided into, ⟨its page, the unary fact type or the subtype, the page of that⟩: each
-unary fact type that the type plays and each subtype right below it that the map files in a supertype's table. An object
-type is listed under its own name. -/
+unary fact type that the type plays and each subtype right below it. An object type is listed under its own name. -/
 def Mapping.branches (m : Mapping) (fts : List (String × List Words)) : List (String × String × String) :=
   let paged := Std.HashSet.ofList ((m.pages fts).map Prod.fst)
   (fts.filterMap fun (k, ns) =>
     if ns.length == 1 && paged.contains (m.own k) then some (String.join (ns.getD 0 []), k, m.own k) else none) ++
-  m.links.filterMap fun (a, b) =>
-    if String.join a != String.join (m.top a) && paged.contains (String.join a) && paged.contains (String.join b) then
+  m.kinds.filterMap fun (a, b) =>
+    if paged.contains (String.join a) && paged.contains (String.join b) then
       some (String.join b, " ".intercalate a, String.join a) else none
 
 /-- Every role that an instance with a page plays in a fact type the map stores leads somewhere: the map reads the
