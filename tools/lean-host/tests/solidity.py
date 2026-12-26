@@ -42,16 +42,7 @@ class Solidity(unittest.TestCase):
         return json.loads(out.stdout).rstrip("\n")
 
     def test_contract(self):
-        """Every part but those of the deontic uniqueness, which is the next case."""
-        expected = re.sub(r"\n[^\n]*(?:orderHasNote|event OrderHasNote|event Violation)[^\n]*;", "",
-                          re.sub(r"\n\n    function assertOrderHasNote.*?\n    }", "", text(CONTRACTS / "src/Generated.sol"),
-                                 flags=re.S))
-        self.assertNotIn("Note", expected)
-        self.assertEqual(self.ask("solidity", "Order"), expected)
-
-    @unittest.expectedFailure
-    def test_deontic(self):
-        """The core judges a deontic uniqueness but doesn't declare it as a fact, so the generator can't read it."""
+        """The contract of contracts/src, whose suite runs it: the deontic uniqueness reports a second note and keeps it."""
         self.assertEqual(self.ask("solidity", "Order"), text(CONTRACTS / "src/Generated.sol"))
 
     def test_deploy(self):
