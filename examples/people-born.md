@@ -1,6 +1,6 @@
-# The people of section 2.2, each with a year of birth
+# The people of Halpin 2001, section 2.2, each with a year of birth
 
-Domain 'people' has Description 'Halpin and Morgan, section 2.2.'.
+Domain 'people' has Description 'Halpin 2001, section 2.2.'.
 
 Person(.FirstName) is an entity type.
 City(.Name) is an entity type.

@@ -1256,7 +1256,7 @@ If some API accepts some Object Type1 as parameter and some Object Type2 is subt
 If Function1 is superseded by Function2 then it is impossible that Function2 is superseded by Function1.
 <!-- Acyclic is the true property; asymmetry is its consequence at path length two, and implies that no
      Function is superseded by itself, so that is not said again
-     (Halpin and Morgan, section 7.3: omit irreflexive if asymmetric applies). The two roles being disjoint
+     (Halpin 2001, section 7.3: omit irreflexive if asymmetric applies). The two roles being disjoint
      (every chain one hop) is the law supersession-resolves. -->
 
 Object Type descends from Object Type is irreflexive.

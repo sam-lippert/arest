@@ -1,6 +1,6 @@
 # Halpin 2001, 2.2: the conceptual information processor's own example
 
-Domain 'people' has Description 'Halpin and Morgan, section 2.2.'.
+Domain 'people' has Description 'Halpin 2001, section 2.2.'.
 
 Person(.FirstName) is an entity type.
 City(.Name) is an entity type.

@@ -1,4 +1,4 @@
-# The dialogue of Halpin and Morgan, Information Modeling and Relational Databases, second edition, section 2.2.
+# The dialogue of Halpin 2001 (Information Modeling and Relational Databases, first edition), section 2.2.
 # The book answers with the number of the constraint; the app answers with its sentence.
 app: people.md
 tables

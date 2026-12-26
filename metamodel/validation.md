@@ -57,7 +57,7 @@ Predicate 'Core.Audit.unspanned' has Symbol Name 'unspanned'.
 
 ### Implied Ring Constraints
 
-<!-- Halpin and Morgan, section 7.3: "To avoid implied constraints, omit irreflexive if asymmetric applies", and
+<!-- Halpin 2001, section 7.3: "To avoid implied constraints, omit irreflexive if asymmetric applies", and
      a role pair declared acyclic is not declared asymmetric too. Asymmetric is antisymmetric and irreflexive
      together; an intransitive relation is irreflexive; an acyclic one is asymmetric. Which ring constraint
      implies which is a fact about the constraint types, so it is stored as data (Halpin 2001: a rule that may
@@ -80,7 +80,7 @@ Constraint Type 'AC' implies Constraint Type 'AT'.
 ### A Derived Fact Type Has Its Rule
 
 <!-- Halpin 2001: a derived fact type may be shown or omitted, "but in all cases a derivation rule must be
-     supplied"; Halpin and Morgan, section 3.5: whether or not a fact type is displayed, a rule for deriving it
+     supplied"; Halpin 2001, section 3.5: whether or not a fact type is displayed, a rule for deriving it
      should be declared. The compile decides it: it names each fact type marked derived that no rule, no aggregate and no
      function derives. -->
 Constraint 'derived-fact-type-has-rule' has Text 'It is obligatory that some rule or some function derives each fact type that is marked derived'.
