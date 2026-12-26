@@ -255,6 +255,17 @@ class Moves(unittest.TestCase):
         self.assertEqual(page("ForeignBatch", "b4"), ([["Batch", ["Batch", "b4"]]], [foreign]))
         self.assertEqual(page("Batch", "b4"), ([["ForeignBatch", ["ForeignBatch", "b4"]],
                                                 ["ClerkStampsBatch.2", ["ClerkStampsBatch.2", "b4"]]], [whole, heavy]))
+        # An entry with a row in that table alone is a Batch as well: listed, opened and changed as one.
+        self.write("assert", ["ForeignBatchHasCustomsCode", "b5", "7208"])
+        self.assertEqual(page("Batch")[0], entries + [[b, ["Batch", b]] for b in ("b4", "b5")])
+        self.assertEqual(page("ForeignBatch", "b5"), ([["Batch", ["Batch", "b5"]]], [foreign]))
+        self.assertEqual(page("Batch", "b5"), ([["ForeignBatch", ["ForeignBatch", "b5"]],
+                                                ["ClerkStampsBatch.2", ["ClerkStampsBatch.2", "b5"]]], [whole]))
+        [save] = [c for c in map(dict, dict(self.call("resource", ["Batch", "b5"]))["commands"]) if c["operation"] == "update"]
+        given = [[f[0], "T" if f[0] == "BatchIsHeavy" else f[2]] for f in save["fields"]]
+        answer = dict(self.call("submit", *save["submit"][1:], given))
+        self.assertEqual((answer["outcome"], answer["path"]), ("committed", ["Batch", "b5"]))
+        self.assertEqual(page("Batch", "b5")[1], [whole, heavy])
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_first_fact_is_entered_in_its_list(self):

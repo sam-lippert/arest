@@ -65,13 +65,29 @@ def Mapping.turn (m : Mapping) (k : String) (ns : List Words) (p : Sql.Projectio
     source := "(" ++ p.selectCols (roles.map fun j => s!"{col j} AS {Sql.quote (name j)}") ++ ")"
     witness := p.selectCols ["1"] (some (col i)) }
 
-/-- The instances kept of an object type or a subtype of it, as a select, by the supertypes that links gives each type. -/
+/-- The memberships kept of an object type and its subtypes, ⟨the column of the instance, the rows⟩, by the supertypes
+that links gives each type. -/
 def Mapping.keptOf (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links) (n : Words) :
-    Option String := do
+    Option (String × String) := do
   let ns ← keptPlayers m.group fts
   let types := (Membership.below up (" ".intercalate n)).map fun s => "'" ++ s.replace "'" "''" ++ "'"
-  return s!"SELECT {Sql.quote (Sql.ownCol ns 0)} FROM {Sql.quote (m.own kept)} WHERE " ++
-    s!"{Sql.quote (Sql.ownCol ns 1)} IN ({Sql.commas types})"
+  return (Sql.quote (Sql.ownCol ns 0), s!"{Sql.quote (m.own kept)} WHERE {Sql.quote (Sql.ownCol ns 1)} IN ({Sql.commas types})")
+
+/-- The condition that some of these memberships is of the instance asked for. -/
+def isKept (rows : String × String) : String := s!"EXISTS (SELECT 1 FROM {rows.2} AND {rows.1} = ?1)"
+
+/-- The declared subtype pairs but those below the type that every instance is of, which divide nothing. -/
+def Mapping.kinds (m : Mapping) : List (Words × Words) := m.links.filter (·.2 != Join.instanceNoun)
+
+/-- The tables of the types that have an instance whose only row is in the table of a subtype, each with a select that
+gives all instances of the type: those with a row in the table, and those kept as instances of it or of a subtype. -/
+def Mapping.wide (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links) : List (String × String) :=
+  (m.kinds.map Prod.snd).eraseDups.filterMap fun n => do
+    let t := String.join n
+    let below := Membership.below up (" ".intercalate n)
+    guard (m.kinds.any fun (a, _) => below.contains (" ".intercalate a) && String.join (m.top a) != t)
+    let (one, rows) ← m.keptOf fts up n
+    return (t, s!"(SELECT {Sql.quote t} FROM {Sql.quote t} UNION SELECT {one} FROM {rows})")
 
 /-- The lists that are another's held to some of its entries: the instances a unary fact type holds of, where a column of
 their table says it, and those of an object type that the map files in a supertype's table and that has none of its own,
@@ -88,10 +104,10 @@ def Mapping.parts (m : Mapping) (fts : List (String × List Words)) : List Turne
   let tables := Std.HashSet.ofList (m.tables.map Prod.fst)
   let up := Membership.linksOf m.links
   let under := (m.links.map Prod.fst).eraseDups.filterMap fun n => do
-    let rows ← m.keptOf fts up n
+    let (one, rows) ← m.keptOf fts up n
     let t := String.join (m.top n)
     guard (String.join n != t && paged.contains t && !tables.contains (String.join n))
-    return part (String.join n) instances (" ".intercalate n) t s!"{Sql.quote t} IN ({rows})"
+    return part (String.join n) instances (" ".intercalate n) t s!"{Sql.quote t} IN (SELECT {one} FROM {rows})"
   holding ++ under
 
 /-- Each fact type of two roles or more, read from each role that an instance with a page plays and the map does not
@@ -116,24 +132,21 @@ structure Listing where
   /-- a row with no value where the instance may enter a fact, so that its list is there before it has one -/
   empty : Option String
 
-/-- The list named name of the facts of k that an instance plays role n in, found by witness. -/
+/-- The list named name of the facts of k that an instance plays role n in, found by witness. A type with a table has
+the instances that whole gives. -/
 def Mapping.listing (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links)
-    (takes : Std.HashSet String) (k name : String) (n : Words) (witness : String) : Listing :=
+    (whole : String → String) (takes : Std.HashSet String) (k name : String) (n : Words) (witness : String) : Listing :=
   let t := String.join (m.top n)
   let has := s!" WHERE EXISTS ({witness})"
-  let rows := s!"SELECT '' FROM {Sql.quote t} WHERE {Sql.quote t} = ?1"
   if !takes.contains k then ⟨name, t, has, none⟩
-  else if String.join n == t then ⟨name, t, "", some rows⟩
-  else match m.keptOf fts up n with
-    | some kept => ⟨name, t, s!"{has} OR ?1 IN ({kept})", some s!"{rows} AND ?1 IN ({kept})"⟩
+  else if String.join n == t then ⟨name, t, "", some s!"SELECT '' FROM {whole t} WHERE {Sql.quote t} = ?1"⟩
+  else match (m.keptOf fts up n).map isKept with
+    | some kept => ⟨name, t, s!"{has} OR {kept}", some s!"SELECT '' WHERE {kept}"⟩
     | none => ⟨name, t, has, none⟩
 
 /-- The tables an app is browsed by: the map's own, and each fact type read from its other roles. -/
 def Mapping.pages (m : Mapping) (fts : List (String × List Words)) : Tables :=
   m.tables ++ (m.turned fts).map fun c => (c.name, c.columns, c.columns)
-
-/-- The declared subtype pairs but those below the type that every instance is of, which divide nothing. -/
-def Mapping.kinds (m : Mapping) : List (Words × Words) := m.links.filter (·.2 != Join.instanceNoun)
 
 /-- What an object type's list is divided into, ⟨its page, the unary fact type or the subtype, the page of that⟩: each
 unary fact type that the type plays and each subtype right below it. An object type is listed under its own name. -/

@@ -13,29 +13,34 @@ namespace Resource
 private def literal (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
 
 /-- The link from an item to the other page of the same entity, where a type and
-a supertype have a table each and both hold a row of it. -/
-def alike (m : Bootstrap.Mapping) : List (String × String) :=
+a supertype have a table each and the entity is an instance of both. -/
+def alike (m : Bootstrap.Mapping) (whole : String → String) : List (String × String) :=
   let paged := Bootstrap.items m.tables
   let tables := m.kinds.map fun (a, b) => (String.join (m.top a), String.join (m.top b))
   let pairs := tables.filter fun (s, t) => s != t && paged.contains s && paged.contains t
   let both := (pairs ++ pairs.map Prod.swap).eraseDups
   both.map fun (s, t) =>
-    (s, s!"SELECT '', '3', {literal t}, ?1 WHERE EXISTS (SELECT 1 FROM {Sql.quote t} WHERE {Sql.quote t} = ?1)")
+    (s, s!"SELECT '', '3', {literal t}, ?1 WHERE EXISTS (SELECT 1 FROM {whole t} WHERE {Sql.quote t} = ?1)")
 
 /-- What the routes' SQL shares, computed once for the whole map: each fact
 type's conceptual name by the name of its pages, the link from an item to each,
 by the table of the type its pages begin with, and to its other pages, the
-fact types read from another role, and the empty lists of an item. -/
+fact types read from another role, the empty lists of an item, and what gives
+the instances of a type with a table (Mapping.wide). -/
 structure Shared where
   own : Std.HashMap String String
   links : List (String × String)
   turned : Std.HashMap String Bootstrap.Turned
   empty : Std.HashMap String String
+  whole : String → String
 
 def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared :=
   let fs := Sql.ownFts m.group fts
   let ts := m.turned fts
-  let listing := m.listing fts (Membership.linksOf m.links) (Std.HashSet.ofList m.takes)
+  let up := Membership.linksOf m.links
+  let wide := Std.HashMap.ofList (m.wide fts up)
+  let whole := fun (t : String) => wide.getD t (Sql.quote t)
+  let listing := m.listing fts up whole (Std.HashSet.ofList m.takes)
   let entries := ((ts.filter (!·.columns.isEmpty)).filterMap fun c => do
       let i ← c.roles.head?
       let ns ← fts.lookup c.fact
@@ -47,8 +52,9 @@ def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared 
       return listing k (m.own k) n (p.selectCols ["1"] (some first))
   { own := .ofList (fs.map (fun (k, _) => (m.own k, k)) ++ ts.map fun c => (c.name, c.fact))
     turned := .ofList (ts.map fun c => (c.name, c))
-    links := alike m ++ entries.map fun e => (e.player, s!"SELECT '', '3', {literal e.name}, ?1{e.leads}")
-    empty := .ofList (entries.filterMap fun e => e.empty.map (e.name, ·)) }
+    links := alike m whole ++ entries.map fun e => (e.player, s!"SELECT '', '3', {literal e.name}, ?1{e.leads}")
+    empty := .ofList (entries.filterMap fun e => e.empty.map (e.name, ·))
+    whole }
 
 /-- An item contains the facts grouped into its row. A separate tagged row
 witnesses the key even when an independent object has no optional fields.
@@ -66,7 +72,7 @@ private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) 
   -- where the current population witnesses the link or a person enters
   -- its facts.
   let links := sh.links.filterMap fun (top, sql) => if top == name then some sql else none
-  let key := s!"SELECT '', '0', {t}, '' FROM {t} WHERE {t} = ?1"
+  let key := s!"SELECT '', '0', {t}, '' FROM {sh.whole name} WHERE {t} = ?1"
   let terms := cells ++ links
   Sql.unionAll (key :: terms)
 
@@ -126,7 +132,8 @@ def pageOf (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Sha
       let col := Sql.quote t
       s!"SELECT {col} FROM {col}{among} ORDER BY {Sql.commas (itemOrder col)}"
     let sql := if kind == "item" then itemSql m fts sh n cs.tail
-      else if items then list n ""
+      else if items then
+        s!"SELECT {Sql.quote n} FROM {sh.whole n} ORDER BY {Sql.commas (itemOrder (Sql.quote n))}"
       else match part with
         | some c => list c.player (" WHERE " ++ c.source)
         | none => linksSql ((turned.map (·.source)).getD (Sql.quote n)) cs fixed whole
