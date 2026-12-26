@@ -15,13 +15,15 @@ An entity offers the transitions it may take now, and the way to what it is rela
 
 In an answer of `resource`:
 
-- `references` are the peers.
+- `references` are the peers, and the lists that the entity is in.
 - `links` are its children and its collections: one link for each fact type in which it has facts that aren't on its own row.
 - `actions` are the transitions.
 
 A fact type is stored once, in the table of the role that keys it, so an order's row holds its customer. Read from the customer, the same fact type has pages of its own, named by the fact type and the number of the role they begin with: `/OrderWasPlacedByCustomer.2/acme` lists the orders of acme.
 
 An object type has a collection if something is recorded about it. One of which only the name is known is shown as a value.
+
+A unary fact type divides a collection: some orders are paid, and the others aren't. So does a subtype. Each has a page that is the collection held to those entries, such as `/OrderIsPaid`. The collection links to it, and so does each order that is paid.
 
 The answers leave out what the caller isn't authorized to see or do. An entity whose facts have been taken back offers nothing.
 
@@ -33,11 +35,23 @@ Take away the types that are nobody's child, then those that are nobody's child 
 
 An app's views follow this order. The root lists the collections of the first rank, and each entity's links lead further down. Types that only a circle reaches have no first rank above them, so the root lists those too. Every collection is on the root or is reached from it, and that is proved (`Core/Pages.lean`).
 
-Somebody who may read only a part of the app starts with every collection they may read, because the type that leads to one of them may be a type they can't read.
+A store also holds the metamodel and what the app's readings import, and few people want to start there. So an app can say what it displays, and the order above gives where it starts. The metamodel derives that order as `Object Type is child of Object Type`, and two rules use it:
+
+```forml2
+App displays Object Type.
+App leads to Object Type. *
+App lists Object Type. *
+* App leads to Object Type1 iff that App displays Object Type1 and Object Type1 is child of some Object Type2 and that App displays that Object Type2.
+* App lists Object Type iff that App displays that Object Type and it is not true that that App leads to that Object Type.
+```
+
+The root then has the collections of `App lists Object Type`, and a client that can draw tabs shows them as its tabs too. All other pages stay where they are, and links lead to them. Displayed types that are children of each other in a circle, with no parent outside it, aren't listed yet.
+
+Somebody who may read only a part of the app starts with every one of its collections they may read, because the type that leads to one of them may be a type they can't read.
 
 ## Asking for it
 
-- `resource` with `[[]]` answers the root, with `[["Order"]]` a collection, and with `[["Order", "ord-1"]]` an entity.
+- `resource` with `[[]]` answers the root, with `[["Order"]]` a collection, and with `[["Order", "ord-1"]]` an entity. `[[], "desk"]` is the root of the app `desk`.
 - `navigate` answers the same as panes, for a client that draws them.
 - `nav` answers the address patterns of all pages.
 

@@ -1524,7 +1524,8 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
   let (ms, unresolved) := Core.Serve.inputMachines m program
   if server then
     let keys : Core.Serve.OrientKeys := {}
-    let resource := Core.Serve.Commands.resource mapping m.fts ms true false keys.cur
+    let resource := Core.Serve.Commands.resource mapping m.fts ms true false keys.cur []
+      (Core.Publication.captions (Core.Publication.speech m))
     let navigate := Core.Serve.navigateWith (Core.SurfacePlan.resolve rows)
     let navigation := [("resource", resource), ("navigate", navigate), ("panes", Core.PaneProgram.verb)]
     let access := Core.Serve.Commands.access mapping m.fts none names keys.inst false m.aliases
@@ -1534,7 +1535,8 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
         Core.Subject.readable roles (Core.Sql.roleRows mapping.top mapping.own mapping.group m.fts) do
       IO.eprintln "where a subject plays a role is not certain"
       return 1
-    let defs := (("app:access", access) :: Core.Serve.recoveredDefs m mapping program roles navigation).map fun (k, f) =>
+    let lists := ("app:lists", Core.Serve.Commands.listed mapping m.fts)
+    let defs := (("app:access", access) :: lists :: Core.Serve.recoveredDefs m mapping program roles navigation).map fun (k, f) =>
       (k, (if k == "verb:declarations" then Core.Publication.declarations extensions rows else f).toV)
     let _ ← writeDefs defs 48 IO.print (fun _ _ => pure ())
     return 0
@@ -3054,6 +3056,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       else pure (sourceRules.map fun (r, s) => (r.head,s))
     if timed then stamp "notes" rules.length
     let resource := Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
+      (Core.Publication.captions A.says.rd)
     if timed then stamp "resource" (withPtrAddr resource (fun _ => 0) (fun _ _ => rfl))
     let navigate := Core.Serve.navigateWith (Core.SurfacePlan.resolve said0)
     if timed then stamp "navigate" (withPtrAddr navigate (fun _ => 0) (fun _ _ => rfl))

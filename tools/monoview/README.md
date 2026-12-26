@@ -58,7 +58,7 @@ public instance fields, properties, events and abstract operations.
 Implementation bodies, concrete methods, constructors and private setters
 are outside the snapshot. Type expressions preserve their source spelling.
 
-[presentation.md](readings/presentation.md) pairs the 19 registered
+[presentation.md](readings/presentation.md) pairs the 21 registered
 widgets in [resolution.md](../../metamodel/resolution.md) with their
 source interfaces. It separates the indicator from the highlight and
 the accessory action from the main selection action. A pairing says

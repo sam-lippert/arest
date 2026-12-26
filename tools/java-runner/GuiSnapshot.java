@@ -25,6 +25,7 @@ import javax.swing.UIManager;
 // AREST_CALLER, a fire among them. A step written <pane>@<title> is a click: the
 // button of that title the pane drew is clicked, and the address it sends is the
 // next navigation, from that pane, as a person approving a draft would send it.
+// The tabs above the panes are the pane tabs.
 // Fields the button sends are typed first where the title is followed by them,
 // <pane>@<title>{"<label>":"<value>"}. Each step says which buttons the panes offer.
 public class GuiSnapshot {
@@ -89,6 +90,11 @@ public class GuiSnapshot {
         StringBuilder s = new StringBuilder();
         s.append(name).append(": status ").append(f.status).append(", ").append(ms).append(" ms, unpaired ")
          .append(f.unpaired).append(", stacks ").append(Gui.Json.write(p.stacks));
+        if (p.tabs != null) {
+            List<String> tabs = new ArrayList<String>();
+            titles(Gui.tabs(p.tabs), tabs);
+            s.append("\n  tabs ").append(tabs);
+        }
         for (Map.Entry<String, Object[]> e : f.panes.entrySet()) {
             List<String> offered = new ArrayList<String>();
             titles(Gui.screen(e.getValue(), new Gui.Pane(e.getKey())), offered);
@@ -149,7 +155,7 @@ public class GuiSnapshot {
     /** Type the values into the fields the button of a title sends, by their labels, and click it; answer the address. */
     static Object click(Gui.Platform p, String pane, String title, Map<?, ?> values) {
         Gui.Pane drawn = new Gui.Pane(pane);
-        JComponent view = Gui.screen(p.placed.get(pane), drawn);
+        JComponent view = "tabs".equals(pane) ? Gui.tabs(p.tabs) : Gui.screen(p.placed.get(pane), drawn);
         AbstractButton button = find(view, title);
         if (button == null) throw new IllegalStateException("the " + pane + " pane offers no " + title);
         for (Map.Entry<?, ?> v : values.entrySet()) {

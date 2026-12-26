@@ -159,14 +159,14 @@ Function 'nav' accepts Type Expression 'store'.
 Function 'nav' yields Type Expression 'pattern-list'.
 Function 'resource' accepts Type Expression 'path-and-store'.
 Function 'resource' yields Type Expression 'resource-view'.
-Function 'resource' has Description 'Browse the relational map. Pass [[]] for the root or one array of path segments. Follow a link by passing its second member as the path. The answer gives status, kind, path, links, columns, facts and available transitions. Reads only.'.
+Function 'resource' has Description 'Browse the relational map. Pass [[]] for the root or one array of path segments. An App named after it starts at its own lists. Follow a link by passing its second member as the path. The answer gives status, kind, path, links, columns, facts and available transitions. Reads only.'.
 Function 'panes' accepts Type Expression 'navigation-request-and-store'.
 Function 'panes' yields Type Expression 'frame'.
 Function 'panes' has Description 'Apply show, back or tab to registered pane stacks. Supply the active tab, stacks, operation, preferred pane, target tab, entry, clear flag and vetoes. Returns the outcome, tab, stacks and departing and arriving entries. Follow each path through resource to read it.'.
 
 Function 'navigate' accepts Type Expression 'navigation-request-and-store'.
 Function 'navigate' yields Type Expression 'frame'.
-Function 'navigate' has Description 'Draw the addressed resource in one or two panes for an AREST client. Pass stacks, path segments, pane widths, registered controls, platform defaults, source pane and app. Returns stacks, style, panes, unpaired controls and alert. Use submit for writes.'.
+Function 'navigate' has Description 'Draw the addressed resource in one or two panes for an AREST client. Pass stacks, path segments, pane widths, registered controls, platform defaults, source pane and app. Returns stacks, style, panes, unpaired controls and alert. A client that registers render:tabitem also gets what the App lists as a pane of tabs. Use submit for writes.'.
 Function 'propose' accepts Type Expression 'store'.
 Function 'propose' yields Type Expression 'descriptor-list'.
 Function 'propose' has Description 'Answers every fact type descriptor, sorted by name: the fact type, its players and its uniqueness and mandatory roles. Takes no arguments. Use ask with a fact type for its rows.'.
@@ -937,10 +937,11 @@ Function 'tlr' yields Type Expression 'sequence'.
      IListView, ISectionHeader, IGridCell, ILabel, IRichContentCell,
      ITextBox, IPasswordBox, ITextArea, IDatePicker, ITimePicker,
      ISelectList, ISwitch, ISlider, IImage, IButton, IMenu, IMenuButton,
-     ISearchBox and IAlert, lower-cased without its I. Fifteen are placed:
-     their rows are <kind, x, y, w, h, properties>. Four are not: a menu, its
-     buttons and a search box are properties of a view, and an alert is the
-     answer's own, so their rows are <kind, properties>. IToolbar is not
+     ISearchBox, IAlert, ITabView and ITabItem, lower-cased without its I.
+     Sixteen are placed: their rows are <kind, x, y, w, h, properties>. Five
+     are not: a menu, its buttons and a search box are properties of a view,
+     a tab is its tab view's, and an alert is the answer's own, so their rows
+     are <kind, properties>. IToolbar is not
      declared: iFactr gives a toolbar to ICanvasView alone, and no screen is
      a canvas view. -->
 Function 'render:listview' has Definition Origin 'registered'.
@@ -995,6 +996,12 @@ Function 'render:menubutton' yields Type Expression 'widget'.
 Function 'render:searchbox' has Definition Origin 'registered'.
 Function 'render:searchbox' accepts Type Expression 'property-row'.
 Function 'render:searchbox' yields Type Expression 'widget'.
+Function 'render:tabview' has Definition Origin 'registered'.
+Function 'render:tabview' accepts Type Expression 'placed-row'.
+Function 'render:tabview' yields Type Expression 'widget'.
+Function 'render:tabitem' has Definition Origin 'registered'.
+Function 'render:tabitem' accepts Type Expression 'property-row'.
+Function 'render:tabitem' yields Type Expression 'widget'.
 Function 'render:alert' has Definition Origin 'registered'.
 Function 'render:alert' accepts Type Expression 'property-row'.
 Function 'render:alert' yields Type Expression 'widget'.

@@ -23,6 +23,8 @@ Surface Contract 'iFactr.UI.IMenu' is paired through Function 'render:menu'.
 Surface Contract 'iFactr.UI.IMenuButton' is paired through Function 'render:menubutton'.
 Surface Contract 'iFactr.UI.ISearchBox' is paired through Function 'render:searchbox'.
 Surface Contract 'iFactr.UI.IAlert' is paired through Function 'render:alert'.
+Surface Contract 'iFactr.UI.ITabView' is paired through Function 'render:tabview'.
+Surface Contract 'iFactr.UI.ITabItem' is paired through Function 'render:tabitem'.
 
 ## Visibility and selection
 

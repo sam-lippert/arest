@@ -292,7 +292,7 @@ platform and any host language through the same one. `Gui.java` is the Java
 one, the sibling of the web renderer:
 
 - **The registration**: one Swing widget per iFactr interface lambda places,
-  `render:<kind>` for the nineteen (`WIDGETS`), and its own layout engine,
+  `render:<kind>` for the twenty-one (`WIDGETS`), and its own layout engine,
   `render:swing` (`screen`), which draws a screen's placed rows at the
   rectangles lambda gave them inside the view's chrome.
 - **Its IPlatformDefaults**: the look and feel's own fonts and the iFactr

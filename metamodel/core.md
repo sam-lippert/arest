@@ -732,6 +732,14 @@ Constraint Span has Position.
        spanning UC is the pairhood uniqueness; no association
        provides identification. -->
 
+Object Type fills Role. *
+  <!-- The roles an instance of it can play: those of its own type, and of each type that it descends from. -->
+
+Object Type is child of Object Type. *
+  <!-- AREST.tex, the view hierarchy: some fact type joins the two, and a uniqueness constraint that spans the
+       child's role alone makes the join functional from the child to the parent. A fact type whose other role the
+       child fills too relates it to its own kind, and makes it no child. -->
+
 Role is functional. *
   <!-- Halpin: a functional role is one a simple uniqueness constraint spans, so each
        object that plays it plays it once, and the fact type is a function of that
@@ -1647,6 +1655,12 @@ Derivation Rule depends on Derivation Rule. *
 * Constraint is simple iff that Constraint has Span Size 1.
 
 * Role is functional iff some Constraint spans that Role and that Constraint is simple and that Constraint is of Constraint Type 'UC' and that Constraint has modality of Modality Type 'Alethic'.
+
+* Object Type fills Role if that Object Type plays that Role.
+
+* Object Type1 fills Role if Object Type1 descends from some Object Type2 and that Object Type2 plays that Role.
+
+* Object Type1 is child of Object Type2 iff Object Type1 fills some Role1 and that Role1 is functional and that Role1 has some Position1 in some Reading and some Role2 has some Position2 in that Reading and that Position1 is not equal to that Position2 and Object Type2 fills that Role2 and it is not true that Object Type1 fills that Role2.
 
 * Role is mandatory iff some Constraint is of Constraint Type 'MC' and that Constraint has modality of Modality Type 'Alethic' and that Constraint is simple and that Constraint spans that Role and it is not true that some Object Type implies mandatory that Constraint.
 

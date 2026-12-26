@@ -185,7 +185,8 @@ theorem spoken_run (hq : DedupDefs defs) {say : String} {spoke : String → List
 theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : String → String} {db : Obj}
     {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
     {all : String → List (List String)} (h : Answered defs reg one many whole quote db w O role all)
-    {m : Bootstrap.Mapping} {fts : NavPolicy.Types} {ms : List Machine} {cur : String} {rules : List (String × String)}
+    {m : Bootstrap.Mapping} {fts : NavPolicy.Types} {ms : List Machine} {cur : String}
+    {rules captions : List (String × String)}
     (ready : viewsReady m fts cur one = true) {who : String}
     {rows : Page → List String → List (List String)} (store : Pages defs reg m fts db rows) {menu : Obj}
     {path : List String} {more : List Obj}
@@ -199,9 +200,10 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
     let v := answer m.tables (m.pages fts) (m.turned fts) (topsOf m fts) true s path (opened m fts rows menu path)
     let readings := ("readings", Obj.q (v.facts.map fun f => spoke f.1 (f.2.headD [])))
     let W := Obj.q [db, s.obj, v.with [readings]]
-    (v.kind ≠ "error" → Ans defs reg (.prim "app:menu") W edits ∧ Ans defs reg (roleLinks m fts (topsOf m fts)) W refs ∧
+    (v.kind ≠ "error" → Ans defs reg (.prim "app:menu") W edits ∧
+      Ans defs reg (referred m fts (topsOf m fts) captions) W refs ∧
       Ans defs reg (ruleNotes rules) W notes) →
-    Ans defs reg (resourceWith say m fts ms true true cur rules) (.q [db, .a who, .q (atoms path :: more)])
+    Ans defs reg (resourceWith say m fts ms true true cur rules captions) (.q [db, .a who, .q (atoms path :: more)])
       (if v.kind = "error" then v.with [readings] else v.with [readings, ("state", .a (v.state m fts ms role cur)),
         ("commands", edits), ("references", refs), ("explanations", notes)]) := by
   intro v readings W rest
@@ -284,7 +286,7 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
       exact .const hd
   have tail_ : Ans defs reg (listF [.pair (.const (.a "state")) (.comp _ (.pair (.sel 1) (.sel 3))),
       .pair (.const (.a "commands")) (.prim "app:menu"),
-      .pair (.const (.a "references")) (roleLinks m fts (topsOf m fts)),
+      .pair (.const (.a "references")) (referred m fts (topsOf m fts) captions),
       .pair (.const (.a "explanations")) (ruleNotes rules)]) W (.q [.q [.a "state", .a (v.state m fts ms role cur)],
         .q [.a "commands", edits], .q [.a "references", refs], .q [.a "explanations", notes]]) :=
     .cons hd (.pair hd (.const hd) (.comp hd (.pure (v := Y) hd rfl rfl) state)) (.cons hd (.pair hd (.const hd) hm)

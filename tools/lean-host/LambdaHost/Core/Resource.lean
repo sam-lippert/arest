@@ -26,7 +26,8 @@ def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared 
   let ts := m.turned fts
   { own := .ofList (fs.map (fun (k, _) => (m.own k, k)) ++ ts.map fun c => (c.name, c.fact))
     turned := .ofList (ts.map fun c => (c.name, c))
-    links := (ts.map fun c => (c.player, s!"SELECT '', '3', {literal c.name}, ?1 WHERE EXISTS ({c.witness})")) ++
+    links := ((ts.filter (!·.columns.isEmpty)).map fun c =>
+      (c.player, s!"SELECT '', '3', {literal c.name}, ?1 WHERE EXISTS ({c.witness})")) ++
      fs.filterMap fun (k, ns) => do
       let n ← ns.head?
       let p ← Sql.projectionIn m.top m.own m.group k ns
@@ -82,7 +83,7 @@ def routes (tabs : Bootstrap.Tables) : List Route :=
 def routeKey (name : String) (arity : Nat) : Obj := .q [.a name, .n arity]
 
 /-- The plan of a page: the name and the number of values its address has, its kind, its roles, the statement it asks
-and the fact type it is of. -/
+and the fact type it is of, or for a list the name that its entries' addresses begin with. -/
 structure Page where
   name : String
   arity : Nat
@@ -95,17 +96,23 @@ def Page.obj (p : Page) : Obj :=
   .q [routeKey p.name p.arity, .a p.kind, .q (p.columns.map .a), .a p.sql, .a p.own]
 
 /-- Retain the conceptual name of a fact type whose table had to be
-renamed to avoid an object type. -/
+renamed to avoid an object type. A list that is part of another holds
+entries of that one, in its order. -/
 def pageOf (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared) : Route → Page :=
   fun ⟨n, cs, fixed, kind, items⟩ =>
     let turned := sh.turned[n]?
     let whole := if kind == "fact" then (turned.map (·.inOrder)).getD cs else cs
+    let part := turned.filter (·.columns.isEmpty)
+    let list := fun (t : String) (among : String) =>
+      let col := Sql.quote t
+      s!"SELECT {col} FROM {col}{among} ORDER BY {Sql.commas (itemOrder col)}"
     let sql := if kind == "item" then itemSql m fts sh n cs.tail
-      else if items then
-        let col := Sql.quote n
-        s!"SELECT {col} FROM {col} ORDER BY {Sql.commas (itemOrder col)}"
-      else linksSql ((turned.map (·.source)).getD (Sql.quote n)) cs fixed whole
-    ⟨n, fixed.length, kind, whole, sql, sh.own.getD n n⟩
+      else if items then list n ""
+      else match part with
+        | some c => list c.player (" WHERE " ++ c.source)
+        | none => linksSql ((turned.map (·.source)).getD (Sql.quote n)) cs fixed whole
+    let own := if kind == "collection" then (part.map (·.player)).getD n else sh.own.getD n n
+    ⟨n, fixed.length, kind, whole, sql, own⟩
 
 def rowFor (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared) (r : Route) : Obj :=
   (pageOf m fts sh r).obj
@@ -142,7 +149,7 @@ def view (withScope : Bool) : Form :=
   let kind := Form.comp (.sel 2) (.sel 2)
   let cols := Form.comp (.sel 3) (.sel 2)
   let child := Form.pair (.comp (.sel 1) (.sel 2)) (.comp (.prim "concat") (.prim "id"))
-  let links := Form.comp (.alpha child) (.comp (.prim "distl") (.pair (.sel 1) (.sel 3)))
+  let links := fun (below : Form) => Form.comp (.alpha child) (.comp (.prim "distl") (.pair below (.sel 3)))
   let item := Form.pair (.sel 1) (listF [.cond (same (.sel 2) "1")
     (listF [.sel 3]) (.pair (.sel 3) (.sel 4))])
   let related := same (.sel 2) "3"
@@ -157,10 +164,10 @@ def view (withScope : Bool) : Form :=
   let actions := Form.comp (.prim "verb:actions")
     (listF [.comp (.sel 1) (.sel 4), .comp (.sel 2) (.sel 4), subject])
   let fact := listF [.pair (.comp (.sel 5) (.sel 2)) (.sel 3)]
-  let children := response "200" kind (.sel 1) links cols empty empty
-  .cond (same kind "collection") children
+  let children := fun below => response "200" kind (.sel 1) (links below) cols empty empty
+  .cond (same kind "collection") (children (listF [.comp (.sel 5) (.sel 2)]))
     (.cond (.comp (.prim "null") (.sel 3)) (missing (.sel 1))
-      (.cond (same kind "prefix") children
+      (.cond (same kind "prefix") (children (.sel 1))
         (.cond (same kind "item") (.cond absent (missing (.sel 1))
             (response "200" kind (.sel 1) rels cols fields actions))
           (response "200" kind (.sel 1) empty cols fact empty))))

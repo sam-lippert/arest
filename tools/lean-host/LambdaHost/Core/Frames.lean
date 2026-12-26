@@ -147,7 +147,8 @@ def transitionRows (action : Form) : Form :=
     (.cond hasState (listF [content (text "No transitions available.")]) empty)
     (groupRows "Available transitions" (.comp (.prim "concat") (.comp (.alpha action) (value 7))))
 
-/-- The first input is a resource and the second its navigation rows.
+/-- The first input is a resource and the second its navigation rows. A list
+shows its entries before the lists it is in or is divided into.
 Only an explicit Submit button collects input. -/
 private def body (action : Form) (current : Bool := true) : Form :=
   let tail := fun i => Form.cond (binary "gt" (.prim "length") (num 10))
@@ -157,14 +158,16 @@ private def body (action : Form) (current : Bool := true) : Form :=
   let explanations := groupRows "Derivation rules" (.comp (.alpha (content (.sel 2))) (tail 2))
   let state := Form.cond hasState
     (listF [content (join "  " (listF [text "Current status", value 9]))]) empty
+  let listing := binary "eq" (.comp (value 2) (.sel 1)) (text "collection")
   let rows := Form.comp (.prim "concat") (listF [
     .comp state (.sel 1),
     .comp (groupRows "Facts" factRows) (.sel 1),
-    .comp explanations (.sel 1), .comp references (.sel 1),
+    .comp explanations (.sel 1), .cond listing empty (.comp references (.sel 1)),
     .comp (transitionRows action) (.sel 1),
     if current then .comp commandRows (.sel 1) else empty,
     .cond (binary "eq" (.comp (value 2) (.sel 1)) (text "item"))
       (groupRows "Related facts" (.sel 2)) (groupRows "Links" (.sel 2)),
+    .cond listing (.comp references (.sel 1)) empty,
     .comp (groupRows "Columns" columns) (.sel 1)])
   .comp (.cond (.prim "null") (listF [content (text "No entries")]) (.prim "id")) rows
 
@@ -368,6 +371,16 @@ def trail : Form :=
   let entries := Form.comp (eachF (.prim "theta:take")) (.pair (.prim "id") lengths)
   binary "apndl" empty entries
 
+/-- A pane of tabs over ⟨links, path, width⟩: one projection of what an App starts with. Each tab leads to one of those lists,
+and the one whose list or entry is open is selected. Tabs are a view with its items (iFactr's ITabView and ITabItem),
+drawn above the other panes by a platform that registers them. -/
+def tabs : Form :=
+  let open_ := Form.cond (isEmpty (.sel 2)) (.const F) (binary "eq" (atF 1 (atF 2 (.sel 1))) (atF 1 (.sel 2)))
+  let item := prop "tabitem" (binary "cat" (listF [prop "Title" (atF 1 (.sel 1)), prop "NavigationLink" (atF 2 (.sel 1))])
+    (.cond open_ (listF [prop "Selected" (text "true")]) empty))
+  prop "tabs" (binary "apndl" (listF [text "tabview", num 0, num 0, .sel 3, num (Strip.pitch listProfile), empty])
+    (.comp (.alpha item) (binary "distr" (.sel 1) (.sel 2))))
+
 def frameWith (plan : SurfacePlan.Plan) : Form :=
   let path := Form.comp (value 3) (.sel 1)
   let master := prop "master" (.comp trail path)
@@ -378,24 +391,33 @@ def frameWith (plan : SurfacePlan.Plan) : Form :=
   let alert := Form.cond error (prop "alert" (listF [prop "Title" (text "Resource unavailable"),
     prop "Message" (join " " (listF [text "Status", .comp (value 1) (.sel 1)]))]))
     (.comp feedback (.pair (.sel 5) (.sel 1)))
+  let shown := Form.cond (isEmpty (.sel 6)) (panes listProfile)
+    (binary "apndl" (.comp tabs (listF [.sel 6, path, .cond (isEmpty (.comp (.prim "tl") (.sel 2))) (width 1)
+      (binary "+" (width 1) (width 2))])) (panes listProfile))
   .comp (listF [.sel 4, .const plan.style, .sel 1, unpaired, .sel 3])
-    (listF [panes listProfile, .sel 3, alert, stacks])
+    (listF [shown, .sel 3, alert, stacks])
 
 def frame := frameWith {}
 
+/-- The App that a screen was opened at, the seventh argument of navigate, or none. -/
+def openedAt : Form :=
+  .cond (binary "gt" (.comp (.prim "length") (.sel 3)) (num 6)) (.cond (isEmpty (argF 7)) (text "") (argF 7)) (text "")
+
 def resourcesWith (singleOnly : Bool) : Form :=
   let path := Form.cond (binary "eq" (argF 2) (listF [empty])) empty (argF 2)
-  let read (p : Form) := Form.comp (.prim "verb:resource") (listF [dbF, .sel 2, listF [p]])
+  let read (p : Form) := Form.comp (.prim "verb:resource") (listF [dbF, .sel 2, listF [p, openedAt]])
   let widths := if singleOnly then listF [atF 1 (argF 3)] else argF 3
   let single := isEmpty (.comp (.prim "tl") widths)
   let above := Form.cond single empty (.cond (isEmpty path) empty (read (parent path)))
   -- Share the root result between the two panes.
   let receipt := Form.cond (binary "gt" (.prim "length") (num 3)) (.sel 4) empty
-  .comp (listF [.sel 1, .sel 2, .sel 3, .cond (isEmpty (.sel 4)) (.sel 1) (.sel 4), .sel 5])
+  let lists := Form.cond (binary "member" (text "render:tabitem") (argF 4))
+    (.comp (.prim "app:lists") (listF [dbF, .sel 2, listF [empty, openedAt]])) empty
+  .comp (listF [.sel 1, .sel 2, .sel 3, .cond (isEmpty (.sel 4)) (.sel 1) (.sel 4), .sel 5, .sel 6])
     -- Only the host can supply the already authorized post-submit
     -- projection. Client arguments are nested under operand three.
     (listF [.cond (binary "gt" (.prim "length") (num 4)) (.sel 5) (read path),
-      widths, argF 4, above, receipt])
+      widths, argF 4, above, receipt, lists])
 
 def resources := resourcesWith false
 
@@ -403,6 +425,7 @@ end Frames
 
 /-- navigate [stacks, address, widths, registered, defaults, from, app?]
 returns [stacks, style, panes, unpaired, alert] for the addressed resource.
+What the App lists is on its root, and is the tabs of a platform that has them.
 An internal fourth operand carries a submit outcome, separate from the
 client's arguments. The shared renderer pairs the alert with the frame. -/
 def navigateF : Form := .comp Frames.frame Frames.resources

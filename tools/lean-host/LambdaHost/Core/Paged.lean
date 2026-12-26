@@ -22,11 +22,16 @@ structure Cell where
 
 def cellOf (r : List String) : Cell := ⟨r.getD 0 "", r.getD 1 "", r.getD 2 "", r.getD 3 ""⟩
 
+/-- Where the addresses below a list begin: a collection says where its entries are, and a list with some values fixed
+goes on from its own address. -/
+def _root_.Core.Serve.Resource.Page.base (p : Page) (path : List String) : List String :=
+  if p.kind = "collection" then [p.own] else path
+
 /-- What a page shows of the rows its statement answers at an address. -/
 def _root_.Core.Serve.Resource.Page.shown (p : Page) (path : List String) (rows : List (List String)) (menu : Obj) :
     Rep :=
   if p.kind = "collection" ∨ p.kind = "prefix" ∧ rows ≠ [] then
-    ⟨"200", p.kind, path, rows.map fun r => (r.headD "", path ++ r), p.columns, [], .q []⟩
+    ⟨"200", p.kind, path, rows.map fun r => (r.headD "", p.base path ++ r), p.columns, [], .q []⟩
   else if rows = [] then missed path
   else if p.kind = "item" then
     let cells := rows.map cellOf
@@ -159,23 +164,25 @@ theorem read_run {m : Bootstrap.Mapping} {fts : NavPolicy.Types} (few : (pages m
   -- the page's rows
   have kind_ : ∀ s : String, evF (.comp (.prim "eq") (.pair (.comp (.sel 2) (.sel 2)) (.const (.a s)))) Z =
       some (tv (decide (p.kind = s))) := fun s => (ev_equal (u := .a p.kind) rfl rfl).trans (by rw [beq_atoms]; rfl)
-  have children : Ans defs reg (listF [.pair (.const (.a "status")) (.const (.a "200")),
+  have children : ∀ {f : Form} {below : List String}, f.usesDedup = false → evF f Z = some (atoms below) →
+      Ans defs reg (listF [.pair (.const (.a "status")) (.const (.a "200")),
       .pair (.const (.a "kind")) (.comp (.sel 2) (.sel 2)), .pair (.const (.a "path")) (.sel 1),
       .pair (.const (.a "links")) (.comp
           (.alpha (.pair (.comp (.sel 1) (.sel 2)) (.comp (.prim "concat") (.prim "id"))))
-        (.comp (.prim "distl") (.pair (.sel 1) (.sel 3)))), .pair (.const (.a "columns")) (.comp (.sel 3) (.sel 2)),
+        (.comp (.prim "distl") (.pair f (.sel 3)))), .pair (.const (.a "columns")) (.comp (.sel 3) (.sel 2)),
       .pair (.const (.a "facts")) (.const (.q [])), .pair (.const (.a "actions")) (.const (.q []))]) Z
-      (Rep.obj ⟨"200", p.kind, name :: values, rs.map fun r => (r.headD "", name :: values ++ r), p.columns, [],
+      (Rep.obj ⟨"200", p.kind, name :: values, rs.map fun r => (r.headD "", below ++ r), p.columns, [],
         .q []⟩) := by
-    refine .pure hd rfl ?_
+    intro f below hu hf
+    refine .pure hd (by simp [listF, Form.usesDedup, hu]) ?_
     have links : evF (.comp (.alpha (.pair (.comp (.sel 1) (.sel 2)) (.comp (.prim "concat") (.prim "id"))))
-        (.comp (.prim "distl") (.pair (.sel 1) (.sel 3)))) Z =
-          some (.q ((rs.map fun r => (r.headD "", name :: values ++ r)).map linkO)) := by
-      rw [evF_comp, evF_comp, evF_pair, show evF (.sel 1) Z = some (atoms (name :: values)) from rfl,
+        (.comp (.prim "distl") (.pair f (.sel 3)))) Z =
+          some (.q ((rs.map fun r => (r.headD "", below ++ r)).map linkO)) := by
+      rw [evF_comp, evF_comp, evF_pair, hf,
         show evF (.sel 3) Z = some (.q (rs.map row)) from rfl, Option.bind_some, Option.bind_some, Option.bind_some,
         evF_prim, prim_distl, List.map_map, Option.bind_some, List.map_map]
-      refine each_ev (enc := fun r => .q [atoms (name :: values), row r])
-        (out := fun r => linkO (r.headD "", name :: values ++ r)) fun r hr => ?_
+      refine each_ev (enc := fun r => .q [atoms below, row r])
+        (out := fun r => linkO (r.headD "", below ++ r)) fun r hr => ?_
       obtain ⟨v, vs, rfl⟩ := List.exists_cons_of_ne_nil (store.wide p hin values r hr)
       rw [evF_pair, evF_comp, evF_comp, evF_prim, prim_id, Option.bind_some, evF_prim, atoms, row, prim_concat2,
         ← List.map_append]
@@ -187,13 +194,14 @@ theorem read_run {m : Bootstrap.Mapping} {fts : NavPolicy.Types} (few : (pages m
       List.isEmpty_map]
   refine .when hd rfl (kind_ "collection") (fun hk => ?_) fun hc => .when hd rfl none_ (fun hn => ?_) fun hn =>
     .when hd rfl (kind_ "prefix") (fun hk => ?_) fun hx => .when hd rfl (kind_ "item") (fun hk => ?_) fun hi => ?_
-  · rw [Page.shown, if_pos (.inl (of_decide_eq_true hk))]
-    exact children
+  · rw [Page.shown, if_pos (.inl (of_decide_eq_true hk)), Page.base, if_pos (of_decide_eq_true hk)]
+    exact children (f := listF [.comp (.sel 5) (.sel 2)]) rfl rfl
   · rw [Page.shown, if_neg (fun h => h.elim (of_decide_eq_false hc) fun h => h.2 (List.isEmpty_iff.mp hn)),
       if_pos (List.isEmpty_iff.mp hn)]
     exact .pure hd rfl (missing_ev hd rfl)
-  · rw [Page.shown, if_pos (.inr ⟨of_decide_eq_true hk, by simpa using hn⟩)]
-    exact children
+  · rw [Page.shown, if_pos (.inr ⟨of_decide_eq_true hk, by simpa using hn⟩), Page.base,
+      if_neg (of_decide_eq_false hc)]
+    exact children (f := .sel 1) rfl rfl
   · -- an entity
     have hk := of_decide_eq_true hk
     have hne : rs ≠ [] := by simpa using hn
@@ -287,7 +295,9 @@ theorem opened_addressed {m : Bootstrap.Mapping} {fts : NavPolicy.Types}
       split
       · refine ⟨fun l hl => ?_, fun _ => List.cons_ne_nil _ _⟩
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp hl
-        exact List.cons_ne_nil _ _
+        unfold Page.base
+        dsimp only
+        split <;> exact List.cons_ne_nil _ _
       split
       · exact ⟨nofun, fun _ => List.cons_ne_nil _ _⟩
       split

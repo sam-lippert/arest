@@ -143,6 +143,8 @@ structure Mapping where
   group : Grouping
   own : String → String
   top : Words → Words
+  /-- The declared subtype pairs. -/
+  links : List (Words × Words) := []
 
 /-- The players of the instance-of fact type, where its facts have a table of their own. -/
 def keptPlayers (g : Grouping) (fts : List (String × List Words)) : Option (List Words) := do
@@ -266,6 +268,7 @@ def mapOf (top : Words → Words) (own : String → String) (g : Grouping) (u : 
   group := g
   own := own
   top := top
+  links := links
 
 /-- The statements of the map with those of the kept memberships, which the program reads by their own name. -/
 def Mapping.statements (m : Mapping) (fts : List (String × List Words)) : List Obj :=

@@ -49,6 +49,21 @@ Order 'said' is placed.
 TICKETS = """
 Domain 'tickets' has Description 'Tickets whose open Status holds a machine of its own.'.
 
+App is an entity type.
+App displays Object Type.
+App leads to Object Type. *
+App lists Object Type. *
+* App leads to Object Type1 iff that App displays Object Type1 and Object Type1 is child of some Object Type2 and that App displays that Object Type2.
+* App lists Object Type iff that App displays that Object Type and it is not true that that App leads to that Object Type.
+App 'desk' displays Object Type 'Batch'.
+App 'desk' displays Object Type 'Sealed Batch'.
+App 'desk' displays Object Type 'Ticket'.
+Batch(.Name) is an entity type.
+Sealed Batch is a subtype of Batch.
+Batch is heavy.
+Batch is sorted.
+Ticket is in Batch.
+  Each Ticket is in at most one Batch.
 Ticket(.id) is an entity type.
 Clerk(.Name) is an entity type.
 Desk(.Name) is an entity type.
@@ -159,6 +174,46 @@ class Moves(unittest.TestCase):
         self.stands("o1", "approved", "place", "check", "approve")
         self.write("assert", [PLACED, "o1"], [REVIEWED, "o1"])
         self.stands("o1", "approved", "place", "check", "approve")
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_an_app_starts_with_what_it_lists(self):
+        # App 'desk' displays batches and tickets, and a batch leads to its tickets.
+        lists = [["Batch", ["Batch"]], ["Sealed Batch", ["SealedBatch"]]]
+        for app in ([], ["desk"]):
+            self.assertEqual(dict(self.call("resource", [], *app))["links"], lists)
+        # The root of an App that lists nothing is the store's.
+        self.assertIn(["Order", ["Order"]], dict(self.call("resource", [], "another"))["links"])
+        # What it does not display is there by its address.
+        self.write("assert", [NOTE, "o1", "first"])
+        self.assertIn(["o1", ["Order", "o1"]], dict(self.call("resource", ["Order"]))["links"])
+
+        # The same lists are the tabs of a client that has them, and the one that is open is marked.
+        def tabs(path, controls="render:tabview render:tabitem"):
+            panes = dict(self.call("navigate", [], path, [["master", 400]], controls.split(), [], [], "desk")[2])
+            return [(p["Title"], p["NavigationLink"], p.get("Selected")) for kind, p in
+                    ((row[0], dict(row[-1])) for row in panes.get("tabs", [])) if kind == "tabitem"]
+        for path, marked in ([], None), (["Batch"], "Batch"), (["SealedBatch"], "Sealed Batch"), (["Ticket"], None):
+            self.assertEqual(tabs(path), [(n, a, "true" if n == marked else None) for n, a in lists])
+        self.assertEqual(tabs([], "render:listview"), [])
+
+    def test_a_list_leads_to_its_parts(self):
+        kind = "ObjectTypeInstanceIsInstanceOfObjectType"
+        self.write("assert", ["BatchIsHeavy", "b1"], ["BatchIsSorted", "b2"], ["BatchIsSorted", "b3"],
+                   [kind, "b3", "Sealed Batch"], ["TicketIsInBatch", "t1", "b1"])
+
+        def page(*path):
+            p = dict(self.call("resource", list(path)))
+            self.assertEqual(p["status"], "200")
+            return p["links"], p["references"]
+        entries = [[b, ["Batch", b]] for b in ("b1", "b2", "b3")]
+        whole, sealed = ["Batch", ["Batch"]], ["Sealed Batch", ["SealedBatch"]]
+        heavy, sorted_ = ["Batch is heavy", ["BatchIsHeavy"]], ["Batch is sorted", ["BatchIsSorted"]]
+        self.assertEqual(page("Batch"), (entries, [heavy, sorted_, sealed]))
+        # A part leads back to the list. It holds entries of it, each at its own address, which leads to the lists it is in.
+        self.assertEqual(page("BatchIsSorted"), (entries[1:], [whole]))
+        self.assertEqual(page("SealedBatch"), (entries[2:], [whole]))
+        self.assertEqual(page("Batch", "b1")[1], [whole, heavy])
+        self.assertEqual(page("Batch", "b2")[1], [whole, sorted_])
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_guard_met_later_moves_nothing(self):

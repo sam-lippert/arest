@@ -1010,7 +1010,7 @@ class Effects(unittest.TestCase):
             selected = [dict(r[5])["NavigationLink"] for r in master if dict(r[5]).get("Selected") == "true"]
             self.assertEqual(selected, [address])
             self.assertEqual([dict(r[5])["Title"] for r in master if r[0] == "button"],
-                             [label for label, path in collection["links"]])
+                             [label for label, path in collection["links"] + collection["references"]])
             self.assertIn("release parcel", str(detail))
             # Same address and paired controls, with a different width and pane mode.
             single = fetch(["navigate"], 200, "POST", [[], address, [["master", 400]], controls, [], [], []])

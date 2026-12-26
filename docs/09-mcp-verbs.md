@@ -67,7 +67,7 @@ You don't need to know the names beforehand. `cells` and `describe` answer links
 | `get` | `[id]` | The facts in which it plays a role, grouped by fact type. |
 | `ask` | `[[[1, factType]]]` | A fact type with its rows. |
 | `query` | `[recipe]` | The rows of one recipe (see below). |
-| `resource` | `[[]]` or `[path]` | The root, a collection or an entity, with its links, facts and available transitions. |
+| `resource` | `[[]]`, `[[], app]` or `[path]` | The root, a collection or an entity, with its links, facts and available transitions. |
 | `actions` | `[id]` | The transitions the entity may take now, each with its link. |
 | `say` | `[factType, row]` | The fact in each of its readings. |
 | `synthesize` | `[id]` | An entity as FORML 2 sentences, with the violations that name it. |

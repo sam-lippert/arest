@@ -172,7 +172,7 @@ def restrict (stored tabs : Bootstrap.Tables) (turned : List Bootstrap.Turned) (
       addressable) safe forbidden)))
     (.pair (accessAt "resource" (.cond (isEmpty (argF 1)) (text "") (atF 1 (argF 1)))) (.prim "id"))
 
-/-- The visible roles of the primary predicate supply reference addresses.
+/-- The visible roles of the primary predicate supply reference addresses, other than the page's own.
 An address does not assert that a separate object row exists. Opening it
 always goes through the ordinary authorized read. -/
 def roleLinks (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types)
@@ -180,18 +180,20 @@ def roleLinks (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types)
   let objects := mapping.tables.filterMap fun (t,cols,ks) =>
     if ks == [t] && cols.head? == some t then some t else none
   let roles := fts.filterMap fun (k,ns) => do
-    let targets := ns.mapIdx fun i n =>
+    let targets := ns.map fun n =>
       let t := String.join (mapping.top n)
-      if objects.contains t && mapping.group k ns != some i then t else ""
+      if objects.contains t then t else ""
     guard (targets.any (· != ""))
     return Obj.q [.a k,.q (targets.map .a)]
   let ix := (keyedP (.q [.n 1,.q roles])).getD (.q [])
   let bind := bin "theta:zip" (indexed ix (.sel 1) empty) (atF 1 (.sel 2))
   let possible := unary "concat" (project bind (val 6 (.sel 3)))
   let target := atF 1 (.sel 2)
-  let read := either (atF 1 (.sel 1)) (intersects (names tops target) (atF 2 (.sel 1)))
-  let valid := neg (has (text "") (.sel 2))
-  let allowed := keep (both valid read) (bin "distl" (.sel 2) possible)
+  -- Over ⟨⟨scope, the page's path⟩, address⟩.
+  let scope := atF 1 (.sel 1)
+  let read := either (atF 1 scope) (intersects (names tops target) (atF 2 scope))
+  let valid := both (neg (has (text "") (.sel 2))) (neg (eqF (.sel 2) (atF 2 (.sel 1))))
+  let allowed := keep (both valid read) (bin "distl" (.pair (.sel 2) (val 3 (.sel 3))) possible)
   let caption := bin "implode" (text " · ") (.sel 2)
   project (.pair caption (.sel 2)) allowed
 
@@ -224,10 +226,43 @@ def offers (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Form :=
   .comp (.prim "app:menu") (authorized mapping fts (topsOf mapping fts)
     (Resource.speak false) (writable := true) (enumerateCollections := false))
 
+/-- Over ⟨scope, ⟨caption, address⟩⟩: whether the page may be led to. -/
+private def leads (tops : List (String × String)) (turned : List Bootstrap.Turned) : Form :=
+  let page := atF 1 (atF 2 (.sel 2))
+  either (eqF (atF 1 (.sel 1)) (text "T")) (both (listable (names tops page turned) (.sel 1)) (opensF turned page (.sel 1)))
+
+/-- The lists that a list is divided into, each unary fact type by its reading and each subtype by its name, the list
+that it is a part of, and the lists that an entity is in: its object type's and those of the unary fact types that hold
+of it, as far as the caller may see them. They are the collection controls of the paper's Theorem 2. -/
+def listLinks (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (tops : List (String × String))
+    (captions : List (String × String)) : Form :=
+  let turned := mapping.turned fts
+  let words := Std.HashMap.ofList captions
+  let index := fun (rows : List (String × String × String)) => (keyedP (.q [.n 1, .q (rows.map fun (at_, name, page) =>
+    .q [.a at_, .a (words.getD name name), .q [.a page]])])).getD (.q [])
+  let branches := mapping.branches fts
+  let own := tops.filterMap fun (noun, table) =>
+    if noun.replace " " "" == table then some (table, noun, table) else none
+  let spaced := Std.HashMap.ofList (tops.map fun (noun, _) => (noun.replace " " "", noun))
+  let within := branches.map fun (at_, _, page) => (page, spaced.getD at_ at_, at_)
+  let holding := (branches.filter fun b => (fts.lookup b.2.1).any (·.length == 1)).map fun (_, k, page) => (k, k, page)
+  let found := fun (rows : List (String × String × String)) (key : Form) =>
+    project (.prim "tl") (bin "theta:at_key" key (.const (index rows)))
+  let path := val 3 (.sel 3)
+  let kind := val 2 (.sel 3)
+  let links : Form := .cond (eqF kind (text "collection")) (found (within ++ branches) (atF 1 path)) (.cond (eqF kind (text "item"))
+    (cat (found own (atF 1 path)) (unary "concat" (project (found holding (.sel 1)) (val 6 (.sel 3))))) empty)
+  project (.sel 2) (keep (leads tops turned) (bin "distl" (.sel 2) links))
+
+/-- The addresses that a page refers to: the entities its facts name and the lists it is in or is divided into. -/
+def referred (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (tops : List (String × String))
+    (captions : List (String × String)) : Form :=
+  cat (roleLinks mapping fts tops) (listLinks mapping fts tops captions)
+
 /-- Carry the current status even at a terminal item. -/
 def resourceWith (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)
-    (rules : List (String × String) := []) : Form :=
+    (rules : List (String × String) := []) (captions : List (String × String) := []) : Form :=
   let tops := topsOf mapping fts
   let governed := (ms.filterMap fun m => tops.lookup m.ty).eraseDups
   let base := authorized mapping fts tops (Resource.speakWith sayName spoken) writable (enumerateCollections := true)
@@ -241,13 +276,56 @@ def resourceWith (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (S
     Form.cond item (.cond machine state (text "")) (text "")
   let tail := [prop "state" (.comp current (.pair (.sel 1) (.sel 3)))] ++
     (if writable then [prop "commands" (.prim "app:menu")] else []) ++
-    [prop "references" (roleLinks mapping fts tops), prop "explanations" (ruleNotes rules)]
+    [prop "references" (referred mapping fts tops captions), prop "explanations" (ruleNotes rules)]
   .comp (.cond (eqF (val 2 (.sel 3)) (text "error")) (.sel 3) (cat (.sel 3) (listF tail))) base
+
+/-! ### Where an App starts
+
+An App starts with the object types it lists, which its readings conclude: of those it displays, the ones that no other
+of them leads to (`App lists Object Type`, the ranks of the paper's Corollary 3). Where the store has no such fact, the
+root lists what the map says no other collection leads to (Resource.read). -/
+
+/-- What an App starts with. -/
+def lists := "AppListsObjectType"
+
+/-- The columns of the App and of the object type in the facts of what an App starts with, and the select expression of
+those facts. -/
+def listsRead (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Option (String × String × Sql.Projection) := do
+  let ns ← fts.lookup lists
+  guard (ns == [["App"], ["Object", "Type"]])
+  let p ← Sql.projectionIn mapping.top mapping.own mapping.group lists ns
+  let [app, type] := p.columns | none
+  return (app, type, p)
+
+/-- Over ⟨database, caller, [path, App]⟩: the lists that the App starts with, of no App named those of each, as far as
+the caller may see them: a link to each by the name of its object type. -/
+def listed (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Form :=
+  match listsRead mapping fts with
+  | none => empty
+  | some (app, type, p) =>
+    let paged := Std.HashSet.ofList ((mapping.pages fts).map Prod.fst)
+    let types := ((fts.flatMap Prod.snd) ++ mapping.links.map Prod.fst).eraseDups.filter fun n => paged.contains (String.join n)
+    let index := (keyedP (.q [.n 1, .q (types.map fun n => .q [.a (" ".intercalate n), .q [.a (String.join n)]])])).getD
+      (.q [])
+    let sql := s!"SELECT DISTINCT {type} FROM ({p.selectCols p.columns}) WHERE ?1 = '' OR {app} = ?1 ORDER BY {type}"
+    let given := Form.cond (isEmpty (unary "tl" (.sel 3))) (text "") (.cond (isEmpty (argF 2)) (text "") (argF 2))
+    let rows := query sql [given]
+    let links := unary "concat" (project (bin "theta:at_key" (.sel 1) (.const index)) rows)
+    let scope := accessAt "resource" (text "")
+    let shown := project (.sel 2) (keep (leads (topsOf mapping fts) (mapping.turned fts)) (.prim "distl"))
+    .comp (.cond (isEmpty (.sel 2)) empty (.comp shown (.pair (.comp scope (.sel 1)) (.sel 2)))) (.pair (.prim "id") links)
+
+/-- A resource whose root lists what the App starts with, where the store says of any. -/
+def rooted (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (read : Form) : Form :=
+  if (listsRead mapping fts).isNone then read else
+  let root := cat (bin "theta:take" (.sel 2) (num 3))
+    (bin "apndl" (prop "links" (.sel 1)) (bin "theta:drop" (.sel 2) (num 4)))
+  .cond (isEmpty (argF 1)) (.comp (.cond (isEmpty (.sel 1)) (.sel 2) root) (.pair (.prim "app:lists") read)) read
 
 def resource (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)
-    (rules : List (String × String) := []) : Form :=
-  resourceWith "verb:say" mapping fts ms spoken writable cur rules
+    (rules : List (String × String) := []) (captions : List (String × String) := []) : Form :=
+  rooted mapping fts (resourceWith "verb:say" mapping fts ms spoken writable cur rules captions)
 
 /-- Direct actions[id] has no table hint. An item supplies its collection,
 so even the candidate guard probes are limited to that collection. The

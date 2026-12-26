@@ -7,6 +7,9 @@ begin at that role's player and go on through the other roles, and are named as 
 fact type and the role's number: /OrderWasPlacedByCustomer.2/acme lists the orders acme placed. A role an instance
 plays is on its own row, leads to its fact type's own pages, or has pages of its own (every_role).
 
+A unary fact type and a subtype that a supertype's table holds divide a list and have no table of their own. Each has a
+page that is the list held to some of its entries (parts), and the list leads to it (branches).
+
 The representation an app starts with is Corollary 3's: the collections no other collection leads to (edges, starts).
 Types on a cycle of the child relation have no such beginning. Those that only a cycle reaches are starting points too,
 so every collection is one or is led to from one (starts_lead).
@@ -14,7 +17,8 @@ so every collection is one or is led to from one (starts_lead).
 namespace Core.Bootstrap
 open Verbalization (Words)
 
-/-- A fact type read from a role by which the map does not already lead to it. -/
+/-- A fact type read from a role by which the map does not already lead to it, or, with no columns, a list held to some
+of its entries. -/
 structure Turned where
   /-- the pages' name: the fact type's own table name with the role's number -/
   name : String
@@ -56,19 +60,54 @@ def Mapping.turn (m : Mapping) (k : String) (ns : List Words) (p : Sql.Projectio
     source := "(" ++ p.selectCols (roles.map fun j => s!"{col j} AS {Sql.quote (name j)}") ++ ")"
     witness := p.selectCols ["1"] (some (col i)) }
 
+/-- The lists that are another's held to some of its entries: the instances a unary fact type holds of, where a column of
+their table says it, and those of an object type that the map files in a supertype's table and that has none of its own,
+as one that objectifies a fact type has. The source is the condition on that table. -/
+def Mapping.parts (m : Mapping) (fts : List (String × List Words)) : List Turned :=
+  let paged := items m.tables
+  let part := fun (name fact own t source : String) =>
+    ({ name, fact, own, player := t, holder := some t, columns := [], inOrder := [], source, witness := "" } : Turned)
+  let holding := fts.filterMap fun (k, ns) => do
+    guard (ns.length == 1 && paged.contains (m.player ns 0))
+    let p ← Sql.projectionIn m.top m.own m.group k ns
+    let (_, c) ← p.group
+    return part (m.own k) k (m.own k) (m.player ns 0) s!"{c} IS NOT NULL"
+  let tables := Std.HashSet.ofList (m.tables.map Prod.fst)
+  let up := Membership.linksOf m.links
+  let under := (m.links.map Prod.fst).eraseDups.filterMap fun n => do
+    let ns ← keptPlayers m.group fts
+    let t := String.join (m.top n)
+    guard (String.join n != t && paged.contains t && !tables.contains (String.join n))
+    let name := " ".intercalate n
+    let types := (Membership.below up name).map fun s => "'" ++ s.replace "'" "''" ++ "'"
+    return part (String.join n) instances name t (s!"{Sql.quote t} IN (SELECT {Sql.quote (Sql.ownCol ns 0)} FROM " ++
+      s!"{Sql.quote (m.own kept)} WHERE {Sql.quote (Sql.ownCol ns 1)} IN ({Sql.commas types}))")
+  holding ++ under
+
 /-- Each fact type of two roles or more, read from each role that an instance with a page plays and the map does not
-already read it from. -/
+already read it from, and the lists that are part of another. -/
 def Mapping.turned (m : Mapping) (fts : List (String × List Words)) : List Turned :=
   let paged := items m.tables
-  fts.flatMap fun (k, ns) => if ns.length < 2 then [] else
+  (fts.flatMap fun (k, ns) => if ns.length < 2 then [] else
     match Sql.projectionIn m.top m.own m.group k ns with
     | none => []
     | some p => ((List.range ns.length).filter fun i => i != m.home k ns && paged.contains (m.player ns i)).map
-        (m.turn k ns p)
+        (m.turn k ns p)) ++ m.parts fts
 
 /-- The tables an app is browsed by: the map's own, and each fact type read from its other roles. -/
 def Mapping.pages (m : Mapping) (fts : List (String × List Words)) : Tables :=
   m.tables ++ (m.turned fts).map fun c => (c.name, c.columns, c.columns)
+
+/-- What an object type's list is divided into, ⟨its page, the unary fact type or the subtype, the page of that⟩: each
+unary fact type that the type plays and each subtype right below it that the map files in a supertype's table. An object
+type is listed under its own name. -/
+def Mapping.branches (m : Mapping) (fts : List (String × List Words)) : List (String × String × String) :=
+  let paged := Std.HashSet.ofList ((m.pages fts).map Prod.fst)
+  (fts.filterMap fun (k, ns) =>
+    if ns.length == 1 && paged.contains (m.own k) then some (String.join (ns.getD 0 []), k, m.own k) else none) ++
+  m.links.filterMap fun (a, b) =>
+    if String.join a != String.join (m.top a) && paged.contains (String.join a) && paged.contains (String.join b) then
+      some (String.join b, " ".intercalate a, String.join a) else none
 
 /-- Every role that an instance with a page plays in a fact type the map stores leads somewhere: the map reads the
 fact type from it, or it has pages of its own. -/
@@ -80,7 +119,7 @@ theorem every_role (m : Mapping) (fts : List (String × List Words)) {k : String
       ∃ c ∈ m.turned fts, c.fact = k ∧ c.player = m.player ns i ∧ c.name = s!"{m.own k}.{i + 1}" := by
   by_cases e : i = m.home k ns
   · exact .inl e
-  refine .inr ⟨m.turn k ns p i, List.mem_flatMap.mpr ⟨(k, ns), h, ?_⟩, rfl, rfl, rfl⟩
+  refine .inr ⟨m.turn k ns p i, List.mem_append_left _ (List.mem_flatMap.mpr ⟨(k, ns), h, ?_⟩), rfl, rfl, rfl⟩
   have : ¬ ns.length < 2 := by omega
   simp only [this, ↓reduceIte, hp]
   exact List.mem_map.mpr ⟨i, List.mem_filter.mpr ⟨List.mem_range.mpr hi, by simp [e, paged]⟩, rfl⟩

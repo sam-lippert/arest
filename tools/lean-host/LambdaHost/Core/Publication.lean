@@ -45,9 +45,10 @@ def project (A : App) (facts entities reserved : List String) (users standalone 
   inputs (facts.filter (Crud.eligible A)) entities reserved users standalone
 
 theorem noDerived (A : App) (facts entities reserved : List String) (users standalone : Bool)
-    {k : String} (derived : k ∈ ruleHeads A.S.lv) :
+    {k : String} (derived : k ∈ ruleHeads A.S.lv) (whole : k ∉ A.enters.map (·.ft)) :
     (factInput, ["submit", k]) ∉ project A facts entities reserved users standalone := by
   simp [project, input_iff, Crud.eligible, derived]
+  exact fun _ d hd h => absurd (h ▸ List.mem_map_of_mem hd) whole
 
 theorem local_iff (facts entities reserved : List String) (users standalone : Bool) :
     (commits, ["submit"]) ∈ inputs facts entities reserved users standalone ↔ standalone := by
@@ -136,6 +137,10 @@ def speech (m : Bootstrap.Model) :=
         return (ft.name, " ".intercalate u.head, u.mids.map (fun m => " ".intercalate (m.1 ++ m.2)),
           " ".intercalate u.tail, ft.players.map (" ".intercalate ·))
 
+/-- The reading of each unary fact type, by which a page leads to the list of those it holds of. -/
+def captions (rd : List (String × String × List String × String × List String)) : List (String × String) :=
+  rd.reverse.filterMap fun (k, h, ms, t, ns) => if ns.length == 1 then some (k, Calls.wordsOf (h, ms, t)) else none
+
 abbrev Definitions := List (String × (Unit → V))
 
 /-- The keys of rows that each hold a statement, as the texts an index finds them by. -/
@@ -186,7 +191,8 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (appUsers armed : Bool) (aliases : List (String × String)) (edits : Form) :
     List (String × Form) :=
-      [("app:access", Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases)] ++
+      [("app:access", Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases),
+       ("app:lists", Core.Serve.Commands.listed mapping fts)] ++
       [("app:watchPlan", Core.WatchPlan.plan mapping fts A), ("app:watchWrites", Core.WatchPlan.writes mapping fts),
        ("app:editPlan", edits), ("app:menu", Core.Serve.Crud.menu),
        ("app:offers", Core.Serve.Commands.offers mapping fts),
@@ -224,7 +230,8 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let edits := editPlan mapping fts A p
   let users := !p.contains (anonymous, ["submit"])
   let rules ← notes (explainable m A) p
-  let served : List (String × Form) := [("resource", Commands.resourceWith "app:say" mapping fts ms true true A.cur rules),
+  let resource := Commands.resourceWith "app:say" mapping fts ms true true A.cur rules (captions A.says.rd)
+  let served : List (String × Form) := [("resource", Commands.rooted mapping fts resource),
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
     ("panes", PaneProgram.verb), ("actions", Commands.actionsFor A),
     ("submit", Commands.submitWith A "app:submitAssert")]
@@ -267,7 +274,7 @@ structure Correct : Prop where
   accepts : ∀ facts entities reserved users standalone k,
     (factInput, ["submit",k]) ∈ inputs facts entities reserved users standalone ↔ k ∈ facts ∧ k ∉ reserved
   protectedInputs : ∀ (A : App) facts entities reserved users standalone {k}, k ∈ ruleHeads A.S.lv →
-    (factInput, ["submit", k]) ∉ project A facts entities reserved users standalone
+    k ∉ A.enters.map (·.ft) → (factInput, ["submit", k]) ∉ project A facts entities reserved users standalone
   commitsLocally : ∀ facts entities reserved users standalone,
     (commits, ["submit"]) ∈ inputs facts entities reserved users standalone ↔ standalone = true
   publicDefault : ∀ facts entities reserved users standalone,

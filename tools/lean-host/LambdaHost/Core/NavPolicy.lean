@@ -119,6 +119,12 @@ def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × S
   -- a fact type read from another role is granted by its own name, or with the object type whose table holds it
   let turned := m.turned fts
   let granted := fun (c : Bootstrap.Turned) => c.own :: c.holder.toList.flatMap tableNames
+  -- and a list that is part of another by its unary fact type or its subtype, or with that other
+  let named := Std.HashMap.ofList (turned.map fun c => (c.name, c))
+  let branches := (m.branches fts).foldl (fun h (at_, _, page) => h.insert at_ (page :: h.getD at_ []))
+    ({} : Std.HashMap String (List String))
+  let parts := fun (page : String) => (branches.getD page []).flatMap fun p =>
+    p :: ((named[p]?).map granted).getD (tableNames p)
   let own := (Sql.ownFts m.group fts).map fun (k, ns) => (m.own k, ns)
   let objects := m.tables.filterMap fun (t,cols,ks) =>
     if ks == [t] && cols.head? == some t then some t else none
@@ -128,12 +134,14 @@ def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × S
     let roles := (own.lookup table).getD [] ++ fields.flatMap fun k => (fts.lookup k).getD []
     let refs := (roles.map fun n => String.join (m.top n)).eraseDups.filter objects.contains
     let across := (turned.filter (·.player == table)).flatMap granted
-    entry "resource" table (fields ++ (table :: links ++ refs).eraseDups.flatMap tableNames ++ across)
+    entry "resource" table (fields ++ (table :: links ++ refs).eraseDups.flatMap tableNames ++ across ++ parts table)
       (fields ++ tableNames table)
   let across := turned.map fun c =>
     let refs := (((fts.lookup c.fact).getD []).map fun n => String.join (m.top n)).eraseDups.filter objects.contains
-    entry "resource" c.name (granted c ++ refs.flatMap tableNames) []
-  let root := entry "resource" "" ((m.tables.map Prod.fst).flatMap tableNames) []
+    entry "resource" c.name (granted c ++ refs.flatMap tableNames ++ parts c.name) []
+  -- what an App lists can be an object type that a supertype's table holds
+  let under := (turned.filter fun c => c.columns.isEmpty && c.fact == Bootstrap.instances).map (·.own)
+  let root := entry "resource" "" ((m.tables.map Prod.fst).flatMap tableNames ++ under) []
   return root :: views ++ across ++ menus
 
 /-- Spellings as the text a statement binds. -/

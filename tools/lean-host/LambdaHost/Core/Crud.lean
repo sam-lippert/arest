@@ -45,10 +45,13 @@ private def blockers (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
 
 /-- Static eligibility for an ordinary input. The publication and the
 edit planner share this check. A derived consequence or a machine event
-can appear on a screen without being an editable predicate. -/
+can appear on a screen without being an editable predicate. A fact type
+derived in part (marked +) also holds what is entered, so it is one, but
+for what is owed, which the write that calls for it enters. -/
 def eligible (A : App) : String → Bool :=
-  let protectedNames := ruleHeads A.S.lv ++ (triggers A).map Prod.fst ++
-    [A.ik, A.cur, A.passed, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant] ++ NavPolicy.gated A.fts
+  let entered := A.enters.map (·.ft)
+  let protectedNames := (ruleHeads A.S.lv).filter (!entered.contains ·) ++ (triggers A).map Prod.fst ++
+    [A.ik, A.cur, A.passed, owed, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant] ++ NavPolicy.gated A.fts
   fun k => !protectedNames.contains k &&
     (A.fts.lookup k).any fun ns => A.P.contains (k, ns.length) && !ns.any A.sealed.contains
 

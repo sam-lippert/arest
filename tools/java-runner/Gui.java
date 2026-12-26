@@ -8,6 +8,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
@@ -73,7 +74,7 @@ public class Gui {
     static final String[] CONTROL_KINDS = {
         "listview", "sectionheader", "gridcell", "label", "richcontentcell", "textbox",
         "passwordbox", "textarea", "datepicker", "timepicker", "selectlist", "switch",
-        "slider", "image", "button", "menu", "menubutton", "searchbox", "alert" };
+        "slider", "image", "button", "menu", "menubutton", "searchbox", "alert", "tabview", "tabitem" };
 
     /** register(control, impl) IS the pairing (iFactr's IPairable): a placed row to its Swing component. */
     interface Widget { JComponent draw(Object[] row, Pane pane); }
@@ -99,6 +100,8 @@ public class Gui {
         WIDGETS.put("render:menubutton", Gui::menuButton);
         WIDGETS.put("render:searchbox", Gui::searchBox);
         WIDGETS.put("render:alert", Gui::alert);
+        WIDGETS.put("render:tabview", Gui::tabView);
+        WIDGETS.put("render:tabitem", Gui::tabItem);
         // the table cannot drift from the list: a kind with no widget refuses here, at load
         for (String kind : CONTROL_KINDS)
             if (!WIDGETS.containsKey("render:" + kind))
@@ -1024,6 +1027,51 @@ public class Gui {
         return a;
     }
 
+    /** ITabView: the App's own lists in one row above the panes. */
+    static JComponent tabView(Object[] row, Pane pane) {
+        JPanel t = new JPanel(new GridLayout(1, 0));
+        t.setBackground(new Color(0xF4F7FA));
+        t.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0xC9D3DC)));
+        return t;
+    }
+
+    /** ITabItem: a tab, which leads to its list; the open one is marked. */
+    static JComponent tabItem(Object[] row, Pane pane) {
+        Map<String, Object> p = props(row);
+        JButton b = plainButton(text(p.get("Title")));
+        boolean selected = flag(p.get("Selected"));
+        b.setEnabled(enabled(p) && nonEmpty(p.get("NavigationLink")));
+        b.setToolTipText(b.getText());
+        b.setFont(b.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN, 15f));
+        b.setSelected(selected);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setContentAreaFilled(false);
+        b.setOpaque(true);
+        b.setForeground(new Color(selected ? 0x103D6D : 0x15548B));
+        b.setBackground(new Color(selected ? 0xFFFFFF : 0xF4F7FA));
+        b.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 3, 0, new Color(selected ? 0x145B95 : 0xF4F7FA)),
+            BorderFactory.createEmptyBorder(11, 8, 8, 8)));
+        if (selected) b.getAccessibleContext().setAccessibleDescription("Current tab");
+        b.addActionListener(e -> activate(p, pane));
+        return b;
+    }
+
+    /** A pane of tabs: its view with the items in it. */
+    static JComponent tabs(Object[] rows) {
+        Pane pane = new Pane("tabs");
+        JComponent view = draw((Object[]) rows[0], pane);
+        for (int i = 1; i < rows.length; i++) view.add(draw((Object[]) rows[i], pane));
+        return view;
+    }
+
+    /** What stands above the panes: the tabs, and below them the alert. */
+    static void head(Platform platform, JPanel holder, JComponent alert) {
+        holder.removeAll();
+        if (platform.tabs != null) holder.add(tabs(platform.tabs), BorderLayout.NORTH);
+        if (alert != null) holder.add(alert, BorderLayout.CENTER);
+    }
+
     // ---- THE LAYOUT ENGINE: render:swing ----------------------------------
 
     /**
@@ -1069,6 +1117,7 @@ public class Gui {
         Object[] style = new Object[0];
         final LinkedHashMap<String, Object[]> panes = new LinkedHashMap<String, Object[]>();
         final List<String> unpaired = new ArrayList<String>();
+        Object[] tabs;
         Object[] alert;
         int status;
     }
@@ -1081,9 +1130,12 @@ public class Gui {
         if (a.length > 1 && a[1] instanceof Object[]) f.style = (Object[]) a[1];
         if (a.length > 2 && a[2] instanceof Object[])
             for (Object e : (Object[]) a[2])
-                if (e instanceof Object[] && ((Object[]) e).length >= 2)
-                    f.panes.put(text(((Object[]) e)[0]),
-                        ((Object[]) e)[1] instanceof Object[] ? (Object[]) ((Object[]) e)[1] : new Object[0]);
+                if (e instanceof Object[] && ((Object[]) e).length >= 2) {
+                    String name = text(((Object[]) e)[0]);
+                    Object rows = ((Object[]) e)[1];
+                    if ("tabs".equals(name) && nonEmpty(rows)) f.tabs = (Object[]) rows;
+                    else f.panes.put(name, rows instanceof Object[] ? (Object[]) rows : new Object[0]);
+                }
         if (a.length > 3 && a[3] instanceof Object[]) for (Object u : (Object[]) a[3]) f.unpaired.add(text(u));
         f.alert = a.length > 4 && nonEmpty(a[4]) ? (Object[]) a[4] : null;
         return f;
@@ -1311,6 +1363,7 @@ public class Gui {
         Transport transport;
         Object stacks;
         final LinkedHashMap<String, Object[]> placed = new LinkedHashMap<String, Object[]>();
+        Object[] tabs;
         Object[] alert;
         boolean editsCleared;
         List<String> unpaired = new ArrayList<String>();
@@ -1337,6 +1390,7 @@ public class Gui {
             if (!f.unpaired.isEmpty()) return;     // a refusal to draw: nothing moves
             stacks = f.stacks;
             placed.putAll(f.panes);                  // a pane the answer leaves out keeps what it showed
+            tabs = f.tabs;
             alert = f.alert;
         }
 
@@ -1522,8 +1576,7 @@ public class Gui {
             String title = pendingTitle(address);
             if (title != null) {
                 platform.alert = null;
-                alertHolder.removeAll();
-                alertHolder.add(alert(new Object[] { "alert", new Object[] { member("Title", title) } }, null));
+                head(platform, alertHolder, alert(new Object[] { "alert", new Object[] { member("Title", title) } }, null));
                 alertHolder.revalidate();
                 alertHolder.repaint();
             }
@@ -1534,8 +1587,7 @@ public class Gui {
                     SwingUtilities.invokeLater(() -> redraw(platform, alertHolder, panes, frame, false));
                 } catch (Exception e) {
                     SwingUtilities.invokeLater(() -> {
-                        alertHolder.removeAll();
-                        alertHolder.add(alert(new Object[] { "alert", new Object[] {
+                        head(platform, alertHolder, alert(new Object[] { "alert", new Object[] {
                             new Object[] { "Title", "error" }, new Object[] { "Message", String.valueOf(e.getMessage()) } } }, null));
                         frame.revalidate();
                     });
@@ -1593,7 +1645,7 @@ public class Gui {
             alertHolder.add(refusal);
             System.err.println(refusal.getText());
         } else {
-            if (platform.alert != null) alertHolder.add(draw(platform.alert, null));
+            head(platform, alertHolder, platform.alert != null ? draw(platform.alert, null) : null);
             int i = 0;
             for (Map.Entry<String, Object[]> e : platform.placed.entrySet()) {
                 ViewPanel prior = priorViews.remove(e.getKey());
@@ -1643,19 +1695,20 @@ public class Gui {
             views.add(v);
             height = Math.max(height, v.getPreferredSize().height);
         }
-        JComponent alertView = platform.alert != null ? draw(platform.alert, null) : null;
-        int alertH = alertView != null ? alertView.getPreferredSize().height : 0;
+        JPanel head = new JPanel(new BorderLayout());
+        head(platform, head, platform.alert != null ? draw(platform.alert, null) : null);
+        int headH = head.getPreferredSize().height;
         height = Math.min(maxHeight, Math.max(1, height));
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(
-            platform.width, alertH + height, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            platform.width, headH + height, java.awt.image.BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setColor(Color.WHITE);
         g.fillRect(0, 0, img.getWidth(), img.getHeight());
-        if (alertView != null) {
-            alertView.setSize(platform.width, alertH);
-            layout(alertView);
-            alertView.printAll(g);
+        if (headH > 0) {
+            head.setSize(platform.width, headH);
+            layout(head);
+            head.printAll(g);
         }
         int x = 0;
         for (int i = 0; i < views.size(); i++) {
@@ -1664,11 +1717,11 @@ public class Gui {
             v.setSize(w, height);
             layout(v);
             ((ViewPanel) v).revealCurrent();
-            Graphics2D pg = (Graphics2D) g.create(x, alertH, w, height);
+            Graphics2D pg = (Graphics2D) g.create(x, headH, w, height);
             v.printAll(pg);
             pg.dispose();
             g.setColor(new Color(0xDD, 0xDD, 0xDD));
-            g.drawLine(x + w - 1, alertH, x + w - 1, alertH + height);
+            g.drawLine(x + w - 1, headH, x + w - 1, headH + height);
             x += w;
         }
         g.dispose();

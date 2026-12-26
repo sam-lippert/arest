@@ -107,7 +107,7 @@ test('each declared widget has an interface, a row type and a registered definit
   const origins = new Map(rows('FunctionHasDefinitionOrigin'));
   const widgets = rows('FunctionAcceptsTypeExpression').filter(([key, type]) =>
     key.startsWith('render:') && ['placed-row', 'property-row'].includes(type));
-  assert.equal(paired.length, 19);
+  assert.equal(paired.length, 21);
   assert.deepEqual(paired.map(([, key]) => key).sort(), widgets.map(([key]) => key).sort());
   for (const [owner, key] of paired) {
     assert.equal(forms.get(owner), 'interface');
