@@ -7,7 +7,7 @@ mode names and no rendering decisions live here.
     javac -encoding UTF-8 -nowarn -cp "../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" -sourcepath . Host.java Router.java Compile.java HttpTransport.java GuiSnapshot.java TransportCheck.java
     java -Xss512m -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Host <store directory> --http 8787
     AREST_PORT=8787 java -cp . Gui # the Swing platform over a serving host
-    AREST_PORT=8787 java -Djava.awt.headless=true -cp . GuiSnapshot <dir> [<pane>=<address>|<pane>@<button>]…
+    AREST_PORT=8787 java -Djava.awt.headless=true -cp . GuiSnapshot <dir> [<pane>=<address>|<pane>@<button>[{"<field>":"<value>"}]]…
 
 `Reader` reads `lambda/base` and the app's DEFs at runtime, so an edit of
 either needs no rebuild. The lambda stays state, as AREST.tex requires of D.
@@ -317,8 +317,11 @@ one, the sibling of the web renderer:
 The pairing is lambda's: each request carries the names registered here and
 `ui:unpaired` answers over them, so a frame naming one is a refusal to
 draw. Nothing here validates or persists. `GuiSnapshot` drives the same
-container with no window and writes each frame it draws to a PNG; a step
-written `<pane>@<title>` clicks the button of that title, as a person would.
+container with no window, writes each frame it draws to a PNG and says which
+buttons each pane offers; a step written `<pane>@<title>` clicks the button of
+that title, as a person would, and `<pane>@<title>{"<field>":"<value>"}` types
+into the fields that the button sends first. So a flow from the root on is one
+command.
 
 ## The admin path: the Swing UI against a serving host
 
