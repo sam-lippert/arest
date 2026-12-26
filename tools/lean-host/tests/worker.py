@@ -77,6 +77,12 @@ class Served:
         else:
             os.killpg(self.worker.pid, signal.SIGKILL)
         self.worker.wait(30)
+        # the runtime lets go of the store's file a moment after it is ended
+        for _ in range(100):
+            shutil.rmtree(self.root / "kept", ignore_errors=True)
+            if not (self.root / "kept").exists():
+                break
+            time.sleep(0.1)
 
 
 class Http(Served, hosts.PeerHttp):
@@ -124,7 +130,7 @@ class Tools(Served, effects.Effects):
         self.stop_host()
         self.serve(self.store)
         # no token, another token, and the token at another address name no caller
-        for token in ["", "front ", "import"]:
+        for token in ["", "fronts", "import"]:
             self.assertEqual(self.send("tools/list", token=token)[0], 401)
         self.assertEqual(self.plain("GET", "/Piece/s1", None, {"Authorization": "Bearer client"})[0], 403)
         self.assertEqual(self.plain("GET", "/mcp", None, {"Authorization": "Bearer client"})[0], 405)
