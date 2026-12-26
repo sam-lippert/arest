@@ -165,7 +165,7 @@ PRIMS.set("lex", (x) => {
     else if (tpl.length > 1 && tpl.endsWith("-")) tpl = tpl.substring(0, tpl.length - 1);
     else if (tpl.length > 1 && tpl.startsWith("-")) tpl = tpl.substring(1);
     const up = base.length > 0 && base[0] >= "A" && base[0] <= "Z" ? "T" : "F";
-    rows.push([tok, nopunct, base, nopunct.substring(base.length), tok.toLowerCase(), qtext, up, tpl, k > 0 ? "T" : "F", BigInt(k)]);
+    rows.push([tok, nopunct, base, nopunct.substring(base.length), tok.replace(/[A-Z]+/g, (s) => s.toLowerCase()), qtext, up, tpl, k > 0 ? "T" : "F", BigInt(k)]);
   }
   return rows;
 });
@@ -345,15 +345,16 @@ function reader(t, path, texts = new Map()) {
     texts.set(own, own);
     return own;
   };
+  // a constructor's name, and the parenthesis that stands at its end
   const word = () => {
     space();
     const from = i;
     for (let c = t.charCodeAt(i); (c >= 65 && c <= 90) || (c >= 48 && c <= 57); c = t.charCodeAt(++i));
-    return t.slice(from, i);
+    if (t[i++] !== "(") bad("a constructor");
+    return t.slice(from, i - 1);
   };
   const object = () => {
     const w = word();
-    take("(");
     let out;
     if (w === "S" || w === "PHI") {
       out = [];
@@ -383,7 +384,6 @@ function statements(t, path, def, texts) {
   const { word, take, text, object, bad, more } = reader(t, path, texts);
   while (more()) {
     const w = word();
-    take("(");
     const name = text();
     if (w === "DEF") {
       take(",");
@@ -428,7 +428,7 @@ function loadDefs(path, read = fs.readFileSync) {
 // A carrier's text to the <CELL, name, body> list DEF would have made of it, registering nothing.
 function cells(text) {
   const out = [];
-  each(text, "carrier text", (name, body) => out.push(["CELL", name, body]));
+  (text.trimStart().startsWith("(") ? each : statements)(text, "carrier text", (name, body) => out.push(["CELL", name, body]));
   return out;
 }
 

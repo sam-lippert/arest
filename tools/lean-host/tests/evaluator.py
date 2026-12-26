@@ -33,7 +33,8 @@ def ask(store, name, verbs, *args):
              for i, verb in enumerate(verbs)]
     out = subprocess.run([*HOSTS[name], str(store)], input="".join(json.dumps(c) + "\n" for c in calls), check=True,
                          env=dict(os.environ, **durable(name, store)), capture_output=True, encoding="utf-8")
-    replies = {r["id"]: r["result"] for r in map(json.loads, out.stdout.splitlines())}
+    # an answer may hold a character that splitlines takes for the end of a line, as U+2028
+    replies = {r["id"]: r["result"] for r in map(json.loads, out.stdout.strip().split("\n"))}
     return {verb: (replies[i]["isError"], replies[i]["content"][0]["text"]) for i, verb in enumerate(verbs)}
 
 

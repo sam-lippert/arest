@@ -109,7 +109,7 @@ public static class Reader
             while (true)
             {
                 a.Add(Expr());
-                if (Peek(',')) { I++; if (Peek(')')) { I++; return a; } continue; }
+                if (Peek(',')) { I++; continue; }
                 Need(')');
                 return a;
             }
@@ -160,7 +160,7 @@ public static class Reader
         // TWO FORMS: one parenthesized literal of elements, or one statement each, `DEF("name", body);` defining and
         // `DOC("text");` defining nothing. A file is the second where it does not open with a paren.
         p.Ws();
-        if (p.I < p.B.Length && p.B[p.I] != (byte)'(')
+        if (!p.Peek('('))
         {
             while (true)
             {
@@ -173,7 +173,6 @@ public static class Reader
                     p.Def = name;
                     p.Need(',');
                     var body = p.Expr();
-                    if (p.Peek(',')) p.I++;
                     p.Need(')');
                     p.Need(';');
                     def(name, body);
@@ -220,7 +219,6 @@ public static class Reader
                 p.Def = name;
                 p.Need(',');
                 var body = p.Expr();
-                if (p.Peek(',')) p.I++;
                 p.Need(')');
                 def(name, body);
             }

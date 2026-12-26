@@ -270,7 +270,7 @@ public final class Reader {
         // body);` defining and `DOC("text");` defining nothing. A file is the second where it does not open with
         // a paren.
         p.ws();
-        if (p.i < p.b.length && p.b[p.i] != '(') {
+        if (p.i >= p.b.length || p.b[p.i] != '(') {
             while (true) {
                 p.ws();
                 if (p.i >= p.b.length) break;

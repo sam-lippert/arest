@@ -119,7 +119,8 @@ public static partial class Arest
         PRIMS["null"] = x => Bool(x is object[] s && s.Length == 0);
         PRIMS["eq"] = x => { var p = Seq(x); return Bool(DeepEq(p[0], p[1])); };
         PRIMS["not"] = x => Bool(!("T".Equals(x as string)));
-        PRIMS["and"] = x => { var p = Seq(x); return Bool("T".Equals(p[0] as string) && "T".Equals(p[1] as string)); };
+        // the second member is asked first, so what is no pair has no answer
+        PRIMS["and"] = x => { var p = Seq(x); return Bool("T".Equals(p[1] as string) && "T".Equals(p[0] as string)); };
         PRIMS["length"] = x => (long)Seq(x).Length;
         PRIMS["lt"] = x => { var p = Seq(x); return Bool(CmpAtoms(p[0], p[1]) < 0); };
         PRIMS["le"] = x => { var p = Seq(x); return Bool(CmpAtoms(p[0], p[1]) <= 0); };
@@ -171,7 +172,7 @@ public static partial class Arest
                 else if (tpl.Length > 1 && tpl.EndsWith("-", StringComparison.Ordinal)) tpl = tpl.Substring(0, tpl.Length - 1);
                 else if (tpl.Length > 1 && tpl.StartsWith("-", StringComparison.Ordinal)) tpl = tpl.Substring(1);
                 string up = bas.Length > 0 && bas[0] >= 'A' && bas[0] <= 'Z' ? "T" : "F";
-                rows.Add(new object[] { tok, nopunct, bas, nopunct.Substring(bas.Length), tok.ToLowerInvariant(), qtext, up, tpl, k > 0 ? "T" : "F", (long)k });
+                rows.Add(new object[] { tok, nopunct, bas, nopunct.Substring(bas.Length), Regex.Replace(tok, "[A-Z]+", m => m.Value.ToLowerInvariant()), qtext, up, tpl, k > 0 ? "T" : "F", (long)k });
             }
             return rows.ToArray();
         };

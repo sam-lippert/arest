@@ -126,7 +126,7 @@ def cases : List Case := List.flatten [
   -- what a definition holds is what its text says, escapes, signs and lengths included
   ((texts ++ numbers ++ values ++ (["\"", "\\", "a\\\"b", "\n\r\t", "\x00\x01\x1F\x7F", "\u0085\u00A0\u2028\u2029",
     "\uFEFF",
-    "\\n", "A(\"x\")", "//", "/* */"].map t) ++ [q ((List.range 300).map fun n => i n)]).map
+    "\\n", "A(\"x\")", "//", "/* */"].map t) ++ [q ((List.range 300).map fun n : Nat => i n)]).map
     fun x => ⟨"text", q [t "CONST", x], t "a"⟩)]
 
 /-! ## What only the platform answers -/
@@ -148,32 +148,36 @@ def round (x s : Int) : Int :=
     let p : Int := 10 ^ (-s).toNat
     (if x < 0 then -1 else 1) * (((x.natAbs : Int) * 2 + p) / (2 * p)) * p
 
-/-- The SHA-256 of three texts, in hex: of no bytes and of abc (FIPS 180-4's own example), and of a text past ASCII. -/
+/-- The SHA-256 of four texts, in hex: of no bytes and of abc (FIPS 180-4's own example), of a digit and of a text past
+ASCII. -/
 def digests : List (String × String) := [
   ("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
   ("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+  ("1", "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"),
   ("é😀", "1184d1f608158eea09d297565575892231550c403aaa913008d867a97cfd5c76")]
+
+/-- The text a registered function takes: a number is its digits, and a sequence is none. -/
+def textOf : V → Except String String
+  | .s s => pure s
+  | .n n => pure (toString n)
+  | .q _ => throw "a sequence where a text belongs"
 
 /-- What a registered function answers that is a function of its operand alone. -/
 def reg : Algebra.Reg := fun
   | "round" => some fun
     | .q ⟨.n x :: .n s :: _⟩ => num (round x s)
     | _ => throw "round takes two numbers"
-  | "text:base64" => some fun
-    | .s s => pure (.s (base64 s))
-    | _ => throw "text:base64 takes a text"
-  | "crypt:digest" => some fun
-    | .s s => match digests.lookup s with
-      | some d => pure (.s d)
-      | none => throw s!"no digest is stated of {s}"
-    | _ => throw "crypt:digest takes a text"
-  | "carrier:cells" => some fun
-    | .s s => match Text.file s with
-      | some ss => pure (.q (ss.toArray.filterMap fun
-        | .def n v => some (.q #[.s "CELL", .s n, v])
-        | _ => none))
-      | none => throw "carrier:cells takes a text of lambda's grammar"
-    | _ => throw "carrier:cells takes a text"
+  | "text:base64" => some fun x => do pure (.s (base64 (← textOf x)))
+  | "crypt:digest" => some fun x => do
+    match digests.lookup (← textOf x) with
+    | some d => pure (.s d)
+    | none => throw "no digest is stated"
+  | "carrier:cells" => some fun x => do
+    match Text.file (← textOf x) with
+    | some ss => pure (.q (ss.toArray.filterMap fun
+      | .def n v => some (.q #[.s "CELL", .s n, v])
+      | _ => none))
+    | none => throw "carrier:cells takes a text of lambda's grammar"
   | "storage:engine" => some fun _ => pure (.s "sqlite")
   | _ => none
 
@@ -290,9 +294,12 @@ def engine : List (String × V × Option V) :=
       q [t "key", t "x"]]]]], none),
     ("crypt:decrypt", q [t "COMP", t "crypt:decrypt", q [t "CONST", q [t "key", t "nonsense"]]], none),
     ("crypt:encrypt", q [t "COMP", t "crypt:encrypt", q [t "CONST", q [t "key"]]], none),
-    ("crypt:encrypt", q [t "COMP", t "crypt:encrypt", q [t "CONST", q [t "key", i 1]]], none),
+    ("crypt:encrypt", q [t "COMP", t "crypt:encrypt", q [t "CONST", q [t "key", q []]]], none),
+    ("crypt:encrypt", q [t "COMP", t "crypt:decrypt", q [t "CONS", q [t "CONST", t "key"], q [t "COMP",
+      t "crypt:encrypt", q [t "CONST", q [t "key", i 1]]]]], some (t "1")),
     ("crypt:verify", q [t "COMP", t "crypt:verify", q [t "CONST", q [t "RS256", t "k"]]], none),
-    ("fetch", q [t "COMP", t "fetch", q [t "CONST", i 1]], none)]
+    -- a request that is none is answered as one that reached nobody: status 0 and the host's own words
+    ("fetch", q [t "COMP", i 1, t "fetch", q [t "CONST", i 1]], some (t "0"))]
 
 /-! ## The suite -/
 
@@ -302,7 +309,7 @@ def defs : List (String × V) := [
   ("case:swap", q [t "CONS", i 2, i 1]), ("case:twice", q [t "COMP", t "case:swap", t "case:swap"]),
   ("case:both", q [t "CONS", i 1, i 1]), ("case:fails", q [t "COMP", i 1, q [t "CONST", q []]]), ("case:whole", t "id")]
 
-def table : Defs := defs.foldl (fun d p => d.insert p.1 p.2) Core.coreTable
+def table : Defs := defs.foldl (fun d p => d.insert p.1 p.2) (Core.coreTable.insert "BU" L.BU)
 
 partial def json : V → String
   | .s s => (Lean.Json.str s).compress

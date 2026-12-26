@@ -311,11 +311,6 @@ public class Arest {
             for (int i = 0; i < out.length; i++) out[i] = Ev(f[i + 1], y);
             return out; });
         FASTPRIMS.put("CONST", x -> at(at(x, 0), 1));
-        // rmap:vtext is a value to its key text, a sequence's from its members' texts: one pass instead of an implode
-        // for each. A value that is neither a number, a text nor a sequence runs the DEF.
-        FASTPRIMS.put("rmap:vtext", x -> {
-            StringBuilder b = new StringBuilder();
-            return vtext(x, b) ? b.toString() : Ev(DEFS.get("rmap:vtext"), x); });
         // THE KERNEL'S LIST HELPERS. The kernel writes membership, concatenation, lookup, its sets and its bisection in
         // the combining forms (k:has, k:flat, k:assoc, k:msort, k:msort_k, k:union, k:minus, k:inter, k:bs), and every
         // check a write plans and every table a boot binds goes through them an application at a time. Each twin
@@ -431,20 +426,6 @@ public class Arest {
         int n = Math.min(x.length, y.length);
         for (int i = 0; i < n; i++) if (!deepEq(x[i], y[i])) return cmp2(x[i], y[i]);
         return Integer.compare(x.length, y.length);
-    }
-
-    // a value's key text (rmap:vtext) after b, false where it holds something else than numbers, texts and sequences
-    static boolean vtext(Object x, StringBuilder b) {
-        if (x instanceof Long) b.append('n').append(((Long) x).longValue()).append(';');
-        else if (x instanceof String) {
-            String s = (String) x;
-            b.append('s').append(s.codePointCount(0, s.length())).append(':').append(s);
-        }
-        else if (x instanceof Object[]) {
-            b.append('q').append(((Object[]) x).length).append(':');
-            for (Object e : (Object[]) x) if (!vtext(e, b)) return false;
-        } else return false;
-        return true;
     }
 
     // a plain sequence in the kernel's sorted form: its numbers, then its texts, then its sequences, each in order,
@@ -566,7 +547,8 @@ public class Arest {
         PRIMS.put("null", x -> bool(x instanceof Object[] && ((Object[]) x).length == 0));
         PRIMS.put("eq", x -> { Object[] p = seq(x); return bool(deepEq(p[0], p[1])); });
         PRIMS.put("not", x -> bool(!(x instanceof String && x.equals("T"))));
-        PRIMS.put("and", x -> { Object[] p = seq(x); return bool("T".equals(p[0]) && "T".equals(p[1])); });
+        // the second member is asked first, so what is no pair has no answer
+        PRIMS.put("and", x -> { Object[] p = seq(x); return bool("T".equals(p[1]) && "T".equals(p[0])); });
         PRIMS.put("length", x -> Long.valueOf(seq(x).length));
         // lt completes the comparison quartet; reverse and trans are Backus
         // 11.2.3 base functions. All three were registered by the python host
@@ -604,8 +586,8 @@ public class Arest {
         // rp_step field 8, cf_dropw field 1 — read CHARACTERS here and FIELDS
         // in the engine kernels: one name, two functions, split by lineage.
         // Fields: tok, nopunct, base, ordinal-suffix, lower, quoted-text,
-        // initial-cap, hyphen-template, is-quoted, quote-index. Locale.ROOT
-        // because the station contract is ASCII, never the host's culture.
+        // initial-cap, hyphen-template, is-quoted, quote-index. A to Z are lowered
+        // and no other letter: the contract is ASCII, never the host's culture.
         PRIMS.put("lex", x -> {
             String text = (String) x;
             List<int[]> spans = new ArrayList<int[]>();
@@ -637,7 +619,7 @@ public class Arest {
                              && base.charAt(0) <= 'Z') ? "T" : "F";
                 rows.add(new Object[] { tok, nopunct, base,
                     nopunct.substring(base.length()),
-                    tok.toLowerCase(java.util.Locale.ROOT),
+                    java.util.regex.Pattern.compile("[A-Z]+").matcher(tok).replaceAll(m -> m.group().toLowerCase(java.util.Locale.ROOT)),
                     qtext, up, tpl, k > 0 ? "T" : "F", Long.valueOf(k) });
             }
             return rows.toArray(); });

@@ -234,9 +234,8 @@ fn send(r: Sent) -> Result<(u16, String), String> {
 // reply does, it says the reference the store holds.
 fn fetch(x: &V, key: Option<String>) -> R {
     let mut url = String::new();
-    let wait = seq(x)?.get(2).map(|v| show(v).parse().map_err(err)).transpose()?;
     let (status, said) = request(x, key, &mut url).and_then(|r| {
-        if let Some(ms) = wait { std::thread::sleep(std::time::Duration::from_millis(ms)); }
+        if let Some(wait) = seq(x)?.get(2) { std::thread::sleep(std::time::Duration::from_millis(show(wait).parse().map_err(err)?)); }
         let (opened, held) = (r.opened.clone(), r.held.clone());
         let (status, said) = send(r)?;
         Ok((status, opened.iter().fold(said, |said, o| said.replace(o, &held))))

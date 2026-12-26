@@ -252,7 +252,7 @@ fn lex(x: &V) -> R {
         else if tpl.len() > 1 && tpl.starts_with('-') { tpl.remove(0); }
         let up = base.as_bytes().first().map(|c| c.is_ascii_uppercase()).unwrap_or(false);
         let suffix = nopunct[base.len()..].to_string();
-        rows.push(q(vec![a(tok), a(&nopunct), a(&base), a(&suffix), a(&tok.to_lowercase()), a(&qtext),
+        rows.push(q(vec![a(tok), a(&nopunct), a(&base), a(&suffix), a(&tok.to_ascii_lowercase()), a(&qtext),
                          boolv(up), a(&tpl), boolv(k > 0), V::N(k as i64)]));
     }
     Ok(q(rows))
@@ -514,6 +514,8 @@ pub fn ev(f: &V, x: &V) -> R {
                 Some(V::S(h)) => h,
                 Some(h) => return ev(h, &q(vec![f.clone(), x.clone()])),
             };
+            // a form that lacks a part it is asked for has no answer
+            let part = |i: usize| form.get(i).ok_or_else(|| format!("{} lacks a part", h));
             match h.named() {
                 Some(Named::Def(body)) => defined_as(h, body, &q(vec![f.clone(), x.clone()])),
                 Some(Named::Form(Form::Comp)) => {
@@ -522,16 +524,16 @@ pub fn ev(f: &V, x: &V) -> R {
                     for g in fs { v = ev(g, &v)?; }
                     Ok(v)
                 }
-                Some(Named::Form(Form::Cond)) => if is_t(&ev(&form[1], x)?) { ev(&form[2], x) } else { ev(&form[3], x) },
-                Some(Named::Form(Form::Alpha)) => { let xs = items(x)?; let mut o = Vec::with_capacity(xs.len()); for e in xs { o.push(ev(&form[1], e)?); } Ok(q(o)) }
+                Some(Named::Form(Form::Cond)) => if is_t(&ev(part(1)?, x)?) { ev(part(2)?, x) } else { ev(part(3)?, x) },
+                Some(Named::Form(Form::Alpha)) => { let xs = items(x)?; let mut o = Vec::with_capacity(xs.len()); for e in xs { o.push(ev(part(1)?, e)?); } Ok(q(o)) }
                 Some(Named::Form(Form::Insert)) => {
                     let xs = items(x)?;
                     let Some((last, rest)) = xs.split_last() else { return Err("INSERT on empty".to_string()) };
                     let mut acc = last.clone();
-                    for e in rest.iter().rev() { acc = ev(&form[1], &q(vec![e.clone(), acc]))?; }
+                    for e in rest.iter().rev() { acc = ev(part(1)?, &q(vec![e.clone(), acc]))?; }
                     Ok(acc)
                 }
-                Some(Named::Form(Form::While)) => { let mut v = x.clone(); while is_t(&ev(&form[1], &v)?) { v = ev(&form[2], &v)?; } Ok(v) }
+                Some(Named::Form(Form::While)) => { let mut v = x.clone(); while is_t(&ev(part(1)?, &v)?) { v = ev(part(2)?, &v)?; } Ok(v) }
                 _ => Err(format!("unknown form: {}", h)),
             }
         }
@@ -627,7 +629,7 @@ impl<'t> Rd<'t> {
         if self.peek(b')') { self.i += 1; return Ok(v); }
         loop {
             v.push(self.expr()?);
-            if self.peek(b',') { self.i += 1; if self.peek(b')') { self.i += 1; return Ok(v); } continue; }
+            if self.peek(b',') { self.i += 1; continue; }
             self.need(b')')?;
             return Ok(v);
         }
@@ -667,7 +669,7 @@ fn parse(src: &str, what: &str, each: &mut dyn FnMut(String, V) -> Result<(), St
     // TWO FORMS: one parenthesized literal of elements, or one statement each, `DEF("name", body);` defining and
     // `DOC("text");` defining nothing. A file is the second where it does not open with a paren.
     p.ws();
-    if p.i < p.b.len() && p.b[p.i] != b'(' {
+    if !p.peek(b'(') {
         loop {
             p.ws();
             if p.i >= p.b.len() { break; }
@@ -677,7 +679,6 @@ fn parse(src: &str, what: &str, each: &mut dyn FnMut(String, V) -> Result<(), St
                 p.def = name.clone();
                 p.need(b',')?;
                 let body = p.expr()?;
-                if p.peek(b',') { p.i += 1; }
                 p.need(b')')?;
                 p.need(b';')?;
                 each(name, body)?;
@@ -721,7 +722,6 @@ fn parse(src: &str, what: &str, each: &mut dyn FnMut(String, V) -> Result<(), St
             p.def = name.clone();
             p.need(b',')?;
             let body = p.expr()?;
-            if p.peek(b',') { p.i += 1; }
             p.need(b')')?;
             each(name, body)?;
         }
