@@ -73,11 +73,59 @@ Status 'closed' is terminal in State Machine Definition 'ticket'.
     ("take", "received", "taken", "Clerk takes Ticket", "open ticket"),
     ("merge", "taken", "merged", "Clerk merges Ticket", "open ticket")])
 
+# An app with users: a clerk has an account, and an event names who does it by the clerk or by the user.
+CASES = """
+Domain 'cases' has Description 'Cases that a caller works.'.
+
+App is an entity type.
+App answers authorization with Fact Type.
+  Each App answers authorization with at most one Fact Type.
+App 'desk' answers authorization with Fact Type 'User is authorized'.
+User is authorized.
+Case(.id) is an entity type.
+Clerk(.Email) is an entity type.
+Lead is a subtype of Clerk.
+Reason is a value type.
+Clerk has User.
+  Each Clerk has at most one User.
+  For each User, at most one Clerk has that User.
+Case is opened.
+Lead accepts Case for Reason.
+User closes Case.
+User 'u-7' is authorized.
+User 'u-8' is authorized.
+Clerk 'ann@example.com' has User 'u-7'.
+Case 'c1' is opened.
+State Machine Definition 'case' is for Object Type 'Case'.
+Status 'waiting' is initial in State Machine Definition 'case'.
+Status 'done' is terminal in State Machine Definition 'case'.
+""" + "".join(TRANSITION.format(*step, "case") for step in [
+    ("accept", "waiting", "accepted", "Lead accepts Case for Reason"),
+    ("close", "accepted", "done", "User closes Case")])
+
 PLACED, REVIEWED, PAID, NOTE = "OrderIsPlaced", "OrderIsReviewed", "OrderIsPaid", "OrderHasOrderNote"
 REFUNDED, TAKES = "OrderIsRefunded", "CourierTakesOrder"
 URGENT, WAITS = "TicketIsUrgent", "TicketWaitsAtDesk"
 TAKEN, MERGED, CLOSED = (f"Clerk{verb}Ticket" for verb in ("Takes", "Merges", "Closes"))
 STATUS, PASSED = "ObjectTypeInstanceIsCurrentlyInStatus", "ObjectTypeInstanceHasPassedTransition"
+
+
+def compiled(cls, name, **readings):
+    """Compile a package with a document for each domain, for a class's cases to copy."""
+    cls.root = defaults.EXE.parent.parent.resolve() / (name + "-" + os.urandom(12).hex())
+    cls.root.mkdir()
+    cls.addClassCleanup(shutil.rmtree, cls.root)
+    package = cls.root / "package"
+    package.mkdir()
+    (package / "package.json").write_text("{}", encoding="utf-8")
+    for domain, text in readings.items():
+        (package / (domain + ".md")).write_text(text, encoding="utf-8")
+    keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
+    cls.env = {k: os.environ[k] for k in keys if k in os.environ}
+    cls.env.update(AREST_BASE=str(effects.ROOT / "lambda/base"), AREST_CENSUS=str(defaults.EXE),
+                   CENSUS_METAMODEL=str(effects.ROOT / "metamodel"), AREST_MASTER_KEY=os.urandom(32).hex())
+    cls.base = cls.root / "compiled"
+    cls.build(cls.base)
 
 
 class Moves(unittest.TestCase):
@@ -91,20 +139,7 @@ class Moves(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.root = defaults.EXE.parent.parent.resolve() / ("moves-" + os.urandom(12).hex())
-        cls.root.mkdir()
-        cls.addClassCleanup(shutil.rmtree, cls.root)
-        cls.readings = cls.root / "package" / "orders.md"
-        cls.readings.parent.mkdir()
-        (cls.readings.parent / "package.json").write_text("{}", encoding="utf-8")
-        cls.readings.write_text(MODEL, encoding="utf-8")
-        cls.readings.with_name("tickets.md").write_text(TICKETS, encoding="utf-8")
-        keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
-        cls.env = {k: os.environ[k] for k in keys if k in os.environ}
-        cls.env.update(AREST_BASE=str(effects.ROOT / "lambda/base"), AREST_CENSUS=str(defaults.EXE),
-                       CENSUS_METAMODEL=str(effects.ROOT / "metamodel"), AREST_MASTER_KEY=os.urandom(32).hex())
-        cls.base = cls.root / "compiled"
-        cls.build(cls.base)
+        compiled(cls, "moves", orders=MODEL, tickets=TICKETS)
 
     def stands(self, order, status, *passed):
         facts = self.facts(order)
@@ -217,9 +252,10 @@ class Moves(unittest.TestCase):
         self.env = {**self.env, "AREST_LOGIN": "Ann"}
         self.assertEqual(list(self.offered("t1")), ["close", "take"])
         take = self.offered("t1")["take"]
-        self.assertEqual((take["to"], take["fields"]), ("taken", [["1", "Clerk"]]))
+        self.assertEqual((take["to"], take["fields"]), ("taken", [["1", "Clerk", "Ann"]]))
         self.assertEqual(dict(self.call(*take["submit"], [["1", "Bob"]]))["outcome"], "refused")
-        self.assertEqual(dict(self.call(*take["submit"], [["1", "Ann"]]))["state"], "taken")
+        self.assertEqual(dict(self.call(*take["submit"], []))["state"], "taken")
+        self.assertEqual(self.facts("Ann")[TAKEN], [["Ann", "t1"]])
         # Where the inner machine ends, the event takes the ticket on.
         merge = self.offered("t1")
         self.assertEqual(list(merge), ["close", "merge"])
@@ -254,6 +290,45 @@ class Moves(unittest.TestCase):
                             (("get", "o1"), ("resource", ["Order"]), ("actions", "o1"))])
             self.stop_host()
         self.assertEqual(*answers)
+
+
+class Callers(unittest.TestCase):
+    rpc = effects.Effects.rpc
+    call = effects.Effects.call
+    facts = effects.Effects.facts
+    stop_host = effects.Effects.stop_host
+    setUp = defaults.Defaults.setUp
+    build = classmethod(defaults.Defaults.build.__func__)
+    offered = Moves.offered
+    setUpClass = classmethod(lambda cls: compiled(cls, "callers", cases=CASES))
+
+    def test_the_caller_does_it_unless_another_is_given(self):
+        def sign_in(name):
+            self.stop_host()
+            self.env = {**self.env, "AREST_LOGIN": name}
+
+        # An account that no clerk has determines none.
+        sign_in("u-8")
+        accept = self.offered("c1")["accept"]
+        self.assertEqual(accept["fields"], [["1", "Lead"], ["3", "Reason"]])
+        answer = dict(self.call(*accept["submit"], [["3", "urgent"]]))
+        self.assertEqual((answer["status"], answer["state"]), ("422", "waiting"))
+        # A lead is a clerk, and the caller's account is of one clerk.
+        sign_in("u-7")
+        accept = self.offered("c1")["accept"]
+        self.assertEqual(accept["fields"], [["1", "Lead", "ann@example.com"], ["3", "Reason"]])
+        panes = dict(self.call("navigate", [], ["Case", "c1"], [["master", 400]], ["render:textbox"], [], [])[2])
+        boxes = [dict(row[5]) for row in panes["master"] if row[0] == "textbox"]
+        self.assertEqual([(b["Label"], b.get("Text")) for b in boxes if b.get("SubmitGroup") == "accept"],
+                         [("Lead (required)", "ann@example.com"), ("Reason (required)", None)])
+        self.assertEqual(dict(self.call(*accept["submit"], []))["status"], "422")
+        answer = dict(self.call(*accept["submit"], [["3", "urgent"]]))
+        self.assertEqual((answer["outcome"], answer["state"]), ("committed", "accepted"))
+        self.assertEqual(self.facts("c1")["LeadAcceptsCaseForReason"], [["ann@example.com", "c1", "urgent"]])
+        close = self.offered("c1")["close"]
+        self.assertEqual(close["fields"], [["1", "User", "u-7"]])
+        self.assertEqual(dict(self.call(*close["submit"], [["1", "u-8"]]))["state"], "done")
+        self.assertEqual(self.facts("c1")["UserClosesCase"], [["u-8", "c1"]])
 
 
 if __name__ == "__main__":

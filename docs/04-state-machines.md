@@ -116,4 +116,12 @@ An instance in a status that no transition leaves offers no further step. It sta
 
 A client that follows only these links can't take a wrong step. An offer that has gone stale is refused when it is submitted.
 
+`fields` are the other roles of the event, each with its position and its object type. One of them is the caller's own, and has their value as a third member:
+
+- the role that a constraint has the writer fill,
+- or else the first role that a User plays,
+- or that an instance plays which the readings give each user at most one of, as in `For each User, at most one Clerk has that User`.
+
+So if a clerk accepts an order, the caller is offered `[["1", "Clerk", "ann@example.com"]]`. A submission can leave that field out, or name another clerk.
+
 Next: [Derivation rules](05-derivation-rules.md)

@@ -56,9 +56,13 @@ role positions to their own transition in a pane with multiple forms. -/
 def fieldBinding : Form :=
   listF [prop "Required" (text "true"), prop "SubmitKey" (atF 1 (.sel 2)), prop "SubmitGroup" (.sel 1)]
 
+/-- The value a field has unless another is given. -/
+def fieldValue : Form :=
+  .cond (binary "gt" (.comp (.prim "length") (.sel 2)) (num 2)) (listF [prop "Text" (atF 3 (.sel 2))]) empty
+
 def fieldRows (label : Form) : Form :=
   listF [prop "label" (listF [prop "Text" label]),
-    prop "textbox" (binary "apndl" (prop "Label" label) fieldBinding)]
+    prop "textbox" (binary "cat" fieldValue (binary "apndl" (prop "Label" label) fieldBinding))]
 
 def forFields (f : Form) : Form := .comp (eachF f) (.pair (value 1) (value 6))
 

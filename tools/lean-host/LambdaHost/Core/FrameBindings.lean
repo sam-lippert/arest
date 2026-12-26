@@ -94,7 +94,8 @@ def Assembled : Prop :=
     offerRows title label = .comp (.prim "apndl") (.pair (printed "richcontentcell" title)
       (.comp (.prim "apndr") (.pair (.comp (.prim "concat") (forFields (fieldRows label))) submitButton))) ∧
     fieldRows label = listF [printed "label" label, .pair (.const (.a "textbox"))
-      (.comp (.prim "apndl") (.pair (.pair (.const (.a "Label")) label) fieldBinding))]
+      (.comp (.prim "cat") (.pair fieldValue
+        (.comp (.prim "apndl") (.pair (.pair (.const (.a "Label")) label) fieldBinding))))]
 
 end Binding
 
@@ -213,6 +214,8 @@ structure Bindings : Prop where
     let input := t.offer link rs
     evF (actionChoice fallback offered) input = evF offered input ∧
     evF submitButton input = some (submit t.name link)
+  value : ∀ tr key label v, evF fieldValue (.q [.a tr, .q [.a key, .a label]]) = some (.q []) ∧
+    evF fieldValue (.q [.a tr, .q [.a key, .a label, .a v]]) = some (.q [Binding.prop "Text" (.a v)])
   fields : ∀ (t : Transition) link rs,
     evF (forFields fieldBinding) (t.offer link rs) =
       some (.q (rs.map fun r => Obj.q (required t.name r.1)))
@@ -256,6 +259,7 @@ theorem bindings : Bindings where
     cases path <;> simp [destination, address]
   forecast := fun _ _ _ _ => ⟨rfl, rfl⟩
   command := fun _ _ _ _ _ _ => ⟨rfl, rfl⟩
+  value := fun _ _ _ _ => ⟨rfl, rfl⟩
   fields := by
     intro t link rs
     change evF (eachF fieldBinding) (.q [.a t.name, .q (rs.map fieldObj)]) = _

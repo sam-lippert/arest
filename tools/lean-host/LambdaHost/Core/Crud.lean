@@ -318,9 +318,9 @@ namespace Core.Serve.Commands
 
 /-- Select the judged assertion at compilation time. A server that exposes
 only submit can keep the underlying transition write private. -/
-def submitWith (ik assertName : String) : Form :=
-  .cond (.comp (.prim "atom") (argF 1)) (transitionSubmitWith assertName) (Crud.submit ik)
+def submitWith (A : App) (assertName : String) : Form :=
+  .cond (.comp (.prim "atom") (argF 1)) (.comp (transitionSubmitWith assertName) (ownF A)) (Crud.submit A.ik)
 
-def submit (ik : String) : Form := submitWith ik "verb:assert"
+def submit (A : App) : Form := submitWith A "verb:assert"
 
 end Core.Serve.Commands

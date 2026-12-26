@@ -151,7 +151,7 @@ Function 'rmap' yields Type Expression 'cell-list'.
      name-and-cells it is the instance's transitions. -->
 Function 'actions' accepts Type Expression 'name-and-cells'.
 Function 'actions' yields Type Expression 'menu'.
-Function 'actions' has Description 'Pass [id] or [id, collection] to see the available transitions. Only actions with a submit link accept input. Each field gives its required role position and label in primary reading order.'.
+Function 'actions' has Description 'Pass [id] or [id, collection] to see the available transitions. Only actions with a submit link accept input. Each field gives its required role position and label in primary reading order, and the value it has if you leave it out.'.
 Function 'submit' accepts Type Expression 'transition-request-and-store'.
 Function 'submit' yields Type Expression 'resource-view'.
 Function 'submit' has Description 'Follow a submit link from a resource. Pass its arguments after the verb followed by the ordered list of [position, value] pairs, using [] for no fields. The server checks the current offer, binds the subject and judges the trigger fact. Returns the updated resource with outcome committed, refused or stale and refusal details.'.

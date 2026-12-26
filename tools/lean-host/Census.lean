@@ -3030,7 +3030,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "edits" (withPtrAddr edits (fun _ => 0) (fun _ _ => rfl))
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model
     let serve := (Core.Serve.verbs A targets).map fun (k, v) =>
-      if k == "actions" then (k, Core.Serve.Commands.actions A)
+      if k == "actions" then (k, Core.Serve.Commands.actionsFor A)
       else if k == "declarations" then
         let available := if privateDesign then Core.SurfacePlan.relations else Core.Publication.extra
         let extras := available.filter held.contains
@@ -3058,7 +3058,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let navigate := Core.Serve.navigateWith (Core.SurfacePlan.resolve said0)
     if timed then stamp "navigate" (withPtrAddr navigate (fun _ => 0) (fun _ _ => rfl))
     let navigation := [("resource", resource), ("navigate", navigate), ("panes", Core.PaneProgram.verb),
-      ("submit", Core.Serve.Commands.submit A.ik)]
+      ("submit", Core.Serve.Commands.submit A)]
     let served := serve ++ spoken ++ [("explain", explain)] ++ navigation ++ if reads.isEmpty then [] else [("sync", Core.Fed.syncF reads held)]
     let apart := Core.Sql.apartIn whole.top whole.own whole.group stored
     IO.println (s!"store: {whole.tables.length} tables, {planRows.length} fact types with statements, names apart: " ++

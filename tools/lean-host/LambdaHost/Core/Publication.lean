@@ -226,8 +226,8 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let rules ← notes (explainable m A) p
   let served : List (String × Form) := [("resource", Commands.resourceWith "app:say" mapping fts ms true true A.cur rules),
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
-    ("panes", PaneProgram.verb), ("actions", Commands.actions A),
-    ("submit", Commands.submitWith A.ik "app:submitAssert")]
+    ("panes", PaneProgram.verb), ("actions", Commands.actionsFor A),
+    ("submit", Commands.submitWith A "app:submitAssert")]
   let internal := controls mapping fts A users false m.aliases edits ++
     [("app:submitAssert", assertF A), ("app:say", sayF m)] ++ routeDefs
   let defs : List (String × Form) := (served.map fun (k,v) => ("verb:" ++ k,v)) ++ internal

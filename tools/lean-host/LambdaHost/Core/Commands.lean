@@ -304,6 +304,89 @@ def actions (A : App) : Form :=
   .comp (.cond (isEmpty (atF 1 (.sel 2))) empty (.comp orderActionsF (.comp firstsF (.pair offered (atF 2 (.sel 2))))))
     (.pair (.prim "id") menu)
 
+/-! ### Who does it
+
+Definition 8 (i) has every other required role of an event supplied by the request or by a uniquely determined binding.
+The caller determines one of them: the role that a constraint has the writer fill (Actor.rolesOf), or else the first
+that a User plays, or an instance that a User has one of. It is offered with that value, and a submission that gives
+none for it writes that one. -/
+
+/-- The fact types that give a User one instance of an object type, or of one above it, each with the position of the
+User and that of the instance, from 1. -/
+def peers (A : App) (t : String) : List (String × Nat × Nat) :=
+  let kinds := t :: (A.up.lookup t).getD []
+  A.fts.filterMap fun (k, ns) => match ns with
+    | [a, b] => if !A.names.contains k then none
+      else if a == "User" && kinds.contains b && A.S.ucs.contains (k, [0]) then some (k, 1, 2)
+      else if b == "User" && kinds.contains a && A.S.ucs.contains (k, [1]) then some (k, 2, 1) else none
+    | _ => none
+
+/-- The field of an event that its caller determines, and the object type the caller stands for in it. -/
+def Route.actor (A : App) (r : Route) : Option (String × String) :=
+  let own := r.fields.find? fun f => A.signed.any fun (k, i) => k == r.k && toString (i + 1) == f.1
+  (own.map fun f => (f.1, "User")).orElse fun _ =>
+    r.fields.find? fun f => f.2 == "User" || !(peers A f.2).isEmpty
+
+/-- Over ⟨T, caller⟩: the one instance the caller is of each of these object types, ⟨object type, instance⟩. -/
+def standsF (A : App) (ts : List String) : Form :=
+  let one := fun t => if t == "User" then listF [.pair (text t) (.sel 2)] else
+    Form.comp (.cond (eqF (unary "length" (.prim "id")) (num 1)) (listF [.pair (text t) (.sel 1)]) empty)
+      (unary "dedup" (unary "concat" (listF ((peers A t).map fun (k, u, i) => project (.sel i) (whereF A.names k u)))))
+  .cond (eqF (.sel 2) (text "")) empty (unary "concat" (listF (ts.map one)))
+
+/-- The events whose caller determines a field: each with that field, the object type, the Transitions it is offered as
+and the fields before it. -/
+def acts (A : App) : List (String × String × String × List String × List String) :=
+  let rs := routes A
+  (ddS (rs.map (·.k))).filterMap fun k => do
+    let r ← rs.find? (·.k == k)
+    let (i, t) ← r.actor A
+    return (k, i, t, ddS ((rs.filter (·.k == k)).map (·.tr)), (r.fields.takeWhile (·.1 != i)).map Prod.fst)
+
+private def actsBy (rows : List Obj) : Obj := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+
+/-- Over ⟨object type, ⟨object type, instance⟩ …⟩: the instances of that object type, one or none. -/
+private def ofKind : Form := project (atF 2 (.sel 2)) (keep (eqF (.sel 1) (atF 1 (.sel 2))) (.prim "distl"))
+
+/-- The menu with the caller's value in the field that the caller determines, as its third member. -/
+def actionsFor (A : App) : Form :=
+  let told := acts A
+  if told.isEmpty then actions A else
+  let ix := actsBy (told.map fun (k, i, t, _) => .q [.a k, .a i, .a t])
+  -- ⟨⟨action, what the caller is⟩, the event's row⟩, then ⟨action, ⟨field, instance⟩⟩
+  let field := Form.cond (eqF (atF 1 (.sel 1)) (atF 1 (.sel 2))) (bin "apndr" (.sel 1) (atF 2 (.sel 2))) (.sel 1)
+  let filled := listF ((List.range 5).map (fun i => Form.comp (.sel (i + 1)) (.sel 1)) ++
+    [prop "fields" (project field (bin "distr" (val 6 (.sel 1)) (.sel 2)))])
+  let row := atF 1 (.sel 2)
+  let given := Form.comp (.cond (isEmpty (.sel 3)) (.sel 1) (.comp filled (.pair (.sel 1) (.pair (.sel 2) (atF 1 (.sel 3))))))
+    (listF [atF 1 (.sel 1), atF 2 row, .comp ofKind (.pair (atF 3 row) (atF 2 (.sel 1)))])
+  let one := Form.comp (.cond (isEmpty (.sel 2)) (atF 1 (.sel 1)) given)
+    (.pair (.prim "id") (bin "theta:at_key" (val 2 (.sel 1)) (.const ix)))
+  .comp (project one (.prim "distr")) (.pair (actions A) (standsF A (ddS (told.map (·.2.2.1))) |>.comp (.pair dbF (.sel 2))))
+
+/-- A submission with the caller's value for the field that the caller determines, where it gives none. -/
+def ownF (A : App) : Form :=
+  let told := acts A
+  let given := Form.cond (bin "gt" (unary "length" (.sel 3)) (num 3)) (argF 4) empty
+  let plain := listF [dbF, .sel 2, listF [argF 1, argF 2, argF 3, given]]
+  if told.isEmpty then plain else
+  let ix := actsBy (told.flatMap fun (_, i, t, trs, before) => trs.map fun tr => .q [.a tr, .a i, .a t, atoms before])
+  -- ⟨the submission, the event's row, the caller's instance⟩
+  let row := atF 1 (.sel 2)
+  let fields := Form.comp (argF 4) (.sel 1)
+  let among := fun keys => project (.sel 1) (keep (has (atF 1 (.sel 1)) (.sel 2)) (bin "distr" fields keys))
+  let rest := fun keys => project (.sel 1) (keep (neg (has (atF 1 (.sel 1)) (.sel 2))) (bin "distr" fields keys))
+  let mine := project (.sel 2) (among (listF [atF 2 row]))
+  let filled := listF [atF 1 (.sel 1), atF 2 (.sel 1), listF [.comp (argF 1) (.sel 1), .comp (argF 2) (.sel 1),
+    .comp (argF 3) (.sel 1), cat (among (atF 4 row)) (bin "apndl" (.pair (atF 2 row) (atF 1 (.sel 3)))
+      (rest (bin "apndl" (atF 2 row) (atF 4 row))))]]
+  let lacks := either (isEmpty mine) (has (text "") mine)
+  let known := Form.comp (.cond (isEmpty (.sel 3)) (.sel 1) (.cond lacks filled (.sel 1)))
+    (listF [.sel 1, .sel 2, .comp ofKind (.pair (atF 3 row)
+      (standsF A (ddS (told.map (·.2.2.1))) |>.comp (.pair (atF 1 (.sel 1)) (atF 2 (.sel 1)))))])
+  .comp (.cond (isEmpty (.sel 2)) (.sel 1) known)
+    (.comp (.pair (.prim "id") (bin "theta:at_key" (argF 3) (.const ix))) plain)
+
 /-- submit [table, id, transition, [[position, value], …]]. Re-read the
 current representation, match exactly one advertised address, bind the
 subject in its actual role and pass just that fact through the app's judged
