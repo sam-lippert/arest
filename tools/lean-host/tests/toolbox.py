@@ -152,6 +152,52 @@ Node knows Node.
 Panel(.nr) is an entity type.
 Panel is independent (it may have instances that play no other roles).
 Person is on Panel.
+
+<!-- Frequency -->
+Expert(.name) is an entity type.
+Lecture(.code) is an entity type.
+Expert reviews Lecture.
+  Each Expert in the population of “Expert reviews Lecture” occurs there at least 2 and at most 3 times.
+Committee(.nr) is an entity type.
+Committee includes Expert.
+  Each Committee in the population of “Committee includes Expert” occurs there at least 2 times.
+Player(.name) is an entity type.
+Team(.name) is an entity type.
+Season(.nr) is an entity type.
+Player plays for Team in Season.
+  Each Team, Season combination in the population of “Player plays for Team in Season” occurs there at most 2 times.
+
+<!-- Cardinality -->
+President(.name) is an entity type.
+President is in office.
+  Each population of President contains at most 2 instances.
+Prize(.name) is an entity type.
+Winner(.name) is an entity type.
+Prize goes to Winner.
+Prize is withheld.
+  Each population of Winner contains at most 2 instances.
+  For each population of “Prize is withheld”, the number of Prize instances is at most 1.
+
+<!-- Possible values -->
+FitnessRating(.nr) is an entity type.
+  The possible values of FitnessRating_nr are at least 1 to at most 10.
+Person has FitnessRating.
+Temperature(Celsius:) is an entity type.
+  The possible values of CelsiusValue are at least -273.15 to below 0.
+Sample(.nr) is an entity type.
+Sample was kept at Temperature.
+Height is a value type.
+Person has Height.
+  The possible values of Height in Person has Height are at least 20 to at most 270.
+Score is a value type.
+  The possible values of Score are 0, 5, at least 10 to at most 20, above 100.
+Person reached Score.
+Tip is a value type.
+  The possible values of Tip are above 0 to at most 50.
+Person gave Tip.
+Gender(.code) is an entity type.
+The possible values of Gender_code are 'M', 'F'.
+Person is of Gender.
 """
 
 STEPS = """
@@ -235,6 +281,45 @@ STEPS = """
 + Node '1' knows Node '2'.
 
 + Panel '7'.
+
++ Expert 'E1' reviews Lecture 'L1'. → Each Expert in the population of “Expert reviews Lecture” occurs there at least 2 and at most 3 times.
++ Expert 'E1' reviews Lecture 'L1'; Expert 'E1' reviews Lecture 'L2'.
++ Expert 'E1' reviews Lecture 'L3'.
++ Expert 'E1' reviews Lecture 'L4'. → Each Expert in the population of “Expert reviews Lecture” occurs there at least 2 and at most 3 times.
+- Expert 'E1' reviews Lecture 'L3'.
+- Expert 'E1' reviews Lecture 'L2'. → Each Expert in the population of “Expert reviews Lecture” occurs there at least 2 and at most 3 times.
++ Committee '1' includes Expert 'E1'; Committee '1' includes Expert 'E2'.
++ Committee '2' includes Expert 'E1'. → Each Committee in the population of “Committee includes Expert” occurs there at least 2 times.
+- Committee '1' includes Expert 'E2'. → Each Committee in the population of “Committee includes Expert” occurs there at least 2 times.
++ Player 'Kim' plays for Team 'Reds' in Season '2026'; Player 'Lee' plays for Team 'Reds' in Season '2026'; Player 'Moe' plays for Team 'Reds' in Season '2025'.
++ Player 'Moe' plays for Team 'Reds' in Season '2026'. → Each Team, Season combination in the population of “Player plays for Team in Season” occurs there at most 2 times.
++ Player 'Moe' plays for Team 'Blues' in Season '2026'.
+
++ President 'Ada' is in office; President 'Bea' is in office.
++ President 'Cleo' is in office. → Each population of President contains at most 2 instances.
+- President 'Bea' is in office.
++ President 'Cleo' is in office.
++ Prize 'Cup' goes to Winner 'W1'; Prize 'Medal' goes to Winner 'W2'; Prize 'Bowl' goes to Winner 'W2'.
++ Prize 'Bowl' goes to Winner 'W3'. → Each population of Winner contains at most 2 instances.
++ Prize 'Cup' is withheld.
++ Prize 'Medal' is withheld. → For each population of “Prize is withheld”, the number of Prize instances is at most 1.
+
++ Person 'Ann' has FitnessRating '1'; Person 'Ann' has FitnessRating '10'.
++ Person 'Ann' has FitnessRating '11'. → The possible values of FitnessRating_nr are at least 1 to at most 10.
++ Person 'Ann' has FitnessRating '0.5'. → The possible values of FitnessRating_nr are at least 1 to at most 10.
++ Sample '1' was kept at Temperature '-273.15'; Sample '1' was kept at Temperature '-0.01'.
++ Sample '1' was kept at Temperature '0'. → The possible values of CelsiusValue are at least -273.15 to below 0.
++ Sample '1' was kept at Temperature '-274'. → The possible values of CelsiusValue are at least -273.15 to below 0.
++ Person 'Ann' has Height '20'; Person 'Bob' has Height '270'.
++ Person 'Ann' has Height '271'. → The possible values of Height in Person has Height are at least 20 to at most 270.
++ Person 'Ann' reached Score '5'; Person 'Ann' reached Score '15'; Person 'Ann' reached Score '100.5'.
++ Person 'Ann' reached Score '7'. → The possible values of Score are 0, 5, at least 10 to at most 20, above 100.
++ Person 'Ann' reached Score '100'. → The possible values of Score are 0, 5, at least 10 to at most 20, above 100.
++ Person 'Ann' gave Tip '0.5'; Person 'Ann' gave Tip '50'.
++ Person 'Ann' gave Tip '0'. → The possible values of Tip are above 0 to at most 50.
++ Person 'Ann' is of Gender 'F'.
++ Person 'Bob' is of Gender 'm'. ⇒ The possible values of Gender_code are 'M', 'F'.
+
 + Order '9'. ⇒ Each Order was placed on some Date.
 + Country 'XX'. ⇒ For each Country, some Person was born in that Country or some Tool was built in that Country or some Advisor serves in that Country or some Language is used by that Country or some Driver holds licence of that Country.
 """
@@ -263,6 +348,8 @@ def obligation(sentence):
     """The sentence as an obligation, in NORMA's words."""
     if sentence.startswith("It is impossible that"):
         return sentence.replace("It is impossible that", "It is forbidden that", 1)
+    if sentence.startswith("The possible values of"):
+        return sentence.replace("The possible", "It is obligatory that the", 1)
     first = sentence.split()[0]
     return "It is obligatory that " + (sentence[0].lower() if first in ("Each", "For", "If", "No") else sentence[0]) + sentence[1:]
 

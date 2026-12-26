@@ -3,6 +3,7 @@ import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
 import LambdaHost.Core.Denied
 import LambdaHost.Core.Wording
+import LambdaHost.Core.Bounds
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
@@ -566,7 +567,13 @@ Denied.affirm_spec); and a sentence with its denials, its consequent among them,
 sentence says (Denied.denials_says). A constraint said in other words, as NORMA and Halpin say it in several, is read as
 what the other form of it says with the same words, where every way the sentence fits the one says the same in the other
 (Wording.fits_said, Wording.asRead_spec); and that the same objects are never in facts with more than one other is the
-uniqueness over them, in whatever order the sentence says its roles (Wording.once_gives, Wording.once_unique). An
+uniqueness over them, in whatever order the sentence says its roles (Wording.once_gives, Wording.once_unique). How
+often an object plays a role, and how many objects a population has, is a bound on a count: a derived fact type gives
+each combination of objects that occurs the number of others it occurs with (Counts.mem_counted), and the tests that no
+count is less than the least or greater than the most find nothing exactly where the constraint holds
+(Counts.counted_tests). Which values are possible, where a sentence says a range, is that no fact has a value of which one
+comparison of each fails (Bounds.has_outside), and those tests find nothing exactly where every value at the role is a
+possible one (Bounds.possible_tests). An
 argument is its term's value where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms
 share a variable exactly
 where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one
@@ -958,6 +965,17 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (P : List Fact) (k : String) (js : List Nat),
     (¬ ∃ a b, (k, a) ∈ P ∧ (k, b) ∈ P ∧ (∀ i ∈ js, ∃ v, a[i]? = some v ∧ b[i]? = some v) ∧ a ≠ b) ↔
       ConstraintMeaning.unique P k js) ∧
+  (∀ (P : List Fact) (k c : String) (n j : Nat) (js : List Nat), (∀ i, prim "ntoa" (.n i) = some (.a (toString i))) →
+    (∀ v, (k, v) ∈ P → v.length = n) → (∀ i ∈ js, i < n) → j < n → (∀ v, (c, v) ∉ P) → P.length < 10 ^ 18 →
+      ∀ bound < 10 ^ 18,
+        ((∀ f, f ∉ Join.derive (P ++ (Counts.countRule c k n js j).derive P) (Counts.countTest c js.length .lt bound)) ↔
+          ∀ v, (k, v) ∈ P → bound ≤ Counts.times P k js j (Counts.valuesAt js v)) ∧
+        ((∀ f, f ∉ Join.derive (P ++ (Counts.countRule c k n js j).derive P) (Counts.countTest c js.length .gt bound)) ↔
+          ∀ v, (k, v) ∈ P → Counts.times P k js j (Counts.valuesAt js v) ≤ bound)) ∧
+  (∀ op, Join.cmpVerb (Bounds.says op) = some op) ∧
+  (∀ (P : List Fact) (k : String) (n j : Nat) (vs : List Bounds.Values), (∀ v, (k, v) ∈ P → v.length = n) → j < n →
+    ((∀ o ∈ Bounds.outside vs, ∀ f, f ∉ Join.derive P (Bounds.boundTest k n j o)) ↔
+      ∀ v, (k, v) ∈ P → ∃ w ∈ vs, Bounds.Values.has w (v.getD j "") = true)) ∧
   (∀ (a b : Verbalization.Words) (art : String) (p : List Verbalization.Tok), "is" ∉ a → (art = "a" ∨ art = "an") →
     a ≠ [] → b ≠ [] →
     InFull.definedRule (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
@@ -3406,6 +3424,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ hQ hR o => Denied.denials_says hQ hR o,
     fun _ _ _ _ h => Wording.fits_said h, fun _ _ _ _ _ h => Wording.asRead_spec h,
     fun _ _ _ _ h hr => Wording.once_gives h hr, Wording.once_unique,
+    fun _ _ _ _ _ _ num har hjs hj hc few _ hb => Counts.counted_tests num har hjs hj hc few hb, Bounds.cmpVerb_says,
+    fun _ _ _ _ vs har hj => Bounds.possible_tests har hj vs,
     fun a b art p ha hart ha0 hb0 => InFull.definedRule_eq a b art p ha hart ha0 hb0, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
     fun _ _ h => Join.varKey_links_nil h, Join.holds_not,

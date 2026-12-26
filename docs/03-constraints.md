@@ -63,6 +63,20 @@ One of several roles can be required:
 Each Person has some Email Address or has some Phone Number.
 ```
 
+## How often and how many
+
+```forml2
+Each Order has at least 2 Order Line.
+For each Team and Season, at most 2 Player plays for that Team in that Season.
+Each Expert in the population of “Expert reviews Lecture” occurs there at least 2 and at most 3 times.
+Each population of President contains at most 2 instances.
+For each population of “Prize is withheld”, the number of Prize instances is at most 1.
+```
+
+The third sentence is how NORMA says a frequency. It holds of those who occur, so an Expert who reviews nothing breaks nothing, while an Order without an Order Line breaks the first. The last two bound how many there are at a time, of an entity type and in one role.
+
+Where it takes several facts to be enough, enter them in one write. The compiler counts in a derived fact type that it declares beside yours, here `Expert occurs in expert reviews lecture Occurrence Count times`. You can ask for it like any other.
+
 ## Exclusion
 
 ```forml2
@@ -102,7 +116,12 @@ A cycle can have any length. So an acyclic constraint declares a derived fact ty
 
 ```forml2
 The possible values of Severity are 'error', 'warning', 'info'.
+The possible values of Rating are 1 to 5.
+The possible values of Score are 0, 5, at least 10 to at most 20, above 100.
+The possible values of Height in Person has Height are at least 20 to at most 270.
 ```
+
+A range includes its ends, except where `above` or `below` leaves one out. The last sentence is about one role: the Height of anything else can be any. The values that identify an entity type are named by its reference mode, as in NORMA: `Gender_code` for `Gender(.code)` and `CelsiusValue` for `Temperature(Celsius:)`.
 
 A comparison is a constraint between two roles. The clauses before `then` join them, and the last clause says how their values compare:
 
@@ -155,10 +174,11 @@ A sentence that is none of these and says no declaration is named by the compile
 
 ## What is read but not checked
 
-- A frequency above one, such as `Each Order has at least 2 Order Line`, is checked only as `some`. An upper bound above one isn't checked.
-- An antisymmetric ring constraint isn't checked.
+- An antisymmetric ring constraint.
+- Single values that identify an entity type, beside a range, as in `The possible values of Grade_code are 'A' to 'F', 'X'`, or in an obligation.
+- A least number of instances in a population, such as `Each population of President contains at least 1 instance`.
 
-The compiler lists both among the sentences that hold less than they say. A rule in free text, such as `each Order ships within 48 hours`, isn't a constraint and isn't read. State the facts it is about, and compare them.
+The compiler lists each such sentence among those that it can't read or that hold less than they say. A rule in free text, such as `each Order ships within 48 hours`, isn't a constraint and isn't read. State the facts it is about, and compare them.
 
 ## How a violation is answered
 
