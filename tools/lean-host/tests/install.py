@@ -113,7 +113,9 @@ class Install(unittest.TestCase):
         # No declaration that stands is written again: with the ordinals of those that follow it would be thousands.
         said, withdrawn = self.install(gained)
         self.assertLess(said, 400)
-        self.assertLess(withdrawn, 40)
+        # Each parcel is at a depot now, so nothing asks any more that it plays some role: that constraint goes, with its
+        # type, its modality and the span, number and position of each of its fourteen roles. One fact is said no more.
+        self.assertEqual(withdrawn, 1 + 3 + 3 * 14)
         held = {p: self.facts(p) for p in ("p1", "p2", "p3")}
         self.assertEqual({p: (BY in f and f[BY][0][-1], INSURED in f, "ParcelIsEarlyAndInsured" in f)
                           for p, f in held.items()},
@@ -166,7 +168,7 @@ Depot 'south' feeds Depot 'west'.
         self.stop_host()
         said, compiled = self.compile(defaults.MODEL + ring)
         self.assertTrue(compiled, said[-1500:])
-        self.assertIn("the store is built from the start: what was entered of DepotFeedsDepot", said)
+        self.assertIn("what was entered of DepotFeedsDepot", said)
         self.assertEqual(self.facts("north")["DepotFeedsDepot"], [["north", "south"]])
 
     def test_a_fact_of_the_env(self):
@@ -226,7 +228,7 @@ Constraint 'sign-off-by-clerk' has modality of Modality Type 'Alethic'.
         said, compiled = self.compile(defaults.MODEL)
         self.assertTrue(compiled, said[-1500:])
         self.assertIn("rebuild", said)
-        self.assertIn("facts of a fact type no longer declared", said)
+        self.assertIn("facts of DepotIsNearDepot, which is no longer declared", said)
         self.assertNotIn("DepotIsNearDepot", self.facts("north"))
         self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
 

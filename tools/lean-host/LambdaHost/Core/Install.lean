@@ -70,10 +70,10 @@ def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List S
 
 /-- What changes a store of one compile into a store of the next. -/
 structure Plan where
-  /-- Fact types no longer said that could be entered, each with the statement that reads it. None may hold a fact. One
-  that was only derived holds nothing entered and files nobody, so nothing is asked of it. -/
+  /-- For each fact type no longer said that could be entered, what its facts are and the statement that reads them. None
+  may hold one. One that was only derived holds nothing entered and files nobody, so nothing is asked of it. -/
   gone : List (String × String) := []
-  /-- Fact types with a statement that reads the facts of each that the links change, and none may hold one. A rule or a
+  /-- The same for each fact type with facts that the links change, and none may hold one of these. A rule or a
   constraint takes the type of a membership from some: where no fact names a type whose instances change, it reads no
   membership that changed. A rule concludes others: where no player loses the role's type, none needs a row for it. -/
   clear : List (String × String) := []
@@ -311,7 +311,7 @@ def drafted (o n : Side) : Except String Plan := do
     let some ns := o.fts.lookup k | pure []
     let some p := Sql.projectionIn o.mapping.top o.mapping.own o.mapping.group k (words ns) | throw s!"how {k} is read"
     let some col := p.columns[i]? | throw s!"how {k} is read"
-    pure [(k, p.selectCols p.columns ++ (if p.group.isSome then " AND " else " WHERE ") ++ so col)]
+    pure [(s!"facts of {k} that the subtype links change", p.selectCols p.columns ++ (if p.group.isSome then " AND " else " WHERE ") ++ so col)]
   let mut clear := []
   for (k, i) in besides do clear := clear ++ (← rowsOf k i (· ++ oneOf linked))
   -- a player that only a rule gives the role has a row for the role's type where it is no instance of the type otherwise
@@ -353,8 +353,12 @@ def drafted (o n : Side) : Except String Plan := do
     lits := n.S.lits
     xucs := joins o.S.xucs n.S.xucs
     subs := fresh (fun s => sign s.1) (o.S.subs.filter fun s => !anew s.1 && !anew s.2) n.S.subs }
+  -- what is entered of a derived fact type is a fact type of its own, which goes with the last of its rules
+  let whose := Std.HashMap.ofList (n.fts.map fun x => ("entered " ++ x.1, x.1))
   return {
-    gone := lost.filter (eo.contains ·.1)
+    gone := (lost.filter (eo.contains ·.1)).map fun (k, read) => (match whose[k]? with
+      | some k => s!"what was entered of {k}"
+      | none => s!"facts of {k}, which is no longer declared", read)
     clear
     heads, moved, checks, kept
     above := (closeOver (upward n.S) (readBy rules moved)).toList
@@ -476,18 +480,18 @@ def checkedF (ik : String) (player : String → Nat → String) (p : Plan) : For
 
 /-- A database of the compile before to ⟨"installed"⟩, where it is now one of this compile, or to ⟨"rebuild", why⟩. -/
 def installF (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan) : Form :=
-  let rows := fun (asked : List (String × String)) =>
-    catF (asked.map fun (_, sql) => op "sqlite:query" (listF [.prim "id", .const (.a sql), nilF]))
+  let held := fun (asked : List (String × String)) =>
+    Form.comp (.filter (op "not" (op "null" (.sel 2)))) (listF (asked.map fun (what, sql) =>
+      listF [.const (.a what), op "sqlite:query" (listF [.prim "id", .const (.a sql), nilF])]))
   let check := if !p.asks then installed else
     Form.comp (.cond (.prim "null") installed (rebuild (.prim "id"))) (checkedF ik player p)
   let derive := if p.heads.isEmpty then Form.comp check (.sel 1) else
     Form.comp (.cond (committed (.sel 2)) (.comp check (.sel 1)) (rebuild (.comp (.sel 2) (.sel 2))))
       (.pair (.sel 1) (derivedF say p))
   let go := Form.comp (.cond (committed (.sel 3)) derive (rebuild (.comp (.sel 2) (.sel 3)))) (saidF say p)
-  let clearOf := fun (asked : List (String × String)) (why : String) (go : Form) => if asked.isEmpty then go else
-    .cond (op "null" (rows asked)) go (rebuild (listF [listF [.const (.a why), rows asked]]))
-  clearOf p.gone "facts of a fact type no longer declared"
-    (clearOf p.clear "facts that the subtype links change" go)
+  let clearOf := fun (asked : List (String × String)) (go : Form) => if asked.isEmpty then go else
+    .cond (op "null" (held asked)) go (rebuild (held asked))
+  clearOf p.gone (clearOf p.clear go)
 
 /-- The definitions an install is run by, beside those of the program it installs. -/
 def definitions (A : App) (say : List Fact → Form) (p : Plan) : List (String × (Unit → V)) :=
