@@ -3268,7 +3268,10 @@ its spellings preserves the permission decision including fallback (GrantProject
 as Theorem 2 has nav(e): at each role its object types play, bound to it, by as many statements as those types and the
 schema say, whatever the store holds; every fact of the model in which it plays a role is read so and nothing that
 does not name it, and a constraint asked about the entity gives over what it reads from the entity's roles the rows
-that hold the entity over the store (Core.Subject.Correct). Matching SQL replies are a host obligation. This does not identify every guard or command in the generated menu with an abstract transition. -/
+that hold the entity over the store; and a write that asks whether each object at some roles is an instance finds the
+same ones where it asks this only at the roles that do not file who plays them (Core.Subject.Correct). Matching SQL
+replies are a host obligation. This does not identify every guard or command in the generated menu with an abstract
+transition. -/
 def ServedByHATEOAS (reg : Reg) : Prop :=
   (∀ (Q : List Fact) (S : CSchema), readC? Q = some S → TransitionControls reg S) ∧ RelationalControls ∧
     ControlMapNonredundant ∧ GrantedLinks ∧ Serve.Resource.RouteResolution ∧ Serve.NavPolicy.GrantProjection ∧

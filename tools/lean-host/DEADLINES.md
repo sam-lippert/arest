@@ -110,6 +110,9 @@ on writes when profiling a fresh deployment.
 * [WriteBounds](LambdaHost/Core/WriteBounds.lean) adds these to one budget. A replacement can withdraw
   a membership and file the same pair again. Such a filing is no change, and neither is one the store
   holds already.
+* Whether an object is an instance of a type is asked at the roles that do not file who plays them, and at no other
+  (`Core.Subject.narrow_same`). So the statements of a withdrawal do not grow with the roles that do, of which the
+  instances of this fixture have 212.
 * [IndexedChecks](LambdaHost/Core/IndexedChecks.lean) covers mandatory roles and participations. Each is
   asked of the store for the instances the change names, by index, and gives exactly the new violations
   the populations have. Allow one probe for each role of the constraint and each such instance.
@@ -171,36 +174,41 @@ The [driver](tests/operation_latency.py) creates disposable SQLite stores, check
 each result and separately checks SQL scope against limits for this fixture.
 
 ```text
-python -B tests/operation_latency.py --sizes 32 256 --profile --trace
-python -B tests/operation_latency.py --profile-only 32 256
+python -B tests/operation_latency.py --sizes 32 256 2048 --samples 15 --warmups 3 --profile --trace
+python -B tests/operation_latency.py --profile-only 32 256 2048
 ```
 
-These are local medians in milliseconds, of three requests after one warmup over a persistent
+These are local medians in milliseconds, of fifteen requests after three warmups over a persistent
 loopback HTTP/1.1 connection. Each size counts memo cards and the same number of titled support
 cases. The Java host ran on OpenJDK 21.0.13.1 with `-Xss512m -Xmx4g`. Times include client
 serialization and JSON decoding. They exclude setup, discovery of the guarded action and painting.
 With three requests a median can move by a third from one run to the next.
 
-| Operation | 32 | 256 |
-| --- | ---: | ---: |
-| List | 3.2 | 5.2 |
-| Read | 4.2 | 4.1 |
-| Navigate, single pane | 3.7 | 4.2 |
-| Navigate, split panes | 6.2 | 11.3 |
-| Create | 44.7 | 63.1 |
-| Update | 23.6 | 30.2 |
-| Delete | 47.4 | 54.1 |
-| Guarded transition | 67.5 | 81.7 |
+| Operation | 32 | 256 | 2,048 |
+| --- | ---: | ---: | ---: |
+| List | 3.6 | 4.6 | 11.5 |
+| Read | 3.4 | 3.6 | 3.6 |
+| Navigate, single pane | 3.9 | 3.9 | 3.8 |
+| Navigate, split panes | 6.0 | 9.1 | 31.5 |
+| Create | 17.2 | 17.1 | 16.6 |
+| Update | 14.8 | 14.8 | 13.8 |
+| Delete | 17.4 | 17.7 | 23.2 |
+| Guarded transition | 35.2 | 33.4 | 31.0 |
 
-The profile made the following reads at **both** sizes. Rows include the result of permission checks
+What a write takes does not depend on what is stored. A delete answers with the list, which is what it takes longer by.
+
+A list answers with every instance, and nothing limits it. Each adds 41 bytes and about 4 µs, so one of 100,000 would
+be 4 MB and take 0.4 s. Beside an open item, with a place on the screen for each, it is 97 bytes and 13 µs.
+
+The profile made the following reads at **all three** sizes. Rows include the result of permission checks
 and exclude only the collection returned after a deletion.
 
 | Operation | SQL reads | Non-list rows |
 | --- | ---: | ---: |
-| Create | 41 | 8 |
-| Update | 8 | 8 |
-| Delete | 48 | 19 |
-| Guarded transition | 68 | 58 |
+| Create | 21 | 6 |
+| Update | 15 | 13 |
+| Delete | 21 | 13 |
+| Guarded transition | 87 | 76 |
 
 SQLite 3.53.4, with automatic indexes disabled, reported no scans of stored relations in the keyed
 plans. The driver replays the captured SQL on the generated schema outside the timed Java process.

@@ -655,15 +655,35 @@ class Effects(unittest.TestCase):
         self.assertCountEqual(refused[1], [[f"subtype: each User is an instance of {noun}", [creator]]
                                            for noun in types[1:]])
         self.assertEqual(self.facts(creator), before)
+        # That they are a user follows from the fact that names them as one.
         refused = self.call("retract", [key, *[[membership, noun] for noun in types]])
-        self.assertEqual(refused[0], "refused", refused)
-        name = "Each Object Type Instance is instance of some Object Type."
-        self.assertEqual(dict(refused[1])[name], [creator])
+        self.assertEqual(refused, ["refused", [
+            ["role: each object that plays a role of User is an instance of User", [row]]]])
         self.assertEqual(self.facts(creator), before)
         # Removing the actual fact too leaves no orphaned participant.
         result = self.call("retract", [["Object Type Instance", subject], [relation, creator]])
         self.assertEqual(result[0], "committed", result)
         self.assertNotIn(membership, self.facts(creator))
+
+    def test_membership_that_a_role_gives(self):
+        # Whoever plays a role of a type is an instance of it, so that is withdrawn with the facts that say so and not
+        # by itself, whether the type is independent or not.
+        instance, visit, parcel, campus = ("ObjectTypeInstanceIsInstanceOfObjectType", "ParcelVisitsCampus",
+                                           "parcel-named", "campus-named")
+        self.assertEqual(self.call("assert", [[visit, parcel, campus]])[0], "committed")
+        for noun, thing in ("Parcel", parcel), ("Campus", campus):
+            before = self.facts(thing)
+            refused = self.call("retract", [[noun, thing], [instance, noun]])
+            self.assertEqual(refused, ["refused", [
+                [f"role: each object that plays a role of {noun} is an instance of {noun}", [[visit, parcel, campus]]]]])
+            self.assertEqual(self.facts(thing), before)
+        gone = self.call("retract", [["Parcel", parcel], [visit, campus], [instance, "Parcel"]])
+        self.assertEqual(gone[0], "committed", gone)
+        self.assertEqual(self.facts(parcel), {})
+        # An independent object is there without a fact, and is withdrawn by itself then.
+        self.assertEqual(self.facts(campus), {instance: [[campus, "Campus"]]})
+        self.assertEqual(self.call("retract", [["Campus", campus], [instance, "Campus"]])[0], "committed")
+        self.assertEqual(self.facts(campus), {})
 
     def test_signed_membership_impact(self):
         # replace always takes the signed path, including an initial insertion.

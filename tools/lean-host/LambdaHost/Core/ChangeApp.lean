@@ -17,12 +17,15 @@ def sourceOf (A : Serve.App) : Source :=
   let D := A.duties
   let arity := Reach.widths A.arity
   let kinds := distinct (A.up.map (·.1) ++ A.fl.flatMap (fun (_, rs) => rs.flatMap (·.2)) ++ A.ms.map (·.ty))
+  -- whether one is an instance is asked where no filing says so (Subject.narrow_same)
+  let narrowed := fun (C : CSchema) =>
+    if A.rolesOk then { C with mcs := C.mcs.map (A.filing.narrow A.ik A.roles.opened) } else C
   let source : Source := {
     S
     refuse := checksOf arity A.S A.ns
     warn := checksOf arity D A.says.dns
-    owed := owedOf must A.S A.ns
-    owing := owedOf ought D A.says.dns
+    owed := owedOf must (narrowed A.S) A.ns
+    owing := owedOf ought (narrowed D) A.says.dns
     apart := A.apart.map fun k => (k, kinds)
     types := distinct (A.arity.map (·.1) ++ [A.kept])
     subjects := Serve.triggers A }

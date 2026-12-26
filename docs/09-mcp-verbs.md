@@ -145,6 +145,8 @@ Prefer a transition over a bare write where one is offered. The link is already 
               [[["SC-1042", "High"], ["SC-1042", "Low"]], [["SC-1042", "Low"], ["SC-1042", "High"]]]]]]
 ```
 
+Whatever plays a role of a type is an instance of it. The fact that it is one, `ObjectTypeInstanceIsInstanceOfObjectType`, goes with the facts that say so: while one of them stands, taking it back is refused, and the answer names the type and those facts.
+
 There is no verb that writes a fact type, a constraint or a rule. Those are readings: change the package, look at it with `apps_check`, and compile it with `apps_compile`. See [Changing an app](10-self-modification.md).
 
 ## Reasoning

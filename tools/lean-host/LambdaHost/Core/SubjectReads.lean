@@ -325,6 +325,45 @@ theorem model_filed {S : CSchema} {D : List Dflt} (settled : fl.settled ik (plai
     rw [he]
     exact rule (grouped a) (List.mem_append_right _ (List.mem_map_of_mem ha)) σ fun l hl hn => hC _ (live l hl hn)
 
+/-- **Whether one is an instance is asked where no filing says so, and nowhere else.** Where the subjects of the facts
+are filed, a mandatory constraint finds those that it finds at the roles it is narrowed to (Filing.narrow). -/
+theorem narrow_same {P : List Fact} (filed : ∀ f ∈ P, Holds fl ik opened (· ∈ P) f)
+    (m : List (String × Nat) × String × Nat) (x : String) :
+    let n := fl.narrow ik opened m
+    x ∈ mcSpec P n.1 n.2.1 n.2.2 ↔ x ∈ mcSpec P m.1 m.2.1 m.2.2 := by
+  obtain ⟨ps, r⟩ := m
+  by_cases h : r = (ik, 0)
+  · subst h
+    simp only [Filing.narrow, ite_true, mcSpec, List.mem_filter, List.mem_flatMap, Bool.not_eq_true',
+      ← Bool.not_eq_true, List.contains_iff_mem]
+    refine ⟨fun ⟨⟨r, hr, h⟩, hx⟩ => ⟨⟨r, hr.1, h⟩, hx⟩, fun ⟨⟨r, hr, h⟩, hx⟩ => ⟨⟨r, ⟨hr, ?_⟩, h⟩, hx⟩⟩
+    obtain ⟨k, j⟩ := r
+    obtain ⟨vs, hv, he⟩ := List.mem_filterMap.mp h
+    have mem : ∀ {k : String} {vs : List String}, vs ∈ ofType P k ↔ (k, vs) ∈ P := by simp [ofType]
+    refine Classical.byContradiction fun hn => hx ?_
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.or_eq_true, List.contains_iff_mem, Bool.not_eq_true',
+      Classical.not_and_iff_not_or_not, Classical.not_not, not_or, Bool.not_eq_false, List.any_eq_true, beq_iff_eq,
+      index_getD, List.isEmpty_eq_false_iff_exists_mem] at hn
+    rcases hn with hn | ⟨closed, ⟨i, ns⟩, hi, rfl, n, hm⟩
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hn
+      exact List.mem_filterMap.mpr ⟨vs, hv, he⟩
+    · rcases filed _ (mem.mp hv) _ ns hi x (by simpa using he) with h | h
+      · exact List.mem_filterMap.mpr ⟨_, mem.mpr (h n hm), rfl⟩
+      · exact absurd h closed
+  · simp [Filing.narrow, h]
+
+/-- What it asks does not grow with the roles that file who plays them: it asks an open role, or one that files no
+one. -/
+theorem narrow_asks {ps : List (String × Nat)}
+    {k : String} {j : Nat} (h : (k, j) ∈ (fl.narrow ik opened (ps, ik, 0)).1) :
+    (k, j) ∈ ps ∧ ((k, j + 1) ∈ opened ∨ ∀ x ∈ fl.index.getD k [], x.1 = j + 1 → x.2 = []) := by
+  simp only [Filing.narrow, ite_true, List.mem_filter, Bool.and_eq_true, Bool.or_eq_true,
+    List.contains_iff_mem] at h
+  refine ⟨h.1, h.2.2.imp id fun f x hx hj => Classical.byContradiction fun hn => ?_⟩
+  have files : (fl.index.getD k []).any (fun x => x.1 == j + 1 && !x.2.isEmpty) = true :=
+    List.any_eq_true.mpr ⟨x, hx, by simp [hj, hn]⟩
+  simp [files] at f
+
 end
 
 /-! ## Every fact of a subject is read -/
@@ -783,6 +822,10 @@ structure Correct (reg : Reg) : Prop where
   sound : type_of% @sound
   /-- what is concluded of a subject is filed, or at an open role -/
   filed : type_of% @model_filed
+  /-- so a write asks of no role that files its players whether one of them is an instance -/
+  narrowed : type_of% @narrow_same
+  /-- and what it asks does not grow with those roles -/
+  narrowAsks : type_of% @narrow_asks
   /-- so each fact in which it plays a role is read -/
   complete : type_of% @complete
   /-- and the instances of an object type of the object type -/
@@ -794,7 +837,7 @@ structure Correct (reg : Reg) : Prop where
 
 theorem correct (reg : Reg) : Correct reg :=
   ⟨fun defs => @subjectF_run defs reg, fun defs => @getF_run defs reg, together_once, @mem_together,
-    fun defs => @whereF_run defs reg, @sound, @model_filed, @complete, @complete_type,
-    @complete_value, @asks_le⟩
+    fun defs => @whereF_run defs reg, @sound, @model_filed, @narrow_same, @narrow_asks,
+    @complete, @complete_type, @complete_value, @asks_le⟩
 
 end Core.Subject

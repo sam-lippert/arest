@@ -132,9 +132,12 @@ def explain(store, counts):
             # SQLite also calls iteration over the request's json_each input,
             # constant rows and the output of a union a scan. These are not
             # persistent relations. A SCAN USING INDEX still reads all keys.
+            # A view worked out beside the query is a step of its own with
+            # the steps of its arms after it, so an arm that scans is found.
+            apart = {step.split(" ", 1)[1] for step in steps if step.startswith(("CO-ROUTINE ", "MATERIALIZE "))}
             for step in steps:
                 if not step.startswith("SCAN ") or step.startswith(
-                        ("SCAN CONSTANT ROW", "SCAN (subquery-", "SCAN SUBQUERY ")):
+                        ("SCAN CONSTANT ROW", "SCAN (subquery-", "SCAN SUBQUERY ")) or step[5:] in apart:
                     continue
                 if " VIRTUAL TABLE INDEX " in step and "json_each(" in sql:
                     continue
