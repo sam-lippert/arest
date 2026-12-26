@@ -114,10 +114,10 @@ The generated app uses `Host` for MCP and for the HTTP interface below.
 
 ## Browse and operate a generated app
 
-From `tools/lean-host`, run `lake build readings-census`. Then run these
-commands in `tools/java-runner` with a fresh directory for the demo store.
+From `tools/lean-host`, run `lake build readings-census`. Then compile the Java
+classes as above and run these commands in `tools/java-runner` with a fresh
+directory for the demo store.
 
-    javac -encoding UTF-8 -nowarn -cp "../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" -sourcepath . Host.java Router.java Compile.java HttpTransport.java GuiSnapshot.java
     java -Xss512m -Xmx4g -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Compile ../lean-host/examples/desk ../lean-host/.lake/build/desk-demo
     java -Xss512m -Xmx4g -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Host ../lean-host/.lake/build/desk-demo --http 8787
 

@@ -232,6 +232,24 @@ Constraint 'sign-off-by-clerk' has modality of Modality Type 'Alethic'.
         self.assertNotIn("DepotIsNearDepot", self.facts("north"))
         self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
 
+    def test_a_fact_type_that_holds_an_entered_fact(self):
+        # What somebody entered does not go with its fact type: the compile names the fact and replaces nothing.
+        said, compiled = self.compile(defaults.MODEL + "\nParcel is bulky.\n")
+        self.assertTrue(compiled, said[-1500:])
+        self.write("assert", ["ParcelIsBulky", "p1"])
+        self.stop_host()
+        before = {n: (self.store / n).read_bytes() for n in ("app.lam", "app.lam.said", "store.db")}
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertFalse(compiled, said[-1500:])
+        self.assertIn("ParcelIsBulky", said)
+        self.assertEqual({n: (self.store / n).read_bytes() for n in before}, before)
+        self.write("retract", ["Parcel", "p1"], ["ParcelIsBulky", "T"])
+        self.stop_host()
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertNotIn("ParcelIsBulky", self.facts("p1"))
+        self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
+
     def test_another_table(self):
         model = defaults.MODEL.replace("  Each Parcel is at at most one Depot.\n", "")
         said, compiled = self.compile(model)

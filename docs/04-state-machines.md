@@ -86,6 +86,8 @@ No status may be reached again. The metamodel says so of every machine:
 
 Whatever would have looped is an instance of its own. A retry is another attempt, a revision another version.
 
+In return, every run ends: it takes at most as many transitions as its machine has statuses, less one. From the status an instance is in follow the transitions it may still take and the statuses it may still reach, so what is left of a process is known while it runs and can be held to a deadline.
+
 ## The end of a process
 
 An instance in a status that no transition leaves offers no further step. It stays in its collection with its facts. To remove an entity and its facts, use `retract`.

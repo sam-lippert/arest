@@ -20,7 +20,7 @@ Where the new readings only extend or adjust the old ones, the store is changed 
 - **A new constraint** is asked of all the facts there are. If the facts you entered break it, the compile answers with its sentence and replaces nothing. Correct the facts or the constraint.
 - **A changed rule** derives its facts again.
 - **A status** is stored, so it stays. No past event is applied again.
-- **A fact type you remove** takes its facts with it, and one you rename is a removal and an addition. To keep the facts, enter them under the new name before you remove the old.
+- **A fact type you remove** goes with what the readings said of it. While the store holds a fact of it that somebody entered, the compile names the fact and replaces nothing, so withdraw such facts first. A rename is an addition and a removal: declare the new fact type, enter the facts under it, withdraw the old ones, and then remove the old.
 
 To go back, put the files kept as `.prev` in place of the current ones. Facts entered since the compile are then lost.
 
