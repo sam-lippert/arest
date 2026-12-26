@@ -1435,6 +1435,12 @@ Function yields Fact Type with Role from JSON Path.
        a Fact Type unsaid is refused when it is called, naming the Fact Type
        (Core.Calls.plans).
 
+       A * STEP TAKES EACH ELEMENT OF A LIST: `items.*.id` is the id of every
+       item. The roles that share a * are read from the same element, so
+       values of different elements are never paired, and a * after another
+       takes each element of a list within the element of the first. Lists
+       beside each other pair nothing: such a Function is refused as above.
+
        AND IT MAY NOT MINT. What a performed predicate is permitted to assert
        is `Event Type can be created by Predicate`, the may-create ceiling,
        which is the Thm 1 boundary. This says WHERE a value is found in the

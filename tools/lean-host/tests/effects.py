@@ -348,6 +348,10 @@ Check Code is a value type.
 Part Code is a value type.
 Crate has Check Code.
 Crate has Part Code.
+Flaw is a value type.
+Inspector(.Name) is an entity type.
+Crate has Flaw.
+Inspector finds Flaw.
 Crate is checked.
 Crate is traceable. *
 * Crate is traceable if that Crate has some Trace Code.
@@ -361,8 +365,13 @@ Function 'check crate' is called with HTTP Method 'POST'.
 Function 'check crate' sends Fact Type 'Crate has Trace Code' with Role 'CrateHasTraceCode.2' to JSON Path 'trace'.
 Function 'check crate' yields Fact Type 'Crate has Check Code' with Role 'CrateHasCheckCode.2' from JSON Path 'id'.
 Function 'check crate' yields Fact Type 'Crate has Part Code' with Role 'CrateHasPartCode.2' from JSON Path 'parts'.
+Function 'check crate' yields Fact Type 'Crate has Flaw' with Role 'CrateHasFlaw.2' from JSON Path 'reports.*.flaws.*'.
+Function 'check crate' yields Fact Type 'Inspector finds Flaw' with Role 'InspectorFindsFlaw.1' from JSON Path 'reports.*.by'.
+Function 'check crate' yields Fact Type 'Inspector finds Flaw' with Role 'InspectorFindsFlaw.2' from JSON Path 'reports.*.flaws.*'.
 Event Type 'Crate has Check Code' can be created by Predicate 'check crate'.
 Event Type 'Crate has Part Code' can be created by Predicate 'check crate'.
+Event Type 'Crate has Flaw' can be created by Predicate 'check crate'.
+Event Type 'Inspector finds Flaw' can be created by Predicate 'check crate'.
 Crate 'seed-crate' has Trace Code 'T-0'.
 Crate 'seed-crate' is checked.
 
@@ -391,7 +400,8 @@ class Depot(BaseHTTPRequestHandler):
 
     def do_POST(self):
         code = self.server.codes.pop(0) if self.server.codes else self.server.code
-        self.answer(code, {"id": "ok-73", "extra": "unwanted", "parts": []})
+        reports = [{"by": "Ann", "flaws": ["dent"]}, {"by": "Bob", "flaws": []}, {"by": "Eve", "flaws": ["dent", "leak"]}]
+        self.answer(code, {"id": "ok-73", "extra": "unwanted", "parts": [], "reports": reports})
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -2249,7 +2259,9 @@ class Effects(unittest.TestCase):
         crate = self.facts("c0")
         self.assertEqual(crate["CrateHasCheckCode"], [["c0", "ok-73"]])
         self.assertNotIn("CrateHasPartCode", crate)
-        self.assertNotIn("PredicateIsActivatedForObjectTypeInstance", crate)
+        # A list in the members of a list gives a fact for each of its own, beside what its member says.
+        self.assertCountEqual(crate["CrateHasFlaw"], [["c0", "dent"], ["c0", "leak"]])
+        self.assertCountEqual(self.call("query", "InspectorFindsFlaw"), [["Ann", "dent"], ["Eve", "dent"], ["Eve", "leak"]])
         # The answer to one call states a fact, and the one that a rule concludes from it makes the next.
         self.server.calls.clear()
         self.assertEqual(self.effects(["CrateIsTraced", "c1"]), [["read trace", "c1", "sent", "200"], check("c1")])

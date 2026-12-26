@@ -26,24 +26,26 @@ private def permitted (m : Model) (fn k : String) : String :=
       s!"WHERE predicate = {lit fn} AND event IN ({", ".intercalate (names.map lit)}))"
 
 /-- One statement per returned fact type. ?1 is the resolved subject, ?2 the answer.
-A role the projection leaves open is bound to the subject. A shared * iterates one array,
-so values from different members can never be paired. -/
+A role the projection leaves open is bound to the subject. Each * iterates an array, a later
+one within the member of the one before it, and the roles share them, so values from
+different members can never be paired: the arrays of each path begin those of the longest. -/
 private def projection (m : Model) (fn ft : String) (paths : List String) : Option String := do
-  let arrays := (paths.filterMap fun p => match p.splitOn ".*" with
-    | [a, _] => some a
-    | _ => none).eraseDups
-  if arrays.length > 1 then none else
-    let source := match arrays.head? with
-      | some a => s!"json_each({Fed.doc.replace "?1" "?2"}, {lit (Fed.jpath a)}) AS item"
-      | none => "(SELECT 1)"
+  let document := Fed.doc.replace "?1" "?2"
+  let steps := paths.map fun p => (p.splitOn ".*").dropLast
+  let arrays := steps.foldl (fun a b => if b.length > a.length then b else a) []
+  if !steps.all (·.isPrefixOf arrays) then none else
+    let member := fun (i : Nat) =>
+      s!"(CASE WHEN m{i}.type IN ('object','array') THEN m{i}.value ELSE json_quote(m{i}.value) END)"
+    let within := fun (rest : String) => if rest.startsWith "." then Fed.tail1 rest else "$" ++ rest
+    let each := arrays.mapIdx fun i a => match i with
+      | 0 => s!"json_each({document}, {lit (Fed.jpath a)}) AS m0"
+      | n + 1 => s!"json_each({member n}, {lit (Fed.jpath (within a))}) AS m{n + 1}"
+    let source := if each.isEmpty then "(SELECT 1)" else ", ".intercalate each
     let exprs ← paths.mapM fun p => do
       if p.isEmpty then return "?1"
       match p.splitOn ".*" with
-      | [_, rest] =>
-        let path := if rest.startsWith "." then Fed.tail1 rest else "$" ++ rest
-        Fed.valueAt "(CASE WHEN item.type IN ('object','array') THEN item.value ELSE json_quote(item.value) END)" path
-      | [_] => Fed.specAt (fun _ => "NULL") (Fed.doc.replace "?1" "?2") p
-      | _ => none
+      | [_] => Fed.specAt (fun _ => "NULL") document p
+      | parts => Fed.valueAt (member (parts.length - 2)) (within (parts.getLast?.getD ""))
     let cs := exprs.mapIdx fun i e => s!"{e} AS v{i}"
     let filled := exprs.mapIdx fun i _ => s!"v{i} IS NOT NULL"
     return s!"SELECT DISTINCT {lit ft}, p.* FROM (SELECT {", ".intercalate cs} FROM {source}) AS p " ++
