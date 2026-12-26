@@ -243,9 +243,11 @@ class Declared(unittest.TestCase):
                          [pack, subject, subject, other, required, required])
 
     def test_primaries_and_subtypes(self):
-        """The authored fact types come first, then the subtype facts, a rule's subtype in the place it is defined."""
+        """The authored fact types come first, then the one a rule says a subtype's members in, then the subtype facts, a
+        rule's subtype in the place it is defined."""
         self.assertEqual(self.ordered("FactTypeHasDeclarationOrder", "Document", "Draft", "Report"),
-                         ["DocumentIsFiled", "ReportHasAuthor", "DraftIsASubtypeOfDocument", "ReportIsASubtypeOfDocument"])
+                         ["DocumentIsFiled", "ReportHasAuthor", "DocumentIsDraft", "DraftIsASubtypeOfDocument",
+                          "ReportIsASubtypeOfDocument"])
         self.assertEqual(self.ordered("FactTypeIsAssertedAtDeclarationOrder", "Document", "Draft", "Report"),
                          ["DocumentIsFiled", "ReportHasAuthor"])
         self.assertTrue({("Draft", "entity"), ("Report", "entity")} <= set(self.rows["ObjectTypeIsOfObjectKind"]))
