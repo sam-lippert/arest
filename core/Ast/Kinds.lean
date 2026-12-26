@@ -92,7 +92,7 @@ def rolesGood (n : Nat) : List Ob → Bool
   | [] => true
   | v :: vs => v == .ofNat v.number && v.number != 0 && v.number ≤ n && !member v vs && rolesGood n vs
 /-- The kinds of a leg that is about other legs or about values, and gives no facts. -/
-def aboutLegs : List String := ["none", "other", "count"]
+def aboutLegs : List String := ["none", "other", "precedes", "count"]
 /-- Whether this has facts, of `n` roles at least. -/
 def hasFacts (w : World) (n : Nat) (p : Ob) : Bool := all (fun k => !Text.same (w.look p).kind k) aboutLegs && n ≤ (w.typesOf p).length
 def allGood (w : World) (k : Nat) (as : List Ob) : Bool :=
@@ -119,14 +119,13 @@ def mandatoryGives (o : Ob) : List Ob := match drop 2 o.items with
 def oneGives (o : Ob) : List Ob := uniquenessGives o ++ (match (o.part 3).items with
   | [k] => mandatoryGives (.ofList ["mandatory", .nil, .ofList [o.part 2, k]])
   | _ => [])
+def eitherGives (o : Ob) : List Ob := gather (fun a => if (a.part 1).atomic then [Ob.ofList ["Decided", .ofList [a.part 1]]] else []) (drop 2 o.items)
 ability gives (o : Ob) : List Ob := [] where
-  "uniqueness" => uniquenessGives, "mandatory" => mandatoryGives, "one" => oneGives
-
-/-! ### Which fact types and types lead to what -/
+  "uniqueness" => uniquenessGives, "mandatory" => mandatoryGives, "one" => oneGives, "either" => eitherGives
 
 /-- The object where the facts that are stated of a fact type go, φ where they follow from others. -/
-def factHome (o : Ob) : Ob := o
-def anyHome (o : Ob) : Ob := (keep (fun x => !x.atomic) o.items.tail).headD .nil
+def factHome (o : Ob) : Ob := if (o.part 5).isNil then .nil else o
+def anyHome (o : Ob) : Ob := (keep (fun x => !x.atomic && !(x.part 5).isNil) o.items.tail).headD .nil
 ability home (o : Ob) : Ob := .nil where "fact" => factHome, "any" => anyHome
 
 end Ast

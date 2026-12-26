@@ -516,23 +516,36 @@ theorem good_upTo (n : Nat) : goodTerms (upTo n) = true := by
   obtain ⟨i, h1, -, rfl⟩ := (mem_upTo n v).1 hv
   simp only [goodTerm, show (Ob.ofNat i).atomic = true from rfl, ite_true, number_ofNat, bne_iff_ne, ne_eq]; omega
 
-/-- **A name gives just the facts that it has** with these values, where φ leaves a value open. -/
-theorem facts_says (made : w.Made) {f : Ob} {vs : List Ob} (work : ∃ after, w.able [.ofList (f :: upTo vs.length)] (.ofList vs) = some after)
-    (xs : List Obj) : (∃ v ∈ w.facts f vs, v.den = .seq xs) ↔
-      w.meaning.P f.den xs ∧ xs.length = vs.length ∧ ∀ (i : Nat) (v : Ob), vs[i]? = some v → v.den ≠ .nil → xs[i]? = some v.den := by
-  obtain ⟨after, able⟩ := work
-  have s := ask_says made able
-  obtain ⟨h, rfl⟩ := single_able (M := w.meaning) meaning_kind 1000 _ _ _ _ (good_upTo _) able
+/-- The ways of asking a name for its facts have a value in every role. -/
+theorem facts_known {f : Ob} {vs : List Ob} {q after : Ob} (made : w.Made) (able : w.able [.ofList (f :: upTo vs.length)] q = some after) (al : Alike (.ofList vs) q) :
+    ∀ e' ∈ w.ask [.ofList (f :: upTo vs.length)] (.ofList vs), ∀ t ∈ upTo vs.length, (value t e').den ≠ .nil := by
+  have s := ask_says made able al
+  obtain ⟨-, rfl⟩ := single_able (M := w.meaning) meaning_kind 1000 _ _ _ _ (good_upTo _) able
   have g := all_good (good_upTo vs.length)
-  have known : ∀ e' ∈ w.ask [.ofList (f :: upTo vs.length)] (.ofList vs), ∀ t ∈ upTo vs.length, (value t e').den ≠ .nil := by
-    intro e' he t ht
-    have al := alike_iff.1 (s.2 e' he) t.number
-    rw [has_mark _ _ (fun u hu ua => by
-      obtain ⟨u', hu', ua', e'⟩ := (mem_variables _ u.number).1 ⟨u, hu, ua, rfl⟩
-      rw [← e']; exact ((goodTerm_iff u').1 (g u' hu')).1 ua'), mem_variables] at al
-    have ta : t.atomic = true := by obtain ⟨i, -, -, rfl⟩ := (mem_upTo _ t).1 ht; rfl
-    rw [value_part, ite_eq_left ta]
-    exact al.2 (.inr ⟨t, ht, ta, rfl⟩)
+  intro e' he t ht
+  have al := alike_iff.1 (s.2 e' he) t.number
+  rw [has_mark _ _ (fun u hu ua => by
+    obtain ⟨u', hu', ua', e'⟩ := (mem_variables _ u.number).1 ⟨u, hu, ua, rfl⟩
+    rw [← e']; exact ((goodTerm_iff u').1 (g u' hu')).1 ua'), mem_variables] at al
+  have ta : t.atomic = true := by obtain ⟨i, -, -, rfl⟩ := (mem_upTo _ t).1 ht; rfl
+  rw [value_part, ite_eq_left ta]
+  exact al.2 (.inr ⟨t, ht, ta, rfl⟩)
+theorem facts_full {f : Ob} {vs : List Ob} {q after : Ob} (made : w.Made) (able : w.able [.ofList (f :: upTo vs.length)] q = some after) (al : Alike (.ofList vs) q) :
+    ∀ v ∈ w.facts f vs, ∀ x ∈ v.items, x.den ≠ .nil := by
+  intro v hv x hx
+  simp only [World.facts, numbers_eq] at hv
+  obtain ⟨e', he, rfl⟩ := List.mem_map.1 (mem_of_distinct (by simpa [project] using hv))
+  obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hx
+  exact facts_known made able al e' he t ht
+
+/-- **A name gives just the facts that it has** with these values, where φ leaves a value open. -/
+theorem facts_says (made : w.Made) {f : Ob} {vs : List Ob} {q after : Ob} (able : w.able [.ofList (f :: upTo vs.length)] q = some after)
+    (al : Alike (.ofList vs) q) (xs : List Obj) : (∃ v ∈ w.facts f vs, v.den = .seq xs) ↔
+      w.meaning.P f.den xs ∧ xs.length = vs.length ∧ ∀ (i : Nat) (v : Ob), vs[i]? = some v → v.den ≠ .nil → xs[i]? = some v.den := by
+  have s := ask_says made able al
+  have known := facts_known made able al
+  obtain ⟨h, -⟩ := single_able (M := w.meaning) meaning_kind 1000 _ _ _ _ (good_upTo _) able
+  have g := all_good (good_upTo vs.length)
   simp only [World.facts, numbers_eq]
   constructor
   · rintro ⟨v, hv, ev⟩

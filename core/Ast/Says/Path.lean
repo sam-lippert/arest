@@ -4,6 +4,24 @@ which it holds (Codd 1972, the reduction of the calculus to the algebra). -/
 namespace Ast
 open Sq
 
+mutual
+/-- An object as a host keeps it. -/
+def Obj.toOb : Obj → Ob
+  | .atom s => .ofText s
+  | .seq xs => .ofList (toObs xs)
+def toObs : List Obj → List Ob
+  | [] => []
+  | x :: xs => x.toOb :: toObs xs
+end
+mutual
+theorem den_toOb : ∀ x : Obj, x.toOb.den = x
+  | .atom s => by simp [Obj.toOb]
+  | .seq xs => by simp [Obj.toOb, den_toObs xs]
+theorem den_toObs : ∀ xs : List Obj, (toObs xs).map Ob.den = xs
+  | [] => rfl
+  | x :: xs => by simp [toObs, den_toOb x, den_toObs xs]
+end
+
 /-- A value for each variable. -/
 abbrev Env := Nat → Obj
 /-- What a term means: the value of the variable, or the constant. -/
@@ -54,15 +72,18 @@ theorem holds_fact (M : Meaning) (h : Obj) (ts : List Obj) (env : Env)
 
 /-! ### Which population a state has -/
 
-/-- The value in the columns of a role. -/
-def colOf (row c : Obj) : Obj := match c with
+open Classical in
+/-- The value in the columns of a role, where none of them is empty. -/
+noncomputable def colOf (row c : Obj) : Obj := match c with
   | .atom s => row.part (Obj.atom s).number
-  | .seq cs => .seq (cs.map fun c => row.part c.number)
+  | .seq cs => if ∃ c ∈ cs, row.part c.number = .nil then .nil else .seq (cs.map fun c => row.part c.number)
 
-/-- ⟨fact, relation, ⟨column, …⟩, own columns⟩: a row has the fact of its columns, unless one of them is empty or its own is. -/
+/-- That a row says something in this column: it is not empty there, or has the value that says so. -/
+def Full (own flag row : Obj) : Prop := own.isAtom = true → (flag = .nil → row.part own.number ≠ .nil) ∧ (flag ≠ .nil → row.part own.number = flag)
+/-- ⟨fact, relation, ⟨column, …⟩, own columns, name, flag⟩: a row has the fact of its columns, unless one of them is empty or its own says nothing. -/
 def FactSays (M : Meaning) (o : Obj) (xs : List Obj) : Prop :=
   ∃ row, M.rows (o.part 2) row ∧ xs = (o.part 3).items.map (colOf row) ∧ (∀ x ∈ xs, x ≠ .nil)
-    ∧ (((o.part 4).part 1).isAtom = true → row.part ((o.part 4).part 1).number ≠ .nil)
+    ∧ Full ((o.part 4).part 1) (o.part 6) row
 /-- ⟨rule, head, path, …⟩: a rule is the definition of a predicate. The fact is one where some values of the variables make the
 head of it and all legs of the path hold. -/
 def RuleSays (M : Meaning) (o : Obj) (xs : List Obj) : Prop :=
@@ -70,13 +91,16 @@ def RuleSays (M : Meaning) (o : Obj) (xs : List Obj) : Prop :=
 def AnySays (M : Meaning) (o : Obj) (xs : List Obj) : Prop := ∃ x ∈ o.items.tail, M.P x xs
 def TypeSays (M : Meaning) (o : Obj) (xs : List Obj) : Prop :=
   ∃ x, xs = [x] ∧ x ≠ .nil ∧ ∃ p ∈ o.items.tail, ∃ row, M.rows (p.part 1) row ∧ x = colOf row (p.part 2)
-    ∧ ((p.part 3).isAtom = true → row.part (p.part 3).number ≠ .nil)
+    ∧ Full (p.part 3) (p.part 4) row
+/-- ⟨precedes, a, b⟩: a predicate that every state has, that of the order of values. -/
+def PrecedesSays (xs : List Obj) : Prop := ∃ a b, xs = [a, b] ∧ before a.toOb b.toOb = true
 
 /-- The population of a state, as far as its rules can be worked out: a fact of a type is one that its rows say is stated, and one
 of a rule is one that its definition admits. -/
 structure Populated (w : World) (M : Meaning) (able : Able) : Prop where
   fact : ∀ h, (M.look h).kind = "fact" → ∀ xs, M.P h xs ↔ FactSays M (M.look h) xs
   type : ∀ h, (M.look h).kind = "type" → ∀ xs, M.P h xs ↔ TypeSays M (M.look h) xs
+  less : ∀ h, (M.look h).kind = "precedes" → ∀ xs, M.P h xs ↔ PrecedesSays xs
   rule : ∀ h : Ob, (w.look h).kind = "rule" → ∀ q after, able ((w.look h).part 3).items q = some after →
     ∀ xs, M.P h.den xs ↔ RuleSays M (w.look h).den xs
   any : ∀ h : Ob, (w.look h).kind = "any" → ∀ ts q, goodTerms ts = true →

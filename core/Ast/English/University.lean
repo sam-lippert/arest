@@ -36,6 +36,11 @@ Quantity is a value type.
 Building has BldgName.
   Each Building has exactly one BldgName.
   For each BldgName, at most one Building has that BldgName.
+Room is in Building.
+  Each Room is in exactly one Building.
+Room has RoomNr.
+  Each Room has exactly one RoomNr.
+For each Building and RoomNr, at most one Room is in that Building and has that RoomNr.
 Academic has EmpName.
   Each Academic has exactly one EmpName.
 Academic works for Dept.

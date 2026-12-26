@@ -43,8 +43,8 @@ def sayLine (folder : String) (t : Test) (line : String) : Act Test := do
     match ← Host.fileText (folder ++ Text.rest line 5) with
     | none => return { t with line, got := ["rejected: There is no file."] }
     | some text =>
-      let (o, d, unread) := compile libraryText text
-      return { t with d, line, got := (if o.accepted then "accepted" :: each ("warning: " ++ ·) o.lines else each rejected o.lines) ++ each ("not read: " ++ ·) unread }
+      let (o, d) := compile libraryText text
+      return { t with d, line, got := if o.accepted then "accepted" :: each ("warning: " ++ ·) o.lines else each rejected o.lines }
   let (got, d) := talk t.d line
   return { t with d, line, got }
 
@@ -64,14 +64,15 @@ def system (x : List String) : Act String := match x with
   | ["laws"] => return Text.join "\n" Laws.said
   | ["object", path] => do match ← Host.fileText path with
     | none => return path ++ ": there is no such file"
-    | some text => return source (.ofStore (compile libraryText text).2.1)
+    | some text => let (o, d) := compile libraryText text; return if o.accepted then source (.ofStore d) else Text.join "\n" (each rejected o.lines)
   | ["readings", path] => do match ← Host.fileText path with
     | none => return path ++ ": there is no such file"
     | some text =>
-      let w := world (compile libraryText text).2.1
-      let ss := readings w
-      let (_, d, unread) := compile libraryText (Text.join "\n" ss)
-      return Text.join "\n" (ss ++ each ("not read again: " ++ ·) unread ++ misread w (world d))
+      let (o, d) := compile libraryText text
+      if !o.accepted then return Text.join "\n" (each rejected o.lines)
+      let ss := readings (world d)
+      let (o, again) := compile libraryText (Text.join "\n" ss)
+      return Text.join "\n" (ss ++ if o.accepted then misread (world d) (world again) else each rejected o.lines)
   | _ => return "test <dialogue>, laws, object <readings> or readings <readings>"
 
 end Ast

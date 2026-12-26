@@ -3,27 +3,24 @@ import Ast.Say
 namespace Ast
 open Sq
 
-/-! ### In order: numbers before texts, and by their size -/
+/-! ### In order -/
 
-def isNumber (x : Ob) : Bool := x.atomic && Text.allDigits x.shown
-def before (a b : Ob) : Bool :=
-  if isNumber a && isNumber b then a.number < b.number || (a.number == b.number && Text.less a.shown b.shown)
-  else if isNumber a then true else if isNumber b then false else Text.less (written a) (written b)
 /-- Two sequences in order as one, which is made from its end. -/
-def merge : Nat → List Ob → List Ob → List Ob → List Ob
+def merge (before : Ob → Ob → Bool) : Nat → List Ob → List Ob → List Ob → List Ob
   | 0, _, _, out => out.reverse
   | _, [], ys, out => out.reverse ++ ys
   | _, xs, [], out => out.reverse ++ xs
-  | k + 1, x :: xs, y :: ys, out => if before y x then merge k (x :: xs) ys (y :: out) else merge k xs (y :: ys) (x :: out)
-def pairs : Nat → List (List Ob) → List (List Ob) → List (List Ob)
-  | k + 1, a :: b :: rest, out => pairs k rest (merge (a.length + b.length + 1) a b [] :: out)
+  | k + 1, x :: xs, y :: ys, out => if before y x then merge before k (x :: xs) ys (y :: out) else merge before k xs (y :: ys) (x :: out)
+def pairs (before : Ob → Ob → Bool) : Nat → List (List Ob) → List (List Ob) → List (List Ob)
+  | k + 1, a :: b :: rest, out => pairs before k rest (merge before (a.length + b.length + 1) a b [] :: out)
   | _, xs, out => out.reverse ++ xs
-def mergeAll : Nat → List (List Ob) → List Ob
+def mergeAll (before : Ob → Ob → Bool) : Nat → List (List Ob) → List Ob
   | 0, xs => flat xs
   | _, [] => []
   | _, [x] => x
-  | k + 1, xs => mergeAll k (pairs xs.length xs [])
-def sorted (xs : List Ob) : List Ob := mergeAll 64 (each (fun x => [x]) xs)
+  | k + 1, xs => mergeAll before k (pairs before xs.length xs [])
+def sortedBy (before : Ob → Ob → Bool) (xs : List Ob) : List Ob := mergeAll before 64 (each (fun x => [x]) xs)
+def sorted : List Ob → List Ob := sortedBy before
 
 /-! ### The verbs. An input is ⟨verb, what it is about⟩. -/
 
@@ -40,14 +37,24 @@ def doStep (x : Ob) (d : Store) : Answer :=
   let o := step d x.items.tail
   if o.accepted then ("accepted" :: each ("warning: " ++ ·) o.lines, d.store "FILE" (.ofStore o.file)) else (each rejected o.lines, d)
 
-/-- ⟨ask, ⟨leg, …⟩, how many variables, ⟨type, variable⟩ or φ⟩ -/
+/-- ⟨ask, ⟨leg, …⟩, how many variables, ⟨⟨type, variable⟩, …⟩⟩: whether there is one, or what stands for these variables. What is asked of
+one is a list, and of several a line for each. -/
 def doAsk (x : Ob) (d : Store) : Answer :=
   let ways := (world d).ask (x.part 2).items (blank (x.part 3).number)
-  let v := x.part 4
-  if v.isNil then ([if ways.isEmpty then "no" else "yes"], d)
-  else match project [v.part 2] ways with
+  match (x.part 4).items with
+  | [] => ([if ways.isEmpty then "no" else "yes"], d)
+  | v :: vs => match project (each (·.part 2) (v :: vs)) ways with
     | [] => (["No " ++ (v.part 1).shown], d)
-    | xs => ([Text.join ", " (each written (sorted (each (·.part 1) xs)))], d)
+    | xs => (if vs.isEmpty then [Text.join ", " (each written (sorted (each (·.part 1) xs)))]
+      else each (fun row => Text.join ", " (each written row.items)) (sortedBy (fun a b => beforeAll (gather atoms a.items) (gather atoms b.items)) xs), d)
+
+/-- ⟨possible, type⟩: those that the readings say are possible. -/
+def doValues (x : Ob) (d : Store) : Answer :=
+  let w := world d
+  let line := w.schema.lineOf (x.part 2)
+  match gather (fun r => let o := w.look (r.part 1); if (o.part 1).is "among" && member (o.part 2) line then [drop 2 o.items] else []) (w.schema.rows "Constraint" []) with
+  | vs :: _ => ([Text.join ", " (each written vs)], d)
+  | [] => (["No values of " ++ (x.part 2).shown ++ " are given"], d)
 
 def camel (s : String) : String := Text.join "" (each (fun w => Text.upper (Text.upto w 1) ++ Text.rest w 1) (Text.split s " "))
 /-- Where the roles of a uniqueness constraint are, ⟨relation, ⟨column, …⟩⟩, if one relation has them: those of a fact type kept in it, or of
@@ -78,15 +85,15 @@ def doTables (_x : Ob) (d : Store) : Answer :=
     if (c.part 4).is "T" then "*" ++ n else if (c.part 5).is "T" then "[" ++ n ++ "]" else n) (schema.rows "Column" [(1, t)])) ++ ")" ++ Text.join "" (pick (fun k =>
       let cs := each (fun c => (schema.rows "Column" [(1, t), (2, c)]).headD .nil) (k.part 2).items
       if k.part 1 == t && !all (fun c => (c.part 4).is "T") cs then some (" unique (" ++ Text.join ", " (each (fun c => (c.part 3).shown) cs) ++ ")") else none) keys)) ts
-  let views := pick (fun r => if (home (w.look (r.part 1))).isNil then
-    some ("view " ++ camel (r.part 1).shown ++ "(" ++ Text.join ", " (each Ob.shown (numberedNames (schema.rolesOf (r.part 1)))) ++ ")") else none) own
+  let views := pick (fun r => if !(schema.rows "Rule" [(2, r.part 1)]).isEmpty then
+    some ("view " ++ camel (r.part 1).shown ++ "(" ++ Text.join ", " (each Ob.shown (numberedNames [] (schema.rolesOf (r.part 1)))) ++ ")") else none) own
   (tables ++ views, d)
 
 def doNothing (x : Ob) (d : Store) : Answer := (each Ob.shown x.items.tail, d)
 
 /-- `(ρ⟨verb, …⟩):D` -/
 ability run (x : Ob) (d : Store) : Answer := (["rejected: nothing is asked"], d) where
-  "step" => doStep, "ask" => doAsk, "tables" => doTables, "say" => doNothing
+  "step" => doStep, "ask" => doAsk, "possible" => doValues, "tables" => doTables, "say" => doNothing
 
 /-! ### From a line to an input -/
 
@@ -101,14 +108,26 @@ def stated (d : Store) (sign line : String) : Ob :=
   | some (f, vs) => change sign f vs
   | none => .ofList ["say", rejected (noReading us)]
 
+/-- The readings that say something of these things in the words of the question, which puts them together in another way. -/
+def meant (schema : Store) (us : List Ob) : List String :=
+  let rows := schema.rows "Reading" []
+  let words := gather (fun r => each Ob.ofText (Text.split (r.part 1).shown " ")) rows
+  let ts := each (·.part 2) (names us)
+  if !all (fun u => isMention u || member u words) us then [] else
+    each (fun (r : Ob) => (r.part 2).shown) (keep (fun r => let us := (r.part 4).items; us.length == ts.length && (fewer us ts).isEmpty && (fewer ts us).isEmpty) rows)
+
 def question (d : Store) (line : String) : Ob :=
   let us := unitsOf d line
   let w := world d
-  match pathOf w.schema w 20 [] us with
-  | none => .ofList ["say", rejected (noReading us)]
+  match pathOf w.schema w false 20 [] us with
   | some (s, legs) =>
     let what := pick (fun (i, x) => if (x.part 3).is "what" then some (Ob.ofList [x.part 1, .ofNat i]) else none) (numbered s)
-    .ofList ["ask", .ofList legs, .ofNat s.length, what.headD .nil]
+    .ofList ["ask", .ofList legs, .ofNat s.length, .ofList what]
+  | none => match us with
+    | [m, v] => if isMention m && v.is "values" then .ofList ["possible", m.part 2] else .ofList ["say", rejected (noReading us)]
+    | _ => match meant w.schema us with
+      | [] => .ofList ["say", rejected (noReading us)]
+      | rs => .ofList ["say", "the reading is: " ++ Text.join "; " rs]
 
 /-- A line as an input, with the changes that a step which is not yet closed holds. -/
 def inputOf (d : Store) (line : String) : Ob :=

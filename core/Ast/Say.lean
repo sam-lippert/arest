@@ -49,6 +49,8 @@ structure Spoken where
   some' : List Ob := []
   /-- the quantifier with which a variable comes up, where it is not 'some' -/
   first : List (Ob × String) := []
+  /-- how many there are to be of what a number counts that has no name -/
+  range : List (Ob × Ob) := []
 
 def sayTerm (ns : List String) (type : Ob) (s : Spoken) (t : Ob) : Phrase × Spoken :=
   if !t.atomic then (("", type.shown ++ " " ++ quoted (written (t.part 2))), s) else
@@ -70,19 +72,49 @@ def factTold (_o : Ob) (_again : Teller) (w : World) (ns : List String) (s : Spo
   { s with text := s.text ++ [x] }
 def noneTold (_o : Ob) (again : Teller) (_w : World) (_ns : List String) (s : Spoken) (leg : Ob) : Spoken :=
   let inner := again { s with text := [] } (leg.part 2).items
-  { s with text := s.text ++ ["it is not true that " ++ Text.join " and " inner.text] }
+  { s with text := s.text ++ [(let x := Text.join " and " inner.text; "it is not true " ++ (if Text.starts x "that " then x else "that " ++ x))] }
+/-- A number of its own is called by its kind, which no type is called. -/
+def unnamed (ns : List String) (v : Ob) : Bool := v.atomic && Text.same (subscript ((drop (v.number - 1) ns).headD "")).1 "count"
+def precedesTold (_o : Ob) (_again : Teller) (_w : World) (ns : List String) (s : Spoken) (leg : Ob) : Spoken :=
+  let say := fun (t : Ob) => if t.atomic then "that " ++ (drop (t.number - 1) ns).headD "" else quoted (written (t.part 2))
+  let a := leg.part 2
+  let b := leg.part 3
+  if unnamed ns a || unnamed ns b then s
+  else { s with text := s.text ++ [if a.atomic then say a ++ " is less than " ++ say b else say b ++ " is more than " ++ say a] }
+/-- What a path asks of the numbers that have no name, as ⟨least, most⟩. -/
+def rangesIn (ns : List String) (legs : List Ob) : List (Ob × Ob) :=
+  fold (fun out leg =>
+    if !(leg.part 1).is "precedes" then out else
+    let a := leg.part 2
+    let b := leg.part 3
+    let grown := fun (v : Ob) (f : Ob → Ob) =>
+      (v, f (match find? (fun x => x.1 == v) out with | some x => x.2 | none => .ofList [1, .nil])) :: keep (fun x => !(x.1 == v)) out
+    if unnamed ns b then grown b fun r => .ofList [.ofNat ((a.part 2).number + 1), r.part 2]
+    else if unnamed ns a then grown a fun r => .ofList [r.part 1, .ofNat ((b.part 2).number - 1)] else out) [] legs
+def rangeSaid (range : Ob) : String :=
+  let n := fun (x : Ob) => if x == 1 then "one" else x.shown
+  let a := range.part 1
+  let b := range.part 2
+  if a == b then "exactly " ++ n a else if b.isNil then "at least " ++ n a else if a.number == 0 then "at most " ++ n b else "at least " ++ n a ++ " and at most " ++ n b
 def countTold (_o : Ob) (again : Teller) (_w : World) (ns : List String) (s : Spoken) (leg : Ob) : Spoken :=
   let over := (leg.part 3).items
   let named := fun (v : Ob) => (drop (v.number - 1) ns).headD ""
+  if unnamed ns (leg.part 2) then
+    let range := match find? (fun x => x.1 == leg.part 2) s.range with | some x => x.2 | none => .ofList [1, .nil]
+    let inner := again { s with text := [], first := each (fun v => (v, rangeSaid range)) over ++ s.first } (leg.part 4).items
+    let subject := "that " ++ Text.join " " (each named over) ++ " "
+    let rest := each (fun x => if Text.starts x subject then Text.rest x (Text.size subject) else x) (drop 1 inner.text)
+    { inner with text := s.text ++ [inner.text.headD "" ++ (if rest.isEmpty then "" else " that " ++ Text.join " and " rest)], first := s.first }
+  else
   let inner := again { s with text := [], known := over ++ s.known } (leg.part 4).items
   let x := named (leg.part 2) ++ " is the count of " ++ Text.join " and " (each named over) ++ " where " ++ Text.join " and " inner.text
   { s with text := s.text ++ [x], known := leg.part 2 :: s.known }
 /-- What a leg says behind what was said before it. -/
 ability tolds (o : Ob) (again : Teller) (w : World) (ns : List String) (s : Spoken) (leg : Ob) : Spoken := factTold o again w ns s leg where
-  "none" => noneTold, "count" => countTold
+  "none" => noneTold, "count" => countTold, "precedes" => precedesTold
 def sayPath (w : World) (ns : List String) : Nat → Teller
   | 0, s, _ => s
-  | k + 1, s, legs => fold (fun s leg => tolds (w.look (leg.part 1)) (sayPath w ns k) w ns s leg) s legs
+  | k + 1, s, legs => { fold (fun s leg => tolds (w.look (leg.part 1)) (sayPath w ns k) w ns s leg) { s with range := rangesIn ns legs } legs with range := s.range }
 def pathSaid (w : World) (ns : List String) (s : Spoken) (legs : List Ob) : String := Text.join " and " (sayPath w ns 20 s legs).text
 
 def putAll (xs : List (Ob × Ob)) (out : List Ob) : List Ob := fold (fun out (v, x) => put v.number x out) out xs
@@ -90,7 +122,7 @@ def putAll (xs : List (Ob × Ob)) (out : List Ob) : List Ob := fold (fun out (v,
 def typesIn (w : World) : Nat → List Ob → List Ob → List Ob
   | 0, out, _ => out
   | k + 1, out, legs => fold (fun out leg =>
-    let ts := leg.items.tail
+    let ts := if (leg.part 1).is "precedes" then [] else leg.items.tail
     let out := typesIn w k out (gather Ob.items (keep (fun t => !t.atomic && !(t.part 1).atomic) ts))
     fold (fun out (t, u) => if t.atomic && t.number != 0 && (typeOf out t).isNil then put t.number u out else out) out (zip ts (w.typesOf (leg.part 1)))) out legs
 
@@ -104,11 +136,6 @@ def rolesAt (heads : List Ob) (rs : List Ob) : List Ob := each (fun r => typeOf 
 def leads (w : World) (p r : Ob) : Bool := p.atomic && any (fun x => (x.part 3).part 1 == r) (w.schema.rows "Reading" [(2, p)])
 def forEachSaid (ns : List String) : String := "For each " ++ Text.join " and " ns ++ ", "
 
-def rangeSaid (range : Ob) : String :=
-  let n := fun (x : Ob) => if x == 1 then "one" else x.shown
-  let a := range.part 1
-  let b := range.part 2
-  if a == b then "exactly " ++ n a else if b.isNil then "at least " ++ n a else if a.number == 0 then "at most " ++ n b else "at least " ++ n a ++ " and at most " ++ n b
 /-- That there are so many for each of these roles. -/
 def boundTell (w : World) (o range : Ob) : String :=
   let p := o.part 2
@@ -219,7 +246,7 @@ def readings (w : World) : List String :=
   each sayType (keep (fun r => !(r.part 2).isNil && !any (fun a => a.part 1 == r.part 1) as) (own "Object Type"))
     ++ each (fun r => (r.part 1).shown ++ " is a subtype of " ++ (r.part 2).shown ++ ".") (schema.rows "Subtype" [])
     ++ each (sayFactType w) (own "Fact Type") ++ each (fun a => (a.part 3).shown) as
-    ++ each (fun r => sentence w (r.part 3)) (own "Constraint") ++ each (fun r => sentence w (r.part 1)) (keep (fun r => !schema.isType (r.part 2)) (own "Rule"))
+    ++ each (fun r => sentence w (r.part 3)) (keep (fun r => !any (fun a => a.part 3 == r.part 3) as) (own "Constraint")) ++ each (fun r => sentence w (r.part 1)) (keep (fun r => !schema.isType (r.part 2)) (own "Rule"))
 
 /-- The sentences of an app that say something else when they are said again from its objects, and read again. -/
 def misread (w again : World) : List String :=

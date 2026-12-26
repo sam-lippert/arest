@@ -82,54 +82,63 @@ theorem Ob.hashTree_eq : ∀ (t : Tree Ob) (out : List Obj) (h : UInt64), Obj.ha
 end
 
 /-- What was seen is under what it hashes to. -/
+structure Seen (seen : Std.TreeMap UInt64 (List Ob)) (before : List Ob) : Prop where
+  all : ∀ (k : UInt64) y, y ∈ seen[k]?.getD [] → y ∈ before
+  each : ∀ y ∈ before, y ∈ seen[y.hash]?.getD []
+theorem Seen.add {seen : Std.TreeMap UInt64 (List Ob)} {before : List Ob} (s : Seen seen before) (x : Ob) :
+    Seen (seen.insert x.hash (x :: seen[x.hash]?.getD [])) (x :: before) := by
+  constructor
+  · intro k y hy
+    rw [Std.TreeMap.getElem?_insert] at hy
+    split at hy
+    · rcases List.mem_cons.1 hy with rfl | hy
+      · exact .head _
+      · exact .tail _ (s.all _ _ hy)
+    · exact .tail _ (s.all _ _ hy)
+  · intro y hy
+    rw [Std.TreeMap.getElem?_insert]
+    rcases List.mem_cons.1 hy with rfl | hy
+    · simp
+    · split
+      · rename_i e
+        have e := Std.LawfulEqCmp.eq_of_compare e
+        refine .tail _ ?_
+        rw [e]; exact s.each y hy
+      · exact s.each y hy
+/-- What was seen is just what hashes to where something of before is that is the same. -/
+theorem Seen.any {seen : Std.TreeMap UInt64 (List Ob)} {before : List Ob} (s : Seen seen before) (x : Ob) :
+    (seen[x.hash]?.getD []).any (Ob.same x) = true ↔ ∃ y ∈ before, y.den = x.den := by
+  rw [List.any_eq_true]
+  constructor
+  · rintro ⟨y, hy, e⟩; exact ⟨y, s.all _ _ hy, ((Ob.same_iff _ _).1 e).symm⟩
+  · rintro ⟨y, hy, e⟩
+    refine ⟨y, ?_, (Ob.same_iff _ _).2 e.symm⟩
+    have := s.each y hy
+    rwa [Ob.hash_eq, e, ← Ob.hash_eq] at this
+
 theorem onceFrom_spec (xs : List Ob) (seen : Std.TreeMap UInt64 (List Ob)) (before : List Ob)
     (h : ∀ (k : UInt64) y, y ∈ seen[k]?.getD [] → y ∈ before) (h' : ∀ y ∈ before, y ∈ seen[y.hash]?.getD []) :
     (∀ x ∈ onceFrom seen xs, x ∈ xs ∧ ∀ y ∈ before, y.den ≠ x.den) ∧
     (∀ x ∈ xs, (∃ y ∈ before, y.den = x.den) ∨ ∃ y ∈ onceFrom seen xs, y.den = x.den) ∧
     ((onceFrom seen xs).map Ob.den).Nodup := by
+  have s : Seen seen before := ⟨h, h'⟩
+  clear h h'
   induction xs generalizing seen before with
   | nil => simp [onceFrom]
   | cons x xs ih =>
     rw [onceFrom]
     split
     · rename_i was
-      obtain ⟨y, hy, e⟩ := List.any_eq_true.1 was
-      rw [Ob.same_iff] at e
-      obtain ⟨h1, h2, h3⟩ := ih seen before h h'
+      obtain ⟨y, hy, e⟩ := (s.any x).1 was
+      obtain ⟨h1, h2, h3⟩ := ih seen before s
       refine ⟨fun z hz => ⟨.tail _ (h1 z hz).1, (h1 z hz).2⟩, ?_, h3⟩
       intro z hz
       rcases List.mem_cons.1 hz with rfl | hz
-      · exact .inl ⟨y, h _ _ hy, e.symm⟩
+      · exact .inl ⟨y, hy, e⟩
       · exact h2 z hz
     · rename_i new
-      have fresh : ∀ y ∈ before, y.den ≠ x.den := by
-        intro y hy e
-        apply new
-        rw [List.any_eq_true]
-        refine ⟨y, ?_, (Ob.same_iff _ _).2 e.symm⟩
-        have := h' y hy
-        rwa [Ob.hash_eq, e, ← Ob.hash_eq] at this
-      have step := ih (seen.insert x.hash (x :: seen[x.hash]?.getD [])) (x :: before)
-        (by
-          intro k y hy
-          rw [Std.TreeMap.getElem?_insert] at hy
-          split at hy
-          · rcases List.mem_cons.1 hy with rfl | hy
-            · exact .head _
-            · exact .tail _ (h _ _ hy)
-          · exact .tail _ (h _ _ hy))
-        (by
-          intro y hy
-          rw [Std.TreeMap.getElem?_insert]
-          rcases List.mem_cons.1 hy with rfl | hy
-          · simp
-          · split
-            · rename_i e
-              have e := Std.LawfulEqCmp.eq_of_compare e
-              refine .tail _ ?_
-              rw [e]; exact h' y hy
-            · exact h' y hy)
-      obtain ⟨h1, h2, h3⟩ := step
+      have fresh : ∀ y ∈ before, y.den ≠ x.den := fun y hy e => new ((s.any x).2 ⟨y, hy, e⟩)
+      obtain ⟨h1, h2, h3⟩ := ih _ _ (s.add x)
       refine ⟨?_, ?_, ?_⟩
       · intro z hz
         rcases List.mem_cons.1 hz with rfl | hz
@@ -155,5 +164,54 @@ theorem distinct_has {x : Ob} {xs : List Ob} (h : x ∈ xs) : ∃ y ∈ distinct
   ((onceFrom_spec xs {} [] (by simp) (by simp)).2.1 x h).resolve_left (by simp)
 theorem distinct_once (xs : List Ob) : ((distinct xs).map Ob.den).Nodup :=
   (onceFrom_spec xs {} [] (by simp) (by simp)).2.2
+
+theorem Sq.drop_eq {α : Type} (n : Nat) (xs : List α) : Sq.drop n xs = xs.drop n := by
+  induction n generalizing xs with
+  | zero => cases xs <;> simp [Sq.drop]
+  | succ n ih => cases xs <;> simp [Sq.drop, ih]
+theorem onceFrom_cut (xs ys : List Ob) (seen : Std.TreeMap UInt64 (List Ob)) (before : List Ob) (s : Seen seen before) :
+    ∃ rest, onceFrom seen (xs ++ ys) = onceFrom seen xs ++ rest ∧ (∀ z ∈ rest, z ∈ ys ∧ (∀ y ∈ before, y.den ≠ z.den) ∧ ∀ x ∈ xs, x.den ≠ z.den) ∧
+      ∀ y ∈ ys, (∃ b ∈ before, b.den = y.den) ∨ (∃ x ∈ xs, x.den = y.den) ∨ ∃ z ∈ rest, z.den = y.den := by
+  induction xs generalizing seen before with
+  | nil =>
+    obtain ⟨h1, h2, -⟩ := onceFrom_spec ys seen before s.all s.each
+    exact ⟨_, by simp [onceFrom], fun z hz => ⟨(h1 z hz).1, (h1 z hz).2, by simp⟩, fun y hy => (h2 y hy).imp_right .inr⟩
+  | cons x xs ih =>
+    rw [List.cons_append, onceFrom, onceFrom]
+    split
+    · rename_i was
+      obtain ⟨b, hb, e⟩ := (s.any x).1 was
+      obtain ⟨rest, h1, h2, h3⟩ := ih seen before s
+      refine ⟨rest, h1, fun z hz => ⟨(h2 z hz).1, (h2 z hz).2.1, ?_⟩, fun y hy => ?_⟩
+      · rw [List.forall_mem_cons]
+        exact ⟨fun k => (h2 z hz).2.1 b hb (e.trans k), (h2 z hz).2.2⟩
+      · rcases h3 y hy with h | ⟨x', hx, e⟩ | h
+        · exact .inl h
+        · exact .inr (.inl ⟨x', .tail _ hx, e⟩)
+        · exact .inr (.inr h)
+    · obtain ⟨rest, h1, h2, h3⟩ := ih _ _ (s.add x)
+      refine ⟨rest, by simp only [h1, List.cons_append], fun z hz => ⟨(h2 z hz).1, fun y hy => (h2 z hz).2.1 y (.tail _ hy), ?_⟩, fun y hy => ?_⟩
+      · rw [List.forall_mem_cons]
+        exact ⟨(h2 z hz).2.1 x (.head _), (h2 z hz).2.2⟩
+      · rcases h3 y hy with ⟨b, hb, e⟩ | ⟨x', hx, e⟩ | h
+        · rcases List.mem_cons.1 hb with rfl | hb
+          · exact .inr (.inl ⟨b, .head _, e⟩)
+          · exact .inl ⟨b, hb, e⟩
+        · exact .inr (.inl ⟨x', .tail _ hx, e⟩)
+        · exact .inr (.inr h)
+
+theorem fewer_spec (xs ys : List Ob) : (∀ z ∈ fewer xs ys, z ∈ ys ∧ ∀ x ∈ xs, x.den ≠ z.den) ∧
+    ∀ y ∈ ys, (∃ x ∈ xs, x.den = y.den) ∨ ∃ z ∈ fewer xs ys, z.den = y.den := by
+  obtain ⟨rest, h1, h2, h3⟩ := onceFrom_cut xs ys {} [] ⟨by simp, by simp⟩
+  have e : fewer xs ys = rest := by
+    unfold fewer
+    rw [Sq.drop_eq, distinct, distinct, h1, List.drop_left]
+  rw [e]
+  exact ⟨fun z hz => ⟨(h2 z hz).1, (h2 z hz).2.2⟩, fun y hy => (h3 y hy).resolve_left (by simp)⟩
+theorem mem_fewer {xs ys : List Ob} {z : Ob} (h : z ∈ fewer xs ys) : z ∈ ys ∧ ∀ x ∈ xs, x.den ≠ z.den := (fewer_spec xs ys).1 z h
+theorem fewer_has {xs ys : List Ob} {y : Ob} (h : y ∈ ys) (n : ∀ x ∈ xs, x.den ≠ y.den) : ∃ z ∈ fewer xs ys, z.den = y.den :=
+  ((fewer_spec xs ys).2 y h).resolve_left fun ⟨x, hx, e⟩ => n x hx e
+theorem fewer_nil {xs ys : List Ob} (h : fewer xs ys = []) {y : Ob} (hy : y ∈ ys) : ∃ x ∈ xs, x.den = y.den :=
+  ((fewer_spec xs ys).2 y hy).resolve_right (by simp [h])
 
 end Ast

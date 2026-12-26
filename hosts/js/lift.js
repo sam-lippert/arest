@@ -6,7 +6,8 @@
 // A term is a name, [name, body] for λname.body, or {f, x} for an application. An object is a function of four cases:
 // bottom, φ, an atom with the list of its characters, and a sequence with its first member and the rest. A character is the
 // list of the decimal digits of its number, and a digit is a function of ten cases. What a case has to work out waits for
-// one operand more, so that the terms reduce in the order JavaScript has as well as in the normal one.
+// one operand more, so that the terms reduce in the order JavaScript has as well as in the normal one. A member that a sequence
+// doesn't have is φ, as in every host and in the Lean definitions (`Ob.part`), where Backus's selector gives bottom.
 'use strict';
 const fs = require('fs'), path = require('path');
 const { Worker, isMainThread } = require('worker_threads');
@@ -78,8 +79,8 @@ TRUE = \x yes no. x BOT1 no (\s. SAME-TEXT s "T" yes no) (\h r. no) x
 COMP = \f g x. f (g x)
 CONST = \c x. x BOT c (\s. c) (\h r. c)
 COND = \p f g x. TRUE (p x) (\u. f x) (\u. g x)
-FIRST = \x. x BOT BOT BOT1 (\h r. h)
-REST = \x. x BOT BOT BOT1 (\h r. r)
+FIRST = \x. x BOT NIL BOT1 (\h r. h)
+REST = \x. x BOT NIL BOT1 (\h r. r)
 NULL = \x. x BOT (ATOM "T") (\s. ATOM "F") (\h r. ATOM "F")
 IS-ATOM = \x. x BOT (ATOM "T") (\s. ATOM "T") (\h r. ATOM "F")
 APNDL = TWO (\h r. r BOT (SEQ h r) BOT1 (\i s. SEQ h r))

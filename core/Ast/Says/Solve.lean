@@ -37,15 +37,23 @@ theorem all_good {ts : List Ob} (g : goodTerms ts = true) : ∀ t ∈ ts, goodTe
 
 theorem column_den (row c : Ob) : (column row c).den = colOf row.den c.den := by
   unfold column
-  cases c with
-  | cells s =>
-    obtain ⟨t, _, _, _⟩ := s
-    simp only [Ob.atomic, Bool.false_eq_true, ite_false, each_eq, Ob.den_ofList, List.map_map, Ob.den, colOf]
-    rw [denTree_eq]
-    simp [Ob.items, Ob.den_part, Ob.den_number]
-  | list xs => simp [Ob.atomic, Ob.items, Ob.den, colOf, dens_eq, Ob.den_part, Ob.den_number]
-  | num n => simp only [Ob.atomic, ite_true, Ob.den_part, ← Ob.den_number]; rfl
-  | text s => simp only [Ob.atomic, ite_true, Ob.den_part, ← Ob.den_number]; rfl
+  cases a : c.atomic with
+  | true =>
+    simp only [ite_true, Ob.den_part, ← Ob.den_number]
+    cases c <;> simp_all [Ob.atomic, Ob.den, colOf]
+  | false =>
+    have e : c.den = .seq (c.items.map Ob.den) := (Ob.den_eq_seq c _).2 ⟨a, rfl⟩
+    have n : (((c.items.map fun c => row.part c.number).any Ob.isNil) = true) ↔ ∃ d ∈ c.items.map Ob.den, row.den.part d.number = .nil := by
+      simp only [List.any_eq_true, List.mem_map, Ob.isNil_iff]
+      constructor
+      · rintro ⟨_, ⟨d, hd, rfl⟩, n⟩; exact ⟨_, ⟨d, hd, rfl⟩, by rwa [Ob.den_part, ← Ob.den_number] at n⟩
+      · rintro ⟨_, ⟨d, hd, rfl⟩, n⟩; exact ⟨_, ⟨d, hd, rfl⟩, by rwa [Ob.den_part, ← Ob.den_number]⟩
+    simp only [Bool.false_eq_true, ite_false, each_eq, any_eq]
+    rw [e, colOf]
+    by_cases h : ∃ d ∈ c.items.map Ob.den, row.den.part d.number = .nil
+    · rw [if_pos (n.2 h), if_pos h]; rfl
+    · rw [if_neg (fun k => h (n.1 k)), if_neg h]
+      simp [Ob.den_part, Ob.den_number, Function.comp_def]
 
 theorem known_agree (cs vs : List Ob) (row : Obj) (h : ∀ p ∈ cs.zip vs, p.2.den ≠ .nil → colOf row p.1.den = p.2.den) :
     ∀ p ∈ known cs vs, row.part p.1.number = p.2.den := by
@@ -64,7 +72,10 @@ theorem known_agree (cs vs : List Ob) (row : Obj) (h : ∀ p ∈ cs.zip vs, p.2.
       cases c <;> simp_all [Ob.atomic, Ob.den, colOf]
     · rename_i ca
       have : c.den = .seq (c.items.map Ob.den) := (Ob.den_eq_seq c _).2 ⟨by simpa using ca, rfl⟩
-      rw [this, colOf, eq_comm, Ob.den_eq_seq] at e
+      rw [this, colOf] at e
+      split at e
+      · exact absurd e.symm (by simpa [← Ob.isNil_iff] using hv)
+      rw [eq_comm, Ob.den_eq_seq] at e
       obtain ⟨-, e⟩ := e
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hp
       simp only [List.length_zip, Nat.lt_min] at hi
@@ -95,6 +106,22 @@ theorem values_agree {e : Ob} {env : Env} (a : Agrees e env) {ts cs : List Ob} (
   simp only [values, each_eq, List.getElem_zip, List.getElem_map] at k ⊢
   rw [this, value_mean a (g _ (List.getElem_mem hi.2)) k]
 
+theorem ownColumn_eq (o : Ob) : ownColumn o = (o.part 4).part 1 := by
+  simp only [ownColumn, Ob.part, show ((1 : Nat) == 0) = false from rfl]
+  cases ((if ((4 : Nat) == 0) = true then Ob.nil else o.items.getD (4 - 1) .nil)).items <;> rfl
+
+theorem full_den (own flag row : Ob) : full own flag row = true ↔ Full own.den flag.den row.den := by
+  unfold full Full
+  rw [Ob.atomic_den, Ob.den_number, ← Ob.den_part]
+  cases own.atomic with
+  | false => simp
+  | true =>
+    by_cases f : flag.isNil = true
+    · have f' : flag.den = .nil := (Ob.isNil_iff _).1 f
+      simp only [f, f', ite_true, Bool.not_true, Bool.false_or, forall_const, ne_eq, ← Ob.isNil_iff]; simp
+    · have f' : flag.den ≠ .nil := by rwa [ne_eq, ← Ob.isNil_iff]
+      simp [f, f', Ob.beq_iff]
+
 theorem fact_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populated w M able) {leg e q : Ob}
     (k : (w.look (leg.part 1)).kind = "fact") (f : factFits (w.look (leg.part 1)) able leg q = true) (al : Alike e q) :
     Gives M (factJoin (w.look (leg.part 1)) ask leg w e) e leg.den (mark (variables leg.items.tail) q) := by
@@ -112,10 +139,11 @@ theorem fact_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populate
   · intro v hv
     simp only [gather_eq, List.mem_flatMap] at hv
     obtain ⟨c, hc, hv⟩ := hv
-    simp only [factOf', each_eq, any_eq] at hv
+    simp only [factOf', ownColumn_eq, each_eq, any_eq] at hv
     split at hv
     · simp at hv
     · rename_i own
+      simp only [Bool.not_eq_true', Bool.not_eq_false] at own
       split at hv
       · simp at hv
       · rename_i full
@@ -129,11 +157,8 @@ theorem fact_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populate
         refine ⟨(c.part 3).den, by rw [part_den]; exact keeps.some _ _ _ c hc, ?_, ?_, ?_⟩
         · rw [cs_den]; simp [column_den, Function.comp_def]
         · simpa using full'
-        · rw [part_den, ← Ob.den_part, ← Ob.den_part, Ob.atomic_den, Ob.den_part, Ob.den_number]
-          intro oa n
-          apply own
-          rw [Bool.and_eq_true, Ob.isNil_iff, Ob.den_part]
-          exact ⟨oa, n⟩
+        · rw [part_den, part_den, ← Ob.den_part]
+          exact (full_den _ _ _).1 own
   · intro env a hp
     obtain ⟨row, hr, hx, hn, hown⟩ := (pop.fact _ (by rw [km, k]) _).1 hp
     rw [part_den] at hr
@@ -145,7 +170,7 @@ theorem fact_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populate
     refine ⟨.ofList ((o.part 3).items.map (column (c.part 3))), ?_, by simpa using ev⟩
     rw [gather_eq, List.mem_flatMap]
     refine ⟨c, hc, ?_⟩
-    simp only [factOf', each_eq, any_eq]
+    simp only [factOf', ownColumn_eq, each_eq, any_eq]
     rw [if_neg, if_neg]
     · simp
     · intro n
@@ -153,16 +178,13 @@ theorem fact_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populate
       refine hn x.den ?_ ((Ob.isNil_iff x).1 hx2)
       rw [← ev]; exact List.mem_map_of_mem hx1
     · intro n
-      rw [Bool.and_eq_true, Ob.isNil_iff, Ob.den_part] at n
-      rw [part_den, ← Ob.den_part, Ob.atomic_den, Ob.den_number] at hown
-      exact hown n.1 n.2
+      rw [part_den, part_den, ← Ob.den_part] at hown
+      simp [(full_den _ _ _).2 hown] at n
 
 /-! ### A type -/
 
-theorem own_den (p row : Ob) : ownIs p row = true ↔ ((p.den.part 3).isAtom = true → row.den.part (p.den.part 3).number ≠ .nil) := by
-  unfold ownIs
-  rw [← Ob.den_part, Ob.atomic_den, Ob.den_number, ← Ob.den_part, ne_eq, ← Ob.isNil_iff]
-  cases (p.part 3).atomic <;> cases (row.part (p.part 3).number).isNil <;> simp
+theorem own_den (p row : Ob) : ownIs p row = true ↔ Full (p.den.part 3) (p.den.part 4) row.den := by
+  rw [← Ob.den_part, ← Ob.den_part]; exact full_den _ _ _
 
 theorem type_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populated w M able) {leg e q : Ob}
     (k : (w.look (leg.part 1)).kind = "type") (f : typeFits (w.look (leg.part 1)) able leg q = true) (al : Alike e q) :
@@ -283,6 +305,51 @@ theorem holds_none (M : Meaning) (h : Obj) (a b : List Obj) (env : Env) (k : (M.
     Holds M (.seq [h, .seq a, .seq b]) env ↔ ¬ ∃ env', (∀ v ∈ b, mean env' v = mean env v) ∧ ∀ leg ∈ a, Holds M leg env' := by
   rw [Holds.eq_def]; simp [k, holdAll_iff]
 
+theorem beforeAtom_den {a b a' b' : Ob} (h : a.den = a'.den) (k : b.den = b'.den) : beforeAtom a b = beforeAtom a' b' := by
+  have at' : ∀ {a a' : Ob}, a.den = a'.den → a.atomic = a'.atomic ∧ a.shown = a'.shown := fun {a a'} h =>
+    ⟨by rw [← Ob.atomic_den, h, Ob.atomic_den], by rw [← Ob.den_shown, h, Ob.den_shown]⟩
+  simp only [beforeAtom, numeral, (at' h).1, (at' h).2, (at' k).1, (at' k).2]
+theorem beforeAll_den : ∀ {xs ys xs' ys' : List Ob}, xs.map Ob.den = xs'.map Ob.den → ys.map Ob.den = ys'.map Ob.den → beforeAll xs ys = beforeAll xs' ys' := by
+  intro xs ys xs' ys' h k
+  have len : xs.length = xs'.length ∧ ys.length = ys'.length := ⟨by simpa using congrArg List.length h, by simpa using congrArg List.length k⟩
+  unfold beforeAll
+  simp only [find?, keep_eq, zip_eq, len.1, len.2]
+  have go : ∀ {xs ys xs' ys' : List Ob}, xs.map Ob.den = xs'.map Ob.den → ys.map Ob.den = ys'.map Ob.den →
+      (match (xs.zip ys).filter (fun (x, y) => !(x == y)) with | (x, y) :: _ => some (beforeAtom x y) | [] => none) =
+      (match (xs'.zip ys').filter (fun (x, y) => !(x == y)) with | (x, y) :: _ => some (beforeAtom x y) | [] => none) := by
+    intro xs
+    induction xs with
+    | nil => intro ys xs' ys' h k; cases xs' <;> simp_all
+    | cons x xs ih =>
+      intro ys xs' ys' h k
+      match xs', h with
+      | x' :: xs', h =>
+        match ys, ys', k with
+        | [], [], _ => simp
+        | y :: ys, y' :: ys', k =>
+          simp only [List.map_cons, List.cons.injEq] at h k
+          have e : (x == y) = (x' == y') := by rw [Bool.eq_iff_iff, Ob.beq_iff, Ob.beq_iff, h.1, k.1]
+          simp only [List.zip_cons_cons, List.filter_cons, e]
+          cases x' == y' with
+          | false => simp [beforeAtom_den h.1 k.1]
+          | true => simpa using ih h.2 k.2
+  have := go h k
+  revert this
+  generalize (xs.zip ys).filter (fun (x, y) => !(x == y)) = l
+  generalize (xs'.zip ys').filter (fun (x, y) => !(x == y)) = l'
+  intro this
+  match l, l', this with
+  | [], [], _ => rfl
+  | (x, y) :: r, (x', y') :: r', h => simpa using h
+theorem before_den {a b a' b' : Ob} (h : a.den = a'.den) (k : b.den = b'.den) : before a b = before a' b' := by
+  have at' : ∀ {a a' : Ob}, a.den = a'.den → (atoms a).map Ob.den = (atoms a').map Ob.den := by
+    intro a a' h
+    have : a.atomic = a'.atomic := by rw [← Ob.atomic_den, h, Ob.atomic_den]
+    unfold atoms; rw [this]; split
+    · simp [h]
+    · rw [← Ob.den_items, h, Ob.den_items]
+  exact beforeAll_den (at' h) (at' k)
+
 theorem seq_den {x : Ob} (h : x.atomic = false) : x.den = .seq (x.items.map Ob.den) := (Ob.den_eq_seq x _).2 ⟨h, rfl⟩
 theorem three {leg : Ob} (n : leg.items.length = 3) (a2 : (leg.part 2).atomic = false) (a3 : (leg.part 3).atomic = false) :
     leg.den = .seq [(leg.part 1).den, .seq ((leg.part 2).items.map Ob.den), .seq ((leg.part 3).items.map Ob.den)] := by
@@ -360,6 +427,34 @@ theorem other_gives (keeps : Keeps w M) {ask : Ask} {able : Able} {leg e q : Ob}
     · rename_i h
       refine .inl ⟨rfl, fun _ _ n => h ((Ob.beq_iff _ _).2 ?_)⟩
       rw [Ob.den_ofList, Ob.den_ofList, n]
+
+theorem less_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populated w M able) {leg e q : Ob}
+    (k : (w.look (leg.part 1)).kind = "precedes") (f : lessFits (w.look (leg.part 1)) able leg q = true) (al : Alike e q) :
+    Gives M (lessJoin (w.look (leg.part 1)) ask leg w e) e leg.den (mark (variables leg.items.tail) q) := by
+  simp only [lessFits, lessReady, Bool.and_eq_true, beq_iff_eq] at f
+  obtain ⟨⟨g, n⟩, kn⟩ := f
+  have g := all_good g
+  have ke := alike_all al kn
+  have km := keeps.kind (leg.part 1)
+  obtain ⟨a, b, ab⟩ : ∃ a b, leg.items.tail = [a, b] := by
+    match leg.items.tail, n with | [a, b], _ => exact ⟨a, b, rfl⟩
+  rw [leg_den leg (by rw [k]; decide), ab]
+  refine keep_gives (fun _ => before (value a e) (value b e) = true) (fun env ag => ?_) (alike_trans al (alike_symm ?_)) ?_
+  · rw [holds_fact M _ _ _ (by rw [km, k]; decide), pop.less _ (by rw [km, k])]
+    rw [ab] at g ke
+    have ma := value_mean ag (g a (by simp)) (ke a (by simp))
+    have mb := value_mean ag (g b (by simp)) (ke b (by simp))
+    simp only [PrecedesSays, List.map_cons, List.map_nil, List.cons.injEq, and_true]
+    constructor
+    · rintro ⟨x, y, ⟨hx, hy⟩, h⟩
+      rwa [before_den (a' := x.toOb) (b' := y.toOb) (by rw [ma, hx, den_toOb]) (by rw [mb, hy, den_toOb])]
+    · intro h
+      exact ⟨_, _, ⟨rfl, rfl⟩, by rwa [← before_den (a := value a e) (b := value b e) (by rw [ma, den_toOb]) (by rw [mb, den_toOb])]⟩
+  · rw [← ab]; exact mark_known g (all_known.1 kn)
+  · simp only [lessJoin, ab, values, each_eq, List.map_cons, List.map_nil]
+    split
+    · rename_i h; exact .inl ⟨rfl, fun _ _ => h⟩
+    · rename_i h; exact .inr ⟨rfl, fun _ _ => h⟩
 
 theorem only_part (vs : List Ob) (e : Ob) (i : Nat) (hv : ∀ v ∈ vs, isVariable v = true) :
     ((only vs e).part i).den = if ∃ v ∈ vs, v.number = i then (e.part i).den else .nil := by
@@ -843,12 +938,14 @@ theorem join_kind (w : World) : join o ask leg w e =
     if o.kind = "fact" then factJoin o ask leg w e else if o.kind = "rule" then ruleJoin o ask leg w e
     else if o.kind = "any" then anyJoin o ask leg w e else if o.kind = "type" then typeJoin o ask leg w e
     else if o.kind = "none" then noneJoin o ask leg w e else if o.kind = "other" then otherJoin o ask leg w e
+    else if o.kind = "precedes" then lessJoin o ask leg w e
     else if o.kind = "count" then countJoin o ask leg w e else [] := by
   simp [join, join.other, Text.same]
 theorem fits_kind : fits o able leg e =
     if o.kind = "fact" then factFits o able leg e else if o.kind = "rule" then ruleFits o able leg e
     else if o.kind = "any" then anyFits o able leg e else if o.kind = "type" then typeFits o able leg e
     else if o.kind = "none" then noneFits o able leg e else if o.kind = "other" then otherFits o able leg e
+    else if o.kind = "precedes" then lessFits o able leg e
     else if o.kind = "count" then countFits o able leg e else false := by
   simp [fits, fits.other, Text.same]
 theorem speaks_kind : speaks o leg =
@@ -876,13 +973,15 @@ theorem leg_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populated
   · simp [h6] at f; simpa [h6] using other_gives keeps h6 f al
   by_cases h7 : (w.look (leg.part 1)).kind = "count"
   · simp [h7] at f; simpa [h7] using count_gives keeps again h7 f al
-  · simp [h1, h2, h3, h4, h5, h6, h7] at f
+  by_cases h8 : (w.look (leg.part 1)).kind = "precedes"
+  · simp [h8] at f; simpa [h8] using less_gives keeps pop h8 f al
+  · simp [h1, h2, h3, h4, h5, h6, h7, h8] at f
 
 /-! ### The order of the legs -/
 
 theorem alike_knownFun {e q : Ob} (al : Alike e q) : isKnown e = isKnown q := funext (alike_known al)
 theorem ready_alike (o leg : Ob) {e q : Ob} (al : Alike e q) : ready o leg e = ready o leg q := by
-  simp only [ready, ready.other, noneReady, otherReady, allKnown, alike_knownFun al]
+  simp only [ready, ready.other, noneReady, otherReady, lessReady, allKnown, alike_knownFun al]
 theorem cost_alike (o leg : Ob) {e q : Ob} (al : Alike e q) : cost o leg e = cost o leg q := by
   have h1 : ∀ ts, openIn ts e = openIn ts q := by intro ts; simp only [openIn, alike_knownFun al]
   have h2 : readCost o leg e = readCost o leg q := by simp only [readCost, h1]
@@ -965,7 +1064,9 @@ theorem speaks_good {o leg q : Ob} {able : Able} (f : fits o able leg q = true) 
   by_cases h7 : o.kind = "count"
   · simp [h7] at f ⊢; simp only [countFits, Bool.and_eq_true, all_eq, List.all_eq_true] at f
     exact good _ fun t ht => (List.mem_cons.1 ht).elim (fun e => e ▸ f.1.1.1.2) (goods f.1.1.2 t)
-  · simp [h1, h2, h3, h4, h5, h6, h7] at f
+  by_cases h8 : o.kind = "precedes"
+  · simp [h8] at f ⊢; simp only [lessFits, Bool.and_eq_true] at f; exact good _ (all_good f.1.1)
+  · simp [h1, h2, h3, h4, h5, h6, h7, h8] at f
 
 /-- The check, one leg after another. -/
 def ableStep (w : World) (able : Able) (e : Option Ob) (leg : Ob) : Option Ob := match e with

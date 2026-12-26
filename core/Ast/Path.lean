@@ -53,9 +53,39 @@ def only (vs : List Ob) (e : Ob) : Ob := .ofList (Sq.each (fun (i, x) => if Sq.a
 def mark (ts : List Ob) (e : Ob) : Ob := Sq.fold (fun e t => if t.atomic then .ofList (put t.number "T" e.items) else e) e ts
 def isKnown (e t : Ob) : Bool := !(value t e).isNil
 
+/-! ### Order: numbers before texts, and by their size -/
+
+/-- The number that an atom writes: whether it is below zero, its whole part, and the digits behind the point without the zeros they end with. -/
+def numeral (x : Ob) : Option (Bool × Nat × String) :=
+  if !x.atomic then none else
+  let s := x.shown
+  let less := Text.starts s "-"
+  match Text.split (if less then Text.rest s 1 else s) "." with
+  | [a] => if Text.allDigits a then some (less, Text.toNat a, "") else none
+  | [a, b] => if Text.allDigits a && Text.allDigits b then some (less, Text.toNat a, Text.ofCodes (zeros (Text.codes b).reverse).reverse) else none
+  | _ => none
+where zeros : List Nat → List Nat
+  | c :: cs => if c == 48 then zeros cs else c :: cs
+  | [] => []
+def smaller (a b : Nat × String) : Bool := a.1 < b.1 || (a.1 == b.1 && Text.less a.2 b.2)
+def beforeAtom (a b : Ob) : Bool := match numeral a, numeral b with
+  | some (n, x), some (m, y) => if n && m then smaller y x else if n || m then n && !(x.1 == 0 && x.2 == "" && y.1 == 0 && y.2 == "") else smaller x y
+  | some _, none => true
+  | none, some _ => false
+  | none, none => Text.less a.shown b.shown
+/-- The first members that differ decide, or that there are fewer. -/
+def beforeAll (xs ys : List Ob) : Bool := match Sq.find? (fun (x, y) => !(x == y)) (Sq.zip xs ys) with
+  | some (x, y) => beforeAtom x y
+  | none => xs.length < ys.length
+def atoms (x : Ob) : List Ob := if x.atomic then [x] else x.items
+def before (a b : Ob) : Bool := beforeAll (atoms a) (atoms b)
+
 /-! ### Relations. The columns of a role are one, or a sequence where its type is identified by several parts. -/
 
-def column (row c : Ob) : Ob := if c.atomic then row.part c.number else .ofList (Sq.each (fun c => row.part c.number) c.items)
+/-- What a row has in the columns of a role. Where one of several is empty there is nothing. -/
+def column (row c : Ob) : Ob := if c.atomic then row.part c.number else
+  let vs := Sq.each (fun c => row.part c.number) c.items
+  if Sq.any Ob.isNil vs then .nil else .ofList vs
 
 /-- The columns whose values are known, each with its value. -/
 def known (cs vs : List Ob) : List (Ob × Ob) :=
@@ -68,11 +98,15 @@ def rowsOf (file : Store) (t : Ob) (cs vs : List Ob) : List Ob :=
 /-! ### The kinds of legs. Each is asked with the leg and with a way, and gives the ways that agree with it in which the leg
 holds too. -/
 
-/-- ⟨fact, relation, ⟨column of each role, …⟩, its own columns⟩: the projection of a relation on the roles of a fact type. A row
-that is empty in one of them, or in its own column, has no fact of it. -/
+/-- Whether a row is one of those that say something in this column: it is not empty there, or has the value that says so. -/
+def full (own flag row : Ob) : Bool := !own.atomic || (if flag.isNil then !(row.part own.number).isNil else row.part own.number == flag)
+/-- The first of a fact type's own columns, where it has one. -/
+def ownColumn (o : Ob) : Ob := (o.part 4).items.headD .nil
+/-- ⟨fact, relation, ⟨column of each role, …⟩, ⟨its own column, …⟩, name, flag⟩: the projection of a relation on the roles of a fact type. A
+row that is empty in one of them has no fact of it, and neither has one that says nothing in the fact type's own column. With a name it is
+where the facts of that name are stated. -/
 def factOf' (o row : Ob) : List Ob :=
-  let own := (o.part 4).part 1
-  if own.atomic && (row.part own.number).isNil then [] else
+  if !full (ownColumn o) (o.part 6) row then [] else
     let vs := Sq.each (column row) (o.part 3).items
     if Sq.any Ob.isNil vs then [] else [.ofList vs]
 def factJoin (o : Ob) (_ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
@@ -93,9 +127,9 @@ def ruleJoin (o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
 def anyJoin (o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
   distinct (Sq.gather (fun x => ask [.ofList (x :: leg.items.tail)] e) o.items.tail)
 
-/-- ⟨type, ⟨relation, column, own column⟩, …⟩: whatever plays a role of the type, which is the union of the projections on those columns, of
-the rows that are not empty in their own column. -/
-def ownIs (p row : Ob) : Bool := !(p.part 3).atomic || !(row.part (p.part 3).number).isNil
+/-- ⟨type, ⟨relation, column, own column, flag⟩, …⟩: whatever plays a role of the type, which is the union of the projections on those columns,
+of the rows that say something in the own one. -/
+def ownIs (p row : Ob) : Bool := full (p.part 3) (p.part 4) row
 def typeJoin (o : Ob) (_ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob :=
   let t := leg.part 2
   let v := value t e
@@ -111,6 +145,11 @@ def noneJoin (_o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
 def otherJoin (_o : Ob) (_ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
   if Ob.ofList (values (leg.part 2).items e) == Ob.ofList (values (leg.part 3).items e) then [] else [e]
 
+/-- ⟨precedes, term, term⟩: the one comes before the other. -/
+def lessJoin (_o : Ob) (_ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob := match values leg.items.tail e with
+  | [a, b] => if before a b then [e] else []
+  | _ => []
+
 /-- ⟨count, result, ⟨variable, …⟩, path, ⟨variable, …⟩⟩: how many different values the first have on the path, for each of the
 values that the others, which the rest speaks of too, have there. -/
 def countJoin (_o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
@@ -124,7 +163,7 @@ def countJoin (_o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :
 /-- `(ρ leg):⟨way, D⟩`, by the object that the leg names first. -/
 ability join (o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := [] where
   "fact" => factJoin, "rule" => ruleJoin, "any" => anyJoin, "type" => typeJoin,
-  "none" => noneJoin, "other" => otherJoin, "count" => countJoin
+  "none" => noneJoin, "other" => otherJoin, "precedes" => lessJoin, "count" => countJoin
 
 /-! ### What a leg speaks of -/
 
@@ -151,9 +190,10 @@ def noneReads (_o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob := let vs 
 def otherReads (_o : Ob) (_reads : Ob → List Ob) (_leg : Ob) : List Ob := []
 def countReads (_o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob := let vs := (leg.part 5).items; withinOf reads (leg.part 4) vs vs
 ability reads (o : Ob) (again : Ob → List Ob) (leg : Ob) : List Ob := ownReads o again leg where
-  "rule" => ruleReads, "none" => noneReads, "other" => otherReads, "count" => countReads
+  "rule" => ruleReads, "none" => noneReads, "other" => otherReads, "precedes" => otherReads, "count" => countReads
+/-- What a leg depends on. A leg that goes deeper than this depends on a name that nothing has, and `Compile` refuses that. -/
 def readsOf (w : World) : Nat → Ob → List Ob
-  | 0, _ => []
+  | 0, _ => [.ofList [.nil]]
   | deep + 1, leg => reads (w.look (leg.part 1)) (readsOf w deep) leg
 
 /-! ### The order of the legs. Natural join gives the same in any order. The leg that leads to the fewest rows comes first, and one
@@ -162,7 +202,8 @@ that only restricts comes when what it speaks of is known. -/
 def allKnown (ts : List Ob) (e : Ob) : Bool := Sq.all (isKnown e) ts
 def noneReady (_o leg e : Ob) : Bool := allKnown (leg.part 3).items e
 def otherReady (_o leg e : Ob) : Bool := allKnown (leg.part 2).items e && allKnown (leg.part 3).items e
-ability ready (o : Ob) (leg : Ob) (e : Ob) : Bool := true where "none" => noneReady, "other" => otherReady
+def lessReady (_o leg e : Ob) : Bool := allKnown leg.items.tail e
+ability ready (o : Ob) (leg : Ob) (e : Ob) : Bool := true where "none" => noneReady, "other" => otherReady, "precedes" => lessReady
 
 def openIn (ts : List Ob) (e : Ob) : Nat := (Sq.keep (fun t => !isKnown e t) ts).length
 def readCost (_o leg e : Ob) : Nat :=
@@ -237,6 +278,7 @@ def noneFits (_o : Ob) (able : Able) (leg e : Ob) : Bool :=
     && (able (leg.part 2).items (only shared e)).isSome
 def otherFits (_o : Ob) (_able : Able) (leg e : Ob) : Bool :=
   leg.items.length == 3 && !(leg.part 2).atomic && !(leg.part 3).atomic && goodTerms (leg.part 2).items && goodTerms (leg.part 3).items && otherReady _o leg e
+def lessFits (_o : Ob) (_able : Able) (leg e : Ob) : Bool := goodTerms leg.items.tail && leg.items.tail.length == 2 && lessReady _o leg e
 def countFits (_o : Ob) (able : Able) (leg e : Ob) : Bool :=
   let shared := (leg.part 5).items
   leg.items.length == 5 && !(leg.part 3).atomic && !(leg.part 4).atomic && !(leg.part 5).atomic && goodTerm (leg.part 2) && Sq.all isVariable shared
@@ -244,7 +286,7 @@ def countFits (_o : Ob) (able : Able) (leg e : Ob) : Bool :=
     | some e => allKnown shared e && allKnown (leg.part 3).items e
     | none => false)
 ability fits (o : Ob) (able : Able) (leg : Ob) (e : Ob) : Bool := false where
-  "fact" => factFits, "rule" => ruleFits, "any" => anyFits, "type" => typeFits, "none" => noneFits, "other" => otherFits, "count" => countFits
+  "fact" => factFits, "rule" => ruleFits, "any" => anyFits, "type" => typeFits, "none" => noneFits, "other" => otherFits, "precedes" => lessFits, "count" => countFits
 
 def ableTo (w : World) : Nat → Able
   | 0, _, _ => none

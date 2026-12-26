@@ -34,7 +34,8 @@ def declareObject (schema : Store) (s : Ob) : Option Store := match splitAt "obj
     let name := Ob.ofText (say ws)
     let f := q.part 2
     let parts := each (·.part 2) (names (units 1000 .nil (mentions schema 1000 (each Ob.ofText (Text.split f.shown " ")))))
-    some ((schema.addRow "Object Type" (.ofList [name, "entity", .ofList ws, ws.headD .nil, .ofList parts])).addRow "Objectifies" (.ofList [name, f, sayAll s]))
+    some (((schema.addRow "Object Type" (.ofList [name, "entity", .ofList ws, ws.headD .nil, .ofList parts])).addRow "Objectifies" (.ofList [name, f, sayAll s])).addRow
+      "Constraint" (.ofList [asDefined name, "necessary", sayAll s]))
   | _ => none
 
 /-! ### Fact types -/
@@ -43,7 +44,7 @@ def declareObject (schema : Store) (s : Ob) : Option Store := match splitAt "obj
 def binding : List String := ["if", "iff", "and", "or", "where", "who", "that", "which", "itself", "not", "is", "each"]
 def isReading (us : List Ob) : Bool :=
   let ms := names us
-  !ms.isEmpty && all (fun m => (m.part 3).isNil && (m.part 4).isNil && ((m.part 5).isNil)) ms
+  !ms.isEmpty && all (fun m => (m.part 4).isNil && (m.part 5).isNil) ms
   && all (fun u => isMention u || (u.atomic && !attaches u && !u.is "(")) us
   && !any (fun u => u.atomic && (u.is "if" || u.is "iff" || u.is "and" || u.is "or" || u.is "itself")) us
   && startsMention us && us.length > 1
@@ -98,21 +99,25 @@ def declareRest (x : Said) (s us : Ob) : Said :=
       | some (f, vs) => { x with facts := change "+" f vs :: x.facts }
       | none => bad
 
-/-- What the sentences of a text say, added to the relations of the metamodel. -/
-def take' (x : Said) (text : String) : Said :=
+/-- Until the mapping gives it a place, a name is an object of its kind and no more. -/
+def nameAll (kind : String) (d : Store) (rows : List Ob) : Store :=
+  fold (fun (d : Store) (row : Ob) => if d.has (row.part 1) then d else d.store (row.part 1) (.ofList [kind])) d rows
+/-- The types and the readings of a text, added to the relations of the metamodel, and the sentences that are neither. -/
+def declared (schema : Store) (text : String) : Store × List (Ob × Ob) :=
   let taken := fun (f : Store → Ob → Option Store) (schema : Store) (ss : List Ob) =>
     let (schema, out) := fold (fun (schema, out) s => match f schema s with
       | some schema => (schema, out)
       | none => (schema, s :: out)) (schema, []) ss
     (schema, out.reverse)
-  let (schema, ss) := taken declareType x.schema (sentences text)
+  let (schema, ss) := taken declareType schema (sentences text)
   let (schema, ss) := taken declareObject schema ss
-  let (schema, ss) := fold (fun (schema, out) s =>
+  fold (fun (schema, out) s =>
     let us := units 1000 .nil (mentions schema 1000 (s.part 2).items)
     if (s.part 1).isNil && isReading us then (declareReading schema s us, out) else (schema, (s, Ob.ofList us) :: out)) (schema, []) ss
-  -- until the mapping gives it a place, a name is an object of its kind and no more
-  let named := fun (kind : String) (d : Store) (row : Ob) => if d.has (row.part 1) then d else d.store (row.part 1) (.ofList [kind])
-  let d := fold (named "fact") (fold (named "type") x.d (schema.rows "Object Type" [])) (schema.rows "Fact Type" [])
+/-- What the sentences of a text say, added to it. -/
+def take' (x : Said) (text : String) : Said :=
+  let (schema, ss) := declared x.schema text
+  let d := nameAll "fact" (nameAll "type" x.d (schema.rows "Object Type" [])) (schema.rows "Fact Type" [])
   fold (fun x (s, us) => declareRest x s us) { x with d, schema } ss.reverse
 
 /-- Whether a path can be worked out from nothing: it leaves nothing open that nothing gives. -/
@@ -120,23 +125,47 @@ def works (w : World) (path : List Ob) (n : Nat) : Bool := (w.able path (blank n
 def ruleHolds (w : World) (s : Ob) : Bool := let n := ((w.look s).part 2).items.length; works w [.ofList (s :: upTo n)] n
 def constraintHolds (w : World) (s : Ob) : Bool :=
   let o := w.look s
-  formed o w && all (fun dn => works w (dn.part 2).items (dn.part 1).number) (asks o w)
-/-- What keeps an app from being one: a name that a kind of leg has, and each sentence that can't be kept. -/
-def faults (w : World) : List String :=
+  s.atomic && w.d.has s && formed o w && all (fun dn => works w (dn.part 2).items (dn.part 1).number) (asks o w)
+/-- Whether an object says where facts are, of one role at least. -/
+def placeGood (x : Ob) : Bool := Text.same x.kind "fact" && 0 < (x.part 3).items.length
+/-- Whether what something reads is a name whose object says where its facts are or which rules give them. -/
+def nameGood (w : World) (n : Ob) : Bool :=
+  let o := w.look n
+  n.atomic && !n.is "" && w.d.has n && (if Text.same o.kind "any" then all (fun (x : Ob) => if x.atomic then Text.same (w.look x).kind "rule" else placeGood x) o.items.tail
+    else Text.same o.kind "type" || placeGood o)
+/-- What a step asks when these places of a change are known. -/
+def known' (places : Ob) : Ob := .ofList (each (fun p => if p.atomic then "T" else p.part 2) places.items)
+def asksWell (w : World) (f known : Ob) : Bool := (w.able [.ofList (f :: upTo known.items.length)] known).isSome
+/-- Whether all facts of a name can be asked for, and each by itself. -/
+def asksAll (w : World) (n : Ob) : Bool := let k := (w.typesOf n).length; asksWell w n (.ofList (fill k "T")) && asksWell w n (blank k)
+/-- The questions of a step that can't be worked out: of a fact of each name that is read, and of what each reader of it asks for where it changes. -/
+def unasked (w : World) (feeds checks : Store) : List Ob :=
+  keep (fun n => !(nameGood w n && asksAll w n)) (feeds.names ++ checks.names)
+    ++ pick (fun q => if asksWell w (q.part 1) (q.part 2) then none else some (q.part 1))
+      (gather (fun (v : Ob) => each (fun a => Ob.ofList [a.part 1, known' (a.part 2)]) v.items) feeds.values)
+    ++ pick (fun q => if (w.able (q.part 2).items (q.part 3)).isSome then none else some (q.part 1))
+      (gather (fun (v : Ob) => each (fun a => Ob.ofList [a.part 1, (dn a).part 2, known' (a.part 3)]) v.items) checks.values)
+where dn (a : Ob) : Ob := (drop ((a.part 2).number - 1) (asks (w.look (a.part 1)) w)).headD .nil
+
+/-- What keeps a state from being that of an app: a name that a kind of leg has, and each sentence that can't be kept. -/
+def faults (d : Store) : List String :=
+  let w := world d
   each (fun k => "nothing else can be called " ++ k) (keep (fun k => !Text.same (w.look (.ofText k)).kind k) aboutLegs)
     ++ each (fun r => "nothing gives all that this speaks of: " ++ (r.part 1).shown) (keep (fun r => !ruleHolds w (r.part 1)) (w.schema.rows "Rule" []))
     ++ each (fun r => "nothing gives all that this speaks of: " ++ (r.part 3).shown) (keep (fun r => !constraintHolds w (r.part 1)) (w.schema.rows "Constraint" []))
+    ++ each (fun n => "a step can't ask of " ++ n.shown) (distinct (unasked w (d.at' "FEEDS").asStore (d.at' "CHECKS").asStore))
 
-/-- The state of an app, with the facts that its sentences state in FILE. -/
-def compile (library text : String) : Outcome × Store × List String :=
+/-- The state of an app, with the facts that its sentences state in FILE. What a sentence says that is not read is not known, so there is no
+app until it is read or taken out (AREST, Definition 4), and neither where a sentence can't be kept or the facts break one. -/
+def compile (library text : String) : Outcome × Store :=
   let x := take' { d := .empty, schema := .empty } library
   let schema := fold (fun (schema : Store) (r : Ob) => schema.addRow "Library" (.ofList [r.part 1])) x.schema
     (gather (fun t => x.schema.rows t []) ["Object Type", "Fact Type", "Constraint", "Rule"])
   let x := take' { x with schema } text
-  let d := layout x.d x.schema
-  let o := match faults (world d) with
-    | [] => step d x.facts.reverse
+  let d := stateOf (layout x.d x.schema)
+  let o := match each ("not read: " ++ ·) x.unread.reverse ++ faults d with
+    | [] => start d x.facts.reverse
     | ss => { accepted := false, file := .empty, lines := ss }
-  (o, d.store "FILE" (.ofStore o.file), x.unread.reverse)
+  (o, if o.accepted then d.store "FILE" (.ofStore o.file) else .empty)
 
 end Ast

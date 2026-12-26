@@ -185,19 +185,70 @@ def isA (schema : Store) (path : Reader) (s : Scope) (us : List Ob) : Option (Sc
         | (a, b) :: _ => (match one s a, one s b with | some (_, xs), some (_, ys) => some (s, xs ++ ys) | _, _ => none)
         | [] => none
 
-/-- One clause: a fact, what something is, or what is counted. -/
-def clause (schema : Store) (w : World) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) :=
-  match readingOf schema us with
-  | some (f, order) =>
-    let (ts, s) := termsOf schema s (names us)
-    some (s, [.ofList (f :: byRole order ts)])
-  | none => match startsWith ["it", "is", "not", "true", "that"] us with
-    | some rest => (match path s rest with
+/-- 'that Rating is less than 3', 'that Date1 is at least that Date2' -/
+def comparisons : List (List String × Bool × Bool) :=
+  [(["less", "than"], false, false), (["more", "than"], true, false), (["greater", "than"], true, false), (["at", "least"], false, true), (["at", "most"], true, true)]
+def compares (schema : Store) (s : Scope) (us : List Ob) : Option (Scope × List Ob) := match us with
+  | [] => none
+  | m :: rest => match (if isMention m then startsWith ["is"] rest else none) with
+    | none => none
+    | some rest => match pick (fun (ws, turned, not) => match startsWith ws rest with | some [n] => some (n, turned, not) | _ => none) comparisons with
+      | [] => none
+      | (n, turned, not) :: _ =>
+        let (a, s) := termOf schema s m
+        let (b, s) := if isMention n then termOf schema s n else (.ofList ["CONST", if n.atomic then n else n.part 2], s)
+        let leg := Ob.ofList (if turned then ["precedes", b, a] else ["precedes", a, b])
+        some (s, [if not then .ofList ["none", .ofList [leg], .ofList (variables [a, b])] else leg])
+
+/-- Facts with so many of what fills one of their roles, 'that Academic teaches more than 2 Subject': they are counted for each of the others that
+the rest speaks of, which can't speak of what is counted. That there are at most so many is that there are not more. -/
+def soMany (w : World) (s : Scope) (all' : Scope) (legs : List Ob) : Option (Scope × List Ob) :=
+  let isBound := fun (x : Ob) => !(x.part 3).isNil && !(x.part 3).atomic
+  let new := drop s.length (numbered all')
+  match keep (fun (_, x) => isBound x) new with
+  | [] => some (all', legs)
+  | [(i, x)] =>
+    let open' := each (fun (j, _) => Ob.ofNat j) (keep (fun (j, y) => j == i || (y.part 3).is "some") new)
+    let shared := keep (fun v => !member v open') (distinct (gather (fun leg => speaks (w.look (leg.part 1)) leg) legs))
+    let all' := each (fun (j, y) => if j != i && member (.ofNat j) open' || j == i then Ob.ofList [y.part 1, .ofList ["counted"], "some"] else y) (numbered all')
+    let least := (x.part 3).part 1
+    let most := (x.part 3).part 2
+    let n := Ob.ofNat (all'.length + 1)
+    let number := fun (k : Nat) => Ob.ofList ["CONST", k]
+    let count := Ob.ofList ["count", n, .ofList [i], .ofList legs, .ofList shared]
+    let scope := all' ++ [Ob.ofList [.nil, .nil, .nil]]
+    if least.number == 0 then some (scope, [.ofList ["none", .ofList [count, .ofList ["precedes", number most.number, n]], .ofList shared]])
+    else if least.number == 1 && most.isNil then some (all', legs)
+    else some (scope, count :: ((if least.number == 1 then [] else [Ob.ofList ["precedes", number (least.number - 1), n]])
+      ++ if most.isNil then [] else [Ob.ofList ["precedes", n, number (most.number + 1)]]))
+  | _ => none
+
+/-- 'that Academic occupies some Room that is in Building 69': what comes behind the name says more of what it names. -/
+def relative (path : Reader) (fact : Reader) (finish : Scope → Scope × List Ob → Option (Scope × List Ob)) (s : Scope) (us : List Ob) : Option (Scope × List Ob) :=
+  match pick (fun (a, b) => match last? a, b with
+    | some m, v :: _ => if !isMention m || isMention v then none else (match fact s a with
+      | some (s1, xs) => (match path s1 (.ofList (put 5 "that" m.items) :: b) with | some (s2, ys) => finish s (s2, xs ++ ys) | none => none)
+      | none => none)
+    | _, _ => none) (gather (fun w => splitAt w [] us) ["that", "who", "which"]) with
+  | x :: _ => some x
+  | [] => none
+
+/-- One clause: a fact, what something is, what is compared, or what is counted. Where a sentence says itself how many there are to be,
+`asked`, that is left to it. -/
+def clause (schema : Store) (w : World) (asked : Bool) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) :=
+  let fact : Reader := fun s us => match readingOf schema us with
+    | some (f, order) => let (ts, all') := termsOf schema s (names us); some (all', [Ob.ofList (f :: byRole order ts)])
+    | none => none
+  let finish := fun s ((all', legs) : Scope × List Ob) => if asked then some (all', legs) else soMany w s all' legs
+  match fact s us with
+  | some x => finish s x
+  | none => match startsWith ["it", "is", "not", "true"] us with
+    | some rest => (match path s (match rest with | t :: more => if t.is "that" then more else rest | [] => []) with
       | some (s1, legs) => some (s1, [.ofList ["none", .ofList legs, .ofList (sharedWith s w legs)]])
       | none => none)
-    | none => match isA schema path s us with
-      | some x => some x
-      | none => aggregate schema w path s us
+    | none => match pick id [isA schema path s us, compares schema s us, aggregate schema w path s us] with
+      | x :: _ => some x
+      | [] => relative path fact finish s us
 
 /-- A clause that starts with a verb speaks of what the clause before it starts with. -/
 def withSubject (a b : List Ob) : List Ob := match a, b with
@@ -205,13 +256,13 @@ def withSubject (a b : List Ob) : List Ob := match a, b with
   | _, _ => b
 
 /-- The legs that clauses joined by `and` say. -/
-def pathOf (schema : Store) (w : World) : Nat → Reader
+def pathOf (schema : Store) (w : World) (asked : Bool) : Nat → Reader
   | 0, _, _ => none
-  | k + 1, s, us => match clause schema w (pathOf schema w k) s us with
+  | k + 1, s, us => match clause schema w asked (pathOf schema w asked k) s us with
     | some x => some x
-    | none => match pick (fun (a, b) => match clause schema w (pathOf schema w k) s a with
+    | none => match pick (fun (a, b) => match clause schema w asked (pathOf schema w asked k) s a with
         | none => none
-        | some (s, xs) => (match pathOf schema w k s (withSubject a b) with | some (s, ys) => some (s, xs ++ ys) | none => none)) (splitAt "and" [] us) with
+        | some (s, xs) => (match pathOf schema w asked k s (withSubject a b) with | some (s, ys) => some (s, xs ++ ys) | none => none)) (splitAt "and" [] us) with
       | x :: _ => some x
       | [] => none
 
@@ -221,7 +272,7 @@ def pathOf (schema : Store) (w : World) : Nat → Reader
 or else a rule without a name, with those of its variables that the sentence asks something of. -/
 def pathObject (w : World) (s : Scope) (legs : List Ob) (asked : List Ob := upTo s.length) : Ob × List Ob :=
   let spoken := gather (fun leg => speaks (w.look (leg.part 1)) leg) legs
-  let vs := keep (fun v => member v spoken) asked
+  let vs := keep (fun v => member v spoken && !(((drop (v.number - 1) s).headD .nil).part 1).isNil) asked
   let whole := (Ob.ofList ["rule", .ofList vs, .ofList legs, .ofNat s.length, .ofList (each (fun v => ((drop (v.number - 1) s).headD .nil).part 1) vs)], vs)
   match legs with
   | [leg] =>
@@ -230,12 +281,14 @@ def pathObject (w : World) (s : Scope) (legs : List Ob) (asked : List Ob := upTo
   | _ => whole
 def placeIn (ts : List Ob) (v : Ob) : Ob := .ofNat (fold (fun j (i, t) => if t == v then i else j) 0 (numbered ts))
 
+/-- Whether everything that a sentence speaks of as 'that' came up before. -/
+def grounded (s : Scope) : Bool := !any (fun x => (x.part 3).is "that") s
 def varsWith (s : Scope) (p : Ob → Bool) : List Ob := pick (fun (i, x) => if p (x.part 3) then some (Ob.ofNat i) else none) (numbered s)
 
 /-- The object of 'Each A …' and 'No A …', and of what follows 'For each A, …', where `s` is what it speaks of. -/
-def quantified (schema : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob := match pathOf schema w 20 s us with
+def quantified (schema : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob := match pathOf schema w true 20 s us with
   | none => none
-  | some (s, legs) =>
+  | some (s, legs) => if !grounded s then none else
     let keys := varsWith s (·.is "each")
     let none' := varsWith s (·.is "no")
     let bounds := varsWith s (fun q => !q.isNil && !q.atomic)
@@ -288,8 +341,8 @@ def oneOf (schema : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob :=
   match pick (fun (ws, kind) => match startsWith (ws ++ ["of", "the", "following", "holds", ":"]) us with | some rest => some (kind, rest) | none => none) followings with
   | [] => none
   | (kind, rest) :: _ =>
-    match everyOne (fun alt => match pathOf schema w 20 s alt with
-        | some (s', legs) => some (rolesFor w s.length s' legs)
+    match everyOne (fun alt => match pathOf schema w false 20 s alt with
+        | some (s', legs) => if grounded s' then some (rolesFor w s.length s' legs) else none
         | none => none) (parted ";" rest) with
     | none => none
     | some alts => some (.ofList (kind :: (match s with | [x] => x.part 1 | _ => .nil) :: alts))
@@ -299,11 +352,11 @@ def ifThen (schema : Store) (w : World) (us : List Ob) : Option Ob := match star
   | none => none
   | some rest => match splitAt "then" [] rest with
     | [] => none
-    | (a, b) :: _ => match pathOf schema w 20 [] a with
+    | (a, b) :: _ => match pathOf schema w false 20 [] a with
       | none => none
-      | some (s, xs) => match pathOf schema w 20 s b with
+      | some (s, xs) => match pathOf schema w false 20 s b with
         | none => none
-        | some (s', ys) =>
+        | some (s', ys) => if !grounded s' then none else
           let (p, ts) := pathObject w s xs
           let (q, us) := pathObject w s' ys
           let shared := keep (fun t => member t us) ts
@@ -342,8 +395,8 @@ def constraintOf (schema : Store) (w : World) (us : List Ob) : Option Ob :=
 def definitionOf (schema : Store) (w : World) (us : List Ob) : Option (Ob × Ob) := match us with
   | m :: rest => if !isMention m || !(m.part 5).is "each" then none else
     let (_, s) := termsOf schema [] [m]
-    (match pathOf schema w 20 s (.ofList (put 5 "that" m.items) :: rest) with
-    | some (s, legs) => some (m.part 2, .ofList ["rule", .ofList [1], .ofList legs, .ofNat s.length])
+    (match pathOf schema w false 20 s (.ofList (put 5 "that" m.items) :: rest) with
+    | some (s, legs) => if !grounded s then none else some (m.part 2, .ofList ["rule", .ofList [1], .ofList legs, .ofNat s.length])
     | none => none)
   | [] => none
 /-- ⟨rule, head, path, how many variables⟩ and the fact type that it gives, from '… iff …' or '… if …'. -/
@@ -355,9 +408,9 @@ def ruleOf (schema : Store) (w : World) (us : List Ob) : Option (Ob × Ob) :=
     | none => none
     | some (f, order) =>
       let (ts, s) := termsOf schema [] (names h)
-      match pathOf schema w 20 s b with
+      match pathOf schema w false 20 s b with
       | none => none
-      | some (s, legs) => some (f, .ofList ["rule", .ofList (byRole order ts), .ofList legs, .ofNat s.length])
+      | some (s, legs) => if !grounded s then none else some (f, .ofList ["rule", .ofList (byRole order ts), .ofList legs, .ofNat s.length])
 
 /-- A fact that a sentence states: the fact type and the values, in the order of the roles. -/
 def factOf (schema : Store) (us : List Ob) : Option (Ob × List Ob) :=

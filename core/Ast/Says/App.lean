@@ -5,6 +5,13 @@ what a step keeps, so of an app and its states nothing is left to assume. -/
 namespace Ast
 open Sq
 
+/-- What every step of a fold keeps holds at its end. -/
+theorem fold_keeps {α β : Type} {P : β → Prop} {f : β → α → β} (xs : List α) (step : ∀ b, ∀ x ∈ xs, P b → P (f b x)) : ∀ {b : β}, P b → P (Sq.fold f b xs) := by
+  simp only [fold_eq]
+  induction xs with
+  | nil => exact fun h => h
+  | cons x xs ih => exact fun h => ih (fun b x hx => step b x (.tail _ hx)) (step _ x (.head _) h)
+
 /-! ### The state: a step stores in FILE, and every relation there is one that was made by `store` -/
 
 /-- The relations of a population. -/
@@ -21,57 +28,65 @@ theorem kept_store {file : Store} (h : Kept file) (t : Ob) {r : Store} (g : r.Go
 theorem kept_row {file : Store} (h : Kept file) (t k x : Ob) : Kept (file.store t (.ofStore ((file.at' t).asStore.store k x))) :=
   kept_store h t (Cells.good_store (h.all t) _ _).1
 
-theorem kept_fold {α : Type} {f : Store → α → Store} (step : ∀ file x, Kept file → Kept (f file x)) (xs : List α) : ∀ {file : Store}, Kept file → Kept (Sq.fold f file xs) := by
-  simp only [fold_eq]
-  induction xs with
-  | nil => exact fun h => h
-  | cons x xs ih => exact fun h => ih (step _ x h)
-
-theorem kept_add {file : Store} (h : Kept file) (o : Ob) (vs : List Ob) : Kept (addFact file o vs) := by
+theorem kept_put {c : Course} (h : Kept c.file) (t k x : Ob) : Kept (c.put t k x).file := kept_row h t k x
+theorem kept_add {c : Course} (h : Kept c.file) (w : World) (table o : Ob) (vs : List Ob) : Kept (addFact w table c o vs).file := by
   unfold addFact
   dsimp only
-  split
-  · exact kept_row h _ _ _
-  · exact kept_row h _ _ _
-theorem kept_drop {file : Store} (h : Kept file) (o : Ob) (vs : List Ob) : Kept (dropFact file o vs) := by
+  split <;> exact kept_put h _ _ _
+theorem kept_drop {c : Course} (h : Kept c.file) (w : World) (table o : Ob) (vs : List Ob) : Kept (dropFact w table c o vs).file := by
   unfold dropFact
-  exact kept_fold (fun file c h => kept_row h _ _ _) _ h
+  exact fold_keeps (P := fun c : Course => Kept c.file) _ (fun c x _ h => kept_put h _ _ _) h
 
-theorem kept_resolve {w : World} (h : Kept w.file) (changes : List Ob) : Kept (resolve w changes).file := by
-  have go : ∀ {f : Course → Ob → Course} (_ : ∀ c x, Kept c.file → Kept (f c x).file) (xs : List Ob) (c : Course), Kept c.file → Kept (Sq.fold f c xs).file := by
-    intro f step xs
-    simp only [fold_eq]
-    induction xs with
-    | nil => exact fun _ h => h
-    | cons x xs ih => exact fun c h => ih _ (step c x h)
+theorem kept_resolve {w : World} (h : Kept w.file) (tables : Store) (changes : List Ob) : Kept (resolve w tables changes).file := by
   unfold resolve
   dsimp only
-  refine go (fun c x h => ?_) _ _ (go (fun c x h => ?_) _ _ h)
+  refine fold_keeps (P := fun c : Course => Kept c.file) _ (fun c x _ h => ?_) (fold_keeps (P := fun c : Course => Kept c.file) _ (fun c x _ h => ?_) h)
   all_goals
     split
     · exact h
     · split
-      · exact kept_add h _ _
-      · exact kept_drop h _ _
+      · exact kept_add h _ _ _ _
+      · exact kept_drop h _ _ _ _
 
-theorem derive_file (now before : World) (feeds checks : Store) : ∀ (k : Nat) (c : Course), (derive now before feeds checks k c).file = c.file
-  | 0, _ => rfl
-  | k + 1, c => by
-    simp only [derive]
-    split
-    · rfl
-    · rw [derive_file now before feeds checks k]
+/-- What is said is put into FILE, and nothing else of the state is other than it was. -/
+theorem said_now {w now : World} {tables : Store} {changes told : List Ob} (h : said w tables changes = .ok (now, told)) :
+    now = { w with file := (resolve w tables changes).file } := by
+  unfold said at h
+  split at h
+  · simp at h
+  · dsimp only at h
+    split at h
+    · simp at h
+    · simp only [Except.ok.injEq, Prod.mk.injEq] at h; exact h.1.symm
+theorem verdict_file (w : World) (was : Store) (found : List Ob) : (verdict w was found).file = w.file ∨ (verdict w was found).file = was := by
+  unfold verdict; dsimp only; split
+  · exact .inl rfl
+  · split
+    · exact .inl rfl
+    · exact .inr rfl
 
 theorem kept_step {d : Store} (h : Kept (world d).file) (changes : List Ob) : Kept (step d changes).file := by
   unfold step
   dsimp only
   split
   · exact h
-  · split
+  · rename_i now told e
+    have k : Kept now.file := by rw [said_now e]; exact kept_resolve h _ changes
+    split
     · exact h
-    · split
-      · rw [derive_file]; exact kept_resolve h changes
+    · rcases verdict_file now (world d).file _ with e | e <;> rw [e]
+      · exact k
       · exact h
+theorem kept_start {d : Store} (h : Kept (world d).file) (changes : List Ob) : Kept (start d changes).file := by
+  unfold start
+  dsimp only
+  split
+  · exact h
+  · rename_i now told e
+    have k : Kept now.file := by rw [said_now e]; exact kept_resolve h _ changes
+    rcases verdict_file now (world d).file _ with e | e <;> rw [e]
+    · exact k
+    · exact h
 
 /-! ### What compile checks is of the definitions and the schema alone -/
 
@@ -99,18 +114,40 @@ theorem formed_same (w : World) (f o : Store) (x : Ob) : formed x { w with file 
 
 theorem works_same (w : World) (f o : Store) (path : List Ob) (n : Nat) : works { w with file := f, old := o } path n = works w path n := by
   simp only [works, World.able, able_same]
-theorem faults_same (w : World) (f o : Store) : faults { w with file := f, old := o } = faults w := by
-  have rule : ∀ s, ruleHolds { w with file := f, old := o } s = ruleHolds w s := fun s => by simp only [ruleHolds, look_same, works_same]
-  have con : ∀ s, constraintHolds { w with file := f, old := o } s = constraintHolds w s := fun s => by
-    simp only [constraintHolds, look_same, works_same, asks_same, formed_same]
-  simp only [faults, rule, con, look_same]
+theorem reads_same (w : World) (f o : Store) : ∀ k leg, readsOf { w with file := f, old := o } k leg = readsOf w k leg
+  | 0, _ => rfl
+  | k + 1, leg => by
+    have : readsOf { w with file := f, old := o } k = readsOf w k := funext (reads_same w f o k)
+    simp only [readsOf, look_same, this]
+theorem feed_same (w : World) (f o : Store) (cell : Store) (legs vs what : List Ob) : feed cell { w with file := f, old := o } legs vs what = feed cell w legs vs what := by
+  have : readsOf { w with file := f, old := o } 50 = readsOf w 50 := funext (reads_same w f o 50)
+  simp only [feed, this]
+theorem feeds_same (w : World) (f o : Store) : feedsOf { w with file := f, old := o } = feedsOf w := by
+  simp only [feedsOf, feed_same, look_same]; rfl
+theorem checks_same (w : World) (f o : Store) : checksOf { w with file := f, old := o } = checksOf w := by simp only [checksOf, feed_same, look_same, asks_same]
+theorem tables_same (w : World) (f o : Store) (read : Ob → Bool) : tablesOf { w with file := f, old := o } read = tablesOf w read := rfl
+theorem unasked_same (w : World) (f o : Store) (a b : Store) : unasked { w with file := f, old := o } a b = unasked w a b := by
+  have good : ∀ n, nameGood { w with file := f, old := o } n = nameGood w n := fun _ => rfl
+  have able : World.able { w with file := f, old := o } = w.able := able_same w f o 1000
+  have dn : unasked.dn { w with file := f, old := o } = unasked.dn w := funext fun a => by simp only [unasked.dn, look_same, asks_same]
+  have types : ∀ p, World.typesOf { w with file := f, old := o } p = w.typesOf p := fun _ => rfl
+  simp only [unasked, asksAll, asksWell, able, dn, good, types]
+  rfl
+
+/-- That a state is one that `stateOf` gives, but for its population. -/
+structure Laid (d : Store) : Prop where
+  feeds : (d.at' "FEEDS").asStore = feedsOf (world d)
+  checks : (d.at' "CHECKS").asStore = checksOf (world d)
+  tables : (d.at' "TABLES").asStore = tablesOf (world d) fun n => (feedsOf (world d)).has n || (checksOf (world d)).has n
 
 /-! ### Sound: compile gives it, and whatever is said to the app keeps it -/
 
 structure Sound (d : Store) : Prop where
   cells : d.Good
+  defs : (world d).d.Good
   kept : Kept (world d).file
-  checked : faults (world d) = []
+  laid : Laid d
+  checked : faults d = []
 
 theorem name_ne {a b : String} (h : a ≠ b) : (Ob.ofText a).key ≠ (Ob.ofText b).key := by
   intro e
@@ -125,18 +162,28 @@ theorem name_ne {a b : String} (h : a ≠ b) : (Ob.ofText a).key ≠ (Ob.ofText 
   rw [← out a, ← out b, e] at h
   exact h rfl
 /-- A cell that is none of the schema's keeps what the app is. -/
-theorem sound_store {d : Store} (s : Sound d) {k : String} {x : Ob} (h1 : k ≠ "DEFS") (h2 : k ≠ "SCHEMA") (h3 : k = "FILE" → Kept x.asStore) : Sound (d.store (.ofText k) x) := by
+theorem sound_store {d : Store} (s : Sound d) {k : String} {x : Ob} (h : k ∉ ["DEFS", "SCHEMA", "TABLES", "FEEDS", "CHECKS"]) (h3 : k = "FILE" → Kept x.asStore) :
+    Sound (d.store (.ofText k) x) := by
   have g := s.cells
-  have at1 : (d.store (.ofText k) x).at' "DEFS" = d.at' "DEFS" := by rw [at_store g]; exact ite_eq_right (name_ne (Ne.symm h1))
-  have at2 : (d.store (.ofText k) x).at' "SCHEMA" = d.at' "SCHEMA" := by rw [at_store g]; exact ite_eq_right (name_ne (Ne.symm h2))
+  have at1 : ∀ n ∈ ["DEFS", "SCHEMA", "TABLES", "FEEDS", "CHECKS"], (d.store (.ofText k) x).at' (.ofText n) = d.at' (.ofText n) := by
+    intro n hn; rw [at_store g]; exact ite_eq_right (name_ne fun (e : n = k) => h (e ▸ hn))
   have w' : world (d.store (.ofText k) x) = { world d with file := ((d.store (.ofText k) x).at' "FILE").asStore, old := ((d.store (.ofText k) x).at' "FILE").asStore } := by
-    simp only [world, at1, at2]
-  refine ⟨(Cells.good_store g _ _).1, ?_, by rw [w', faults_same]; exact s.checked⟩
-  show Kept ((d.store (.ofText k) x).at' "FILE").asStore
-  rw [at_store g]
-  by_cases e : k = "FILE"
-  · subst e; rw [ite_eq_left rfl]; exact h3 rfl
-  · rw [ite_eq_right (name_ne (Ne.symm e))]; exact s.kept
+    simp only [world, at1 "DEFS" (by simp), at1 "SCHEMA" (by simp)]
+  refine ⟨(Cells.good_store g _ _).1, by rw [w']; exact s.defs, ?_, ?_, ?_⟩
+  · show Kept ((d.store (.ofText k) x).at' "FILE").asStore
+    rw [at_store g]
+    by_cases e : k = "FILE"
+    · subst e; rw [ite_eq_left rfl]; exact h3 rfl
+    · rw [ite_eq_right (name_ne (Ne.symm e))]; exact s.kept
+  · refine ⟨?_, ?_, ?_⟩
+    · rw [at1 "FEEDS" (by simp), w', feeds_same]; exact s.laid.feeds
+    · rw [at1 "CHECKS" (by simp), w', checks_same]; exact s.laid.checks
+    · rw [at1 "TABLES" (by simp), w', feeds_same, checks_same, tables_same]; exact s.laid.tables
+  · have := s.checked
+    have rule : ∀ f o q, ruleHolds { world d with file := f, old := o } q = ruleHolds (world d) q := fun f o q => by simp only [ruleHolds, look_same, works_same]
+    have con : ∀ f o q, constraintHolds { world d with file := f, old := o } q = constraintHolds (world d) q := fun f o q => by
+      simp only [constraintHolds, look_same, works_same, asks_same, formed_same]
+    simpa only [faults, w', rule, con, look_same, unasked_same, at1 "FEEDS" (by simp), at1 "CHECKS" (by simp)] using this
 
 theorem sound_run {d : Store} (s : Sound d) (x : Ob) : Sound (run x d).2 := by
   have go : ∀ {f : Ob → Store → Answer}, (Sound (f x d).2) → Sound (f x d).2 := fun h => h
@@ -144,19 +191,19 @@ theorem sound_run {d : Store} (s : Sound d) (x : Ob) : Sound (run x d).2 := by
   split
   · unfold doStep; dsimp only
     split
-    · exact sound_store s (by decide) (by decide) fun _ => kept_step s.kept _
+    · exact sound_store s (by decide) fun _ => kept_step s.kept _
     · exact s
   · split
     · unfold doAsk; dsimp only; split; exact s; split <;> exact s
     · split
-      · exact s
+      · unfold doValues; dsimp only; split <;> exact s
       · split
         · exact s
-        · exact s
+        · split <;> exact s
 
 /-- **Whatever is said to an app, it stays sound.** -/
 theorem sound_talk {d : Store} (s : Sound d) (line : String) : Sound (talk d line).2 := by
-  have held : ∀ {d : Store} {x : Ob}, Sound d → Sound (d.store "HELD" x) := fun s => sound_store s (by decide) (by decide) fun h => absurd h (by decide)
+  have held : ∀ {d : Store} {x : Ob}, Sound d → Sound (d.store "HELD" x) := fun s => sound_store s (by decide) fun h => absurd h (by decide)
   unfold talk
   dsimp only
   split
@@ -169,34 +216,106 @@ theorem sound_talk {d : Store} (s : Sound d) (line : String) : Sound (talk d lin
         · exact held s
       · exact sound_run s _
 
-theorem layout_kept (d schema : Store) : (layout d schema).Good ∧ Kept (world (layout d schema)).file := by
+theorem state_laid (w : World) : (stateOf w).Good ∧ (world (stateOf w)).d = w.d ∧ Kept (world (stateOf w)).file ∧ Laid (stateOf w) := by
+  have e : ∀ (s : Store) (n : String) (x : Ob), s.Good → (s.store (Ob.ofText n) x).Good := fun s n x g => (Cells.good_store g _ _).1
+  let cells : List (String × Store) := [("DEFS", w.d), ("SCHEMA", w.schema),
+    ("TABLES", tablesOf w fun n => (feedsOf w).has n || (checksOf w).has n), ("FEEDS", feedsOf w), ("CHECKS", checksOf w), ("FILE", .empty)]
+  have fold' : stateOf w = cells.foldl (fun (s : Store) p => s.store p.1 (.ofStore p.2)) .empty := by
+    simp only [stateOf, fold_eq]; rfl
+  have go : ∀ (l : List (String × Store)) (s : Store), s.Good → (l.map (·.1)).Nodup →
+      (l.foldl (fun (s : Store) p => s.store p.1 (.ofStore p.2)) s).Good ∧
+      (∀ p ∈ l, ((l.foldl (fun (s : Store) p => s.store p.1 (.ofStore p.2)) s).at' (.ofText p.1)) = .ofStore p.2) ∧
+      ∀ n, n ∉ l.map (·.1) → (l.foldl (fun (s : Store) p => s.store p.1 (.ofStore p.2)) s).at' (.ofText n) = s.at' (.ofText n) := by
+    intro l
+    induction l with
+    | nil => intro s g _; exact ⟨g, by simp, fun _ _ => rfl⟩
+    | cons p l ih =>
+      intro s g nd
+      rw [List.map_cons, List.nodup_cons] at nd
+      obtain ⟨i1, i2, i3⟩ := ih _ (e s p.1 (.ofStore p.2) g) nd.2
+      refine ⟨i1, ?_, fun n hn => ?_⟩
+      · intro q hq
+        rcases List.mem_cons.1 hq with rfl | hq
+        · rw [List.foldl_cons, i3 _ nd.1, at_store g, ite_eq_left rfl]
+        · exact i2 q hq
+      · rw [List.map_cons, List.mem_cons, not_or] at hn
+        rw [List.foldl_cons, i3 _ hn.2, at_store g, ite_eq_right (name_ne hn.1)]
+  obtain ⟨g, all, -⟩ := go cells .empty Cells.good_empty (by simp [cells])
+  rw [← fold'] at g all
+  have a : ∀ n s, (n, s) ∈ cells → ((stateOf w).at' (.ofText n)).asStore = s := fun n s h => by rw [all _ h]; rfl
+  have w' : world (stateOf w) = { w with file := .empty, old := .empty } := by
+    simp only [world, a "DEFS" w.d (by simp [cells]), a "SCHEMA" w.schema (by simp [cells]), a "FILE" .empty (by simp [cells])]
+  refine ⟨g, by rw [w'], by rw [w']; exact kept_empty, ?_, ?_, ?_⟩
+  · rw [w', feeds_same]; exact a _ _ (by simp [cells])
+  · rw [w', checks_same]; exact a _ _ (by simp [cells])
+  · rw [w', feeds_same, checks_same, tables_same]; exact a _ _ (by simp [cells])
+
+/-! ### The definitions are put into their cells by `store`, one by one -/
+
+theorem stored {s : Store} (g : s.Good) (k x : Ob) : (s.store k x).Good := (Cells.good_store g k x).1
+theorem good_rest {x : Said} (g : x.d.Good) (s us : Ob) : (declareRest x s us).d.Good := by
+  unfold declareRest
+  dsimp only
+  split
+  · split
+    · exact stored g _ _
+    · exact g
+  · split
+    · exact stored g _ _
+    · split <;> exact g
+theorem good_names (kind : String) {d : Store} (rows : List Ob) (g : d.Good) : (nameAll kind d rows).Good :=
+  fold_keeps (P := Cells.Good) _ (fun d r _ g => by split; exact g; exact stored g _ _) g
+theorem good_take {x : Said} (g : x.d.Good) (text : String) : (take' x text).d.Good := by
+  unfold take'
+  generalize declared x.schema text = p
+  obtain ⟨schema, ss⟩ := p
+  exact fold_keeps (P := fun x : Said => x.d.Good) _ (fun x s _ g => good_rest g _ _) (good_names _ _ (good_names _ _ g))
+theorem good_layout {d : Store} (g : d.Good) (schema : Store) : (layout d schema).d.Good := by
+  have facts : ∀ schema parts, (layFacts schema d parts).2.Good := fun schema parts =>
+    fold_keeps (P := fun p : Store × Store => p.2.Good) _ (fun p r _ g => by dsimp only; split <;> exact stored g _ _) g
+  have parts : ∀ schema {d : Store} types ps, d.Good → (layParts schema d types ps).1.Good := fun schema d types ps g =>
+    fold_keeps (P := fun p : Store × Store => p.1.Good) _ (fun p x _ g => stored g _ _) g
+  have types : ∀ schema {d : Store} types defined, d.Good → (layTypes schema d types defined).Good := fun schema d types defined g =>
+    fold_keeps (P := Cells.Good) _ (fun d r _ g => by
+      dsimp only
+      split
+      · exact stored (stored (stored g _ _) _ _) _ _
+      · exact stored g _ _) g
   unfold layout
   dsimp only
-  simp only [fold_eq, List.foldl_cons, List.foldl_nil]
-  generalize Ob.ofStore _ = a1
-  have e : ∀ (s : Store) (n : String) (x : Ob), s.Good → (s.store (Ob.ofText n) x).Good := fun s n x g => (Cells.good_store g _ _).1
-  refine ⟨?_, ?_⟩
-  · exact e _ _ _ (e _ _ _ (e _ _ _ (e _ _ _ (e _ _ _ Cells.good_empty))))
-  · show Kept (Cells.at' _ "FILE").asStore
-    rw [at_store (e _ _ _ (e _ _ _ (e _ _ _ (e _ _ _ Cells.good_empty)))), ite_eq_left rfl]
-    exact kept_empty
+  have f := facts schema (pick (fun row => partOf schema (row.part 1)) (schema.rows "Fact Type" []))
+  generalize layFacts _ _ _ = p at f ⊢
+  obtain ⟨schema', d'⟩ := p
+  dsimp only at f ⊢
+  have q := parts schema' (layPlaces schema' d') (pick (fun row => partOf schema (row.part 1)) (schema.rows "Fact Type" [])) f
+  generalize layParts _ _ _ _ = p at q ⊢
+  obtain ⟨d'', types'⟩ := p
+  exact types _ _ _ q
 
 /-- **An app that compile accepts is sound.** -/
-theorem sound_compile {library text : String} (h : (compile library text).1.accepted = true) : Sound (compile library text).2.1 := by
+theorem sound_compile {library text : String} (h : (compile library text).1.accepted = true) : Sound (compile library text).2 := by
   unfold compile at h ⊢
   dsimp only at h ⊢
-  generalize e : layout _ _ = d at h ⊢
-  obtain ⟨g, k⟩ : d.Good ∧ Kept (world d).file := e ▸ layout_kept _ _
-  cases f : faults (world d) with
-  | cons s ss => rw [f] at h; simp at h
-  | nil => exact sound_store ⟨g, k, f⟩ (by decide) (by decide) fun _ => kept_step k _
+  have g1 := good_take (x := { d := .empty, schema := .empty }) Cells.good_empty library
+  generalize take' _ library = x at h g1 ⊢
+  generalize fold _ x.schema _ = schema at h ⊢
+  have g2 := good_take (x := { x with schema := schema }) g1 text
+  generalize take' _ text = y at h g2 ⊢
+  have gd := good_layout g2 y.schema
+  generalize layout _ _ = w at h gd ⊢
+  rw [ite_eq_left h]
+  obtain ⟨g, e, k, l⟩ := state_laid w
+  generalize e' : each _ _ ++ faults (stateOf w) = ss at h ⊢
+  cases ss with
+  | nil => exact sound_store ⟨g, by rw [e]; exact gd, k, l, (List.append_eq_nil_iff.1 e').2⟩ (by decide) fun _ => kept_start k _
+  | cons s ss => simp at h
 
 /-! ### Every constraint says what its kind says -/
 
 theorem hasFacts_iff {w : World} {n : Nat} {p : Ob} (h : hasFacts w n p = true) : IsPredicate w p ∧ n ≤ (w.typesOf p).length := by
   simp only [hasFacts, aboutLegs, all_eq, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, Text.same, Bool.not_eq_true',
     beq_eq_false_iff_ne] at h
-  exact ⟨by simpa only [IsPredicate, meaning_kind] using h.1, h.2⟩
+  exact ⟨by simpa only [IsPredicate, meaning_kind] using ⟨h.1.1, h.1.2.1, h.1.2.2.2⟩, h.2⟩
 
 theorem rolesGood_iff {n : Nat} : ∀ {vs : List Ob}, rolesGood n vs = true →
     vs.map Ob.den = (vs.map Ob.number).map role ∧ (vs.map Ob.number).Nodup ∧ ∀ k ∈ vs.map Ob.number, k ≠ 0 ∧ k ≤ n
@@ -336,11 +455,12 @@ theorem formed_says (f : formed o w = true) (work : ∀ dn ∈ asks o w, Workabl
   · simp at f
 end
 
-theorem faults_none {w : World} (h : faults w = []) : (∀ k ∈ aboutLegs, (w.look (.ofText k)).kind = k) ∧
+theorem faults_none {d : Store} (h : faults d = []) : let w := world d; (∀ k ∈ aboutLegs, (w.look (.ofText k)).kind = k) ∧
     (∀ r ∈ w.schema.rows "Rule" [], ruleHolds w (r.part 1) = true) ∧ ∀ r ∈ w.schema.rows "Constraint" [], constraintHolds w (r.part 1) = true := by
+  intro w
   simp only [faults, each_eq, keep_eq, List.append_eq_nil_iff, List.map_eq_nil_iff, List.filter_eq_nil_iff, Bool.not_eq_true', Bool.not_eq_false, Text.same,
     beq_iff_eq] at h
-  exact ⟨h.1.1, h.1.2, h.2⟩
+  exact ⟨h.1.1.1, h.1.1.2, h.1.2⟩
 
 /-- **In every state of an app, what a constraint asks finds nothing just where the constraint holds** (Lemma 2 of AREST). Of an app that compile accepted and
 of what was said to it since (`sound_compile`, `sound_talk`) there is nothing else to assume. -/
@@ -350,7 +470,7 @@ theorem app_says {d : Store} (s : Sound d) {r : Ob} (h : r ∈ (world d).schema.
   obtain ⟨k, -, c⟩ := faults_none s.checked
   have c := c r h
   simp only [constraintHolds, Bool.and_eq_true, all_eq, List.all_eq_true, works, Option.isSome_iff_exists] at c
-  exact formed_says s.kept.all (k "none" (by decide)) (k "other" (by decide)) c.1 c.2
+  exact formed_says s.kept.all (k "none" (by decide)) (k "other" (by decide)) c.1.2 c.2
 
 /-- **In every state of an app, a rule gives the facts that its definition says**, and no other (Lemma 2 of AREST). -/
 theorem app_rules {d : Store} (s : Sound d) {r : Ob} (h : r ∈ (world d).schema.rows "Rule" []) (k : ((world d).look (r.part 1)).kind = "rule") (xs : List Obj) :
