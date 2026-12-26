@@ -34,6 +34,11 @@ private def renameFacts (p : List Fact) (ids : Names) : List Fact :=
     | (k, [a]) => if k == negated then (k, [spanIds.getD a a]) else row
     | _ => row
 
+/-- A value comparison spans roles of its own, in no order that counts. -/
+private def renamed (ids : Names) (vs ws : List ValueComparison) : Bool :=
+  vs.length == ws.length && (vs.zip ws).all fun (v,w) =>
+    { v with spans := v.spans.map fun (r,n,i) => (ids.getD r r,n,i) }.agrees w
+
 private def renameSchema (s : Schema) (ids : Names) : Schema :=
   let role := fun r => ids.getD r r
   let fts := s.fts.map fun f =>
@@ -57,7 +62,8 @@ def run (file : String) : IO Unit := do
   let ids : Names := Std.HashMap.ofList (roles.reverse.mapIdx fun i r => (r, s!"{i}-opaque"))
   let q := (renameFacts p ids).reverse
   let (n,t) ← IO.ofExcept (replay q)
-  unless n == { m with schema := renameSchema m.schema ids } && n.keys == m.keys && s == t do
+  unless n == { m with schema := renameSchema m.schema ids, comparisons := n.comparisons } &&
+      renamed ids m.comparisons n.comparisons && n.keys == m.keys && s == t do
     throw (IO.userError "role renaming changed a reading, key or executable constraint")
   let a := m.mapping
   let b := n.mapping

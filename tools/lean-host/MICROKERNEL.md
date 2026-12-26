@@ -350,13 +350,13 @@ are present the kernel follows their actual role identifiers. The tests
 include an asymmetric ternary reading, its inverse and overlapping spans.
 Legacy carriers without placements retain the ordinal fallback.
 
-[OpaqueRoles](tests/OpaqueRoles.lean) changes all 902 role identifiers
+[OpaqueRoles](tests/OpaqueRoles.lean) changes every role identifier
 outside the seed, adds an inverse reading and reverses the population.
-It checks that the reconstructed schema, RMAP tables, DDL and all 393 SQL
+It checks that the reconstructed schema, RMAP tables, DDL and SQL
 plans agree. A stale placement or stale constraint reference must fail.
 The eight seed relations still require exact agreement with the reviewed seed.
 
-The reviewed corpus has 470 fact types including subtype links and 918 roles. The signature oracle in `CENSUS_BOOT` is
+The signature oracle in `CENSUS_BOOT` is
 test data. [KernelQuery](KernelQuery.lean) takes only the JSON population
 of `[relation, [value, ...]]` pairs in `CENSUS_POPULATION`. It accepts a
 filename or `-` for standard input, then `inventory`, `program`, `rows TYPE`
@@ -393,7 +393,7 @@ calls `k:boot` once and checks that every expected read rule is installed
 exactly once with its paths and mode intact. It refuses an unbound
 output or comparison, an unsupported fold or a missing installation.
 
-The reviewed population installs all 54 groups. The inventory runs the
+The reviewed population installs every group but those a function calculates. The inventory runs the
 plan before reporting it. An ordinary query can select just its dependencies.
 Queries involving machine outputs or instance membership retain the full
 plan because the supplied facts can connect guards to other relations.
@@ -424,7 +424,7 @@ without guards imposes no requirements. The kernel records
 combining moved rows with the ordinary status rules. The seed bindings
 expire before this last phase. The original database stays unchanged.
 
-[KernelDerivations](tests/KernelDerivations.lean) exercises 59 individual
+[KernelDerivations](tests/KernelDerivations.lean) exercises each of the
 supplying constraints with positive and negative witnesses. It also tests
 the twelve recovered groups, including withdrawal of guard evidence and
 restoration of initial status. [WalkImpact](LambdaHost/Core/WalkImpact.lean)

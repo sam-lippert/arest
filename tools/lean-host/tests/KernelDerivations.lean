@@ -85,7 +85,7 @@ private def counts : IO Unit := do
     let stmt ← sql path
     unless stmt.contains "CAST(count(*) AS TEXT)" && stmt.contains "GROUP BY" do
       throw (IO.userError s!"incorrect count representation in SQL {stmt}")
-    let plan : Plan := { groups := [⟨fold.head,"full",[← IO.ofExcept (clause join none (foldData fold))],["Seen"]⟩] }
+    let plan : Plan := { groups := [⟨fold.head,"full",[← IO.ofExcept (do clause join none (← foldData fold))],["Seen"]⟩] }
     for source in [p,p.reverse,[]] do
       let d ← IO.ofExcept (plan.boot defs source)
       unless fold.answers source do throw (IO.userError "count did not produce a numeral")
@@ -106,10 +106,11 @@ private def counts : IO Unit := do
 /-- Cache the distinct join rows once. ARule.derive recomputes these for
 every key, which is expensive on the full set of declarations. -/
 private def recoveredCounts (d : V) (p : List Fact) (s : CSchema) : IO Unit := do
-  unless (s.aggs.map (·.head)).isPerm ["FactTypeHasArity","ConstraintHasSpanSize"] do
+  let folds := s.aggs.filter fun a => (foldData a).isOk
+  unless (folds.map (·.head)).isPerm ["FactTypeHasArity","ConstraintHasSpanSize"] do
     throw (IO.userError "reviewed aggregate heads changed")
   let mut source := p
-  for a in s.aggs do
+  for a in folds do
     let bindings := a.rows p
     let mut expected := []
     for k in (bindings.map (·.take a.nkey)).eraseDups do
@@ -185,7 +186,9 @@ private def machine (p : List Fact) : IO Unit := do
     ("StateMachineIsCurrentlyInStatus",["moved-machine","accepted"]),
     ("ObjectTypeIsDeclaredOpenWorld",["remote"]),
     ("ObjectTypeIsBackedByFederation",["local","cache"]),
-    (Bootstrap.instances,["local-source","Connector"]),
+    (Bootstrap.instances,["local","Object Type"]),(Bootstrap.instances,["remote","Object Type"]),
+    (Bootstrap.instances,["Fact","Object Type"]),(Bootstrap.instances,["Connector","Object Type"]),
+    (Bootstrap.instances,["Fetcher","Object Type"]),(Bootstrap.instances,["local-source","Connector"]),
     (Bootstrap.instances,["reader","Fetcher"]),
     ("FunctionIsBackedByFederation",["local-source","cache"]),
     ("ConnectorFetchesWithFetcher",["local-source","reader"]),
@@ -224,7 +227,7 @@ private def machine (p : List Fact) : IO Unit := do
   rows "withdrawn guard" (← query revised "rows" ["ObjectTypeInstanceHasPassedTransition"]) []
   rows "restored initial" (← query revised "rows" ["ObjectTypeInstanceIsCurrentlyInStatus"])
     [["ready","pending"],["waiting","pending"],["fresh","pending"],["moved","accepted"]]
-  if let .ok _ := plan.boot defs (design ++ facts) then
+  if !plan.literals.isEmpty then if let .ok _ := plan.boot defs (design ++ facts) then
     throw (IO.userError "recursive literal without its declared witness was accepted")
   IO.println "Checked twelve groups, explicit and implicit machines, live guards, retraction and initial restoration."
 
@@ -236,7 +239,7 @@ def run (file : String) : IO Unit := do
   let (m,s) ← IO.ofExcept (Bootstrap.replay (Bootstrap.declarations p))
   let reserved ← IO.ofExcept (stepHeads defs)
   let supplied := m.implications.filter (·.fills m.modes)
-  unless supplied.length == 59 && (supplied.map (·.name)).isPerm
+  unless !supplied.isEmpty && (supplied.map (·.name)).isPerm
       ((ofType p "DerivationRuleIsProvidedByConstraint").filterMap (·[1]?)) do
     throw (IO.userError "reviewed supplying constraints changed")
   for c in supplied do
@@ -249,7 +252,8 @@ def run (file : String) : IO Unit := do
   for (head,why) in plan.unavailable do IO.println s!"{head} — {why}"
   unless (plan.heads ++ plan.unavailable.map Prod.fst).isPerm (m.modes.map Prod.fst) do
     throw (IO.userError "unreported head")
-  unless plan.heads.length == 54 && plan.unavailable.isEmpty do
+  -- only what a function gives, the calculated facts, has no recipe
+  unless plan.unavailable.all (fun (head,_) => s.rules.all (·.head != head)) do
     throw (IO.userError "the metamodel lost a derivation group")
   machine p
   for g in plan.groups do

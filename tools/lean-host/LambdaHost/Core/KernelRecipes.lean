@@ -98,7 +98,7 @@ private def groupOf (m : Bootstrap.Model) (s : CSchema) (head mode : String)
     | "semi-derived" => "semi"
     | m => m
   let clauses := (← rules.mapM fun r => clause r (if recursive then some (literalSource m r) else none) (.q #[])) ++
-    (← folds.mapM fun a => clause a.jr none (foldData a))
+    (← folds.mapM fun a => do clause a.jr none (← foldData a))
   return ⟨head, kind, clauses, inputs⟩
 
 structure Plan where
