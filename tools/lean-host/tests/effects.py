@@ -625,7 +625,8 @@ class Effects(unittest.TestCase):
         instance = "ObjectTypeInstanceIsInstanceOfObjectType"
         result = self.call("assert", [[instance, "visitor-alone", "Visitor"]])
         self.assertEqual(result[0], "refused", result)
-        self.assertTrue(any("Visitor participates" in name for name, _ in result[1]), result)
+        self.assertEqual([name for name, _ in result[1]],
+                         ["For each Visitor, that Visitor is invited or some Parcel awaits that Visitor."], result)
         self.assertNotIn(instance, self.facts("visitor-alone"))
         # Either the unary or the second role of the binary suffices.
         for visitor, role in [
@@ -722,7 +723,8 @@ class Effects(unittest.TestCase):
             "For each Student and Subject, at most one Early Enrollment has that Student and has that Subject."], result)
         result = self.call("assert", final)
         self.assertEqual(result[0], "refused", result)
-        self.assertTrue(any("Final Enrollment participates" in name for name, _ in result[1]), result)
+        self.assertEqual([name for name, _ in result[1]],
+                         ["Each Final Enrollment has some alternate- Subject or has some Result."], result)
         result = self.call("assert", final + [["FinalEnrollmentHasResult", "final-1", "pass"]])
         self.assertEqual(result[0], "committed", result)
         self.assertEqual(self.facts("final-1")["FinalEnrollmentHasResult"], [["final-1", "pass"]])

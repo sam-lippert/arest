@@ -138,6 +138,21 @@ A value is compared with a literal by naming the literal. In a rule these say th
 * Order is large iff that Order has some Item Count that is at least 5.
 ```
 
+## In other words
+
+NORMA, Halpin and Curland say one constraint in more than one way. Each way that [metamodel/verbalization.md](../metamodel/verbalization.md) lists under this heading is read as the sentence it stands for, and a violation is still answered with the sentence you wrote. Some of them:
+
+| Said | Read as |
+| --- | --- |
+| `Country is independent (it may have instances that play no other roles).` | `Country is independent.` |
+| `It is impossible that any Tool was built in no Country.` | `Each Tool was built in some Country.` |
+| `Student passed Course only if Student enrolled in Course.` | `Student enrolled in Course if Student passed Course.` |
+| `For each Parcel, all or none of the following hold: that Parcel has some Weight; that Parcel has some Width.` | `For each Parcel, that Parcel has some Weight if and only if that Parcel has some Width.` |
+| `No Person authored and reviewed the same Book.` | `It is impossible that some Person authored some Book and that Person reviewed that Book.` |
+| `Task precedes Task is asymmetric, transitive.` | one sentence for each of the two |
+
+A sentence that is none of these and says no declaration is named by the compiler, and declares nothing.
+
 ## What is read but not checked
 
 - A frequency above one, such as `Each Order has at least 2 Order Line`, is checked only as `some`. An upper bound above one isn't checked.

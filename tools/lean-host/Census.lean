@@ -127,6 +127,7 @@ import LambdaHost.Core.Apart
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
 import LambdaHost.Core.Denied
+import LambdaHost.Core.Wording
 import LambdaHost.Core.Assumption
 import LambdaHost.Core.Audit
 import LambdaHost.Core.Bootstrap
@@ -146,14 +147,10 @@ open Verbalization
 
 namespace Census
 
-inductive Raw where
-  | w (s : String)
-  | p (c : Char)
-  | lit (s : String)
-  | ref (s : String)
-deriving Inhabited
+/-- An item of a sentence as it is written. -/
+abbrev Raw := Core.Wording.Item
 
-def punct : List Char := [',', ';', ':', '{', '}']
+def punct : List Char := [',', ';', ':', '{', '}', '“', '”']
 
 /-- The lexer and the sentence splitter agree on what may follow a closing quote. -/
 private def endsLiteralAfterQuote (d : Char) : Bool :=
@@ -174,13 +171,26 @@ def litEnd (acc : List Char) : List Char → List Char × List Char
 
 /-- A word's rest after the character prev, and what follows it: it ends at a space, an opening parenthesis, a quote or
 a punctuation mark, save a colon or an apostrophe between two letters, which stays in the word, as lambda's names keep a
-colon (`schema:Thing`) and a possessive its apostrophe (`a Customer's Order`). -/
+colon (`schema:Thing`) and a possessive its apostrophe (`a Customer's Order`). A period before a space ends the word
+too, where two sentences are read as one (joined). -/
 def wordEnd (prev : Char) : List Char → List Char × List Char
   | [] => ([], [])
   | d :: rest =>
     let inner := (d == ':' || d == '\'') && prev.isAlpha && match rest with | e :: _ => e.isAlpha | [] => false
-    if d.isWhitespace || d == '(' || ((d == '\'' || punct.contains d) && !inner) then ([], d :: rest)
+    let ends := d == '.' && (rest.head?.map Char.isWhitespace).getD false
+    if d.isWhitespace || d == '(' || ends || ((d == '\'' || punct.contains d) && !inner) then ([], d :: rest)
     else let (v, r) := wordEnd d rest; (d :: v, r)
+
+/-- A reference mode written against its object type with no dot, a unit (`Weight(kg:)`) or a value type (`Site(URL)`), and
+what follows it (Halpin 2001, section 3.4). -/
+def modeAgainst (w : List Char) : List Char → Option (String × List Char)
+  | '(' :: cs =>
+    let (m, rest) := cs.span (· != ')')
+    let name := if m.getLast? == some ':' then m.dropLast else m
+    if (w.head?.map Char.isUpper).getD false && !name.isEmpty && !rest.isEmpty &&
+        name.all fun c => c.isAlpha || "%#$€£°".toList.contains c
+    then some (String.ofList m, rest.drop 1) else none
+  | _ => none
 
 partial def rawLex : List Char → List Raw
   | [] => []
@@ -192,13 +202,15 @@ partial def rawLex : List Char → List Raw
     else if c == '(' && cs.head? == some '.' then
       let (v, rest) := cs.tail.span (· != ')')
       .ref (String.ofList v) :: rawLex (rest.drop 1)
-    else if punct.contains c then .p c :: rawLex cs
+    else if punct.contains c || (c == '.' && (cs.head?.map Char.isWhitespace).getD false) then .p c :: rawLex cs
     else
       let (v, rest) := wordEnd c cs
       let w := c :: v
       if w.getLast? == some '-' && w.any (· != '-') then
         .w (String.ofList w.dropLast) :: .w "-" :: rawLex rest
-      else .w (String.ofList w) :: rawLex rest
+      else match modeAgainst w rest with
+        | some (m, rest) => .w (String.ofList w) :: .ref m :: rawLex rest
+        | none => .w (String.ofList w) :: rawLex rest
 
 def low (s : String) : String := s.toLower
 
@@ -313,13 +325,15 @@ def saysIf (rs : List Raw) : Bool := rs.any fun
   | .w s => s.toLower == "if" || s.toLower == "iff"
   | _ => false
 
-/-- Whether the next raw item is a word a double quote opens. -/
+/-- Whether a double quote opens the next raw item. -/
 def opensQuote : List Raw → Bool
+  | .p '“' :: _ => true
   | .w t :: _ => t.toList.head? == some '"'
   | _ => false
 
-/-- The raw items with the double quote that opens the first word taken off it. -/
+/-- The raw items with the double quote that opens the first taken off. -/
 def unquote : List Raw → List Raw
+  | .p '“' :: rest => rest
   | .w t :: rest => if t.length ≤ 1 then rest else .w (String.ofList (t.toList.drop 1)) :: rest
   | rs => rs
 
@@ -337,11 +351,14 @@ def isNumeral (s : String) : Bool :=
 partial def toks (st : St) : List Raw → List Tok
   | [] => []
   | .lit s :: rest => .lit s :: toks { st with start := false, opened := false, clause := false } rest
-  | .ref s :: rest => .ref s :: toks { st with start := false, opened := false, clause := false } rest
+  | .ref s :: rest => .ref (if s.endsWith ":" then (s.dropEnd 1).toString else s) :: toks { st with start := false, opened := false, clause := false } rest
   | .p ',' :: rest => .kw .comma :: toks { st with start := false, opened := false, clause := false } rest
   | .p ';' :: rest => .kw .semi :: toks { st with start := false, opened := false, clause := false } rest
   | .p '{' :: rest => .kw .lbrace :: toks { st with start := false, opened := false, clause := false } rest
   | .p '}' :: rest => .kw .rbrace :: toks { st with start := false, opened := false, clause := false } rest
+  | .p '”' :: rest =>
+    if st.quoting then .kw .endQuote :: toks { st with start := false, opened := false, clause := false, quoting := false } rest
+    else toks st rest
   | .p _ :: rest => toks st rest
   | rs@(.w s :: rest) =>
     let st' := { st with start := false, opened := false, clause := false }
@@ -430,6 +447,9 @@ where
     | .kw .comma :: r, acc => split r (.kw .comma :: acc)
     | _, _ => none
 
+/-- A sentence's tokens. -/
+def tokens (raw : List Raw) : List Tok := modalFirst (toks { ruled := saysIf raw } raw)
+
 /-- The text with each HTML comment, <!-- to -->, taken out and a paragraph break left in its place. -/
 partial def stripComments (text : String) : String :=
   match text.splitOn "<!--" with
@@ -498,6 +518,19 @@ def derivedMark (t : String) : String :=
   else if t.endsWith ". +" then cut "+" ++ semiMark ++ "."
   else t
 
+/-- A derivation mark written against the word it opens, as NORMA writes it (`*Each Woman is …`), set apart from it. -/
+def markApart (t : String) : String :=
+  let m := t.toList.takeWhile fun c => c == '*' || c == '+'
+  let rest := t.toList.drop m.length
+  if ["*", "**", "+", "++"].contains (String.ofList m) && (rest.head?.map Char.isUpper).getD false && !rest.contains '*'
+  then String.ofList m ++ " " ++ String.ofList rest else t
+
+/-- The sentences so far with one more: `Context: …` and the sentence `In this context, …` after it are one. -/
+def joined (out : Array String) (s : String) : Array String :=
+  match out.back? with
+  | some c => if c.startsWith "Context:" && s.startsWith "In this context" then out.pop.push (c ++ ". " ++ s) else out.push s
+  | none => out.push s
+
 /-- The sentences of a markdown file: its prose outside code fences, headings, tables and comments, joined by
 paragraph and split where a period ends a sentence outside a quoted literal. -/
 def sentences (text0 : String) : List String := Id.run do
@@ -506,7 +539,7 @@ def sentences (text0 : String) : List String := Id.run do
   let mut cur := ""
   let mut fence := false
   for line in text.splitOn "\n" do
-    let t := derivedMark (trimS line)
+    let t := derivedMark (markApart (trimS line))
     if t.startsWith "```" then
       fence := !fence
       if cur != "" then paras := paras.push cur; cur := ""
@@ -538,14 +571,14 @@ def sentences (text0 : String) : List String := Id.run do
         else quoted := !prev.isAlphanum
       if c == '.' && !quoted && (i + 1 == arr.size || arr[i + 1]!.isWhitespace) then
         let sent := trimS (String.ofList s.reverse)
-        if !sent.isEmpty then out := out.push sent
+        if !sent.isEmpty then out := joined out sent
         s := []
       else
         s := c :: s
       prev := c
       i := i + 1
     let sent := trimS (String.ofList s.reverse)
-    if !sent.isEmpty then out := out.push sent
+    if !sent.isEmpty then out := joined out sent
   return out.toList
 
 #guard sentences "A 'x' has B 'The answer's rows. More text.'. C 'y' holds." ==
@@ -563,13 +596,15 @@ def sentences (text0 : String) : List String := Id.run do
 #guard litEnd [] "'.".toList == ([], ".".toList)
 #guard litEnd [] "the dealers' price'.".toList == ("the dealers".toList, " price'.".toList)
 
-/-- A sentence's derivation mark at its start ("*", "**", "+" or "++", or none, the empty string) and its raw
-items with its leading marks, those and a list item's, taken off. -/
-def body (s : String) : String × List Raw :=
+/-- Raw items without the marks they open with, a derivation mark's or a list item's, and the derivation mark ("*", "**",
+"+" or "++", or none, the empty string). -/
+def unmarked (r : List Raw) : String × List Raw :=
   let marks := ["*", "**", "++", "+", "-->", "-"]
-  let r := rawLex s.toList
   let m := r.takeWhile fun | .w t => marks.contains t | _ => false
   ((m.filterMap fun | .w t => if t != "-->" && t != "-" then some t else none | _ => none).headD "", r.drop m.length)
+
+/-- A sentence's derivation mark at its start and its raw items without it. -/
+def body (s : String) : String × List Raw := unmarked (rawLex s.toList)
 
 def kind : Obj → String
   | .entityType .. => "entity type"
@@ -868,13 +903,14 @@ def orKws (ts : List Tok) : List Tok := ts.map fun t => if t == .word "or" then 
 
 /-- A sentence the parser refuses, read as a disjunctive mandatory: the parser's object for it with each "or" read as
 the keyword between the clauses, under a modality or not, where every clause names a role of its noun in a reading res
-declares and says each other role with "some" (Core.disjRoles). A sentence whose "or" is inside one declared reading is
-not read so: `Each Light is on or off`, where `Light is on or off` is the reading declared. -/
+declares and says each other role with "some" (Core.disjRoles), or which subtype of its noun it is. A sentence whose "or" is
+inside one declared reading is not read so: `Each Light is on or off`, where `Light is on or off` is the reading declared. -/
 def disjunctiveIn (S : Segmenter) (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat)))
     (ts : List Tok) : Option Obj :=
   if ts.contains (.word "or") then
-    (Verbalization.parse S (orKws ts)).filter fun
+    ((Verbalization.parse S (orKws ts)).map Core.Wording.plain).filter fun
       | .disj e x as | .deontic _ (.disj e x as) => (Core.disjRoles res e x as).isSome
+      | .choice .. | .deontic _ (.choice ..) => true
       | _ => false
   else none
 
@@ -910,6 +946,11 @@ def bump (m : Std.HashMap String (Nat × String)) (k ex : String) : Std.HashMap 
   | some (n, e) => m.insert k (n + 1, e)
   | none => m.insert k (1, ex)
 
+def unbump (m : Std.HashMap String (Nat × String)) (k : String) : Std.HashMap String (Nat × String) :=
+  match m.get? k with
+  | some (n + 2, e) => m.insert k (n + 1, e)
+  | _ => m.erase k
+
 /-- Each constraint of the schema in the order a refusal lists its violations (uniqueness, mandatory, the rules that
 must derive nothing, external uniqueness), named by its kind and the fact types it reads, so that a refusal says which
 constraint each violation breaks. -/
@@ -924,17 +965,24 @@ def cnames (S : Core.CSchema) : List String :=
 def bareOf (r : Verbalization.BReading) : Verbalization.BReading :=
   { r with mids := r.mids.map fun m => (m.1 ++ m.2.1, [], m.2.2) }
 
+/-- The words of a reading besides its players', which a reading of subtypes of them says too. -/
+def predicateOf (r : Verbalization.BReading) : String :=
+  "\t".intercalate (((r.mids.map fun m => " ".intercalate m.1 ++ "-" ++ " ".intercalate m.2.1)) ++ [" ".intercalate r.tail])
+
 /-- The declared readings that bind a clause's adjectives, and the subtype pairs. -/
 structure Binding where
   ds : List Verbalization.BReading
   sp : List (Words × Words)
   /-- the declared readings, to look one up -/
   known : Std.HashSet Verbalization.BReading
+  /-- those of each predicate -/
+  predicates : Std.HashMap String (List Verbalization.BReading)
   /-- those with a bound adjective, each as it is said bare beside it -/
   bound : List (Verbalization.BReading × Verbalization.BReading)
 
 def Binding.of (ds : List Verbalization.BReading) (sp : List (Words × Words)) : Binding :=
   { ds, sp, known := Std.HashSet.ofList ds
+    predicates := ds.foldl (fun m d => m.insert (predicateOf d) (d :: m.getD (predicateOf d) [])) {}
     bound := (ds.filter fun d => d.mids.any (!·.2.1.isEmpty)).map fun d => (bareOf d, d) }
 
 /-- A clause's reading where no fact type declares it but it says a declared reading's bound adjectives bare: the
@@ -969,12 +1017,204 @@ def Binding.clauses (b : Binding) : Verbalization.Obj → Verbalization.Obj
 
 /-- Whether a sentence declares a reading, of its own nouns or of supertypes of them. -/
 def Binding.declares (b : Binding) (r : Verbalization.BReading) : Bool :=
-  b.known.contains r || b.ds.any (Core.specializesReading b.sp r)
+  b.known.contains r || (b.predicates.getD (predicateOf r) []).any (Core.specializesReading b.sp r)
 
 /-- A sentence with its clauses read by Binding.clauses, and each that says "not" of a declared fact type as the denial
 it is (Core.Denied.denials). -/
 def Binding.read (b : Binding) (o : Verbalization.Obj) : Verbalization.Obj :=
   Core.Denied.denials b.declares (b.clauses o)
+
+/-- Whether a sentence constrains or derives, and neither declares nor states anything. -/
+def claims (o : Verbalization.Obj) : Bool :=
+  match (Core.underModal o).2 with
+  | .fact .. | .factType .. | .readings .. | .entityType .. | .valueType .. | .possible .. | .objectifies .. => false
+  | _ => true
+
+/-- Whether a clause says a declared fact type, or denies one, or says what an instance is, what identifies it or how two
+values compare. Where a rule says "some" and "that", a value compared is one of those it says so, or by its number. -/
+def Binding.clause (b : Binding) (a : Verbalization.Atom) (bound : Bool := true) : Bool :=
+  let r := b.bare a.r
+  b.declares r || (Core.Denied.affirm b.declares 0 { a with r }).isSome || (Core.Join.subAtomIn b.sp a).isSome ||
+    (Core.Join.cmpAtomIn b.sp (fun _ => none) a).isSome &&
+      (!bound || a.ts.all fun t => t.q != .bare || t.sub.isSome || t.val.isSome)
+
+/-- Whether a sentence constrains or derives by declared fact types alone. -/
+def Binding.says (b : Binding) (o : Verbalization.Obj) : Bool :=
+  claims o && match (Core.underModal o).2 with
+  | .rule _ c as => b.clause (Core.bareAtom c) false && as.all fun a => b.clause (Core.bareAtom a.2) false
+  | .ring _ r | .combination _ r => b.declares r
+  | .forEach _ _ a => match Core.splitAnd a.r with
+    | some rs => b.clause a || rs.all fun r => b.declares (b.bare r.1)
+    | none => b.clause a
+  | .choice _ x cs => cs.all fun c => b.declares ⟨x, [], c⟩ || (Core.subtypeSaid b.sp x c).isSome
+  | .impossible _ as => as.all fun a => b.clause a && a.ts.all fun t => t.q != .moreThanOne && t.q != .theSame
+  | o => (Core.sentenceAtoms o).all b.clause
+
+/-! ### In other words -/
+
+/-- Whether a fact type's sentence is written as a declaration: with no parenthesis, quotation mark or colon, which no
+reading says. -/
+def plainly (raw : List Raw) : Bool := raw.all fun
+  | .p _ => false
+  | .w s => !s.contains '(' && !s.contains ')'
+  | _ => true
+
+/-- What the sentences say of each Verbalization Pattern by a predicate, with the pattern. -/
+def patternTexts (raws : List (List Raw)) (pred : List String) : List (String × String) := raws.filterMap fun
+  | .w "Verbalization" :: .w "Pattern" :: .lit p :: rest => match saysWords pred rest with
+    | some [.lit v] => some (p, v)
+    | _ => none
+  | _ => none
+
+/-- Items in runs, each of capitalized words or of others: an object type's name, or a predicate's words. -/
+def runs : List Raw → List (Bool × List Raw)
+  | [] => []
+  | i :: is =>
+    let up := match i with | .w s => (s.toList.head?.map Char.isUpper).getD false | _ => false
+    match runs is with
+    | (b, js) :: rest => if b == up then (b, i :: js) :: rest else (up, [i]) :: (b, js) :: rest
+    | [] => [(up, [i])]
+
+/-- A fact type's sentence with a reading after a slash that says words before its first object type (`Person was born in
+Country / the birth of Person occurred in Country`): the sentence without that reading, and the forms of a clause said in
+it, each read as the first reading says it. What stands for each object type in the one stands for it in the other. -/
+def frontReadings (raw : List Raw) : List Raw × List Core.Wording.Reads :=
+  let marks := raw.reverse.takeWhile fun | .w s => ["*", "**", "+", "++"].contains s | _ => false
+  let slash : Raw := .w "/"
+  let readings := ((raw.take (raw.length - marks.length)).splitBy fun a b => a != slash && b != slash).filter (· != [slash])
+  match readings with
+  | first :: others =>
+    let front := fun (r : List Raw) => (runs r).length > 1 && ((runs r).head?.map (!·.1)).getD false
+    let parts := fun (r : List Raw) => (runs r).flatMap fun (up, is) =>
+      if up then [Core.Wording.Part.any (String.intercalate " " (is.map fun | .w s => s | _ => ""))] else is.map .said
+    let rows := (others.filter front).flatMap fun r =>
+      [{ form := parts r, as := [parts first] }, { form := .any "" :: parts r, as := [.any "" :: parts first] }]
+    if rows.isEmpty then (raw, [])
+    else ([slash].intercalate (first :: others.filter (!front ·)) ++ marks.reverse, rows)
+  | [] => (raw, [])
+/-- The forms a sentence may be said in besides the one it is read as, which the metamodel says of its Verbalization
+Patterns: those of declarations, which are read before any noun is known, and the others. -/
+structure Wordings where
+  declaring : List Core.Wording.Reads := []
+  others : List Core.Wording.Reads := []
+
+def Wordings.of (raws : List (List Raw)) : Wordings :=
+  let forms := patternTexts raws ["has", "Pattern", "Form"]
+  let families := patternTexts raws ["is", "in", "Pattern", "Family"]
+  let rows := (patternTexts raws ["is", "read", "as", "Pattern", "Form"]).flatMap fun (p, as) =>
+    ((forms.lookup p).toList.flatMap sentences).map fun form =>
+      (["declaration", "subtyping"].contains ((families.lookup p).getD ""),
+        ({ form := (body form).2.map Core.Wording.partOf
+           as := (sentences as).map fun s => (rawLex s.toList).map Core.Wording.partOf } : Core.Wording.Reads))
+  { declaring := (rows.filter (·.1)).map (·.2), others := (rows.filter (!·.1)).map (·.2) }
+
+/-- A declaration said in other words, as those it is read as, each under the sentence's own derivation mark or else the
+one that form is said with. No noun is known yet, so capitalized words name one. -/
+def Wordings.declaration (w : Wordings) (m : String) (raw : List Raw) : List (String × List Raw) :=
+  match Core.Wording.asRead (·.all fun s => (s.toList.head?.map Char.isUpper).getD false) w.declaring
+      (fun r => some [r]) raw with
+  | some rs => rs.map fun r => let (n, r) := unmarked r; (if m == "" then n else m, r)
+  | none => [(m, raw)]
+
+/-- The sentences' tokens, each declaration in other words as those it is read as, with the forms a sentence may be said
+in besides, those of the sentences' own readings first (frontReadings). -/
+def Wordings.read (raws : List (String × String × List Raw)) : Wordings × Array (String × String × List Tok) :=
+  let w := Wordings.of (raws.map (·.2.2))
+  let fronts := raws.map fun (s, m, raw) => (s, m, frontReadings raw)
+  ({ w with others := (fronts.flatMap (·.2.2.2)) ++ w.others },
+    (fronts.flatMap fun (s, m, raw, _) => (w.declaration m raw).map fun (m, raw) => (s, m, tokens raw)).toArray)
+
+/-- The reference modes said with a colon, by a unit (`Weight(kg:)`), as the metamodel says that they are. -/
+def unitModes (raws : List (String × String × List Raw)) (objs : Array Obj) : Array (String × Obj) :=
+  let kind : Verbalization.BReading := ⟨["Reference", "Mode"], [(["is", "of"], [], ["Reference", "Mode", "Type"])], []⟩
+  if !(Core.declared objs.toList).contains kind then #[] else
+  (raws.filterMap fun (s, _, raw) => raw.findSome? fun
+    | .ref m => if m.endsWith ":" then some (s, Obj.fact kind [(m.dropEnd 1).toString, "unit-based"]) else none
+    | _ => none).toArray.filter fun (_, o) => !objs.contains o
+
+/-- How a sentence is read by the declarations there are: with a resolver of their readings, the binding of their
+adjectives, and the forms sentences are said in besides. -/
+structure Phrasing where
+  S : Segmenter
+  b : Binding
+  res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))
+  rows : List Core.Wording.Reads
+
+def Phrasing.of (S : Segmenter) (rows : List Core.Wording.Reads) (objs : List Obj) : Phrasing :=
+  { S, rows, res := Core.resolveIn (Core.namedOf objs) (Core.altsOf objs)
+    b := Binding.of (Core.declared objs ++ (Core.altsOf objs).map (·.2)) (Core.subtypePairs objs) }
+
+/-- Whether a fact type's sentence may say something else: it is written as no declaration is, or says the words of a
+form. -/
+def Phrasing.doubts (rows : List Core.Wording.Reads) (raw : List Raw) : Obj → Bool
+  | .factType .. | .readings .. => !plainly raw || rows.any fun w => Core.Wording.mayFit w.form raw
+  | _ => false
+
+/-- A sentence as one of the passes reads it, where it constrains or derives by declared fact types alone. -/
+def Phrasing.passes (p : Phrasing) (raw : List Raw) : Option Obj :=
+  let ts := tokens raw
+  ((parseSentence p.S ts).map Core.Wording.plain).filter p.b.says |>.orElse fun _ =>
+  (Core.Apart.relatively (Core.withLiterals p.S) ts).filter p.b.says |>.orElse fun _ =>
+  (Core.restrictedIn p.S (Core.Denied.resolved p.res) ts).filter p.b.says |>.orElse fun _ =>
+  (Core.Apart.relatively (Verbalization.relative p.S) ts).filter p.b.says |>.orElse fun _ =>
+  (Core.DesignReadings.qualifiedRule p.S (fun r => (p.res r).isSome) ts).filter p.b.says |>.orElse fun _ =>
+  (disjunctiveIn p.S p.res ts).filter p.b.says
+
+/-- What a sentence says: as one of the passes reads it, or else as the forms its words are read as, which may be said in
+other words themselves, up to a depth. -/
+def Phrasing.read (p : Phrasing) : Nat → List Raw → Option (List Obj)
+  | 0, raw => (p.passes raw).map ([·])
+  | n + 1, raw => ((p.passes raw).map ([·])).orElse fun _ =>
+    Core.Wording.readAs p.S.nounOK p.rows (p.read n) raw
+
+/-- How often what a sentence is read as is read as another in turn: as often as a list of clauses has clauses. -/
+def wordingDepth : Nat := 8
+
+/-- The sentences read and what they say, without some of them. What another sentence says too stays. -/
+def without (gone said : Array (String × Obj)) (objs : Array Obj) : Array (String × Obj) × Array Obj :=
+  if gone.isEmpty then (said, objs) else
+  let said := said.filter (!gone.contains ·)
+  (said, objs.filter fun o => !gone.any (·.2 == o) || said.any (·.2 == o))
+
+/-- What reading sentences in other words changes: the sentences read so, each with its derivation mark and what it says,
+those that no longer say what they were read as, and those nothing reads. -/
+structure Reworded where
+  read : Array (String × String × List Obj) := #[]
+  withdrawn : Array (String × Obj) := #[]
+  unread : Array (String × String × List Tok) := #[]
+
+/-- The fact types' sentences that are written as no declaration is, or that say the words of a form, read as constraints
+in other words by the other declarations. One read so declares nothing, nor does one written as no declaration is. -/
+def reworded (S : Segmenter) (w : Wordings) (said : Array (String × Obj)) (objs : Array Obj) : Reworded := Id.run do
+  let doubted := said.filter fun (s, o) =>
+    let (m, raw) := body (semiBase s)
+    Phrasing.doubts w.others raw o && w.declaration m raw == [(m, raw)]
+  if doubted.isEmpty then return {}
+  let p := Phrasing.of S w.others (objs.toList.filter fun o => !doubted.any (·.2 == o))
+  let mut out : Reworded := {}
+  for (s, o) in doubted do
+    let (m, raw) := body (semiBase s)
+    match p.read wordingDepth raw with
+    | some os => out := { out with read := out.read.push (s, m, os), withdrawn := out.withdrawn.push (s, o) }
+    | none => unless plainly raw do
+      out := { out with unread := out.unread.push (s, m, tokens raw), withdrawn := out.withdrawn.push (s, o) }
+  return out
+
+/-- The constraints and rules that say a fact type no sentence declares, and the sentences nothing has read, read in other
+words where they say declared ones. -/
+def Phrasing.again (p : Phrasing) (said : Array (String × Obj)) (unread : Array (String × String × List Tok)) :
+    Reworded := Id.run do
+  let mut out : Reworded := {}
+  for (s, o) in said do
+    if claims o && !p.b.says o then
+      let (m, raw) := body (semiBase s)
+      if let some os := p.read wordingDepth raw then
+        out := { out with read := out.read.push (s, m, os), withdrawn := out.withdrawn.push (s, o) }
+  for (s, m, ts) in unread do
+    match p.read wordingDepth (body (semiBase s)).2 with
+    | some os => out := { out with read := out.read.push (s, m, os) }
+    | none => out := { out with unread := out.unread.push (s, m, ts) }
+  return out
 
 /-- The sentences that say a fact no declared fact type takes. -/
 def unplaced (said : Array (String × Obj)) (unread : List Obj) : Array (String × String) :=
@@ -1300,7 +1540,7 @@ def printReading (ts : List Tok) : Except String String := do
     | _ => throw s!"unhandled token {repr t}"
   let sentence := ((" ".intercalate words.toList).replace " ," ",").replace " - " "- "
   let raw := rawLex sentence.toList
-  let back := modalFirst (toks { ruled := saysIf raw } raw)
+  let back := tokens raw
   if back != ts then throw s!"lexer did not recover the sentence {sentence}"
   return sentence ++ "."
 
@@ -1348,7 +1588,7 @@ def viewLaws : IO UInt32 := do
 
 def proofTokens (s : String) : List Tok :=
   let raw := rawLex s.toList
-  modalFirst (toks { ruled := saysIf raw } raw)
+  tokens raw
 
 /-- One elementary sentence per line. Punctuation in a quoted literal
 is data, so only the word tokens can bind an adjective. -/
@@ -1820,7 +2060,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       files := files ++ ((← packageFiles a (← metamodelDir)).map System.FilePath.mk).toArray
       if ← (System.FilePath.mk a / ".env").pathExists then envFile := some (normPath (a ++ "/.env"))
     else files := files ++ (← mdFiles a)
-  let mut sents : Array (String × String × List Tok) := #[]
+  let mut raws : Array (String × String × List Raw) := #[]
   -- each sentence's Domain: that of the first file it is said in, the Domain its first `Domain 'X' has Description` or
   -- `has Access` sentence names
   let mut fileDom : Std.HashMap String String := {}
@@ -1835,7 +2075,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       let (m, raw) := body (semiBase s)
       if inApp then appSentences := appSentences.insert s
       else coreSentences := coreSentences.insert s
-      sents := sents.push (s, m, modalFirst (toks { ruled := saysIf raw } raw))
+      raws := raws.push (s, m, raw)
       if let some d := d? then
         if !fileDom.contains s then fileDom := fileDom.insert s d
   -- the package's .env: its sentences read with every value masked (maskEnv), and its bytes kept to unmask each value
@@ -1847,10 +2087,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let ss := sentences masked
     for s in ss do
       let (m, raw) := body (semiBase s)
-      sents := sents.push (s, m, modalFirst (toks { ruled := saysIf raw } raw))
+      raws := raws.push (s, m, raw)
     envBytes := text.toUTF8
     IO.println (s!"env: {ss.length} sentences of the package's .env read with their values masked, {skipped} " ++
       "lines that are not sentences left unread")
+  let (wordings, worded) := Wordings.read raws.toList
+  let mut sents := worded
   let vocab : List Words :=
     (sents.toList.flatMap fun (_, m, ts) => nouns ts ++ definedNouns m ts).filter (!·.isEmpty) |>.eraseDups
   let (read, disjoint) ← knownFalse vocab sents
@@ -1877,7 +2119,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   for (s, m, ts) in sents do
     -- a sentence the parser refuses whose clauses compare a noun with a literal is read with each in full
     -- (Core.withLiterals)
-    let asSaid := (parseSentence S ts).filter (!oneRole ·)
+    let asSaid := ((parseSentence S ts).map Core.Wording.plain).filter (!oneRole ·)
     let inFull := if asSaid.isSome then none else Core.Apart.relatively (Core.withLiterals S) ts
     if inFull.isSome then
       nLiterals := nLiterals + 1
@@ -1900,6 +2142,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   said := said ++ defs.rules
   objs := objs ++ defs.objs
   refused := refused ++ defs.refused
+  let units := unitModes raws.toList objs
+  said := said ++ units
+  objs := objs ++ units.map (·.2)
   -- a restricted constraint (`Each A that P Q`) is read where the readings the corpus declares end its restriction, a
   -- rule or facts said together whose clauses say a relative "that" with each relative clause a fact of its own
   -- (Verbalization.relative), and a mandatory on one role or a disjunctive mandatory where they name each clause's role
@@ -1916,7 +2161,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         throw (IO.userError s!"independence requires a declared primitive object type: {name}")
   let ordinary := Verbalization.withoutIndependence objs.toList
   objs := (ordinary ++ ((marked.map Verbalization.independentFact).filter (!ordinary.contains ·))).toArray
-  let res0 := Core.resolveIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
+  -- a fact type's sentence may be a constraint in other words (reworded)
+  let first := reworded S wordings said objs
+  (said, objs) := without first.withdrawn said objs
+  let phrased := Phrasing.of S wordings.others objs.toList
+  let res0 := phrased.res
+  let mut remaining := first.unread
   let mut nRestricted := 0
   let mut nRelative := 0
   mark "declarations"
@@ -1943,14 +2193,26 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
         if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
       | none =>
-        match (oneRoleIn S res0 ts).orElse fun _ => disjunctiveIn S res0 ts with
+        match (oneRoleIn S res0 ts).orElse fun _ => (disjunctiveIn S res0 ts).filter phrased.b.says with
         | some o => ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
-        | none =>
-          bad := bump bad (shape ts (m != "")) s
-          unparsed := unparsed.push s
-          if audit then IO.println s!"REFUSED\t{s}"
-          if dump == some (shape ts (m != "")) || dump == some "all" then dumped := dumped.push s
+        | none => remaining := remaining.push (s, m, ts)
   mark "sentences read again"
+  -- and so may one that says a fact type no sentence declares, and one nothing has read (Phrasing.again)
+  let last := phrased.again said remaining
+  (said, objs) := without last.withdrawn said objs
+  for (_, o) in first.withdrawn ++ last.withdrawn do ok := unbump ok (kind o)
+  for (s, m, ts) in last.unread do
+    bad := bump bad (shape ts (m != "")) s
+    unparsed := unparsed.push s
+    if audit then IO.println s!"REFUSED\t{s}"
+    if dump == some (shape ts (m != "")) || dump == some "all" then dumped := dumped.push s
+  for (s, m, os) in first.read ++ last.read do
+    if dump == some "words" then dumped := dumped.push s!"{s}\t{os.map fun o => Core.Join.sentenceText (verbalize o)}"
+    for o in os do
+      ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o)
+      if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
+      if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
+  mark "sentences read in other words"
   -- each "some" introduces an instance of its own (Core.Apart)
   objs := objs.map Core.Apart.apart
   said := said.map fun x => (x.1, Core.Apart.apart x.2)
@@ -2018,9 +2280,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       match faults.lookup (inFull o) with
       | none => kept := kept.push (s, o)
       | some why =>
-        ok := match ok.get? (kind o) with
-          | some (n + 2, e) => ok.insert (kind o) (n + 1, e)
-          | _ => ok.erase (kind o)
+        ok := unbump ok (kind o)
         bad := bump bad why s
         idle := idle.push s
         if audit then IO.println s!"REFUSED\t{s}\t{why}"
@@ -2072,7 +2332,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let jr := Core.Join.jruleOfIn sp vals' res
   let pl := Core.playedIn (Core.roleTable nm objs.toList)
   let pa := Core.playedAllIn (Core.roleTableAll sp nm objs.toList)
-  let dsch := Core.deonticOfIn nm as sh pl pa jr objs.toList
+  let dsch := Core.Bootstrap.withDuties objs.toList sh (Core.deonticOfIn nm as sh pl pa jr objs.toList)
   -- what the compile before said, whose declarations keep their ordinals (Core.Bootstrap.placed)
   let before : Option Lean.Json ← do
     let some path ← IO.getEnv "CENSUS_BEFORE" | pure none
@@ -2586,18 +2846,21 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         i := i + 1
       return out.toList
     if timed then stamp "speech" rd.length
-    let judged := said.toList.filterMap fun (s, o) =>
-      let inn := Core.obliged o
-      if !inn.isEmpty && inn.all (fun x => let d := oneOb x
-          d.ucs.isEmpty && d.mcs.isEmpty && d.tests.isEmpty && d.xucs.isEmpty) then some s else none
+    -- what each obligation gives of the constraints that warn, with its tests over typed instances: one that gives
+    -- none is for a judgment
+    let owed := said.toList.flatMap fun (s, o) => (Core.obliged o).map (s, ·)
+    let owing := (owed.map Prod.fst).zip (Core.Bootstrap.withFiled objs.toList (dsch, sh)
+      (owed.map fun (_, x) => (x, oneOb x)))
+    let judged := owing.filterMap fun (s, d) => if Core.Contribution.gives d then none else some s
     let named := nounsSaid (Std.HashSet.ofList nouns) (nouns.foldl (fun m n => max m n.length) 0)
     let ob := judged.flatMap fun s => (named s).map (·, s)
     -- what each sentence gives of the constraints that refuse a write, and of those that warn, for a violation to be
     -- answered with the sentence
     let told := fun (s : String) => String.ofList (s.toList.dropWhile fun c => c == '*' || c == '+' || c == ' ') ++ "."
     let refusing := (Core.Bootstrap.withFiled objs.toList (parsed, sh) ((claimed.map Prod.snd).zip given)).zip
-      (claimed.map fun (s, _) => told s)
-    let warning := (said.toList.flatMap fun (s, o) => (Core.obliged o).map fun x => (oneOb x, told s)) ++ refusing
+      (claimed.map fun (s, _) => told s) ++ (Core.Bootstrap.withImplied objs.toList (parsed, sh)).map fun (c, o) =>
+        (c, Core.Join.sentenceText (Verbalization.verbalize o))
+    let warning := owing.map (fun (s, d) => (d, told s)) ++ refusing
     let ns := Core.Serve.tnames sch playerOf refusing
     let says : Core.Serve.Says :=
       { rd := rd, D := dsch, dns := Core.Serve.tnames dsch playerOf warning "deontic ", ob := ob }

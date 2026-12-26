@@ -49,6 +49,8 @@ Verbalization Pattern has Pattern Example.
   Each Verbalization Pattern has at most one Pattern Example.
 Verbalization Pattern has Pattern Note.
   Each Verbalization Pattern has at most one Pattern Note.
+Verbalization Pattern is read as Pattern Form.
+  Each Verbalization Pattern is read as at most one Pattern Form.
 
 ### Snippets
 
@@ -1596,6 +1598,189 @@ Pattern Step 'constraint-text.1' is of Pattern Construct 'ConstraintText'.
 Verbalization Pattern 'state-machine' is in Pattern Family 'state machine'.
 Verbalization Pattern 'state-machine' has Pattern Form 'Transition t is triggered by Event Type f.'.
 Verbalization Pattern 'state-machine' has Pattern Note 'a machine is five kinds of population sentence over the names in single quotes: State Machine Definition m is for Object Type a; Status s is initial in State Machine Definition m; Transition t is from Status s; Transition t is to Status s2; Transition t is triggered by Event Type f'.
+
+## In other words
+
+<!-- NORMA says one constraint in more than one way, and so do Halpin and
+     Curland. A pattern of this section is such a way, and names the form it
+     is read as: the words that stand for a letter in the one stand for it in
+     the other. A to D stand for object types, with a number for the variable
+     where a sentence says two of one type, R, S and T for the words of a
+     predicate, X for a predicate and all that follows it, and P, Q, U, V and
+     W for any words, U for a list of clauses besides. A form says what
+     nothing breaks. The same sentence as an obligation says `it is obligatory
+     that` before it, or `it is forbidden that` where the form says `it is
+     impossible that`. -->
+
+Verbalization Pattern 'independence-in-full' is in Pattern Family 'declaration'.
+Verbalization Pattern 'independence-in-full' has Pattern Form 'A is independent (it may have instances that play no other roles).'.
+Verbalization Pattern 'independence-in-full' is read as Pattern Form 'A is independent.'.
+Verbalization Pattern 'independence-in-full' has Pattern Example 'Country is independent (it may have instances that play no other roles).'.
+
+Verbalization Pattern 'subtyping-instance' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtyping-instance' has Pattern Form 'Each A is an instance of B.'.
+Verbalization Pattern 'subtyping-instance' is read as Pattern Form 'A is a subtype of B.'.
+Verbalization Pattern 'subtyping-instance' has Pattern Example 'Each Professor is an instance of Academic.'.
+
+Verbalization Pattern 'subtyping-both' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtyping-both' has Pattern Form 'Each A is both a B and a C.'.
+Verbalization Pattern 'subtyping-both' is read as Pattern Form 'A is a subtype of B. A is a subtype of C.'.
+Verbalization Pattern 'subtyping-both' has Pattern Example 'Each TeachingProf is both a Teacher and a Professor.'.
+
+Verbalization Pattern 'subtype-definition' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition' has Pattern Form '* Each A is by definition some B that P.'.
+Verbalization Pattern 'subtype-definition' is read as Pattern Form '* Each A is a B that P.'.
+Verbalization Pattern 'subtype-definition' has Pattern Example '* Each Teacher is by definition some Academic that teaches some Subject.'.
+
+Verbalization Pattern 'subtype-definition-personal' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition-personal' has Pattern Form '* Each A is by definition some B who P.'.
+Verbalization Pattern 'subtype-definition-personal' is read as Pattern Form '* Each A is a B that P.'.
+Verbalization Pattern 'subtype-definition-personal' has Pattern Example '* Each Teacher is by definition some Academic who teaches some Subject.'.
+
+Verbalization Pattern 'subtype-definition-semi' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition-semi' has Pattern Form '+ Each derived A is by definition some B that P.'.
+Verbalization Pattern 'subtype-definition-semi' is read as Pattern Form '+ Each A is a B that P.'.
+Verbalization Pattern 'subtype-definition-semi' has Pattern Example '+ Each derived Grandparent is by definition some Person that is a parent of some Parent.'.
+
+Verbalization Pattern 'necessity' is in Pattern Family 'deontic'.
+Verbalization Pattern 'necessity' has Pattern Form 'It is necessary that P.'.
+Verbalization Pattern 'necessity' is read as Pattern Form 'P.'.
+Verbalization Pattern 'necessity' has Pattern Example 'It is necessary that each Person was born in some Country.'.
+
+Verbalization Pattern 'personal-pronoun' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'personal-pronoun' has Pattern Form 'V A who X.'.
+Verbalization Pattern 'personal-pronoun' is read as Pattern Form 'V A that X.'.
+Verbalization Pattern 'personal-pronoun' has Pattern Example 'Each Person who smokes is cancer prone.'.
+
+Verbalization Pattern 'uniqueness-combination' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-combination' has Pattern Form 'Each V combination is unique in the population of W.'.
+Verbalization Pattern 'uniqueness-combination' is read as Pattern Form 'Each V combination occurs at most once in the population of W.'.
+Verbalization Pattern 'uniqueness-combination' has Pattern Example 'Each Hour, Activity combination is unique in the population of Room at Hour is booked for Activity.'.
+
+Verbalization Pattern 'uniqueness-combination-negative' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-combination-negative' has Pattern Form 'It is impossible that the same V combination occurs more than once in the population of W.'.
+Verbalization Pattern 'uniqueness-combination-negative' is read as Pattern Form 'Each V combination occurs at most once in the population of W.'.
+Verbalization Pattern 'uniqueness-combination-negative' has Pattern Example 'It is impossible that the same Person, Country combination occurs more than once in the population of Person visited Country.'.
+
+Verbalization Pattern 'uniqueness-combination-same' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-combination-same' has Pattern Form 'It is impossible that the same V combination occurs more than once in the same population of W.'.
+Verbalization Pattern 'uniqueness-combination-same' is read as Pattern Form 'Each V combination occurs at most once in the population of W.'.
+Verbalization Pattern 'uniqueness-combination-same' has Pattern Example 'It is impossible that the same Person, Country combination occurs more than once in the same population of Person visited Country.'.
+
+Verbalization Pattern 'uniqueness-external-lead' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-external-lead' has Pattern Form 'Context: A R B; A S C. In this context, each B, C combination is associated with at most one A.'.
+Verbalization Pattern 'uniqueness-external-lead' is read as Pattern Form 'For each B and C, at most one A R that B and S that C.'.
+Verbalization Pattern 'uniqueness-external-lead' has Pattern Example 'Context: Seat is in Row; Seat has Letter. In this context, each Row, Letter combination is associated with at most one Seat.'.
+
+Verbalization Pattern 'uniqueness-external-second' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-external-second' has Pattern Form 'Context: B R A; A S C. In this context, each B, C combination is associated with at most one A.'.
+Verbalization Pattern 'uniqueness-external-second' is read as Pattern Form 'For each C and B, at most one A S that C and that B R that A.'.
+Verbalization Pattern 'uniqueness-external-second' has Pattern Example 'Context: Row contains Seat; Seat has Letter. In this context, each Row, Letter combination is associated with at most one Seat.'.
+
+Verbalization Pattern 'uniqueness-external-three' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-external-three' has Pattern Form 'Context: A R B; A S C; A T D. In this context, each B, C, D combination is associated with at most one A.'.
+Verbalization Pattern 'uniqueness-external-three' is read as Pattern Form 'For each B, C and D, at most one A R that B and S that C and T that D.'.
+Verbalization Pattern 'uniqueness-external-three' has Pattern Example 'Context: Seat is in Row; Seat has Letter; Seat is of Plane. In this context, each Row, Letter, Plane combination is associated with at most one Seat.'.
+
+Verbalization Pattern 'mandatory-negative' is in Pattern Family 'mandatory'.
+Verbalization Pattern 'mandatory-negative' has Pattern Form 'It is impossible that any A V no W.'.
+Verbalization Pattern 'mandatory-negative' is read as Pattern Form 'Each A V some W.'.
+Verbalization Pattern 'mandatory-negative' has Pattern Example 'It is impossible that any Tool was built in no Country.'.
+
+Verbalization Pattern 'mandatory-none' is in Pattern Family 'mandatory'.
+Verbalization Pattern 'mandatory-none' has Pattern Form 'For each V, it is impossible that no W.'.
+Verbalization Pattern 'mandatory-none' is read as Pattern Form 'For each V, some W.'.
+Verbalization Pattern 'mandatory-none' has Pattern Example 'For each Course, it is impossible that no Student enrolled in that Course.'.
+
+Verbalization Pattern 'mandatory-participates' is in Pattern Family 'mandatory'.
+Verbalization Pattern 'mandatory-participates' has Pattern Form 'It is impossible that some A participates in none of the following: U.'.
+Verbalization Pattern 'mandatory-participates' is read as Pattern Form 'For each A, at least one of the following holds: U.'.
+Verbalization Pattern 'mandatory-participates' has Pattern Example 'It is impossible that some Account participates in none of the following: that Account is open; that Account is closed.'.
+
+Verbalization Pattern 'impossible-for-each' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'impossible-for-each' has Pattern Form 'For each V, it is impossible that W.'.
+Verbalization Pattern 'impossible-for-each' is read as Pattern Form 'It is impossible that W.'.
+Verbalization Pattern 'impossible-for-each' has Pattern Example 'For each Order, it is impossible that that Order was placed on more than one Date.'.
+
+Verbalization Pattern 'uniqueness-for-each-numbered' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-for-each-numbered' has Pattern Form 'For each A1, at most one A2 R that A1.'.
+Verbalization Pattern 'uniqueness-for-each-numbered' is read as Pattern Form 'For each A, at most one A R that A.'.
+Verbalization Pattern 'uniqueness-for-each-numbered' has Pattern Example 'For each Person1, at most one Person2 is a husband of that Person1.'.
+
+Verbalization Pattern 'mandatory-for-each-numbered' is in Pattern Family 'mandatory'.
+Verbalization Pattern 'mandatory-for-each-numbered' has Pattern Form 'For each A1, some A2 R that A1.'.
+Verbalization Pattern 'mandatory-for-each-numbered' is read as Pattern Form 'For each A, some A R that A.'.
+Verbalization Pattern 'mandatory-for-each-numbered' has Pattern Example 'For each Person1, some Person2 is a parent of that Person1.'.
+
+Verbalization Pattern 'subset-only-if' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'subset-only-if' has Pattern Form 'P only if Q.'.
+Verbalization Pattern 'subset-only-if' is read as Pattern Form 'Q if P.'.
+Verbalization Pattern 'subset-only-if' has Pattern Example 'Student passed Course only if Student enrolled in Course.'.
+
+Verbalization Pattern 'equality-for-each' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'equality-for-each' has Pattern Form 'For each V, P if and only if Q.'.
+Verbalization Pattern 'equality-for-each' is read as Pattern Form 'P if and only if Q.'.
+Verbalization Pattern 'equality-for-each' has Pattern Example 'For each Patient, that Patient has some Systolic Pressure if and only if that Patient has some Diastolic Pressure.'.
+
+Verbalization Pattern 'equality-both' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'equality-both' has Pattern Form 'For each V, all or none of the following hold: P; Q.'.
+Verbalization Pattern 'equality-both' is read as Pattern Form 'For each V, P if and only if Q.'.
+Verbalization Pattern 'equality-both' has Pattern Example 'For each Parcel, all or none of the following hold: that Parcel has some Weight; that Parcel has some Width.'.
+
+Verbalization Pattern 'equality-all' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'equality-all' has Pattern Form 'For each V, all or none of the following hold: P; Q; U.'.
+Verbalization Pattern 'equality-all' is read as Pattern Form 'For each V, P if and only if Q. For each V, all or none of the following hold: Q; U.'.
+Verbalization Pattern 'equality-all' has Pattern Example 'For each Parcel, all or none of the following hold: that Parcel has some Weight; that Parcel has some Width; that Parcel is labelled.'.
+
+Verbalization Pattern 'exclusion-lead' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exclusion-lead' has Pattern Form 'No A R and S the same B.'.
+Verbalization Pattern 'exclusion-lead' is read as Pattern Form 'It is impossible that some A R some B and that A S that B.'.
+Verbalization Pattern 'exclusion-lead' has Pattern Example 'No Person authored and reviewed the same Book.'.
+
+Verbalization Pattern 'exclusion-restricted' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exclusion-restricted' has Pattern Form 'It is impossible that some A that V X.'.
+Verbalization Pattern 'exclusion-restricted' is read as Pattern Form 'It is impossible that some A V and that A X.'.
+Verbalization Pattern 'exclusion-restricted' has Pattern Example 'It is impossible that some Machine that is faulty is in use.'.
+
+Verbalization Pattern 'condition-for-each' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'condition-for-each' has Pattern Form 'For each A, if that A V and X then P.'.
+Verbalization Pattern 'condition-for-each' is read as Pattern Form 'For each A, if that A V and that A X then P.'.
+Verbalization Pattern 'condition-for-each' has Pattern Example 'For each Item, if that Item has some Price and has some Cost then that Price is greater than that Cost.'.
+
+Verbalization Pattern 'condition-some' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'condition-some' has Pattern Form 'If some A V and X then P.'.
+Verbalization Pattern 'condition-some' is read as Pattern Form 'If some A V and that A X then P.'.
+Verbalization Pattern 'condition-some' has Pattern Example 'If some Person smokes and is old then that Person is cancer prone.'.
+
+Verbalization Pattern 'condition-last' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'condition-last' has Pattern Form 'P if some A V and X.'.
+Verbalization Pattern 'condition-last' is read as Pattern Form 'P if some A V and that A X.'.
+Verbalization Pattern 'condition-last' has Pattern Example 'Area1 lies within Area2 if some Area3 contains that Area1 and lies within that Area2.'.
+
+Verbalization Pattern 'comparison-numbered' is in Pattern Family 'value'.
+Verbalization Pattern 'comparison-numbered' has Pattern Form 'For each A, if P then B T C.'.
+Verbalization Pattern 'comparison-numbered' is read as Pattern Form 'For each A, if P then that B T that C.'.
+Verbalization Pattern 'comparison-numbered' has Pattern Example 'For each Project, if that Project started on some Date1 and that Project ended on some Date2 then Date1 is less than or equal to Date2.'.
+
+Verbalization Pattern 'ring-irreflexive-same' is in Pattern Family 'ring'.
+Verbalization Pattern 'ring-irreflexive-same' has Pattern Form 'No A R the same A.'.
+Verbalization Pattern 'ring-irreflexive-same' is read as Pattern Form 'No A R itself.'.
+Verbalization Pattern 'ring-irreflexive-same' has Pattern Example 'No Area contains the same Area.'.
+
+Verbalization Pattern 'ring-reflexive' is in Pattern Family 'ring'.
+Verbalization Pattern 'ring-reflexive' has Pattern Form 'If A1 R some A2 then A1 R itself.'.
+Verbalization Pattern 'ring-reflexive' is read as Pattern Form 'If some A1 R some A2 then that A1 R that A1.'.
+Verbalization Pattern 'ring-reflexive' has Pattern Example 'If Node1 knows some Node2 then Node1 knows itself.'.
+
+Verbalization Pattern 'ring-reflexive-some' is in Pattern Family 'ring'.
+Verbalization Pattern 'ring-reflexive-some' has Pattern Form 'If some A1 R some A2 then A1 R itself.'.
+Verbalization Pattern 'ring-reflexive-some' is read as Pattern Form 'If some A1 R some A2 then that A1 R that A1.'.
+Verbalization Pattern 'ring-reflexive-some' has Pattern Example 'If some Node1 knows some Node2 then Node1 knows itself.'.
+
+Verbalization Pattern 'ring-kinds' is in Pattern Family 'ring'.
+Verbalization Pattern 'ring-kinds' has Pattern Form 'A R A is V, W.'.
+Verbalization Pattern 'ring-kinds' is read as Pattern Form 'A R A is V. A R A is W.'.
+Verbalization Pattern 'ring-kinds' has Pattern Example 'Task precedes Task is asymmetric, transitive.'.
 
 ## Populations
 

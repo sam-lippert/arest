@@ -37,6 +37,13 @@ Leave the parentheses out where an instance simply has an identifier:
 Session is an entity type.
 ```
 
+A measure is identified by the number of its unit. Say the unit with a colon. A mode with a name of its own stands without the dot:
+
+```forml2
+Weight(kg:) is an entity type.
+Site(URL) is an entity type.
+```
+
 Several values can identify an entity together. Each part becomes a fact type of its own, and no two instances may have the same combination:
 
 ```forml2
@@ -86,6 +93,7 @@ A slash gives a fact type a second reading, from the other side. Facts and const
 
 ```forml2
 Customer purchases Product / Product is purchased by Customer.
+Person was born in Country / the birth of Person occurred in Country.
 ```
 
 Two sentences without the slash are two fact types.

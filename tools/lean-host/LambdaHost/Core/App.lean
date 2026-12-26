@@ -2,6 +2,7 @@ import LambdaHost.Core.Readings
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
 import LambdaHost.Core.Denied
+import LambdaHost.Core.Wording
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
@@ -562,8 +563,12 @@ the pairs one or more of its facts lead between, given by two rules, and the con
 same objects holds is that no two of them do (Cycles.atMostOne_pairs). A clause that says "not" of a fact type declared
 without it is the denial of that one, and a clause in a declared reading is itself (Denied.affirm_said,
 Denied.affirm_spec); and a sentence with its denials, its consequent among them, says of whichever clauses hold what the
-sentence says (Denied.denials_says). An argument is its term's value where the term
-has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly
+sentence says (Denied.denials_says). A constraint said in other words, as NORMA and Halpin say it in several, is read as
+what the other form of it says with the same words, where every way the sentence fits the one says the same in the other
+(Wording.fits_said, Wording.asRead_spec); and that the same objects are never in facts with more than one other is the
+uniqueness over them, in whatever order the sentence says its roles (Wording.once_gives, Wording.once_unique). An
+argument is its term's value where the term has one, and else the term's variable (Join.argsOf_getElem?); and two terms
+share a variable exactly
 where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one
 instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at its role,
 the reading's head for the first and each middle's noun after, set apart where the term is said "no", so that a denied
@@ -938,6 +943,21 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (known : Verbalization.BReading → Bool) (Q : Verbalization.Atom → Prop),
     (∀ k a b, Denied.affirm known k a = some b → (Q a ↔ ¬ Q b)) → (∀ a b, Denied.mandatory a = some b → (Q b ↔ Q a)) →
       ∀ o : Verbalization.Obj, Denied.Says Q (Denied.denials known o) ↔ Denied.Says Q o) ∧
+  (∀ (noun : Verbalization.Words → Bool) (form : List Wording.Part) (s : List Wording.Item) (θ : Wording.Meant),
+    θ ∈ Wording.fits noun form s → (Wording.said θ form).length = s.length ∧
+      ∀ p ∈ (Wording.said θ form).zip s, Wording.same p.1 p.2 = true) ∧
+  (∀ (noun : Verbalization.Words → Bool) (rows : List Wording.Reads)
+      (read : List Wording.Item → Option (List Verbalization.Obj)) (s : List Wording.Item) (os : List Verbalization.Obj),
+    Wording.asRead noun rows read s = some os → ∃ w ∈ rows,
+      (∃ θ ∈ Wording.fits noun w.form s, (w.as.mapM fun f => read (Wording.said θ f)).map List.flatten = some os) ∧
+      ∀ θ ∈ Wording.fits noun w.form s, ∀ os',
+        (w.as.mapM fun f => read (Wording.said θ f)).map List.flatten = some os' → os' = os) ∧
+  (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (o : Verbalization.Obj) (k : String),
+    Wording.once (.impossible false [a]) = some o → Join.resolve objs a.r = some (k, none) →
+      ∃ i, a.ts[i]?.map (·.q) = some .moreThanOne ∧ ucOf objs o = [(k, butOne a.ts.length i)]) ∧
+  (∀ (P : List Fact) (k : String) (js : List Nat),
+    (¬ ∃ a b, (k, a) ∈ P ∧ (k, b) ∈ P ∧ (∀ i ∈ js, ∃ v, a[i]? = some v ∧ b[i]? = some v) ∧ a ≠ b) ↔
+      ConstraintMeaning.unique P k js) ∧
   (∀ (a b : Verbalization.Words) (art : String) (p : List Verbalization.Tok), "is" ∉ a → (art = "a" ∨ art = "an") →
     a ≠ [] → b ≠ [] →
     InFull.definedRule (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
@@ -1298,7 +1318,7 @@ def SchemaIsFacts : Prop :=
       Bootstrap.replay p = .ok (b.model, Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs)) ∧
       b.program = Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs) ∧
       readC? (describeC b.program) = some (Bootstrap.withParticipation objs (schemaOf objs, shortHeads objs)) ∧
-      b.model.duties = deonticOf objs) ∧
+      b.model.duties = Bootstrap.withDuties objs (shortHeads objs) (deonticOf objs)) ∧
   (∀ r : Join.JRule, Bootstrap.representable r = true → ∀ p : List Fact,
     evF (Bootstrap.missingF r) (popObj p) = some (popObj []) ↔ Join.derive p (testOfJ r) = []) ∧
   ∀ (d : Core.D) (n : String) (rest : List Obj) (y : Obj),
@@ -3384,6 +3404,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ h => ⟨Cycles.mem_traversed h, Cycles.acyclic_traversed h⟩, Cycles.atMostOne_pairs,
     fun _ _ _ h => Denied.affirm_said h, fun _ _ _ _ h => Denied.affirm_spec h,
     fun _ _ hQ hR o => Denied.denials_says hQ hR o,
+    fun _ _ _ _ h => Wording.fits_said h, fun _ _ _ _ _ h => Wording.asRead_spec h,
+    fun _ _ _ _ h hr => Wording.once_gives h hr, Wording.once_unique,
     fun a b art p ha hart ha0 hb0 => InFull.definedRule_eq a b art p ha hart ha0 hb0, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
     fun _ _ h => Join.varKey_links_nil h, Join.holds_not,

@@ -186,6 +186,30 @@ def withFiled (objs : List Verbalization.Obj) (c : CSchema × List String)
     let roles := required.filter fun p => p.2.any fun r => g.mcs.any fun m => m.2 == (r.1, r.2.2)
     { g with tests := g.tests ++ t.toList ++ roles.map fun (noun, rs) => participationTest instances noun rs }
 
+/-- The obligations with their tests over typed instances, as the constraints that refuse have theirs. An instance that
+plays no role is only there where its type is independent, and any other is found at the roles it plays. -/
+def withDuties (objs : List Verbalization.Obj) (short : List String) (D : CSchema) : CSchema :=
+  let free := (Verbalization.independentOf objs).map (" ".intercalate ·)
+  { D with tests := D.tests ++ (filedTests objs short (objs.flatMap obliged)).filterMap id ++
+      ((participationOf objs D).explicit.filter (free.contains ·.1)).map fun (noun, roles) =>
+        participationTest instances noun roles }
+
+/-- What a type that is not independent has to do, in the words of the readings: each instance plays a role of it, or is
+one of a subtype. No sentence says it, and one that breaks it is answered with this one. -/
+def withImplied (objs : List Verbalization.Obj) (c : CSchema × List String) : List (CSchema × Verbalization.Obj) :=
+  let ds := namedOf objs
+  let named := (ds.list.zipIdx.map fun ((r, _), i) => (nameAt ds r i, r)).foldr (fun (k, r) m => m.insert k r)
+    ({} : Std.HashMap String BReading)
+  (participationOf objs c.1).implied.map fun (noun, roles, subs) =>
+    let clause := fun (r : BReading) (j : Nat) =>
+      ({ r, ts := (List.range (Join.nounsOf r).length).map fun i => { q := if i == j then .that else .some } } :
+        Verbalization.Atom)
+    let n := noun.splitOn " "
+    let atoms := (roles.filterMap fun (k, _, j) => named[k]?.map (clause · j)) ++
+      subs.map fun s => clause ⟨n, [(["is"], [], s.splitOn " ")], []⟩ 0
+    ({ ucs := [], mcs := [], rules := [], tests := [participationTest instances noun roles subs] },
+      .disj (roles.all (·.2.2 == 0)) n atoms)
+
 /-- Each named primary is declared once, even when a semi-derived fact type has
 both asserted and derived declarations. Alternate readings share its predicate. -/
 private def author (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading)
@@ -344,10 +368,10 @@ private def mismatch (a b : CSchema) : String :=
 /-- Translation validation at the publication boundary. The value installed
 is the reader's independent result. The source only supplies the comparison
 and diagnostic, never a replacement for a missing rule or test. The same is
-asked of the constraints that warn, the deontic schema. Over a store, the
+asked of the constraints that warn, the deontic schema (withDuties). Over a store, the
 declarations keep the ordinals the compile before said (placed). -/
 def fromReadings (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading := [])
-    (before : Option (List Fact) := none) (duties : CSchema := deonticOfFast objs) :
+    (before : Option (List Fact) := none) (duties : CSchema := withDuties objs c.2 (deonticOfFast objs)) :
     Except String (Option Result) :=
   match author objs c stored duties with
   | .error e => .error e
@@ -373,7 +397,7 @@ theorem fromReadings_replay {objs : List Verbalization.Obj} {stored : List BRead
     replay p = .ok (b.model, withParticipation objs (schemaOf objs, shortHeads objs)) ∧
     b.program = withParticipation objs (schemaOf objs, shortHeads objs) ∧
     readC? (describeC b.program) = some (withParticipation objs (schemaOf objs, shortHeads objs)) ∧
-    b.model.duties = deonticOf objs := by
+    b.model.duties = withDuties objs (shortHeads objs) (deonticOf objs) := by
   rw [replay_perm hp]
   unfold fromReadings at h
   split at h
@@ -390,7 +414,7 @@ theorem fromReadings_replay {objs : List Verbalization.Obj} {stored : List BRead
   cases h
   rw [compileFast_eq] at heq
   subst program
-  exact ⟨hread, rfl, replay_admitted hread, duties.trans (deonticOfFast_eq objs)⟩
+  exact ⟨hread, rfl, replay_admitted hread, duties.trans (by rw [compileFast_eq, deonticOfFast_eq])⟩
 
 /-- Successful publication checks the whole independent source inventory.
 For each admitted spelling the database query has its specified truth

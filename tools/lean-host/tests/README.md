@@ -39,6 +39,13 @@ written store and checks that a default is still a default there.
 observed. One case judges every single event the fixture's names allow and
 checks that working back through the rules finds exactly those that explain.
 
+[reader.py](reader.py) checks what the census reads each kind of sentence as, and
+which sentences it refuses, with no host.
+
+[toolbox.py](toolbox.py) says the constraints of NORMA's toolbox in NORMA's own
+words, each as a rule and as an obligation, and writes facts that keep and that
+break each: a rule refuses and an obligation warns, with the sentence it is said in.
+
 [hosts.py](hosts.py) puts the same calls to the Java, JavaScript, C#, Rust and
 WebAssembly hosts, each over its own copy of one store, and compares every
 reply and the database afterwards. It also runs the HTTP and stream cases on
@@ -46,9 +53,10 @@ the JavaScript host, and compares the Rust and C# hosts' HTTP with Java's. Its
 header says how to build the hosts.
 
 `AREST_TEST_HOST=js`, `cs`, `rust`, `wasm` or `durable` runs the cases of
-effects.py on that host, over an app the Java host compiled. `durable` is the
-JavaScript host over a database with the limits of a Durable Object's. The other
-hosts keep no memo and no native shortcut, so they take longer than Java.
+effects.py, defaults.py and toolbox.py on that host, over an app the Java host
+compiled. `durable` is the JavaScript host over a database with the limits of a
+Durable Object's. The other hosts keep no memo and no native shortcut, so they
+take longer than Java.
 
 [moves.py](moves.py) covers the step a trigger takes: one for each trigger a
 write states, none when its guard is met later, the last taken back with its

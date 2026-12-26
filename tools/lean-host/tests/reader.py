@@ -178,26 +178,173 @@ Parade is private. *
 """
 
 
+# What a constraint in other words says: declarations for the sentences of both columns, then each sentence as NORMA,
+# Halpin or Curland says it (the metamodel's patterns "in other words") beside the one it is read as.
+WORDED = """Country(.code) is an entity type.
+Academic(.name) is an entity type.
+Professor is an entity type.
+Teacher is an entity type.
+Tutor is an entity type.
+Subject(.code) is an entity type.
+Person(.name) is an entity type.
+Parent is an entity type.
+Grandparent is an entity type.
+Hour(.code) is an entity type.
+Activity(.code) is an entity type.
+Room(.nr) is an entity type.
+Row(.nr) is an entity type.
+Plane(.nr) is an entity type.
+Seat(.id) is an entity type.
+Bench(.id) is an entity type.
+Desk(.id) is an entity type.
+Letter is a value type.
+Price is a value type.
+Cost is a value type.
+Course(.code) is an entity type.
+Order(.nr) is an entity type.
+Date(.ymd) is an entity type.
+Parcel(.nr) is an entity type.
+Weight is a value type.
+Width is a value type.
+Area(.name) is an entity type.
+Pet(.name) is an entity type.
+Cat is a subtype of Pet.
+Dog is a subtype of Pet.
+Academic teaches Subject.
+Person is a parent of Person.
+Person is a husband of Person.
+Person is a wife of Person.
+Person was born in Country / the birth of Person occurred in Country.
+Person visited Country.
+Person avoids Country.
+Person smokes.
+Person is old.
+Person is cancer prone.
+Person is employed.
+Person is self-employed.
+Person passed Course.
+Person enrolled in Course.
+Person authored Course.
+Person reviewed Course.
+Person knows Person.
+Room at Hour is booked for Activity.
+Seat is in Row.
+Seat has Letter.
+Row contains Bench.
+Bench has Letter.
+Desk is in Row.
+Desk has Letter.
+Desk is of Plane.
+Order was placed on Date.
+Order has Price.
+Order has Cost.
+Parcel has Weight.
+Parcel has Width.
+Parcel is labelled.
+Area contains Area.
+Area precedes Area.
+Area borders Area.
+Pet has Weight.
+"""
+WORDS = [
+    ("Country is independent (it may have instances that play no other roles).", "Country is independent."),
+    ("Each Professor is an instance of Academic.", "Professor is a subtype of Academic."),
+    ("Each Tutor is both a Teacher and a Professor.", "Tutor is a subtype of Teacher.\nTutor is a subtype of Professor."),
+    ("*Each Teacher is by definition some Academic that teaches some Subject.",
+     "* Each Teacher is an Academic that teaches some Subject."),
+    ("*Each Parent is by definition some Person who is a parent of some Person.",
+     "* Each Parent is a Person that is a parent of some Person."),
+    ("+Each derived Grandparent is by definition some Person that is a parent of some Parent.",
+     "+ Each Grandparent is a Person that is a parent of some Parent."),
+    ("It is necessary that each Person was born in some Country.", "Each Person was born in some Country."),
+    ("For each Person, the birth of that Person occurred in at most one Country.",
+     "Each Person was born in at most one Country."),
+    ("Each Person who smokes is cancer prone.", "Each Person that smokes is cancer prone."),
+    ("Each Hour, Activity combination is unique in the population of Room at Hour is booked for Activity.",
+     "Each Hour, Activity combination occurs at most once in the population of Room at Hour is booked for Activity."),
+    ("It is impossible that the same Person, Country combination occurs more than once in the population of Person "
+     "visited Country.",
+     "Each Person, Country combination occurs at most once in the population of Person visited Country."),
+    ("It is impossible that the same Person, Country combination occurs more than once in the same population of Person "
+     "avoids Country.",
+     "Each Person, Country combination occurs at most once in the population of Person avoids Country."),
+    ("Context: Seat is in Row; Seat has Letter. In this context, each Row, Letter combination is associated with at most "
+     "one Seat.", "For each Row and Letter, at most one Seat is in that Row and has that Letter."),
+    ("Context: Row contains Bench; Bench has Letter.\nIn this context, each Row, Letter combination is associated with at "
+     "most one Bench.", "For each Letter and Row, at most one Bench has that Letter and that Row contains that Bench."),
+    ("Context: Desk is in Row; Desk has Letter; Desk is of Plane. In this context, each Row, Letter, Plane combination is "
+     "associated with at most one Desk.",
+     "For each Row, Letter and Plane, at most one Desk is in that Row and has that Letter and is of that Plane."),
+    ("It is impossible that any Order was placed on no Date.", "Each Order was placed on some Date."),
+    ("For each Course, it is impossible that no Person enrolled in that Course.",
+     "For each Course, some Person enrolled in that Course."),
+    ("It is impossible that some Person participates in none of the following: that Person is employed; that Person is "
+     "self-employed.", "For each Person, at least one of the following holds: that Person is employed; that Person is "
+     "self-employed."),
+    ("For each Order, it is impossible that that Order was placed on more than one Date.",
+     "Each Order was placed on at most one Date."),
+    ("It is impossible that the same Parcel has more than one Weight.", "Each Parcel has at most one Weight."),
+    ("For each Person1, at most one Person2 is a husband of that Person1.",
+     "For each Person, at most one Person is a husband of that Person."),
+    ("For each Person1, some Person2 is a parent of that Person1.",
+     "For each Person, some Person is a parent of that Person."),
+    ("For each Person1, it is forbidden that more than one Person2 is a wife of that Person1.",
+     "It is obligatory that for each Person, at most one Person is a wife of that Person."),
+    ("Person passed Course only if Person enrolled in Course.", "Person enrolled in Course if Person passed Course."),
+    ("For each Order, that Order has some Price if and only if that Order has some Cost.",
+     "That Order has some Price if and only if that Order has some Cost."),
+    ("For each Parcel, all or none of the following hold: that Parcel has some Weight; that Parcel has some Width; that "
+     "Parcel is labelled.",
+     "That Parcel has some Weight if and only if that Parcel has some Width.\nThat Parcel has some Width if and only if "
+     "that Parcel is labelled."),
+    ("No Person authored and reviewed the same Course.",
+     "It is impossible that some Person authored some Course and that Person reviewed that Course."),
+    ("It is impossible that some Person that is old is cancer prone.",
+     "It is impossible that some Person is old and that Person is cancer prone."),
+    ("For each Order, if that Order has some Price and has some Cost then Price is greater than Cost.",
+     "For each Order, if that Order has some Price and that Order has some Cost then that Price is greater than that "
+     "Cost."),
+    ("If some Person smokes and is old then that Person is cancer prone.",
+     "If some Person smokes and that Person is old then that Person is cancer prone."),
+    ("No Area contains the same Area.", "No Area contains itself."),
+    ("Area precedes Area is asymmetric, transitive.",
+     "Area precedes Area is asymmetric.\nArea precedes Area is transitive."),
+    ("If Person1 knows some Person2 then Person1 knows itself.",
+     "If some Person1 knows some Person2 then that Person1 knows that Person1."),
+    ("Each Pet is some Cat or is some Dog.",
+     "For each Pet, at least one of the following holds: that Pet is a Cat; that Pet is a Dog."),
+    ("It is forbidden that the same Parcel has more than one Width.",
+     "It is obligatory that each Parcel has at most one Width."),
+]
+
+
 def census(*args):
     return subprocess.run([CENSUS, *args], cwd=BUILD, env=dict(ENV, CENSUS_METAMODEL=str(METAMODEL)),
                           capture_output=True, encoding="utf-8")
 
 
+def population(text):
+    """The facts of the metamodel's relations that a sample's declarations are, and what the census says of the sample."""
+    base = BUILD / f"reader-{uuid4().hex}"
+    source, rows = base.with_suffix(".md"), base.with_suffix(".json")
+    try:
+        source.write_text(text, encoding="utf-8")
+        done = subprocess.run([CENSUS, "--meanings", METAMODEL, source], cwd=BUILD, capture_output=True, encoding="utf-8",
+                              env=dict(ENV, CENSUS_POPULATION=str(rows)))
+        if done.returncode:
+            raise AssertionError((done.stdout + done.stderr)[-2000:])
+        return [(name, tuple(row)) for name, row in json.loads(rows.read_text(encoding="utf-8"))]
+    finally:
+        source.unlink(missing_ok=True)
+        rows.unlink(missing_ok=True)
+
+
 class Declared(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        base = BUILD / f"reader-{uuid4().hex}"
-        source, population = base.with_suffix(".md"), base.with_suffix(".json")
-        try:
-            source.write_text(SAMPLE, encoding="utf-8")
-            subprocess.run([CENSUS, "--meanings", METAMODEL, source], cwd=BUILD, check=True, capture_output=True,
-                           env=dict(ENV, CENSUS_POPULATION=str(population)))
-            cls.rows = defaultdict(list)
-            for name, row in json.loads(population.read_text(encoding="utf-8")):
-                cls.rows[name].append(tuple(row))
-        finally:
-            source.unlink(missing_ok=True)
-            population.unlink(missing_ok=True)
+        cls.rows = defaultdict(list)
+        for name, row in population(SAMPLE):
+            cls.rows[name].append(row)
 
     def ordered(self, relation, *prefixes):
         """The first members of an ordering relation, those that start with a prefix, by their ordinals."""
@@ -411,6 +558,30 @@ class Declared(unittest.TestCase):
         self.assertIn(("prohibition", [1], [("LampIsBroken", [1], False)]), self.paths("LampIsBroken"))
 
 
+class Worded(unittest.TestCase):
+    def test_other_words(self):
+        """A constraint in other words is the constraint its other form says: the declarations are the same facts, but
+        for the place among them that a sentence has."""
+        said, meant = (sorted((name, row) for name, row in population(WORDED + "\n".join(pair[side] for pair in WORDS))
+                              if not name.endswith("DeclarationOrder")) for side in (0, 1))
+        self.assertEqual(sorted(set(said) - set(meant)), [])
+        self.assertEqual(sorted(set(meant) - set(said)), [])
+        self.assertEqual(said, meant)
+
+    def test_reference_modes(self):
+        """A reference mode is said in parentheses after its object type: a popular one after a dot, a unit before a
+        colon, and any other by itself. Each is a mode of the type, and no part of its name."""
+        rows = defaultdict(list)
+        for name, row in population("Parcel(.nr) is an entity type.\nParcel Weight(kg:) is an entity type.\n"
+                                    "Gust(knots:) is an entity type.\nSite(URL) is an entity type.\n"
+                                    "Parcel has Parcel Weight.\nSite has Gust.\nParcel is shown at Site."):
+            rows[name].append(row)
+        modes = dict(rows["EntityTypeHasReferenceMode"])
+        self.assertEqual([modes[n] for n in ("Parcel", "Parcel Weight", "Gust", "Site")], ["nr", "kg", "knots", "URL"])
+        kinds = dict(rows["ReferenceModeIsOfReferenceModeType"])
+        self.assertEqual([kinds.get(m) for m in ("nr", "kg", "knots", "URL")], ["popular", "unit-based", "unit-based", None])
+
+
 class Refused(unittest.TestCase):
     def read(self, *sentences):
         """What the census says of a reading. A sentence it can't read is named and no declaration comes of it."""
@@ -427,6 +598,12 @@ class Refused(unittest.TestCase):
         code, said = self.read(*sentences)
         self.assertNotEqual(code, 0, said[-600:])
         self.assertIn("REFUSED\t" + sentences[-1].rstrip("."), said)
+
+    def test_no_declaration(self):
+        """A sentence written as no fact type is says none: it is named, not read as a fact type of its words."""
+        for bad in ("Person smokes (as far as is known).", "Person smokes: always.", "Person is “old” in Country."):
+            with self.subTest(sentence=bad):
+                self.refused("Person(.name) is an entity type.", "Country(.code) is an entity type.", "Person smokes.", bad)
 
     def test_undeclared_player(self):
         self.refused("Move(.id) is an entity type.", "Move is from Move.",
