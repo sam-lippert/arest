@@ -18,8 +18,9 @@ begin
 add: Rank 'P' ensures AccessLevel 'INT'.
 add: Rank 'SL' ensures AccessLevel 'NAT'.
 add: Rank 'L' ensures AccessLevel 'LOC'.
-add: Building '69' has BldgName 'Computing'.
-add: Building '67' has BldgName 'Chemistry'.
+add: Building '67' has BldgName 'Priestly'.
+add: Building '68' has BldgName 'Chemistry'.
+add: Building '69' has BldgName 'Computer Science'.
 end
 = accepted
 # A department has a head, who works for it, so the two come together.
@@ -127,8 +128,8 @@ del: Academic '715' uses Extension '2345'.
 add: Academic '715' uses Extension '2911'.
 end
 = rejected: For each Extension, at most one Academic uses that Extension. (Extension '2911': Academic '430', '715')
-add: Building '70' has BldgName 'Computing'.
-= rejected: For each BldgName, at most one Building has that BldgName. (BldgName 'Computing': Building '69', '70')
+add: Building '70' has BldgName 'Computer Science'.
+= rejected: For each BldgName, at most one Building has that BldgName. (BldgName 'Computer Science': Building '69', '70')
 # Extensions change hands in one step.
 begin
 del: Academic '715' uses Extension '2345'.
@@ -150,51 +151,51 @@ end
 = rejected: Each Dept is headed by exactly one Professor. (Dept 'Computer Science')
 = rejected: If some Dept is headed by some Professor then that Professor works for that Dept. (Dept 'Chemistry', Professor '430')
 # The query of page 14: the empNr, the name and how many subjects each academic teaches who has a room in the Chemistry building and
-# teaches more than two.
+# teaches more than two. The buildings are those of Table 3, and for the query two of Table 2 have moved to Chemistry.
 begin
-add: Academic '501' has EmpName 'Curie M'.
-add: Academic '501' works for Dept 'Computer Science'.
-add: Academic '501' occupies Room '67.100'.
-add: Academic '501' uses Extension '3001'.
-add: Academic '501' has Rank 'L'.
-add: Academic '501' is tenured.
-add: Academic '501' obtained Degree 'PhD' from University 'Paris'.
-add: Academic '501' teaches Subject 'CH101'.
-add: Academic '501' teaches Subject 'CH102'.
-add: Academic '501' teaches Subject 'CH201'.
-add: Teacher '501' is audited by Teacher '430'.
-add: Academic '502' has EmpName 'Pauling L'.
-add: Academic '502' works for Dept 'Computer Science'.
-add: Academic '502' occupies Room '67.102'.
-add: Academic '502' uses Extension '3002'.
-add: Academic '502' has Rank 'L'.
-add: Academic '502' is tenured.
-add: Academic '502' obtained Degree 'PhD' from University 'Caltech'.
-add: Academic '502' teaches Subject 'CH101'.
-add: Academic '502' teaches Subject 'CH301'.
-add: Teacher '502' is audited by Teacher '501'.
+add: Academic '720' has EmpName 'Brown T'.
+add: Academic '720' works for Dept 'Computer Science'.
+add: Academic '720' occupies Room '68.100'.
+add: Academic '720' uses Extension '9642'.
+add: Academic '720' has Rank 'L'.
+add: Academic '720' is tenured.
+add: Academic '720' obtained Degree 'PhD' from University 'Paris'.
+add: Academic '720' teaches Subject 'CH101'.
+add: Academic '720' teaches Subject 'CH102'.
+add: Academic '720' teaches Subject 'CH201'.
+add: Teacher '720' is audited by Teacher '430'.
+add: Academic '503' has EmpName 'Hagar TA'.
+add: Academic '503' works for Dept 'Computer Science'.
+add: Academic '503' occupies Room '68.102'.
+add: Academic '503' uses Extension '2988'.
+add: Academic '503' has Rank 'L'.
+add: Academic '503' is tenured.
+add: Academic '503' obtained Degree 'PhD' from University 'Caltech'.
+add: Academic '503' teaches Subject 'CH101'.
+add: Academic '503' teaches Subject 'CH301'.
+add: Teacher '503' is audited by Teacher '720'.
 end
 = accepted
 what Academic has what EmpName and occupies some Room that is in some Building that has BldgName 'Chemistry' and teaches more than 2 Subject and what Quantity is the count of Subject where that Academic teaches Subject?
-= 501, Curie M, 3
-what Academic teaches at least 2 Subject and occupies some Room that is in Building '67'?
-= 501, 502
+= 720, Brown T, 3
+what Academic teaches at least 2 Subject and occupies some Room that is in Building '68'?
+= 503, 720
 what Academic occupies some Room that is in Building '69' and teaches at most 1 Subject?
 = 430, 715
 what Academic teaches exactly 2 Subject?
-= 502
+= 503
 # What identifies a room says where it is, so no one states it.
 what Academic occupies some Room that is in Building '69'?
 = 430, 715
-what Room is in Building '67'?
-= 67.100, 67.102
+what Room is in Building '68'?
+= 68.100, 68.102
 Room '69.507' has what RoomNr?
 = 507
-add: Room '67.100' is in Building '69'.
+add: Room '68.100' is in Building '69'.
 = rejected: Room is identified by Building and RoomNr
 begin
-del: Academic '502' occupies Room '67.102'.
-add: Academic '502' occupies Room '70.102'.
+del: Academic '503' occupies Room '68.102'.
+add: Academic '503' occupies Room '70.102'.
 end
 = rejected: Each Building has exactly one BldgName. (Building '70')
 # The values of a type are what its reading says, and a question in other words gets the reading there is.

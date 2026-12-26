@@ -706,7 +706,7 @@ theorem rule_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populate
 /-! ### A count -/
 
 theorem holds_count (M : Meaning) (h r : Obj) (over a b : List Obj) (env : Env) (k : (M.look h).kind = "count") :
-    Holds M (.seq [h, r, .seq over, .seq a, .seq b]) env ↔ ∃ l : List (List Obj), l ≠ [] ∧ l.Nodup ∧ mean env r = .atom (toString l.length)
+    Holds M (.seq [h, r, .seq over, .seq a, .seq b]) env ↔ ∃ l : List (List Obj), l.Nodup ∧ mean env r = .atom (toString l.length)
         ∧ ∀ x, x ∈ l ↔ ∃ env', (∀ v ∈ b, mean env' v = mean env v) ∧ (∀ leg ∈ a, Holds M leg env') ∧ x = over.map (mean env') := by
   rw [Holds.eq_def]; simp [k, holdAll_iff]
 
@@ -771,164 +771,76 @@ theorem count_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (again : Solve
     (k : (w.look (leg.part 1)).kind = "count") (f : countFits (w.look (leg.part 1)) able leg q = true) (al : Alike e q) :
     Gives M (countJoin (w.look (leg.part 1)) ask leg w e) e leg.den (mark (variables (leg.part 2 :: (leg.part 5).items)) q) := by
   simp only [countFits, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', all_eq, List.all_eq_true] at f
-  obtain ⟨⟨⟨⟨⟨⟨⟨n, a3⟩, a4⟩, a5⟩, gr⟩, hv⟩, ho⟩, f⟩ := f
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨n, a3⟩, a4⟩, a5⟩, gr⟩, hv⟩, ho⟩, k5⟩, f⟩ := f
   split at f
   case h_2 => simp at f
   rename_i after ab
-  simp only [Bool.and_eq_true] at f
-  obtain ⟨k5, k3⟩ := f
   rw [five n a3 a4 a5]
-  simp only [countJoin, pick_eq, keep_eq]
   have s := again _ _ _ ab (only (leg.part 5).items e) (alike_only hv al)
-  generalize leg.part 2 = r at *
-  generalize (leg.part 3).items = over at *
-  generalize (leg.part 4).items = path at *
-  generalize (leg.part 5).items = shared at *
-  generalize ask path (only shared e) = found at s ⊢
-  have gs := goods hv
+  have e5 := alike_all al k5
   have go := goods ho
-  have ks : ∀ x ∈ found, ∀ t ∈ shared, (value t x).den ≠ .nil := fun x hx => alike_all (s.2 x hx) k5
-  have ko : ∀ x ∈ found, ∀ t ∈ over, (value t x).den ≠ .nil := fun x hx => alike_all (s.2 x hx) k3
-  let own : Ob → Env := fun x i => (x.part i).den
-  have ao : ∀ x, Agrees x (own x) := fun x i _ _ => rfl
-  have holds : ∀ x ∈ found, ∀ leg ∈ path, Holds M leg.den (own x) := fun x hx => ((s.1 _).1 ⟨x, hx, ao x⟩).2
-  -- the members of a group, and the values that they have
-  have group : ∀ (env : Env) (g : Ob), Agrees e env → g.atomic = false → g.items.map Ob.den = shared.map (fun t => mean env t.den) → ∀ x : List Obj,
-      (∃ y ∈ project over (found.filter fun x => Ob.ofList (values shared x) == g), y.items.map Ob.den = x) ↔
-      ∃ env', (∀ v ∈ shared.map Ob.den, mean env' v = mean env v) ∧ (∀ leg ∈ path.map Ob.den, Holds M leg env') ∧ x = (over.map Ob.den).map (mean env') := by
-    intro env g a ga hg x
+  have ko : ∀ x ∈ ask (leg.part 4).items (only (leg.part 5).items e), ∀ t ∈ (leg.part 3).items, (value t x).den ≠ .nil := fun x hx => alike_all (s.2 x hx) f
+  -- what is counted is what the path says
+  have members : ∀ env, Agrees e env → ∀ x : List Obj, (∃ y ∈ project (leg.part 3).items (ask (leg.part 4).items (only (leg.part 5).items e)), y.items.map Ob.den = x) ↔
+      ∃ env', (∀ v ∈ (leg.part 5).items.map Ob.den, mean env' v = mean env v) ∧ (∀ l ∈ (leg.part 4).items.map Ob.den, Holds M l env') ∧
+        x = ((leg.part 3).items.map Ob.den).map (mean env') := by
+    intro env a x
     constructor
     · rintro ⟨y, hy, rfl⟩
       simp only [project, each_eq] at hy
       obtain ⟨x, hx, rfl⟩ := List.mem_map.1 (mem_of_distinct hy)
-      obtain ⟨hx, e1⟩ := List.mem_filter.1 hx
-      refine ⟨own x, ?_, den_mem.2 (holds x hx), by rw [Ob.items_ofList, values_mean (ao x) go (ko x hx)]⟩
-      have e1 := (Ob.beq_iff _ _).1 e1
-      have := congrArg Obj.items e1
-      rw [Ob.den_items, Ob.den_items, Ob.items_ofList, values_mean (ao x) gs (ks x hx), hg, List.map_map] at this
-      intro v hv
-      obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hv
-      exact List.map_inj_left.1 this u hu
+      have a' : Agrees x fun i => (x.part i).den := fun i _ _ => rfl
+      obtain ⟨h1, h2⟩ := (s.1 _).1 ⟨x, hx, a'⟩
+      exact ⟨_, (agrees_only hv a e5 _).1 h1, den_mem.2 h2, by rw [Ob.items_ofList, values_mean a' go (ko x hx)]⟩
     · rintro ⟨env', h1, h2, rfl⟩
-      obtain ⟨x, hx, ax⟩ := (s.1 env').2 ⟨agrees_known hv a h1, den_mem.1 h2⟩
-      have e1 : (Ob.ofList (values shared x) == g) = true := by
-        rw [Ob.beq_iff, seq_den ga, hg, Ob.den_ofList, values_mean ax gs (ks x hx), List.map_map]
-        congr 1
-        exact List.map_congr_left fun u hu => h1 _ (List.mem_map_of_mem hu)
-      obtain ⟨y, hy, ey⟩ := distinct_has (List.mem_map_of_mem (f := fun e => Ob.ofList (values over e)) (List.mem_filter (p := fun x => Ob.ofList (values shared x) == g) |>.2 ⟨hx, e1⟩))
+      obtain ⟨x, hx, ax⟩ := (s.1 env').2 ⟨(agrees_only hv a e5 env').2 h1, den_mem.1 h2⟩
+      obtain ⟨y, hy, ey⟩ := distinct_has (List.mem_map_of_mem (f := fun e => Ob.ofList (values (leg.part 3).items e)) hx)
       refine ⟨y, by simpa [project] using hy, ?_⟩
       rw [← Ob.den_items, ey, Ob.den_items, Ob.items_ofList, values_mean ax go (ko x hx)]
-  -- each group is of the values that some way has
-  have groups : ∀ g ∈ project shared found, ∃ x ∈ found, g = Ob.ofList (values shared x) := by
-    intro g hg
-    simp only [project, each_eq] at hg
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 (mem_of_distinct hg)
-    exact ⟨x, hx, rfl⟩
-  have gfull : ∀ x ∈ found, ∀ v ∈ values shared x, v.den ≠ .nil := by
-    intro x hx v hv
-    simp only [values, each_eq] at hv
-    obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hv
-    exact ks x hx t ht
-  -- one group, joined with the way
-  have one : ∀ x ∈ found, ∀ env, (∃ e', bind (unify (some e) shared (values shared x)) r
-        (.ofNat (project over (found.filter fun y => Ob.ofList (values shared y) == .ofList (values shared x))).length) = some e' ∧ Agrees e' env) ↔
-      Agrees e env ∧ (values shared x).map Ob.den = shared.map (fun t => mean env t.den) ∧
-        mean env r.den = .atom (toString (project over (found.filter fun y => Ob.ofList (values shared y) == .ofList (values shared x))).length) := by
-    intro x hx env
-    generalize (project over (found.filter fun y => Ob.ofList (values shared y) == .ofList (values shared x))).length = c
-    have u := unify_says shared (values shared x) e gs
-    have z := zip_values (ts := shared) (by simp [values]) (gfull x hx) env
-    cases hu : unify (some e) shared (values shared x) with
-    | none =>
-      rw [hu] at u
-      simp only [bind, reduceCtorEq, false_and, exists_false, false_iff]
-      rintro ⟨a, h, -⟩
-      obtain ⟨p, hp, n, ne⟩ := u env a
-      exact ne (z.2 h p hp n)
-    | some e1 =>
-      rw [hu] at u
-      have b := bind_says e1 r (.ofNat c) gr
-      simp only [Ob.den_ofNat, ne_eq, reduceCtorEq, not_false_eq_true, true_implies, true_and] at b
-      cases hb : bind (some e1) r (.ofNat c) with
-      | none =>
-        rw [hb] at b
-        simp only [reduceCtorEq, false_and, exists_false, false_iff]
-        rintro ⟨a, h, h'⟩
-        exact b env ((u.1 env).2 ⟨a, z.2 h⟩) h'
-      | some e2 =>
-        rw [hb] at b
-        simp only [Option.some.injEq, exists_eq_left']
-        rw [b.1, u.1, z, and_assoc]
-  constructor
-  · intro env
+  simp only [countJoin]
+  have once := project_once (leg.part 3).items (ask (leg.part 4).items (only (leg.part 5).items e))
+  generalize project (leg.part 3).items (ask (leg.part 4).items (only (leg.part 5).items e)) = found at members once ⊢
+  have says : ∀ env, Agrees e env → (Holds M (.seq [(leg.part 1).den, (leg.part 2).den, .seq ((leg.part 3).items.map Ob.den), .seq ((leg.part 4).items.map Ob.den),
+      .seq ((leg.part 5).items.map Ob.den)]) env ↔ mean env (leg.part 2).den = .atom (toString found.length)) := by
+    intro env a
     rw [holds_count M _ _ _ _ _ _ (by rw [keeps.kind, k])]
     constructor
-    · rintro ⟨e', he, a⟩
-      obtain ⟨g, hg, he⟩ := List.mem_filterMap.1 he
-      obtain ⟨x, hx, rfl⟩ := groups g hg
-      obtain ⟨a1, h1, h2⟩ := (one x hx env).1 ⟨e', he, a⟩
-      have gm := group env (.ofList (values shared x)) a1 rfl h1
-      refine ⟨a1, (project over (found.filter fun y => Ob.ofList (values shared y) == .ofList (values shared x))).map fun y => y.items.map Ob.den, ?_, ?_, ?_, ?_⟩
-      · intro n
-        rw [List.map_eq_nil_iff] at n
-        have : x ∈ found.filter fun y => Ob.ofList (values shared y) == .ofList (values shared x) :=
-          List.mem_filter.2 ⟨hx, (Ob.beq_iff _ _).2 rfl⟩
-        obtain ⟨y, hy, -⟩ := distinct_has (List.mem_map_of_mem (f := fun e => Ob.ofList (values over e)) this)
-        simp only [project, each_eq] at n
-        rw [n] at hy
-        simp at hy
-      · exact project_once _ _
-      · rw [h2, List.length_map]
-      · intro x; rw [List.mem_map]; exact gm x
-    · rintro ⟨a, l, l1, l2, l3, l4⟩
-      obtain ⟨t, ht⟩ := List.exists_mem_of_ne_nil l l1
-      obtain ⟨env', h1, h2, -⟩ := (l4 t).1 ht
-      obtain ⟨x, hx, ax⟩ := (s.1 env').2 ⟨agrees_known hv a h1, den_mem.1 h2⟩
-      obtain ⟨g, hg, eg⟩ := distinct_has (List.mem_map_of_mem (f := fun e => Ob.ofList (values shared e)) hx)
-      have hg' : g ∈ project shared found := by simpa [project] using hg
-      obtain ⟨y, hy, rfl⟩ := groups g hg'
-      have hs : (values shared y).map Ob.den = shared.map (fun t => mean env t.den) := by
-        have := congrArg Obj.items eg
-        rw [Ob.den_items, Ob.den_items, Ob.items_ofList, Ob.items_ofList, values_mean ax gs (ks x hx), List.map_map] at this
-        rw [this]
-        exact List.map_congr_left fun u hu => h1 _ (List.mem_map_of_mem hu)
-      have gm := group env (.ofList (values shared y)) a rfl hs
-      have len : l.length = (project over (found.filter fun z => Ob.ofList (values shared z) == .ofList (values shared y))).length := by
-        have := (List.perm_ext_iff_of_nodup l2 (project_once over (found.filter fun z => Ob.ofList (values shared z) == .ofList (values shared y)))).2 (by
-          intro x; rw [l4, ← gm x, List.mem_map])
-        rw [this.length_eq, List.length_map]
-      obtain ⟨e', he, a'⟩ := (one y hy env).2 ⟨a, hs, by rw [l3, len]⟩
-      exact ⟨e', List.mem_filterMap.2 ⟨_, hg', he⟩, a'⟩
-  · intro e' he
-    obtain ⟨g, hg, he⟩ := List.mem_filterMap.1 he
-    obtain ⟨x, hx, rfl⟩ := groups g hg
-    rw [Ob.items_ofList] at he
-    have u := unify_says shared (values shared x) e gs
-    cases hu : unify (some e) shared (values shared x) with
-    | none => rw [hu] at he; simp [bind] at he
-    | some e1 =>
-      rw [hu] at u he
-      have b := bind_says e1 r (.ofNat (project over (found.filter fun y => Ob.ofList (values shared y) == .ofList (values shared x))).length) gr
-      rw [he] at b
+    · rintro ⟨l, l2, l3, l4⟩
+      have := (List.perm_ext_iff_of_nodup l2 once).2 (by intro x; rw [l4, ← members env a x, List.mem_map])
+      rw [l3, this.length_eq, List.length_map]
+    · intro h
+      exact ⟨found.map fun y => y.items.map Ob.den, once, by rw [h, List.length_map], fun x => by rw [List.mem_map]; exact members env a x⟩
+  have b := bind_says e (leg.part 2) (.ofNat found.length) gr
+  simp only [Ob.den_ofNat, ne_eq, reduceCtorEq, not_false_eq_true, true_implies, true_and] at b
+  cases hb : bind (some e) (leg.part 2) (.ofNat found.length) with
+  | none =>
+    rw [hb] at b
+    exact ⟨fun env => ⟨by simp, fun ⟨a, h⟩ => absurd ((says env a).1 h) (b env a)⟩, by simp⟩
+  | some e' =>
+    rw [hb] at b
+    refine ⟨fun env => ?_, fun x hx => ?_⟩
+    · simp only [List.mem_singleton, exists_eq_left]
+      rw [b.1]; exact and_congr_right fun a => (says env a).symm
+    · obtain rfl : x = e' := by simpa using hx
       rw [alike_iff]; intro i
-      rw [b.2, u.2, has_mark _ _ (by
+      rw [b.2, has_mark _ _ (by
         intro u hu ua
         obtain ⟨u', hu', ua', e'⟩ := (mem_variables _ u.number).1 ⟨u, hu, ua, rfl⟩
         rw [← e']
         rcases List.mem_cons.1 hu' with rfl | hu'
         · exact ((goodTerm_iff _).1 gr).1 ua'
-        · exact ((goodTerm_iff _).1 (gs _ hu')).1 ua'), mem_variables, ← alike_iff.1 al i, or_assoc]
-      refine or_congr_right ?_
-      simp only [Ob.den_ofNat, ne_eq, reduceCtorEq, not_false_eq_true, true_and, List.mem_cons, exists_eq_or_imp]
-      rw [or_comm]
-      refine or_congr_right ⟨?_, ?_⟩
-      · rintro ⟨p, hp, -, h⟩; exact ⟨p.1, (List.of_mem_zip hp).1, h⟩
-      · rintro ⟨t, ht, h⟩
-        obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.1 ht
-        have hj' : j < (values shared x).length := by simpa [values] using hj
-        refine ⟨(shared[j], (values shared x)[j]), ?_, gfull x hx _ (List.getElem_mem hj'), h⟩
-        rw [List.mem_iff_getElem]
-        exact ⟨j, by rw [List.length_zip]; exact Nat.lt_min.2 ⟨hj, hj'⟩, by simp⟩
+        · exact ((goodTerm_iff _).1 (goods hv _ hu')).1 ua'), mem_variables, ← alike_iff.1 al i]
+      simp only [List.mem_cons, exists_eq_or_imp]
+      constructor
+      · rintro (h | h)
+        · exact .inl h
+        · exact .inr (.inl h)
+      · rintro (h | h | ⟨t, ht, ta, rfl⟩)
+        · exact .inl h
+        · exact .inr h
+        · have := e5 t ht
+          rw [value_part, ite_eq_left ta] at this
+          exact .inl this
 
 /-! ### Every kind, and the path -/
 
@@ -981,12 +893,11 @@ theorem leg_gives (keeps : Keeps w M) {ask : Ask} {able : Able} (pop : Populated
 
 theorem alike_knownFun {e q : Ob} (al : Alike e q) : isKnown e = isKnown q := funext (alike_known al)
 theorem ready_alike (o leg : Ob) {e q : Ob} (al : Alike e q) : ready o leg e = ready o leg q := by
-  simp only [ready, ready.other, noneReady, otherReady, lessReady, allKnown, alike_knownFun al]
+  simp only [ready, ready.other, noneReady, otherReady, lessReady, countReady, allKnown, alike_knownFun al]
 theorem cost_alike (o leg : Ob) {e q : Ob} (al : Alike e q) : cost o leg e = cost o leg q := by
   have h1 : ∀ ts, openIn ts e = openIn ts q := by intro ts; simp only [openIn, alike_knownFun al]
   have h2 : readCost o leg e = readCost o leg q := by simp only [readCost, h1]
-  have h3 : countCost o leg e = countCost o leg q := by rw [countCost, countCost, allKnown, allKnown, alike_knownFun al]
-  simp only [cost, cost.other, ruleCost, noneCost, h2, h3]
+  simp only [cost, cost.other, ruleCost, noneCost, countCost, h2]
 theorem pickLeg_alike (w : World) (path : List Ob) {e q : Ob} (al : Alike e q) : pickLeg w e path = pickLeg w q path := by
   induction path with
   | nil => rfl
@@ -1063,7 +974,7 @@ theorem speaks_good {o leg q : Ob} {able : Able} (f : fits o able leg q = true) 
     exact good _ fun t ht => (List.mem_append.1 ht).elim (all_good f.1.1.2 t) (all_good f.1.2 t)
   by_cases h7 : o.kind = "count"
   · simp [h7] at f ⊢; simp only [countFits, Bool.and_eq_true, all_eq, List.all_eq_true] at f
-    exact good _ fun t ht => (List.mem_cons.1 ht).elim (fun e => e ▸ f.1.1.1.2) (goods f.1.1.2 t)
+    exact good _ fun t ht => (List.mem_cons.1 ht).elim (fun e => e ▸ f.1.1.1.1.2) (goods f.1.1.1.2 t)
   by_cases h8 : o.kind = "precedes"
   · simp [h8] at f ⊢; simp only [lessFits, Bool.and_eq_true] at f; exact good _ (all_good f.1.1)
   · simp [h1, h2, h3, h4, h5, h6, h7, h8] at f
@@ -1145,7 +1056,7 @@ theorem single_able (kind : ∀ h : Ob, (M.look h.den).kind = (w.look h).kind) (
         rw [(novar c hc).2] at h; simp at h
       · simp [h7] at f
         simp only [countFits, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', all_eq, List.all_eq_true, li, List.length_cons] at f
-        obtain ⟨⟨⟨⟨⟨⟨⟨n, a3⟩, -⟩, -⟩, -⟩, -⟩, hv⟩, -⟩ := f
+        obtain ⟨⟨⟨⟨⟨⟨⟨⟨n, a3⟩, -⟩, -⟩, -⟩, -⟩, hv⟩, -⟩, -⟩ := f
         obtain ⟨c, hc, h⟩ := bad _ (at' 1 (by omega)) a3 _ hv
         rw [(novar c hc).1] at h; simp at h
     refine ⟨by rw [kind]; exact kinds, ?_⟩

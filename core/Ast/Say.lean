@@ -67,9 +67,14 @@ def sayTerms (w : World) (ns : List String) (f : Ob) (s : Spoken) (terms : List 
   (sayFact w.schema f ((order.headD .nil).number) (each (fun r => match find? (fun x => x.1 == r) out with | some x => x.2 | none => ("", "")) (upTo terms.length)), s)
 
 abbrev Teller := Spoken → List Ob → Spoken
+/-- What a thing is that is called by its type, its name says. -/
 def factTold (_o : Ob) (_again : Teller) (w : World) (ns : List String) (s : Spoken) (leg : Ob) : Spoken :=
+  let v := leg.part 2
+  if w.schema.isType (leg.part 1) && v.atomic && Text.same (subscript ((drop (v.number - 1) ns).headD "")).1 (leg.part 1).shown then s else
   let (x, s) := sayTerms w ns (leg.part 1) s leg.items.tail
   { s with text := s.text ++ [x] }
+/-- That things occur together goes without saying where something is counted for them. -/
+def ruleTold (_o : Ob) (_again : Teller) (_w : World) (_ns : List String) (s : Spoken) (_leg : Ob) : Spoken := s
 def noneTold (_o : Ob) (again : Teller) (_w : World) (_ns : List String) (s : Spoken) (leg : Ob) : Spoken :=
   let inner := again { s with text := [] } (leg.part 2).items
   { s with text := s.text ++ [(let x := Text.join " and " inner.text; "it is not true " ++ (if Text.starts x "that " then x else "that " ++ x))] }
@@ -88,7 +93,7 @@ def rangesIn (ns : List String) (legs : List Ob) : List (Ob × Ob) :=
     let a := leg.part 2
     let b := leg.part 3
     let grown := fun (v : Ob) (f : Ob → Ob) =>
-      (v, f (match find? (fun x => x.1 == v) out with | some x => x.2 | none => .ofList [1, .nil])) :: keep (fun x => !(x.1 == v)) out
+      (v, f (match find? (fun x => x.1 == v) out with | some x => x.2 | none => .ofList [0, .nil])) :: keep (fun x => !(x.1 == v)) out
     if unnamed ns b then grown b fun r => .ofList [.ofNat ((a.part 2).number + 1), r.part 2]
     else if unnamed ns a then grown a fun r => .ofList [r.part 1, .ofNat ((b.part 2).number - 1)] else out) [] legs
 def rangeSaid (range : Ob) : String :=
@@ -100,7 +105,7 @@ def countTold (_o : Ob) (again : Teller) (_w : World) (ns : List String) (s : Sp
   let over := (leg.part 3).items
   let named := fun (v : Ob) => (drop (v.number - 1) ns).headD ""
   if unnamed ns (leg.part 2) then
-    let range := match find? (fun x => x.1 == leg.part 2) s.range with | some x => x.2 | none => .ofList [1, .nil]
+    let range := match find? (fun x => x.1 == leg.part 2) s.range with | some x => x.2 | none => .ofList [0, .nil]
     let inner := again { s with text := [], first := each (fun v => (v, rangeSaid range)) over ++ s.first } (leg.part 4).items
     let subject := "that " ++ Text.join " " (each named over) ++ " "
     let rest := each (fun x => if Text.starts x subject then Text.rest x (Text.size subject) else x) (drop 1 inner.text)
@@ -111,7 +116,7 @@ def countTold (_o : Ob) (again : Teller) (_w : World) (ns : List String) (s : Sp
   { s with text := s.text ++ [x], known := leg.part 2 :: s.known }
 /-- What a leg says behind what was said before it. -/
 ability tolds (o : Ob) (again : Teller) (w : World) (ns : List String) (s : Spoken) (leg : Ob) : Spoken := factTold o again w ns s leg where
-  "none" => noneTold, "count" => countTold, "precedes" => precedesTold
+  "none" => noneTold, "count" => countTold, "precedes" => precedesTold, "rule" => ruleTold
 def sayPath (w : World) (ns : List String) : Nat → Teller
   | 0, s, _ => s
   | k + 1, s, legs => { fold (fun s leg => tolds (w.look (leg.part 1)) (sayPath w ns k) w ns s leg) { s with range := rangesIn ns legs } legs with range := s.range }

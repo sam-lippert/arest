@@ -150,15 +150,12 @@ def lessJoin (_o : Ob) (_ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :
   | [a, b] => if before a b then [e] else []
   | _ => []
 
-/-- ⟨count, result, ⟨variable, …⟩, path, ⟨variable, …⟩⟩: how many different values the first have on the path, for each of the
-values that the others, which the rest speaks of too, have there. -/
+/-- ⟨count, result, ⟨variable, …⟩, path, ⟨variable, …⟩⟩: how many different values the first have on the path with the last, which the rest speaks
+of too, as they are. Where the path has none that is 0. -/
 def countJoin (_o : Ob) (ask : Ask) (leg : Ob) (_w : World) (e : Ob) : List Ob :=
-  let over := (leg.part 3).items
-  let shared := (leg.part 5).items
-  let found := ask (leg.part 4).items (only shared e)
-  Sq.pick (fun g =>
-    let these := Sq.keep (fun x => Ob.ofList (values shared x) == g) found
-    bind (unify (some e) shared g.items) (leg.part 2) (.ofNat (project over these).length)) (project shared found)
+  match bind (some e) (leg.part 2) (.ofNat (project (leg.part 3).items (ask (leg.part 4).items (only (leg.part 5).items e))).length) with
+  | some e => [e]
+  | none => []
 
 /-- `(ρ leg):⟨way, D⟩`, by the object that the leg names first. -/
 ability join (o : Ob) (ask : Ask) (leg : Ob) (w : World) (e : Ob) : List Ob := [] where
@@ -175,6 +172,15 @@ def countVars (_o leg : Ob) : List Ob := variables (leg.part 2 :: (leg.part 5).i
 /-- The variables that a leg shares with the path it is in. They are known in the ways that it gives. -/
 ability speaks (o : Ob) (leg : Ob) : List Ob := ownVars o leg where
   "none" => noneVars, "other" => otherVars, "count" => countVars
+def bringsNone (_o _leg : Ob) : List Ob := []
+def countBrings (_o leg : Ob) : List Ob := variables [leg.part 2]
+/-- Those of them that the leg finds values for. It asks for the others as they are. -/
+ability brings (o : Ob) (leg : Ob) : List Ob := ownVars o leg where
+  "none" => bringsNone, "other" => bringsNone, "precedes" => bringsNone, "count" => countBrings
+def aloneIs (_o _leg : Ob) : Ob := .nil
+def countOf (_o leg : Ob) : Ob := if (leg.part 5).items.length < 2 then .nil else .ofList [leg.part 5, leg.part 4]
+/-- The several things that a leg speaks of together, with the path on which they occur: ⟨⟨variable, …⟩, path⟩. -/
+ability together (o : Ob) (leg : Ob) : Ob := aloneIs o leg where "count" => countOf
 
 /-- The facts that a leg depends on by a path of its own, each as a leg: with the terms that stand in the leg for these variables of the
 path, and φ for what only the path knows. -/
@@ -204,7 +210,9 @@ def allKnown (ts : List Ob) (e : Ob) : Bool := Sq.all (isKnown e) ts
 def noneReady (_o leg e : Ob) : Bool := allKnown (leg.part 3).items e
 def otherReady (_o leg e : Ob) : Bool := allKnown (leg.part 2).items e && allKnown (leg.part 3).items e
 def lessReady (_o leg e : Ob) : Bool := allKnown leg.items.tail e
-ability ready (o : Ob) (leg : Ob) (e : Ob) : Bool := true where "none" => noneReady, "other" => otherReady, "precedes" => lessReady
+def countReady (_o leg e : Ob) : Bool := allKnown (leg.part 5).items e
+ability ready (o : Ob) (leg : Ob) (e : Ob) : Bool := true where
+  "none" => noneReady, "other" => otherReady, "precedes" => lessReady, "count" => countReady
 
 def openIn (ts : List Ob) (e : Ob) : Nat := (Sq.keep (fun t => !isKnown e t) ts).length
 def readCost (_o leg e : Ob) : Nat :=
@@ -213,7 +221,7 @@ def readCost (_o leg e : Ob) : Nat :=
   if k == 0 then 1 else if k == ts.length then 5000 else 10 + k
 def ruleCost (o leg e : Ob) : Nat := 4 * readCost o leg e
 def noneCost (_o _leg _e : Ob) : Nat := 20
-def countCost (_o leg e : Ob) : Nat := if allKnown (leg.part 5).items e then 40 else 100000
+def countCost (_o _leg _e : Ob) : Nat := 40
 /-- How much there is to read for a leg in a way like this one. -/
 ability cost (o : Ob) (leg : Ob) (e : Ob) : Nat := 0 where
   "fact" => readCost, "rule" => ruleCost, "any" => ruleCost, "type" => readCost, "none" => noneCost, "count" => countCost
@@ -283,8 +291,8 @@ def lessFits (_o : Ob) (_able : Able) (leg e : Ob) : Bool := goodTerms leg.items
 def countFits (_o : Ob) (able : Able) (leg e : Ob) : Bool :=
   let shared := (leg.part 5).items
   leg.items.length == 5 && !(leg.part 3).atomic && !(leg.part 4).atomic && !(leg.part 5).atomic && goodTerm (leg.part 2) && Sq.all isVariable shared
-    && Sq.all isVariable (leg.part 3).items && (match able (leg.part 4).items (only shared e) with
-    | some e => allKnown shared e && allKnown (leg.part 3).items e
+    && Sq.all isVariable (leg.part 3).items && allKnown shared e && (match able (leg.part 4).items (only shared e) with
+    | some e => allKnown (leg.part 3).items e
     | none => false)
 ability fits (o : Ob) (able : Able) (leg : Ob) (e : Ob) : Bool := false where
   "fact" => factFits, "rule" => ruleFits, "any" => anyFits, "type" => typeFits, "none" => noneFits, "other" => otherFits, "precedes" => lessFits, "count" => countFits

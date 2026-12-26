@@ -172,7 +172,8 @@ def typeAt (schema : Store) (ts : List Ob) : Option (Ob × String × List Ob) :=
         | some (d, rest) => (some (row.part 1, d, rest), ns.length)
         | none => best) (none, 0) cands).1
 
-/-- The tokens with each name of a type as one that speaks of it, with the value after it. -/
+def isNumber (t : Ob) : Bool := match numeral t with | some _ => true | none => false
+/-- The tokens with each name of a type as one that speaks of it, with the value after it, which stands in quotes or is a number. -/
 def mentions (schema : Store) : Nat → List Ob → List Ob
   | 0, ts => ts
   | _, [] => []
@@ -180,7 +181,7 @@ def mentions (schema : Store) : Nat → List Ob → List Ob
     | none => t :: mentions schema k ts
     | some (type, sub, rest) =>
       let (v, rest) := match rest with
-        | x :: more => if x.atomic then (Ob.nil, rest) else (x.part 2, more)
+        | x :: more => if isNumber x then (x, more) else if x.atomic then (Ob.nil, rest) else (x.part 2, more)
         | [] => (Ob.nil, rest)
       .ofList ["m", type, if sub == "" then .nil else .ofText sub, v, .nil] :: mentions schema k rest
 

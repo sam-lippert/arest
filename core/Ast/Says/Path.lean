@@ -46,7 +46,7 @@ def Holds (M : Meaning) : Obj → Env → Prop
     else if (M.look h).kind = "other" then a.map (mean env) ≠ b.map (mean env)
     else M.P h [mean env (.seq a), mean env (.seq b)]
   | .seq [h, r, .seq over, .seq a, .seq b], env =>
-    if (M.look h).kind = "count" then ∃ l : List (List Obj), l ≠ [] ∧ l.Nodup ∧ mean env r = .atom (toString l.length)
+    if (M.look h).kind = "count" then ∃ l : List (List Obj), l.Nodup ∧ mean env r = .atom (toString l.length)
         ∧ ∀ x, x ∈ l ↔ ∃ env', (∀ v ∈ b, mean env' v = mean env v) ∧ HoldAll M a env' ∧ x = over.map (mean env')
     else M.P h [mean env r, mean env (.seq over), mean env (.seq a), mean env (.seq b)]
   | .seq (h :: ts), env => M.P h (ts.map (mean env))

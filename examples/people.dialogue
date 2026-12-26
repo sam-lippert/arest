@@ -9,11 +9,11 @@ tables
 = view PersonHasChildCount(Person, Child Count)
 add: Person 'Terry' lives in City 'Seattle'.
 = accepted
-add: Person 'Norma' was born in Year '1950'.
+add: Person 'Norma' was born in Year 1950.
 = rejected: Each Person lives in some City. (Person 'Norma')
 add: Person 'Norma' lives in City 'Brisbane'.
 = accepted
-add: Person 'Norma' was born in Year '1950'.
+add: Person 'Norma' was born in Year 1950.
 = accepted
 add: Person 'Terry' is a brother of Person 'Paul'.
 = rejected: Each Person lives in some City. (Person 'Paul')
@@ -44,6 +44,13 @@ add: Person 'Terry' is a parent of Person 'Selena'.
 = accepted
 Person 'Terry' has what Child Count?
 = 2
+# "Given any person, the nrChildren function returns a count", so for one without children it is 0.
+Person 'Paul' has what Child Count?
+= 0
+what Person has Child Count 0?
+= Linda, Norma, Paul, Selena
+add: Person 'Paul' has Child Count 5.
+= rejected: * Person1 has Child Count iff Child Count is the count of Person2 where Person1 is a parent of Person2.
 what Person is a brother of Person 'Paul'?
 = Terry
 # The book prints Norma, Linda, Selena, Terry. It had Paul move to Brisbane too, so they are in the answer.
@@ -67,16 +74,16 @@ add: Person 'Jim' lives in City 'Seattle'.
 = rejected: Each Person was born in some Year. (Person 'Jim')
 begin
 add: Person 'Jim' lives in City 'Seattle'.
-add: Person 'Jim' was born in Year '1960'.
+add: Person 'Jim' was born in Year 1960.
 end
 = accepted
-add: Person 'Jim' was born in Year '1959'.
+add: Person 'Jim' was born in Year 1959.
 = rejected: Each Person was born in at most one Year. (Person 'Jim': Year '1960', '1959')
 begin
-del: Person 'Jim' was born in Year '1960'.
-add: Person 'Jim' was born in Year '1959'.
+del: Person 'Jim' was born in Year 1960.
+add: Person 'Jim' was born in Year 1959.
 add: Person 'Bob' lives in City 'London'.
-add: Person 'Bob' was born in Year '1970'.
+add: Person 'Bob' was born in Year 1970.
 add: Person 'Jim' is a brother of Person 'Bob'.
 end
 = accepted

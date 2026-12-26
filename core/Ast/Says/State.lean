@@ -106,13 +106,13 @@ theorem holds_same {M M' : Meaning} (o : Of w M) (o' : Of w M') {able : Able} {l
   by_cases h7 : (w.look (leg.part 1)).kind = "count"
   · simp [h7] at f
     simp only [countFits, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at f
-    obtain ⟨⟨⟨⟨⟨⟨⟨n, a3⟩, a4⟩, a5⟩, -⟩, -⟩, -⟩, f⟩ := f
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨n, a3⟩, a4⟩, a5⟩, -⟩, -⟩, -⟩, -⟩, f⟩ := f
     split at f
     case h_2 => simp at f
     rename_i after ab
     have p := paths _ _ _ ab
     rw [five n a3 a4 a5, holds_count M _ _ _ _ _ _ (by rw [o.kind, h7]), holds_count M' _ _ _ _ _ _ (by rw [o'.kind, h7])]
-    refine exists_congr fun l => and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun x => ?_
+    refine exists_congr fun l => and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun x => ?_
     refine iff_congr Iff.rfl (exists_congr fun env' => and_congr_right fun _ => and_congr_left fun _ => ?_)
     rw [den_mem, den_mem]
     exact ⟨fun h l hl => (p l hl env').1 (h l hl), fun h l hl => (p l hl env').2 (h l hl)⟩

@@ -121,6 +121,7 @@ def question (d : Store) (line : String) : Ob :=
   let w := world d
   match pathOf w.schema w false 20 [] us with
   | some (s, legs) =>
+    let legs := rooted w s [] [] legs
     let what := pick (fun (i, x) => if (x.part 3).is "what" then some (Ob.ofList [x.part 1, .ofNat i]) else none) (numbered s)
     .ofList ["ask", .ofList legs, .ofNat s.length, .ofList what]
   | none => match us with

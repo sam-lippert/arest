@@ -91,11 +91,18 @@ def fact (f : Ob) (ts : List Term) : MacroM Term := do
   let ts := ts.toArray
   if (w.schema.rows "Object Type" [(1, f)]).isEmpty then `($population ($(typeId f) $ts*)) else `($population ($(isThere f) $ts*))
 
-/-- The statement of legs, and the variables that there are after them. A new variable is said to be where it comes up first. -/
+/-- The variables that the legs of a path bring up by themselves, and not only within a count or a negation. -/
+def upIn (legs : List Ob) : List Ob := distinct (legs.flatMap fun leg => speaks (w.look (leg.part 1)) leg)
+
+def varsOf (ts : List Ob) (from' : Nat := 0) : List Var := ts.zipIdx.map fun (t, i) => ⟨letter (from' + i), t⟩
+
+mutual
+/-- The statement of legs, whose variables are these. -/
 partial def path (ts : List Ob) (vs : Vars) (legs : List Ob) : MacroM (List Term) :=
   legs.mapM fun leg => do
     let kind := (w.look (leg.part 1)).kind
-    if kind == "count" then
+    if kind == "rule" then body (leg.part 1) (leg.items.tail.map fun t => vs[t.number - 1]!) vs.size
+    else if kind == "count" then
       let over := (leg.part 3).items
       let body ← andOf (← path ts vs (leg.part 4).items)
       match over with
@@ -109,19 +116,15 @@ partial def path (ts : List Ob) (vs : Vars) (legs : List Ob) : MacroM (List Term
       `(¬ $(← someOf own (← andOf (← path ts vs inner))))
     else fact w (leg.part 1) (← leg.items.tail.mapM (termOf vs))
 
-/-- The variables that the legs of a path bring up by themselves, and not only within a count or a negation. -/
-def upIn (legs : List Ob) : List Ob := distinct (legs.flatMap fun leg => speaks (w.look (leg.part 1)) leg)
-
-def varsOf (ts : List Ob) (from' : Nat := 0) : List Var := ts.zipIdx.map fun (t, i) => ⟨letter (from' + i), t⟩
-
 /-- What the legs of a constraint say, with these for its roles. Its other variables are some things, called from letter `k` on. -/
-def body (p : Ob) (args : List Var) (k : Nat) : MacroM Term := do
+partial def body (p : Ob) (args : List Var) (k : Nat) : MacroM Term := do
   let (legs, heads, ts) := opened w p
   let own := (upTo ts.length).filter fun v => !member v heads && member v (upIn w legs)
   let given := (heads.zip args) ++ own.zip (varsOf (own.map (Ast.typeOf ts)) k)
   -- the variables that only a count or a negation brings up are called behind these
   let vs := ts.zipIdx.map fun (t, i) => ((given.find? fun q => q.1 == .ofNat (i + 1)).map (·.2)).getD ⟨letter (k + own.length + i), t⟩
-  someOf (own.map fun v => vs[v.number - 1]!) (← andOf (← path w ts vs.toArray legs))
+  someOf (own.map fun v => vs[v.number - 1]!) (← andOf (← path ts vs.toArray legs))
+end
 /-- That something of an alternative ⟨fact type, roles⟩ has these in its roles. -/
 def alternative (a : Ob) (xs : List Var) (k : Nat) : MacroM Term := do
   let ts := w.typesOf (a.part 1)
@@ -217,7 +220,7 @@ def numeral (n : Nat) : Term := ⟨Syntax.mkNumLit (toString n)⟩
 partial def names (legs : List Ob) : List Ob := legs.flatMap fun leg =>
   let kind := (w.look (leg.part 1)).kind
   if kind == "none" then names (leg.part 2).items else if kind == "count" then names (leg.part 4).items
-  else if kind == "other" then [] else [leg.part 1]
+  else if kind == "other" then [] else leg.part 1 :: if (leg.part 1).atomic then [] else names ((leg.part 1).part 3).items
 /-- What the general theorem of the kind says of this object, and what it speaks of: names, and paths. `M` is what a state holds. -/
 def general (o : Ob) : MacroM (Term × List Ob) := do
   let P := mkIdent `M.P
@@ -267,13 +270,29 @@ def legIn (P : FVarId) (vs : Scope) (e : Expr) : MetaM Ob := do
   let args ← f.getAppArgs.toList.mapM (termIn vs)
   return .ofList (.ofText n.getString! :: args)
 
-/-- The legs that a proposition says of the variables, and those that it brings up. -/
+/-- A scope of the reader for these variables: the type of each. -/
+def scopeOf (vs : Scope) : MetaM Ast.Scope := vs.toList.mapM fun v => do
+  match (← v.getType).consumeMData.getAppFn with
+  | .const n _ => return .ofList [.ofText n.getString!, .nil, .nil]
+  | _ => throwError "a variable of no type that was declared"
+/-- Those of the first `n` variables that legs speak of. -/
+def spokenOf (n : Nat) (legs : List Ob) : List Ob := (distinct (legs.flatMap fun l => l.items.tail.filter (·.atomic))).filter fun t => t.number ≤ n
+
+/-- The legs that a proposition says of the variables, and those that it brings up. What it says of things that it doesn't bring up for the rest is
+a path of its own. -/
 partial def pathIn (P : FVarId) (vs : Scope) (e : Expr) (k : Array FVarId → List Ob → MetaM α) : MetaM α := do
   let e := e.consumeMData
   if e.isAppOf ``Exists then
     lambdaBoundedTelescope e.appArg! 1 fun xs b => pathIn P (vs.push xs[0]!.fvarId!) b k
   else if e.isAppOf ``And then
-    pathIn P vs e.appFn!.appArg! fun vs xs => pathIn P vs e.appArg! fun vs ys => k vs (xs ++ ys)
+    let a := e.appFn!.appArg!
+    if a.isAppOf ``Exists then
+      let leg ← pathIn P vs a fun vs' legs => do
+        let heads := spokenOf vs.size legs
+        let types := (← scopeOf vs').map (·.part 1)
+        return .ofList (.ofList ["rule", .ofList heads, .ofList legs, .ofNat vs'.size, .ofList (heads.map (Ast.typeOf types))] :: heads)
+      pathIn P vs e.appArg! fun vs ys => k vs (leg :: ys)
+    else pathIn P vs a fun vs xs => pathIn P vs e.appArg! fun vs ys => k vs (xs ++ ys)
   else if e.isAppOf ``Count then
     let args := e.getAppArgs
     let r ← termIn vs args[2]!
@@ -282,15 +301,10 @@ partial def pathIn (P : FVarId) (vs : Scope) (e : Expr) (k : Array FVarId → Li
       let inner := vs.push x
       pathIn P inner b fun vs' legs => do
         let over := Ob.ofNat inner.size
-        let shared := (distinct (legs.flatMap fun l => l.items.tail.filter (·.atomic))).filter fun t => t.number ≤ vs.size && !(t == r)
+        let shared := (spokenOf vs.size legs).filter fun t => !(t == r)
         k vs' [.ofList ["count", r, .ofList [over], .ofList legs, .ofList shared]]
   else k vs [← legIn P vs e]
 
-/-- A scope of the reader for these variables: the type of each. -/
-def scopeOf (vs : Scope) : MetaM Ast.Scope := vs.toList.mapM fun v => do
-  match (← v.getType).consumeMData.getAppFn with
-  | .const n _ => return .ofList [.ofText n.getString!, .nil, .nil]
-  | _ => throwError "a variable of no type that was declared"
 /-- ⟨fact type, roles⟩: the legs that `e` says of the first variables of the scope, and the roles that these have. -/
 def alternativeIn (w : World) (P : FVarId) (xs : Scope) (e : Expr) : MetaM Ob :=
   pathIn P xs e fun vs legs => return rolesFor w xs.size (← scopeOf vs) legs
@@ -391,19 +405,23 @@ def docOf (s : String) : TSyntax ``Lean.Parser.Command.docComment := mkNode ``Le
     unless again == says do throwError "the statement says: {again}"
   let stands (name o : Ob) : CommandElabM Unit := do
     let (says, ns) ← liftMacroM (general w o)
-    let ns := distinct (ns ++ (ns.filter fun n => !n.atomic).flatMap fun p => names w (p.part 3).items)
+    let within := (ns.filter fun n => !n.atomic).flatMap fun p => names w (p.part 3).items
     let idOf := fun (n : Ob) => if w.schema.isType n then isThere n else typeId n
-    -- a rule without a name is one whose facts are those of its definition
-    let plain ← liftMacroM (ns.toArray.mapM fun n => do
+    -- a path without a name is one whose facts are those of its definition
+    let ns := (distinct (ns.filter (·.atomic) ++ within)).map (fun n => (n, false)) ++ ((distinct (ns ++ within)).filter fun n => !n.atomic).map fun n => (n, true)
+    let plain ← liftMacroM (ns.toArray.mapM fun (n, opened) => do
       let l ← literal false n
-      if n.atomic then `(Ast.Plain $(mkIdent `M) $l) else `(Ast.Defined $(mkIdent `M) $l $(numeral (n.part 2).items.length) $l))
+      if opened then `(Ast.Defined $(mkIdent `M) $l $(numeral (n.part 2).items.length) $l) else `(Ast.Plain $(mkIdent `M) $l))
     let hs : Array Ident := plain.zipIdx.map fun (_, i) => mkIdent (.mkSimple s!"h{i}")
     let bs ← (hs.zip plain).mapM fun (h, p) => `(bracketedBinderF| ($h : $p))
-    let paths := ((ns.toArray.zip hs).filter fun (n, _) => !n.atomic).map (·.2)
-    let known : Array Ident := #[typeId name, mkIdent `k] ++ (ns.filter (·.atomic)).toArray.map idOf ++ hs.filter fun h => !paths.contains h
+    let paths := ((ns.toArray.zip hs).filter fun (n, _) => n.2).map (·.2)
+    let ns := distinct (ns.map (·.1))
+    let ks : Array Ident := #[mkIdent `k] ++ hs.filter fun h => !paths.contains h
+    let known : Array Ident := #[typeId name] ++ (ns.filter (·.atomic)).toArray.map idOf ++ ks
     let ls ← known.mapM fun i => `(Lean.Parser.Tactic.simpLemma| $i:ident)
     elabCommand (← `(command| theorem $(mkIdent (nameOf name ++ `stands)) ($(mkIdent `M) : Ast.Meaning) ($(mkIdent `k) : Ast.Kinds $(mkIdent `M)) $bs* :
-      $(typeId name) $(mkIdent `M.population) ↔ $says := by $(← if paths.isEmpty then `(tactic| stands [$ls,*]) else `(tactic| stands [$ls,*] opening $paths*)):tactic))
+      $(typeId name) $(mkIdent `M.population) ↔ $says := by
+        $(← if paths.isEmpty then `(tactic| stands [$ls,*] knowing $ks*) else `(tactic| stands [$ls,*] knowing $ks* opening $paths*)):tactic))
   for row in rowsNew was.schema now.schema "Object Type" do
     let T := typeId (row.part 1)
     let n := Syntax.mkStrLit (row.part 1).shown

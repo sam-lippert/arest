@@ -19,9 +19,9 @@ class Entity (T : Type) where
   obj_of : ∀ o, obj (of o) = o
 export Entity (obj)
 
-/-- `n is the count of x where S x`: as many as there are, where there is one. -/
+/-- `n is the count of x where S x`: as many as there are. -/
 def Count {T : Type} [Entity T] (n : Obj) (S : T → Prop) : Prop :=
-  ∃ l : List T, l ≠ [] ∧ l.Nodup ∧ n = .atom (toString l.length) ∧ ∀ x, x ∈ l ↔ S x
+  ∃ l : List T, l.Nodup ∧ n = .atom (toString l.length) ∧ ∀ x, x ∈ l ↔ S x
 
 /-! ### From statements of things to statements of objects -/
 

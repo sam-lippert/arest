@@ -43,7 +43,7 @@ theorem holds_terms (M : Meaning) (leg : Obj) {env env' : Env} (h : ∀ t ∈ de
         by_cases k : (M.look h').kind = "count"
         · rw [ite_eq_left k] at h
           rw [ite_eq_left k, ite_eq_left k, h _ (List.mem_cons_self)]
-          refine exists_congr fun l => and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun x => ?_
+          refine exists_congr fun l => and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun x => ?_
           refine iff_congr Iff.rfl (exists_congr fun e => ?_)
           rw [← and_assoc, ← and_assoc]
           exact and_congr_left fun _ => inner (fun t ht => h t (List.mem_cons_of_mem _ ht)) e
@@ -163,10 +163,10 @@ theorem leg_other {M : Meaning} (k : Kinds M) (a b : List Obj) (env : Env) : Hol
 /-- What is counted has to come up in the path. -/
 theorem leg_count {M : Meaning} (k : Kinds M) (r : Obj) (o a b : List Obj) (env : Env) (up : ∀ t ∈ o, t.isAtom = true → t.number ∈ ownOf M a b) :
     Holds M (.seq [.atom "count", r, .seq o, .seq a, .seq b]) env ↔
-      ∃ l : List (List Obj), l ≠ [] ∧ l.Nodup ∧ mean env r = .atom (toString l.length) ∧ ∀ y, y ∈ l ↔
+      ∃ l : List (List Obj), l.Nodup ∧ mean env r = .atom (toString l.length) ∧ ∀ y, y ∈ l ↔
         ∃ zs : List Obj, zs.length = (ownOf M a b).length ∧ y = o.map (mean (over env (ownOf M a b) zs)) ∧ HoldAll M a (over env (ownOf M a b) zs) := by
   rw [Holds.eq_2, ite_eq_left k.count]
-  refine exists_congr fun l => and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun y => iff_congr Iff.rfl ?_
+  refine exists_congr fun l => and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun y => iff_congr Iff.rfl ?_
   simpa only [and_comm (a := y = _)] using some_env M (ownOf M a b) env (own_shared M) (own_up M) (fun e => y = o.map (mean e))
     (fun e e' _ same => by rw [List.map_congr_left fun t ht => mean_same fun at' => same _ (up t ht at')])
 
@@ -190,22 +190,22 @@ theorem number_role (k : Nat) : (role k).number = k := by
 
 /-- A list of rows of one column is a list of things. -/
 theorem count_things {T : Type} [Entity T] {n : Obj} {S : T → Prop} :
-    Count n S ↔ ∃ l : List (List Obj), l ≠ [] ∧ l.Nodup ∧ n = .atom (toString l.length) ∧ ∀ y, y ∈ l ↔ ∃ o, y = [o] ∧ S (Entity.of o) := by
+    Count n S ↔ ∃ l : List (List Obj), l.Nodup ∧ n = .atom (toString l.length) ∧ ∀ y, y ∈ l ↔ ∃ o, y = [o] ∧ S (Entity.of o) := by
   constructor
-  · rintro ⟨l, ne, nd, len, all⟩
-    refine ⟨l.map fun x => [obj x], by simpa using ne, ?_, by simpa using len, fun y => ?_⟩
+  · rintro ⟨l, nd, len, all⟩
+    refine ⟨l.map fun x => [obj x], ?_, by simpa using len, fun y => ?_⟩
     · refine List.pairwise_map.2 (nd.imp fun {a b} hab e => hab ?_)
       rw [← Entity.of_obj a, ← Entity.of_obj b, (List.cons.inj e).1]
     · rw [List.mem_map]
       constructor
       · rintro ⟨x, hx, rfl⟩; exact ⟨obj x, rfl, by rw [Entity.of_obj]; exact (all x).1 hx⟩
       · rintro ⟨o, rfl, s⟩; exact ⟨Entity.of o, (all _).2 s, by rw [Entity.obj_of]⟩
-  · rintro ⟨l, ne, nd, len, all⟩
+  · rintro ⟨l, nd, len, all⟩
     have one : ∀ y ∈ l, ∃ x : T, y = [obj x] := fun y hy => by
       obtain ⟨o, rfl, _⟩ := (all y).1 hy; exact ⟨Entity.of o, by rw [Entity.obj_of]⟩
     let back : List Obj → T := fun y => Entity.of (y.headD .nil)
     have back_one : ∀ x : T, back [obj x] = x := fun x => Entity.of_obj x
-    refine ⟨l.map back, by simpa using ne, ?_, by simpa using len, fun x => ?_⟩
+    refine ⟨l.map back, ?_, by simpa using len, fun x => ?_⟩
     · refine List.pairwise_map.2 (nd.imp_of_mem fun {a b} ha hb hab e => hab ?_)
       obtain ⟨x, rfl⟩ := one a ha; obtain ⟨y, rfl⟩ := one b hb
       rw [back_one, back_one] at e; rw [e]
@@ -242,19 +242,24 @@ macro_rules
       List.idxOf_cons, over, HoldAll, holds_plain, leg_none, leg_other, leg_count, depends_plain, depends_none, depends_other, depends_count, and_assoc] $[$at']?))
 
 /-- What a sentence says is what its object says: both become the same about lists of objects. The names are those of the statement, of
-the fact types and of what is known of them. A rule without a name is first opened to what its definition says. -/
-syntax "stands" "[" Lean.Parser.Tactic.simpLemma,* "]" ("opening" ident+)? : tactic
+the fact types and of what is known of them. A path without a name is first opened to what its definition says, and one within another
+before that. -/
+syntax "stands" "[" Lean.Parser.Tactic.simpLemma,* "]" "knowing" ident+ ("opening" ident+)? : tactic
 macro_rules
-  | `(tactic| stands [$ls,*]) => `(tactic| (
+  | `(tactic| stands [$ls,*] knowing $ks*) => `(tactic| (
     in_objects [$ls,*]
+    all_goals clear $ks*
     all_goals first | done | grind | (constructor <;> intro h <;> intros <;> subst_vars <;> grind)))
-  | `(tactic| stands [$ls,*] opening $hs*) => do
-    let open' ← hs.mapM fun h => `(tactic| in_objects [$ls,*] at $h:ident)
-    let more ← hs.mapM fun h => `(Lean.Parser.Tactic.simpLemma| $h:ident)
+  | `(tactic| stands [$ls,*] knowing $ks* opening $hs*) => do
+    let mut opened : Array (Lean.TSyntax `tactic) := #[]
+    let mut ls : Array (Lean.TSyntax ``Lean.Parser.Tactic.simpLemma) := ls.getElems
+    for h in hs.reverse do
+      opened := opened.push (← `(tactic| in_objects [$ls,*] at $h:ident))
+      ls := ls.push (← `(Lean.Parser.Tactic.simpLemma| $h:ident))
     `(tactic| (
-      $[$open']*
-      in_objects [$ls,*, $more,*]
-      all_goals clear $hs*
+      $[$opened]*
+      in_objects [$ls,*]
+      all_goals clear $hs* $ks*
       all_goals first | done | grind | (constructor <;> intro h <;> intros <;> subst_vars <;> grind)))
 
 end Ast

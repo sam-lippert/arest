@@ -147,6 +147,22 @@ def splitAt (w : String) : List Ob → List Ob → List (List Ob × List Ob)
 
 abbrev Reader := Scope → List Ob → Option (Scope × List Ob)
 
+/-- A path with what the things are that none of its legs brings up: what it says of a thing it says of each one of the type, as how many children a
+person has (the root of a role path, NORMA). Several things that something is counted for together are those that occur so, as a rank in a
+department. `known` are the variables that the path is asked with, and `heads` those that it is to give. -/
+def rooted (w : World) (s : Scope) (known heads legs : List Ob) : List Ob :=
+  let brought := fun (legs : List Ob) => known ++ gather (fun leg => brings (w.look (leg.part 1)) leg) legs
+  let types := fun (vs : List Ob) => each (fun (v : Ob) => ((drop (v.number - 1) s).headD .nil).part 1) vs
+  let there := brought legs
+  let occur := pick (fun leg =>
+    let x := together (w.look (leg.part 1)) leg
+    let vs := (x.part 1).items
+    if all (fun v => member v there) vs then none
+    else some (Ob.ofList (.ofList ["rule", x.part 1, x.part 2, .ofNat s.length, .ofList (types vs)] :: vs))) legs
+  let there := brought (occur ++ legs)
+  let vs := keep (fun v => !member v there) (distinct (heads ++ gather (fun leg => speaks (w.look (leg.part 1)) leg) legs))
+  keep (fun leg => !(leg.part 1).isNil) (each (fun (t, v) => Ob.ofList [t, v]) (zip (types vs) vs)) ++ occur ++ legs
+
 /-- 'Quantity is the count of Academic where …' -/
 def aggregate (schema : Store) (w : World) (path : Reader) (s : Scope) (us : List Ob) : Option (Scope × List Ob) := match us with
   | m :: rest => match startsWith ["is", "the", "count", "of"] rest with
@@ -160,7 +176,7 @@ def aggregate (schema : Store) (w : World) (path : Reader) (s : Scope) (us : Lis
         | none => none
         | some (s2, legs) =>
           let shared := keep (fun v => !member v vs && !(v == r)) (sharedWith s1 w legs)
-          some (s2, [.ofList ["count", r, .ofList vs, .ofList legs, .ofList shared]])
+          some (s2, [.ofList ["count", r, .ofList vs, .ofList (rooted w s2 shared vs legs), .ofList shared]])
   | [] => none
 
 /-- What something is: 'that Academic is a Teacher', 'that Teacher is an Academic that teaches some Subject', 'that Academic is both a Teacher
@@ -203,7 +219,7 @@ def compares (schema : Store) (s : Scope) (us : List Ob) : Option (Scope × List
         some (s, [if not then .ofList ["none", .ofList [leg], .ofList (variables [a, b])] else leg])
 
 /-- Facts with so many of what fills one of their roles, 'that Academic teaches more than 2 Subject': they are counted for each of the others that
-the rest speaks of, which can't speak of what is counted. That there are at most so many is that there are not more. -/
+the rest speaks of, which can't speak of what is counted. -/
 def soMany (w : World) (s : Scope) (all' : Scope) (legs : List Ob) : Option (Scope × List Ob) :=
   let isBound := fun (x : Ob) => !(x.part 3).isNil && !(x.part 3).atomic
   let new := drop s.length (numbered all')
@@ -217,12 +233,10 @@ def soMany (w : World) (s : Scope) (all' : Scope) (legs : List Ob) : Option (Sco
     let most := (x.part 3).part 2
     let n := Ob.ofNat (all'.length + 1)
     let number := fun (k : Nat) => Ob.ofList ["CONST", k]
-    let count := Ob.ofList ["count", n, .ofList [i], .ofList legs, .ofList shared]
-    let scope := all' ++ [Ob.ofList [.nil, .nil, .nil]]
-    if least.number == 0 then some (scope, [.ofList ["none", .ofList [count, .ofList ["precedes", number most.number, n]], .ofList shared]])
-    else if least.number == 1 && most.isNil then some (all', legs)
-    else some (scope, count :: ((if least.number == 1 then [] else [Ob.ofList ["precedes", number (least.number - 1), n]])
-      ++ if most.isNil then [] else [Ob.ofList ["precedes", n, number (most.number + 1)]]))
+    if least.number == 1 && most.isNil then some (all', legs)
+    else some (all' ++ [Ob.ofList [.nil, .nil, .nil]], .ofList ["count", n, .ofList [i], .ofList legs, .ofList shared]
+      :: ((if least.number == 0 then [] else [Ob.ofList ["precedes", number (least.number - 1), n]])
+        ++ if most.isNil then [] else [Ob.ofList ["precedes", n, number (most.number + 1)]]))
   | _ => none
 
 /-- 'that Academic occupies some Room that is in Building 69': what comes behind the name says more of what it names. -/
@@ -246,7 +260,7 @@ def clause (schema : Store) (w : World) (asked : Bool) (path : Reader) (s : Scop
   | some x => finish s x
   | none => match startsWith ["it", "is", "not", "true"] us with
     | some rest => (match path s (match rest with | t :: more => if t.is "that" then more else rest | [] => []) with
-      | some (s1, legs) => some (s1, [.ofList ["none", .ofList legs, .ofList (sharedWith s w legs)]])
+      | some (s1, legs) => let shared := sharedWith s w legs; some (s1, [.ofList ["none", .ofList (rooted w s1 shared [] legs), .ofList shared]])
       | none => none)
     | none => match pick id [isA schema path s us, compares schema s us, aggregate schema w path s us] with
       | x :: _ => some x
@@ -291,6 +305,7 @@ def varsWith (s : Scope) (p : Ob → Bool) : List Ob := pick (fun (i, x) => if p
 def quantified (schema : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob := match pathOf schema w true 20 s us with
   | none => none
   | some (s, legs) => if !grounded s then none else
+    let legs := rooted w s [] [] legs
     let keys := varsWith s (·.is "each")
     let none' := varsWith s (·.is "no")
     let bounds := varsWith s (fun q => !q.isNil && !q.atomic)
@@ -344,7 +359,7 @@ def oneOf (schema : Store) (w : World) (s : Scope) (us : List Ob) : Option Ob :=
   | [] => none
   | (kind, rest) :: _ =>
     match everyOne (fun alt => match pathOf schema w false 20 s alt with
-        | some (s', legs) => if grounded s' then some (rolesFor w s.length s' legs) else none
+        | some (s', legs) => if grounded s' then some (rolesFor w s.length s' (rooted w s' [] (upTo s.length) legs)) else none
         | none => none) (parted ";" rest) with
     | none => none
     | some alts => some (.ofList (kind :: (match s with | [x] => x.part 1 | _ => .nil) :: alts))
@@ -359,8 +374,8 @@ def ifThen (schema : Store) (w : World) (us : List Ob) : Option Ob := match star
       | some (s, xs) => match pathOf schema w false 20 s b with
         | none => none
         | some (s', ys) => if !grounded s' then none else
-          let (p, ts) := pathObject w s xs
-          let (q, us) := pathObject w s' ys
+          let (p, ts) := pathObject w s (rooted w s [] [] xs)
+          let (q, us) := pathObject w s' (rooted w s' (upTo s.length) [] ys)
           let shared := keep (fun t => member t us) ts
           some (.ofList ["subset", .ofList [p, .ofList (each (placeIn ts) shared)], .ofList [q, .ofList (each (placeIn us) shared)]])
 
@@ -400,7 +415,7 @@ def ofPath (schema : Store) (whole : Bool) (f : Ob) (ts : List Ob) (n : Nat) (s 
 /-- '… iff …', '… if …', and '* Each Teacher is an Academic that …', which says what the type is. -/
 def ruleOf (schema : Store) (w : World) (us : List Ob) : Option Ob :=
   let given := fun (whole : Bool) (f : Ob) (ts : List Ob) (s : Scope) (b : List Ob) => match pathOf schema w false 20 s b with
-    | some (s', legs) => if grounded s' then some (ofPath schema whole f ts s.length s' legs) else none
+    | some (s', legs) => if grounded s' then some (ofPath schema whole f ts s.length s' (rooted w s' [] (variables ts) legs)) else none
     | none => none
   let halves := fun (a : String) => each (fun p => (Text.same a "iff", p)) (splitAt a [] us)
   match halves "iff" ++ halves "if" with
