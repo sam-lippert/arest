@@ -2436,6 +2436,64 @@ class PackageKey(unittest.TestCase):
         self.assertFalse(refused)
         self.assertNotIn(held, (None, word, sealed))
 
+    @unittest.skipUnless(HOST == "java", "The router serves an app with the Java host.")
+    def test_a_routed_app_opens_its_credential(self):
+        # The router compiles the app and serves it, each in a process of its own, and only the app's package has the key.
+        self.root, self.host = CENSUS.parent.parent.resolve() / ("routed-" + os.urandom(12).hex()), None
+        server = HTTPServer(("127.0.0.1", 0), Depot)
+        server.calls, server.keys, server.codes, server.credentials, server.code = [], [], [], [], 201
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        registry, package = self.root / "registry", self.root / "package"
+        self.addCleanup(shutil.rmtree, self.root)
+        for folder in registry, package:
+            folder.mkdir(parents=True)
+            (folder / "package.json").write_text("{}", encoding="utf-8")
+        (registry / "apps.md").write_text(
+            "App(.id) is an entity type.\nPackage Directory is a value type.\nStore Directory is a value type.\n"
+            "App has Package Directory.\n  Each App has exactly one Package Directory.\n"
+            "App has Store Directory.\n  Each App has exactly one Store Directory.\n\n"
+            "App 'mill' has Package Directory 'package'.\nApp 'mill' has Store Directory 'store'.\n", encoding="utf-8")
+        (package / "mill.md").write_text(
+            "Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nSack is filled.\n"
+            "State Machine Definition 'sack' is for Object Type 'Sack'.\n"
+            "Status 'empty' is initial in State Machine Definition 'sack'.\n"
+            "Transition 'fill' is defined in State Machine Definition 'sack'.\n"
+            "Transition 'fill' is from Status 'empty'.\nTransition 'fill' is to Status 'full'.\n"
+            "Transition 'fill' is triggered by Event Type 'Sack is filled'.\n"
+            "Predicate 'weigh sack' is performed during Transition 'fill'.\n"
+            "Function 'weigh sack' is backed by Federation 'scales'.\nFunction 'weigh sack' has callback URI '/weigh'.\n"
+            "Function 'weigh sack' is called with HTTP Method 'POST'.\n"
+            f"Federation 'scales' has URL 'http://127.0.0.1:{server.server_port}'.\n"
+            "Federation 'scales' authenticates with Header 'Authorization'.\nDomain 'mill' connects to Federation 'scales'.\n"
+            "DomainConnectsToFederation 'mill.scales' has Send Mode 'live'.\n", encoding="utf-8")
+        token = "'the scales'' {token}'"
+        (package / ".env").write_text(
+            f"AREST_MASTER_KEY={os.urandom(32).hex()}\nDomainConnectsToFederation 'mill.scales' carries Secret Reference "
+            f"'{token.replace(chr(39), chr(39) * 2)}'.\n", encoding="utf-8")
+        keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
+        env = {k: os.environ[k] for k in keys if k in os.environ}
+        env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
+                   AREST_CENSUS=str(CENSUS.with_suffix(".exe") if os.name == "nt" else CENSUS),
+                   AREST_REGISTRY="registry", AREST_REGISTRY_STORE="apps", AREST_LOGIN="miller")
+        self.host = subprocess.Popen([*JAVA, "Router"], cwd=self.root, env=env, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+        self.timeout = threading.Timer(300, self.host.kill)
+        self.timeout.start()
+        self.addCleanup(self.stop_host)
+
+        def ask(tool, **arguments):
+            result = self.rpc("tools/call", {"name": tool, "arguments": {"app": "mill", **arguments}})
+            self.assertFalse(result["isError"], result)
+            return result["content"][0]["text"]
+        said = [ask("apps_compile"), ask("assert", args=[[["SackIsFilled", "s1"]]]), ask("facts", args=[])]
+        [entry] = json.loads(said[1])[-1][1]
+        self.assertEqual(entry[:4], ["weigh sack", "s1", "sent", "201"])
+        self.assertEqual([call[:2] for call in server.calls], [("POST", "/weigh")])
+        self.assertEqual(server.credentials, [token])
+        self.assertNotIn(token, "".join(said))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

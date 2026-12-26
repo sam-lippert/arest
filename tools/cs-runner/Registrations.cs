@@ -306,7 +306,7 @@ public static class Registrations
         if (off < 1 || len < 0 || off + len >= all.Length || all[off - 1] != 39 || all[off + len] != 39)
             throw new Exception("env:seal: " + p + " is not as it was compiled from; compile the app again");
         if (!Present(key)) throw new Exception("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
-        return Sealed(key, all.AsSpan(off, len).ToArray());
+        return Sealed(key, Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(all, off, len).Replace("''", "'")));
     }
 
     // ---- fetch ---------------------------------------------------------------------------------------------

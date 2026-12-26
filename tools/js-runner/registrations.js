@@ -214,7 +214,7 @@ function envSeal(x) {
   const all = fs.readFileSync(p);
   if (off < 1 || len < 0 || off + len >= all.length || all[off - 1] !== 39 || all[off + len] !== 39)
     throw new Error("env:seal: " + p + " is not as it was compiled from; compile the app again");
-  const key = masterKey(ROOT), plain = all.subarray(off, off + len);
+  const key = masterKey(ROOT), plain = Buffer.from(all.subarray(off, off + len).toString("utf8").replaceAll("''", "'"), "utf8");
   if (!present(key)) throw new Error("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
   return sealed(key, plain);
 }

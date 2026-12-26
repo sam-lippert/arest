@@ -146,7 +146,8 @@ public final class Registrations {
         // <path, offset, length> -> ciphertext: the value a package's .env holds at that place, sealed under this host's
         // key, as `Object Type 'Secret Reference' is stored through Function 'crypt:encrypt'` asks of a value the store
         // takes. The census names the place and never the value, which is read here and goes no further than the cipher.
-        // A store built again holds what it held. Only a value between quotes in a file named .env is read.
+        // A store built again holds what it held. Only a value between quotes in a file named .env is read, and two
+        // quotes in it are one.
         Arest.register("env:seal", Registrations::envSeal);
         // env-path -> key-fingerprint: a new key appended to the file, never
         // answered; refused where a key is set or already in the file
@@ -838,7 +839,7 @@ public final class Registrations {
         String key = masterKey();
         if (!present(key))
             throw new RuntimeException("env:seal: there is no " + KEY + " to store a value of " + p + " through crypt:encrypt");
-        return encrypt(new Object[] { key, new String(all, off, len, StandardCharsets.UTF_8) });
+        return encrypt(new Object[] { key, new String(all, off, len, StandardCharsets.UTF_8).replace("''", "'") });
     }
 
     // ---- fetch --------------------------------------------------------------

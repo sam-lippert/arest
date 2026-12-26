@@ -774,7 +774,8 @@ def fileDeps (p : String) : IO (List String) := do
 /-- A package's .env as the census reads it: each line that is a sentence (it ends with a period and assigns nothing)
 with every quoted value in it masked as ⟦env:o:n⟧, the value's byte offset and length in the file, and each other line
 blank, so that no value of it is parsed or printed; with how many lines that are not sentences were left unread. A
-quote is a value's as `sentences` reads it: one after a letter or a digit is an apostrophe. -/
+quote is a value's as `sentences` reads it: one after a letter or a digit is an apostrophe, and two in a value stand for
+one. -/
 def maskEnv (text : String) : String × Nat := Id.run do
   let mut out : Array String := #[]
   let mut skipped := 0
@@ -782,20 +783,24 @@ def maskEnv (text : String) : String × Nat := Id.run do
   for line in text.splitOn "\n" do
     let mut masked := ""
     let mut quoted := false
+    -- the quote before this place ends the value, unless one stands here too
+    let mut ended := false
     let mut assigns := false
     let mut prev := ' '
     let mut pos := base
     let mut start := 0
-    for c in line.toList do
-      if c == '\'' && (quoted || !prev.isAlphanum) then
-        if quoted then masked := masked ++ s!"⟦env:{start}:{pos - start}⟧'"
-        else
-          masked := masked.push c
-          start := pos + 1
-        quoted := !quoted
-      else if !quoted then
+    for c in line.toList ++ [' '] do
+      if ended && c != '\'' then
+        masked := masked ++ s!"⟦env:{start}:{pos - 1 - start}⟧'"
+        quoted := false
+        ended := false
+      if quoted then ended := c == '\'' && !ended
+      else
         if c == '=' then assigns := true
         masked := masked.push c
+        if c == '\'' && !prev.isAlphanum then
+          quoted := true
+          start := pos + 1
       pos := pos + c.utf8Size
       prev := c
     let t := trimS line
@@ -817,13 +822,14 @@ def envRef (v : String) : Option (Nat × Nat) :=
     | _ => none
   else none
 
-/-- A value with each mask ⟦env:o:n⟧ in it replaced by the text of the .env (its bytes) the mask stands for. -/
+/-- A value with each mask ⟦env:o:n⟧ in it replaced by the text of the .env (its bytes) the mask stands for, two
+quotes there being one. -/
 def unmaskEnv (env : ByteArray) (v : String) : String :=
   match v.splitOn "⟦env:" with
   | first :: rest@(_ :: _) => first ++ String.join (rest.map fun part =>
       match part.splitOn "⟧" with
       | spec :: after@(_ :: _) => match envRef ("⟦env:" ++ spec ++ "⟧") with
-        | some (o, n) => (String.fromUTF8? (env.extract o (o + n))).getD "" ++ "⟧".intercalate after
+        | some (o, n) => ((String.fromUTF8? (env.extract o (o + n))).getD "").replace "''" "'" ++ "⟧".intercalate after
         | none => "⟦env:" ++ part
       | _ => "⟦env:" ++ part)
   | _ => v

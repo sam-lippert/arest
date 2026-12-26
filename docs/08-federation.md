@@ -38,7 +38,7 @@ A credential never stands in the readings. Put its sentence in a `.env` file in 
 DomainConnectsToFederation 'orders.crm' carries Secret Reference '<the token>'.
 ```
 
-The compile seals the value with the key in `AREST_MASTER_KEY` and stores only the sealed form. The host opens it with the same key at the moment it sends a request. A host without the key can't use the credential.
+Write an apostrophe in the token twice, as in any quoted value. The compile seals the value with the key in `AREST_MASTER_KEY` and stores only the sealed form. The host opens it with the same key at the moment it sends a request. A host without the key can't use the credential.
 
 A credential that you give to a verb, such as `assert`, is sealed in the same way before anything else is done with it. No answer shows it as you gave it. The metamodel says which object types are stored so, and you can say it of your own:
 

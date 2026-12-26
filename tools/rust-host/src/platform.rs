@@ -144,7 +144,7 @@ fn env_seal(x: &V, key: Option<String>) -> R {
         return Err(format!("env:seal: {} is not as it was compiled from; compile the app again", p));
     }
     let key = key.ok_or_else(|| format!("env:seal: there is no {} to store a value of {} through crypt:encrypt", KEY, p))?;
-    sealed(&key, &all[off..off + len])
+    sealed(&key, String::from_utf8_lossy(&all[off..off + len]).replace("''", "'").as_bytes())
 }
 
 // ---- fetch -------------------------------------------------------------------------------------------
