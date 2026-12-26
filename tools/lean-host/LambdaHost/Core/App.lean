@@ -1,6 +1,7 @@
 import LambdaHost.Core.Readings
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
+import LambdaHost.Core.Denied
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Controls
@@ -507,8 +508,10 @@ where it is well formed (definedSubtypeOf_eq). A compound reference scheme, Halp
 (mem_withCompounds, mem_compoundOf): the value type of each part no sentence names, `Line has Hexagram` of each part
 with no reading declared, its one declared reading otherwise (partReading_none, partReading_one), each part's uniqueness
 and mandatory said in that reading (partSents_first), and the external uniqueness over the parts, Line's preferred
-identifier, where every part's reading reads Line first; a scheme one of whose parts has more than one declared reading
-abbreviates nothing. The core places a fact said in an alternate reading in the primary's order: the values said name
+identifier, where every part's reading reads Line first. A part more than one declared reading gives has none of them, and
+the readings are refused by its name unless a sentence says itself which facts identify a Line (unsettledParts); so each
+part of an accepted scheme that no sentence says has its reading (settled_parts). The core places a fact said in an
+alternate reading in the primary's order: the values said name
 exactly one fact of the fact type, and saying that fact in the alternate gives them back. A reading a sentence declares
 names its fact type, its first role the fact type's first (resolve_declared); a reading has a name only where a sentence
 declares it, and no two readings share one (ftKey_some); and a reading names a fact type only as one a sentence declares
@@ -556,7 +559,10 @@ as they are of each other supertype it has (InFull.mem_memberObjs, InFull.member
 constraint is read as what it says, that no object leads back to itself: its fact type has a derived one beside it, of
 the pairs one or more of its facts lead between, given by two rules, and the constraint is the irreflexive one over that
 (Cycles.restated_acyclic, Cycles.mem_traversed, Cycles.acyclic_traversed); and that at most one of several facts of the
-same objects holds is that no two of them do (Cycles.atMostOne_pairs). An argument is its term's value where the term
+same objects holds is that no two of them do (Cycles.atMostOne_pairs). A clause that says "not" of a fact type declared
+without it is the denial of that one, and a clause in a declared reading is itself (Denied.affirm_said,
+Denied.affirm_spec); and a sentence with its denials, its consequent among them, says of whichever clauses hold what the
+sentence says (Denied.denials_says). An argument is its term's value where the term
 has one, and else the term's variable (Join.argsOf_getElem?); and two terms share a variable exactly
 where their keys are the same once taken through the rule's subtype links (Join.argsOf_var), and where no atom says one
 instance is another, a term's variable is its key (Join.varKey_links_nil). A term's key is its atom's noun at its role,
@@ -925,6 +931,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ((∀ f, ¬ ringViol (closeSpec (Cycles.traversalRules k c) P) c .irreflexive f) ↔ ringHolds P k .acyclic)) ∧
   (∀ (Q : Verbalization.Atom → Prop) (as : List Verbalization.Atom),
     (∀ p ∈ pairsOf as, ¬ (Q p.1 ∧ Q p.2)) ↔ as.Pairwise fun a b => ¬ (Q a ∧ Q b)) ∧
+  (∀ (known : Verbalization.BReading → Bool) (k : Nat) (a : Verbalization.Atom), known a.r = true →
+    Denied.affirm known k a = none) ∧
+  (∀ (known : Verbalization.BReading → Bool) (k : Nat) (a b : Verbalization.Atom), Denied.affirm known k a = some b →
+    known a.r = false ∧ known b.r = true ∧ b ∈ Denied.candidates k a) ∧
+  (∀ (known : Verbalization.BReading → Bool) (Q : Verbalization.Atom → Prop),
+    (∀ k a b, Denied.affirm known k a = some b → (Q a ↔ ¬ Q b)) → (∀ a b, Denied.mandatory a = some b → (Q b ↔ Q a)) →
+      ∀ o : Verbalization.Obj, Denied.Says Q (Denied.denials known o) ↔ Denied.Says Q o) ∧
   (∀ (a b : Verbalization.Words) (art : String) (p : List Verbalization.Tok), "is" ∉ a → (art = "a" ∨ art = "an") →
     a ≠ [] → b ≠ [] →
     InFull.definedRule (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
@@ -1071,6 +1084,9 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     partCands ds n c = [] → partReading ds n c = some (true, hasPartReading n c)) ∧
   (∀ (ds : List Verbalization.BReading) (n c : Verbalization.Words) (rc : Bool × Verbalization.BReading),
     partCands ds n c = [rc] → partReading ds n c = some rc) ∧
+  (∀ (objs : List Verbalization.Obj) (n : Verbalization.Words) (m : String),
+    unsettledParts objs (.entityType n m) = [] → objs.any (saysScheme n (refParts m)) = false →
+      ((refParts m).mapM (partReading (declared objs) n)).isSome = true) ∧
   (∀ n c p a b : Verbalization.Words,
     partSents n c (true, (⟨n, [(p, a, b)], []⟩ : Verbalization.BReading)) =
       [.quantified .atMostOne n p [] c [], .quantified .some n p [] c []]) ∧
@@ -3366,6 +3382,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ => InFull.mem_memberObjs, fun _ _ _ h => InFull.memberObjs_declares h,
     fun _ _ _ => Cycles.restated_acyclic, fun _ _ => Cycles.traversed_other,
     fun _ _ _ h => ⟨Cycles.mem_traversed h, Cycles.acyclic_traversed h⟩, Cycles.atMostOne_pairs,
+    fun _ _ _ h => Denied.affirm_said h, fun _ _ _ _ h => Denied.affirm_spec h,
+    fun _ _ hQ hR o => Denied.denials_says hQ hR o,
     fun a b art p ha hart ha0 hb0 => InFull.definedRule_eq a b art p ha hart ha0 hb0, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',
     fun _ _ h => Join.varKey_links_nil h, Join.holds_not,
@@ -3385,7 +3403,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ _ _ hcs f => mem_roleChoiceTests hcs f, fun _ _ _ _ => roleChoiceHolds_iff,
     fun _ _ hp hs f => mem_conjTest hp hs f, fun _ _ _ _ _ h => conjRule_said h,
     fun _ _ => mem_withCompounds, fun _ _ _ _ => mem_compoundOf, fun _ _ _ h => partReading_none h,
-    fun _ _ _ _ h => partReading_one h, partSents_first,
+    fun _ _ _ _ h => partReading_one h, fun _ _ _ h hs => settled_parts h hs, partSents_first,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,
       fun _ _ => agreed_iff,
       fun _ _ _ _ _ h => jruleOf_saidFirst h, fun _ => mem_ucs, fun _ => mem_xucs,

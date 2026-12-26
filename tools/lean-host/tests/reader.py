@@ -158,6 +158,23 @@ For each Lamp, some Move is from that Lamp or some Move is to that Lamp.
 For each Lamp, at most one of the following holds: that Lamp is ordinary; that Lamp is special.
 Lamp is broken.
 It is impossible that some Lamp is broken.
+
+Parade(.id) is an entity type.
+Parade is announced.
+Parade is cancelled.
+Parade is routed.
+Parade is under way.
+Parade is led by Person.
+Parade passes Place.
+If some Parade is announced then that Parade is not cancelled.
+Each Parade that is not routed is not under way.
+It is impossible that some Parade passes no Place.
+Parade is leaderless. *
+* Parade is leaderless iff that Parade is led by no Person.
+Parade is public.
+Parade is not public.
+Parade is private. *
+* Parade is private iff that Parade is not public.
 """
 
 
@@ -298,6 +315,19 @@ class Declared(unittest.TestCase):
         self.assertIn(("TicketIsFiled", [1], True), steps)
         self.assertTrue([s for s in steps if s[0] == "ObjectTypeInstanceIsInstanceOfObjectType" and not s[2]], steps)
 
+    def test_not(self):
+        """A clause said with "not" or "no" is the denial of the fact type declared without it, and a consequent so
+        denied says what never holds; a fact type declared with "not" is one of its own."""
+        self.assertIn(("prohibition", [1], [("ParadeIsAnnounced", [1], False), ("ParadeIsCancelled", [1], False)]),
+                      self.paths("ParadeIsAnnounced"))
+        sequence = {span: n for span, n in self.rows["ConstraintSpanHasSequenceNumber"] if span.startswith("ParadeIsRouted")}
+        self.assertEqual(sequence, {"ParadeIsRouted.comparison.1.ParadeIsUnderWay.1": "1",
+                                    "ParadeIsRouted.comparison.1.ParadeIsRouted.1": "2"})
+        self.assertEqual(self.keys("ParadePassesPlace"), ([], ["1"]))
+        self.assertIn(("ParadeIsLedByPerson", [1, 2], True), self.paths("ParadeIsLeaderless")[0][2])
+        self.assertEqual(self.comparisons("ParadeIsPrivate"),
+                         [("EQ", [("ParadeIsNotPublic.1", "1", "1"), ("ParadeIsPrivate.1", "2", "1")])])
+
     def test_compound_reference(self):
         """Each part of a compound reference scheme is its plain reading, on whichever side the entity stands."""
         for fact, keys in [("FinalEnrollmentHasStudent", (["1"], ["1"])), ("FinalEnrollmentHasSubject", (["1"], ["1"])),
@@ -421,19 +451,22 @@ class Refused(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("conflicting value declarations", said)
 
-    @unittest.expectedFailure
     def test_ambiguous_reference(self):
-        """Two plain readings of one part leave a compound reference scheme without a mapping. The census says so only
-        under CENSUS_DUMP=compound, and compiles the package."""
-        code, _ = self.read("Student(.id) is an entity type.", "Subject(.id) is an entity type.",
-                            "Final Enrollment(.Student, .Subject) is an entity type.", "Final Enrollment has Student.",
-                            "Final Enrollment belongs to Subject.", "Subject identifies Final Enrollment.")
-        self.assertNotEqual(code, 0)
+        """Two readings of one part leave a compound reference scheme without a mapping, and a sentence that says which
+        of them identifies the entity settles it."""
+        readings = ["Student(.id) is an entity type.", "Subject(.id) is an entity type.",
+                    "Final Enrollment(.Student, .Subject) is an entity type.", "Final Enrollment has Student.",
+                    "Final Enrollment belongs to Subject.", "Subject identifies Final Enrollment."]
+        code, said = self.read(*readings)
+        self.assertNotEqual(code, 0, said[-600:])
+        self.assertIn("2 fact types say its Subject: Final Enrollment belongs to Subject; Subject identifies Final Enrollment",
+                      said)
+        code, said = self.read(*readings, "For each Student and Subject, at most one Final Enrollment has that Student "
+                               "and belongs to that Subject.")
+        self.assertEqual(code, 0, said[-600:])
 
-    @unittest.expectedFailure
     def test_denial_cycle(self):
-        """Rules that deny each other have no least fixed point. The census leaves out every rule that denies a derived
-        fact type instead, those of the metamodel too, and compiles the package."""
+        """Rules that deny each other have no least fixed point, so the compile stops and says them."""
         source = BUILD / f"reader-{uuid4().hex}"
         (source / "readings").mkdir(parents=True)
         reading = source / "readings" / "cycle.md"
@@ -443,7 +476,10 @@ class Refused(unittest.TestCase):
                                           "* Lamp is dark if that Lamp is fitted and that Lamp is not lit."]),
                                encoding="utf-8")
             done = census(source)
-            self.assertNotEqual(done.returncode, 0, (done.stdout + done.stderr)[-600:])
+            said = done.stdout + done.stderr
+            self.assertNotEqual(done.returncode, 0, said[-600:])
+            for rule in ("Lamp is lit if that Lamp is fitted", "Lamp is dark if that Lamp is fitted"):
+                self.assertIn(rule, said)
         finally:
             reading.unlink(missing_ok=True)
             (source / "readings").rmdir()

@@ -1339,6 +1339,24 @@ def compoundOf (objs : List Verbalization.Obj) : Verbalization.Obj → List Verb
     | none => []
   | _ => []
 
+/-- Whether a sentence says itself that the parts cs identify an n, and so which readings n has them through: `For each
+Student and Subject, at most one Final Enrollment has that Student and belongs to that Subject.` -/
+def saysScheme (n : Words) (cs : List Words) : Verbalization.Obj → Bool
+  | .forEach xs x a => a.r.head == n && (xs ++ [x]).isPerm cs &&
+    match freeOf a with
+    | some (0, b) => uniqB b
+    | _ => false
+  | _ => false
+
+/-- The parts of an entity type's compound reference scheme that more than one declared reading gives, each with those
+readings, where no sentence says which of them does (saysScheme). Such a scheme maps to no table, so the readings are
+refused. -/
+def unsettledParts (objs : List Verbalization.Obj) : Verbalization.Obj → List (Words × List BReading)
+  | .entityType n m =>
+    if objs.any (saysScheme n (refParts m)) then [] else
+      ((refParts m).map fun c => (c, (partCands (declared objs) n c).map (·.2))).filter fun p => decide (2 ≤ p.2.length)
+  | _ => []
+
 /-- The objects of a corpus with the sentences its compound reference schemes abbreviate and it does not say, each
 once. -/
 def withCompounds (objs : List Verbalization.Obj) : List Verbalization.Obj :=
@@ -1391,6 +1409,29 @@ theorem partReading_none {ds : List BReading} {n c : Words} (h : partCands ds n 
 theorem partReading_one {ds : List BReading} {n c : Words} {rc : Bool × BReading} (h : partCands ds n c = [rc]) :
     partReading ds n c = some rc := by
   simp [partReading, h]
+
+/-- Where no part is unsettled and no sentence says the scheme itself, each part has its reading, so what the scheme
+abbreviates is said (compoundOf). -/
+theorem settled_parts {objs : List Verbalization.Obj} {n : Words} {m : String}
+    (h : unsettledParts objs (.entityType n m) = []) (hs : objs.any (saysScheme n (refParts m)) = false) :
+    ((refParts m).mapM (partReading (declared objs) n)).isSome = true := by
+  simp only [unsettledParts, hs, Bool.false_eq_true, if_false, List.filter_eq_nil_iff, List.mem_map,
+    decide_eq_true_eq, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, List.length_map] at h
+  have one : ∀ c ∈ refParts m, (partReading (declared objs) n c).isSome = true := by
+    intro c hc
+    have := h c hc
+    unfold partReading
+    match partCands (declared objs) n c, this with
+    | [], _ => rfl
+    | [_], _ => rfl
+    | _ :: _ :: _, this => exact absurd (by simp) this
+  generalize refParts m = cs at one
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp (one c List.mem_cons_self)
+    obtain ⟨rs, hrs⟩ := Option.isSome_iff_exists.mp (ih fun c' hc' => one c' (List.mem_cons_of_mem _ hc'))
+    simp [List.mapM_cons, hr, hrs]
 
 /-- Whether a consequent's and two antecedents' nouns chain as in `A q C if A p B and B r C`. -/
 def chain (c p q : BReading) : Bool :=

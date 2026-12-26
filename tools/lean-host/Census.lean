@@ -126,6 +126,7 @@ import LambdaHost.Core.Contribution
 import LambdaHost.Core.Apart
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
+import LambdaHost.Core.Denied
 import LambdaHost.Core.Assumption
 import LambdaHost.Core.Audit
 import LambdaHost.Core.Bootstrap
@@ -966,6 +967,15 @@ def Binding.clauses (b : Binding) : Verbalization.Obj → Verbalization.Obj
   | .fact r vs => .fact (b.bare r) vs
   | o => o
 
+/-- Whether a sentence declares a reading, of its own nouns or of supertypes of them. -/
+def Binding.declares (b : Binding) (r : Verbalization.BReading) : Bool :=
+  b.known.contains r || b.ds.any (Core.specializesReading b.sp r)
+
+/-- A sentence with its clauses read by Binding.clauses, and each that says "not" of a declared fact type as the denial
+it is (Core.Denied.denials). -/
+def Binding.read (b : Binding) (o : Verbalization.Obj) : Verbalization.Obj :=
+  Core.Denied.denials b.declares (b.clauses o)
+
 /-- The sentences that say a fact no declared fact type takes. -/
 def unplaced (said : Array (String × Obj)) (unread : List Obj) : Array (String × String) :=
   if unread.isEmpty then #[] else said.filterMap fun (s, o) => match o with
@@ -1008,7 +1018,7 @@ def Restated.of (b : Binding) (said : Array (String × Obj)) (objs : Array Obj) 
   let res := Core.resolveIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
   let cycles := Core.Cycles.traversals res objs.toList
   let restated := fun (o : Obj) => (Core.Cycles.restated res o).toArray
-  { said := said.flatMap fun (s, o) => (restated (b.clauses o)).map (s, ·)
+  { said := said.flatMap fun (s, o) => (restated (b.read o)).map (s, ·)
     objs := objs.flatMap restated ++ cycles.toArray
     ds := b.ds ++ Core.declared cycles }
 
@@ -1023,6 +1033,19 @@ def compoundLines (objs : List Obj) : List String := objs.filterMap fun o => mat
         else s!"{imp.length} implied, {(imp.filter (!objs.contains ·)).length} unsaid"
       some s!"COMPOUND\t{" ".intercalate n}\t{cs.map (" ".intercalate ·)}\t{gives}"
   | _ => none
+
+/-- Refuse a compound reference scheme one of whose parts more than one declared reading gives and no sentence settles
+(Core.unsettledParts): it maps to no table. -/
+def refuseUnsettled (objs : List Obj) : IO Unit := do
+  let name := fun ws : Words => " ".intercalate ws
+  let open_ := objs.flatMap fun o => match o with
+    | .entityType n m => (Core.unsettledParts objs o).map fun (c, rs) =>
+      s!"{name n} is identified by its {" and its ".intercalate ((Core.refParts m).map name)}, and " ++
+        s!"{rs.length} fact types say its {name c}: {"; ".intercalate (rs.map fun r => name r.words)}."
+    | _ => []
+  if !open_.isEmpty then
+    throw <| IO.userError <| "These sentences do not say which facts identify an instance. Say it with `For each … and …, " ++
+      "at most one …`, or say two readings of one fact type in one sentence, `/` between them:\n" ++ "\n".intercalate open_
 
 /-- The relational schema of the readings asked about (CENSUS_SCHEMA): those of the last package or folder named. Their
 sentences without effect come first, then the statements in the dialect named, then what the tables do not hold. -/
@@ -1898,7 +1921,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let mut nRelative := 0
   mark "declarations"
   for (s, m, ts) in refused do
-    match Core.restrictedIn S res0 ts with
+    match Core.restrictedIn S (Core.Denied.resolved res0) ts with
     | some o =>
       ok := bump ok (kind o) s; objs := objs.push o; said := said.push (s, o); nRestricted := nRestricted + 1
       if dump == some "restricted" then
@@ -1960,6 +1983,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     | _ => false).length
   mark "marks"
   if dump == some "compound" then dumped := dumped ++ compoundLines objs.toList
+  refuseUnsettled objs.toList
   objs := (Core.withCompounds objs.toList).toArray
   let nImplied := objs.size - nSaid
   -- which are said by their canonical reading, so that a violation of one is answered with a sentence (Definition 5)
@@ -1970,7 +1994,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     (Core.subtypePairs objs.toList)
   mark "compounds"
   let nBare := (objs.toList.filter fun o => binding.clauses o != o).length
-  objs := objs.map binding.clauses
+  objs := objs.map binding.read
   let tested := Restated.of binding said objs
   said := tested.said
   objs := tested.objs
