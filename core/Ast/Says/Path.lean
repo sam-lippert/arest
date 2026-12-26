@@ -38,6 +38,17 @@ structure Meaning where
 
 def Obj.kind (x : Obj) : String := (x.part 1).shown
 
+/-- The kinds of legs that say how much there is of something. -/
+abbrev Amount (kind : String) : Prop := kind = "count" ∨ kind = "sum" ∨ kind = "min" ∨ kind = "max"
+/-- The kinds of legs that speak of the facts of a name, and not of a path of their own. -/
+abbrev Own (kind : String) : Prop := kind ≠ "none" ∧ kind ≠ "other" ∧ ¬ Amount kind
+/-- What so many rows come to: how many there are of them, or the sum, the least or the greatest of what stands first in them. -/
+def Comes (kind : String) (l : List (List Obj)) (r : Obj) : Prop :=
+  if kind = "count" then r = .atom (toString l.length)
+  else if kind = "sum" then ∃ v ∈ sumOf ((l.map (·.headD .nil)).map Obj.shown), r = v.den
+  else if kind = "min" then r ∈ l.map (·.headD .nil) ∧ ∀ x ∈ l.map (·.headD .nil), before x.toOb r.toOb = false
+  else r ∈ l.map (·.headD .nil) ∧ ∀ x ∈ l.map (·.headD .nil), before r.toOb x.toOb = false
+
 mutual
 /-- That a leg holds of these values. -/
 def Holds (M : Meaning) : Obj → Env → Prop
@@ -45,10 +56,11 @@ def Holds (M : Meaning) : Obj → Env → Prop
     if (M.look h).kind = "none" then ¬ ∃ env', (∀ v ∈ b, mean env' v = mean env v) ∧ HoldAll M a env'
     else if (M.look h).kind = "other" then a.map (mean env) ≠ b.map (mean env)
     else M.P h [mean env (.seq a), mean env (.seq b)]
-  | .seq [h, r, .seq over, .seq a, .seq b], env =>
-    if (M.look h).kind = "count" then ∃ l : List (List Obj), l.Nodup ∧ mean env r = .atom (toString l.length)
-        ∧ ∀ x, x ∈ l ↔ ∃ env', (∀ v ∈ b, mean env' v = mean env v) ∧ HoldAll M a env' ∧ x = over.map (mean env')
-    else M.P h [mean env r, mean env (.seq over), mean env (.seq a), mean env (.seq b)]
+  | .seq [h, r, .seq over, .seq a, .seq b, c], env =>
+    if Amount (M.look h).kind then ∃ l : List (List Obj), l.Nodup
+        ∧ (∀ x, x ∈ l ↔ ∃ env', (∀ v ∈ b, mean env' v = mean env v) ∧ HoldAll M a env' ∧ x = over.map (mean env'))
+        ∧ Comes (M.look h).kind l (mean env r)
+    else M.P h [mean env r, mean env (.seq over), mean env (.seq a), mean env (.seq b), mean env c]
   | .seq (h :: ts), env => M.P h (ts.map (mean env))
   | _, _ => False
 /-- That all legs of a path hold of the same values. -/
@@ -63,12 +75,11 @@ theorem holdAll_iff (M : Meaning) (path : List Obj) (env : Env) : HoldAll M path
   | cons leg legs ih => simp [HoldAll, ih]
 
 /-- A leg of a fact type says that the fact is in the population. -/
-theorem holds_fact (M : Meaning) (h : Obj) (ts : List Obj) (env : Env)
-    (k : (M.look h).kind ≠ "none" ∧ (M.look h).kind ≠ "other" ∧ (M.look h).kind ≠ "count") :
+theorem holds_fact (M : Meaning) (h : Obj) (ts : List Obj) (env : Env) (k : Own (M.look h).kind) :
     Holds M (.seq (h :: ts)) env ↔ M.P h (ts.map (mean env)) := by
   obtain ⟨k1, k2, k3⟩ := k
   unfold Holds
-  split <;> simp_all
+  split <;> simp_all [Amount]
 
 /-! ### Which population a state has -/
 
@@ -94,13 +105,22 @@ def TypeSays (M : Meaning) (o : Obj) (xs : List Obj) : Prop :=
     ∧ Full (p.part 3) (p.part 4) row
 /-- ⟨precedes, a, b⟩: a predicate that every state has, that of the order of values. -/
 def PrecedesSays (xs : List Obj) : Prop := ∃ a b, xs = [a, b] ∧ before a.toOb b.toOb = true
+/-- ⟨function, name⟩: another one, by which a function is a predicate too. What fills the first role is what the function makes of the texts that fill the
+others; a test has none to fill, and passes what fills them all. -/
+def FunctionSays (o : Obj) (xs : List Obj) : Prop :=
+  if tests (Obj.seq o.items.tail).toOb = true then ∃ v, figure (Obj.seq o.items.tail).toOb (xs.map Obj.shown) = some v
+  else ∃ x ts v, xs = x :: ts ∧ figure (Obj.seq o.items.tail).toOb (ts.map Obj.shown) = some v ∧ x = v.den
+
+/-- That no fact type depends on itself. -/
+def Plain (w : World) : Prop := ∀ h : Ob, h.atomic = true → (w.look h).kind ≠ "least" ∧ (w.look h).kind ≠ "asked"
 
 /-- The population of a state, as far as its rules can be worked out: a fact of a type is one that its rows say is stated, and one
 of a rule is one that its definition admits. -/
-structure Populated (w : World) (M : Meaning) (able : Able) : Prop where
+structure Populated (w : World) (M : Meaning) (able : List Ob → Ob → Option Ob) : Prop where
   fact : ∀ h, (M.look h).kind = "fact" → ∀ xs, M.P h xs ↔ FactSays M (M.look h) xs
   type : ∀ h, (M.look h).kind = "type" → ∀ xs, M.P h xs ↔ TypeSays M (M.look h) xs
   less : ∀ h, (M.look h).kind = "precedes" → ∀ xs, M.P h xs ↔ PrecedesSays xs
+  function : ∀ h, (M.look h).kind = "function" → ∀ xs, M.P h xs ↔ FunctionSays (M.look h) xs
   rule : ∀ h : Ob, (w.look h).kind = "rule" → ∀ q after, able ((w.look h).part 3).items q = some after →
     ∀ xs, M.P h.den xs ↔ RuleSays M (w.look h).den xs
   any : ∀ h : Ob, (w.look h).kind = "any" → ∀ ts q, goodTerms ts = true →
@@ -345,7 +365,7 @@ theorem mem_variables (ts : List Ob) (i : Nat) :
 /-- The natural join of one way with the facts of a name. -/
 theorem join_says {M : Meaning} {e q : Ob} {h : Obj} {ts : List Ob} {facts : List Ob}
     (g : ∀ t ∈ ts, goodTerm t = true) (al : Alike e q)
-    (k : (M.look h).kind ≠ "none" ∧ (M.look h).kind ≠ "other" ∧ (M.look h).kind ≠ "count")
+    (k : Own (M.look h).kind)
     (sound : ∀ v ∈ facts, v.items.length = ts.length ∧ (∀ x ∈ v.items, x.den ≠ .nil) ∧ M.P h (v.items.map Ob.den))
     (complete : ∀ env, Agrees e env → M.P h (ts.map fun t => mean env t.den) →
       ∃ v ∈ facts, v.items.map Ob.den = ts.map fun t => mean env t.den) :

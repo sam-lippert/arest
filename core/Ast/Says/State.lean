@@ -48,7 +48,7 @@ def World.round (w : World) : Nat → Meaning
       let o := M.look h
       if o.kind = "fact" then FactSays M o xs else if o.kind = "type" then TypeSays M o xs
       else if o.kind = "rule" then RuleSays M o xs else if o.kind = "any" then AnySays M o xs
-      else if o.kind = "precedes" then PrecedesSays xs else False }
+      else if o.kind = "precedes" then PrecedesSays xs else if o.kind = "function" then FunctionSays o xs else False }
 
 /-- What a state says. -/
 def World.meaning (w : World) : Meaning :=
@@ -82,66 +82,54 @@ def Same (M M' : Meaning) (path : List Ob) : Prop := ∀ leg ∈ path, ∀ env, 
 
 /-- What a leg says, by its kind, where it can be worked out: only on the population of its own name, and on its own path. -/
 theorem holds_same {M M' : Meaning} (o : Of w M) (o' : Of w M') {able : Able} {leg q : Ob}
-    (f : fits (w.look (leg.part 1)) able leg q = true)
-    (paths : ∀ path q after, able path q = some after → Same M M' path)
-    (own : (w.look (leg.part 1)).kind ≠ "none" → (w.look (leg.part 1)).kind ≠ "other" → (w.look (leg.part 1)).kind ≠ "count" →
+    (f : fits (w.look (leg.part 1)) w able leg q = true)
+    (paths : ∀ path q after, able w path q = some after → Same M M' path)
+    (own : Own (w.look (leg.part 1)).kind →
       ∀ env, M.P (leg.part 1).den ((leg.items.tail.map Ob.den).map (mean env)) ↔ M'.P (leg.part 1).den ((leg.items.tail.map Ob.den).map (mean env))) :
     ∀ env, Holds M leg.den env ↔ Holds M' leg.den env := by
   intro env
-  rw [fits_kind] at f
-  by_cases h5 : (w.look (leg.part 1)).kind = "none"
-  · simp [h5] at f
+  have alone : ∀ k : Own (w.look (leg.part 1)).kind, (w.look (leg.part 1)).kind ≠ "" → (Holds M leg.den env ↔ Holds M' leg.den env) := by
+    intro k ne
+    rw [leg_den leg ne, holds_fact M _ _ _ (by rw [o.kind]; exact k), holds_fact M' _ _ _ (by rw [o'.kind]; exact k)]
+    exact own k env
+  cases fits_of f with
+  | none k f =>
     simp only [noneFits, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', Option.isSome_iff_exists] at f
     obtain ⟨⟨⟨⟨⟨n, a2⟩, a3⟩, -⟩, -⟩, after, ab⟩ := f
     have p := paths _ _ _ ab
-    rw [three n a2 a3, holds_none M _ _ _ _ (by rw [o.kind, h5]), holds_none M' _ _ _ _ (by rw [o'.kind, h5])]
+    rw [three n a2 a3, holds_none M _ _ _ _ (by rw [o.kind, k]), holds_none M' _ _ _ _ (by rw [o'.kind, k])]
     refine not_congr (exists_congr fun env' => and_congr_right fun _ => ?_)
     rw [den_mem, den_mem]
     exact ⟨fun h l hl => (p l hl env').1 (h l hl), fun h l hl => (p l hl env').2 (h l hl)⟩
-  by_cases h6 : (w.look (leg.part 1)).kind = "other"
-  · simp [h6] at f
+  | other k f =>
     simp only [otherFits, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at f
     obtain ⟨⟨⟨⟨⟨n, a2⟩, a3⟩, -⟩, -⟩, -⟩ := f
-    rw [three n a2 a3, holds_other M _ _ _ _ (by rw [o.kind, h6]), holds_other M' _ _ _ _ (by rw [o'.kind, h6])]
-  by_cases h7 : (w.look (leg.part 1)).kind = "count"
-  · simp [h7] at f
+    rw [three n a2 a3, holds_other M _ _ _ _ (by rw [o.kind, k]), holds_other M' _ _ _ _ (by rw [o'.kind, k])]
+  | amount k f =>
     simp only [countFits, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at f
     obtain ⟨⟨⟨⟨⟨⟨⟨⟨n, a3⟩, a4⟩, a5⟩, -⟩, -⟩, -⟩, -⟩, f⟩ := f
     split at f
     case h_2 => simp at f
     rename_i after ab
     have p := paths _ _ _ ab
-    rw [five n a3 a4 a5, holds_count M _ _ _ _ _ _ (by rw [o.kind, h7]), holds_count M' _ _ _ _ _ _ (by rw [o'.kind, h7])]
-    refine exists_congr fun l => and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun x => ?_
+    rw [six n a3 a4 a5, holds_amount M _ _ _ _ _ _ _ (by rw [o.kind]; exact k), holds_amount M' _ _ _ _ _ _ _ (by rw [o'.kind]; exact k), o.kind, o'.kind]
+    refine exists_congr fun l => and_congr_right fun _ => and_congr_left fun _ => forall_congr' fun x => ?_
     refine iff_congr Iff.rfl (exists_congr fun env' => and_congr_right fun _ => and_congr_left fun _ => ?_)
     rw [den_mem, den_mem]
     exact ⟨fun h l hl => (p l hl env').1 (h l hl), fun h l hl => (p l hl env').2 (h l hl)⟩
-  · have ne : (w.look (leg.part 1)).kind ≠ "" := by
-      intro e; simp [e] at f
-    rw [leg_den leg ne, holds_fact M _ _ _ (by rw [o.kind]; exact ⟨h5, h6, h7⟩), holds_fact M' _ _ _ (by rw [o'.kind]; exact ⟨h5, h6, h7⟩)]
-    exact own h5 h6 h7 env
+  | fact k | rule k | any k | least k | asked k | type k | less k | function k =>
+    exact alone (by rw [k]; decide) (by rw [k]; decide)
 
 theorem ruleSays_same {M M' : Meaning} {o : Ob} (s : Same M M' (o.part 3).items) (xs : List Obj) : RuleSays M o.den xs ↔ RuleSays M' o.den xs := by
   refine exists_congr fun env => and_congr_right fun _ => ?_
   rw [← Ob.den_part, Ob.den_items, den_mem, den_mem]
   exact ⟨fun h l hl => (s l hl env).1 (h l hl), fun h l hl => (s l hl env).2 (h l hl)⟩
 
-theorem fits_other {o leg q : Ob} {able : Able} (f : fits o able leg q = true) (h1 : o.kind ≠ "none") (h2 : o.kind ≠ "other") (h3 : o.kind ≠ "count") :
-    o.kind = "fact" ∨ o.kind = "type" ∨ o.kind = "rule" ∨ o.kind = "any" ∨ o.kind = "precedes" := by
-  rw [fits_kind] at f
-  by_cases a : o.kind = "fact"; · exact .inl a
-  by_cases b : o.kind = "type"; · exact .inr (.inl b)
-  by_cases c : o.kind = "rule"; · exact .inr (.inr (.inl c))
-  by_cases d : o.kind = "any"; · exact .inr (.inr (.inr (.inl d)))
-  by_cases e : o.kind = "precedes"; · exact .inr (.inr (.inr (.inr e)))
-  simp [a, b, c, d, e, h1, h2, h3] at f
-
-theorem any_single {able : Able} {M M' : Meaning} (o : Of w M) (o' : Of w M') (single : Single M able) {x : Ob} {ts : List Ob} {q after : Ob} (g : goodTerms ts = true)
-    (ab : able [.ofList (x :: ts)] q = some after) (s : Same M M' [.ofList (x :: ts)]) (env : Env) :
+theorem any_single {able : List Ob → Ob → Option Ob} {M M' : Meaning} (o : Of w M) (o' : Of w M') (single : Single M able) {x : Ob} {ts : List Ob} {q after : Ob}
+    (g : goodTerms ts = true) (ab : able [.ofList (x :: ts)] q = some after) (s : Same M M' [.ofList (x :: ts)]) (env : Env) :
     M.P x.den ((ts.map Ob.den).map (mean env)) ↔ M'.P x.den ((ts.map Ob.den).map (mean env)) := by
   have k := (single _ _ _ _ g ab).1
-  have k' : ((M'.look x.den).kind ≠ "none" ∧ (M'.look x.den).kind ≠ "other" ∧ (M'.look x.den).kind ≠ "count") := by
-    rw [o'.kind, ← o.kind]; exact k
+  have k' : Own (M'.look x.den).kind := by rw [o'.kind, ← o.kind]; exact k
   have := s _ (List.mem_singleton.2 rfl) env
   rw [Ob.den_ofList, List.map_cons, holds_fact M _ _ _ k, holds_fact M' _ _ _ k'] at this
   exact this
@@ -155,27 +143,29 @@ theorem typeSays_of {M M' : Meaning} (o : Of w M) (o' : Of w M') (x : Obj) (xs :
 theorem round_says (n : Nat) (h : Ob) (xs : List Obj) : (w.round (n + 1)).P h.den xs ↔
     ((w.look h).kind = "fact" ∧ FactSays (w.round n) (w.look h).den xs) ∨ ((w.look h).kind = "type" ∧ TypeSays (w.round n) (w.look h).den xs) ∨
     ((w.look h).kind = "rule" ∧ RuleSays (w.round n) (w.look h).den xs) ∨ ((w.look h).kind = "any" ∧ AnySays (w.round n) (w.look h).den xs) ∨
-    ((w.look h).kind = "precedes" ∧ PrecedesSays xs) := by
+    ((w.look h).kind = "precedes" ∧ PrecedesSays xs) ∨ ((w.look h).kind = "function" ∧ FunctionSays (w.look h).den xs) := by
   show (if ((w.round n).look h.den).kind = "fact" then FactSays (w.round n) ((w.round n).look h.den) xs
     else if ((w.round n).look h.den).kind = "type" then TypeSays (w.round n) ((w.round n).look h.den) xs
     else if ((w.round n).look h.den).kind = "rule" then RuleSays (w.round n) ((w.round n).look h.den) xs
     else if ((w.round n).look h.den).kind = "any" then AnySays (w.round n) ((w.round n).look h.den) xs
-    else if ((w.round n).look h.den).kind = "precedes" then PrecedesSays xs else False) ↔ _
+    else if ((w.round n).look h.den).kind = "precedes" then PrecedesSays xs
+    else if ((w.round n).look h.den).kind = "function" then FunctionSays ((w.round n).look h.den) xs else False) ↔ _
   rw [round_kind, (of_round n).look]
   by_cases a : (w.look h).kind = "fact"; · simp [a]
   by_cases b : (w.look h).kind = "type"; · simp [b]
   by_cases c : (w.look h).kind = "rule"; · simp [c]
   by_cases d : (w.look h).kind = "any"; · simp [d]
   by_cases e : (w.look h).kind = "precedes"; · simp [e]
-  simp [a, b, c, d, e]
+  by_cases f : (w.look h).kind = "function"; · simp [f]
+  simp [a, b, c, d, e, f]
 
-theorem able_mem {deep : Nat} {path : List Ob} {q after : Ob} (h : ableTo w (deep + 1) path q = some after) :
-    ∀ leg ∈ path, ∃ q, fits (w.look (leg.part 1)) (ableTo w deep) leg q = true := by
+theorem able_mem {deep : Nat} {path : List Ob} {q after : Ob} (h : ableTo (deep + 1) w path q = some after) :
+    ∀ leg ∈ path, ∃ q, fits (w.look (leg.part 1)) w (ableTo deep) leg q = true := by
   rw [ableTo_eq] at h
   exact fun leg hl => able_legs _ _ _ _ _ h leg ((plan_perm w path.length path q).mem_iff.2 hl)
 
 /-- What can be worked out within so many rounds is the same in every round after them. -/
-theorem rounds_same (deep : Nat) : ∀ path q after, ableTo w deep path q = some after →
+theorem rounds_same (plain : Plain w) (deep : Nat) : ∀ path q after, ableTo deep w path q = some after →
     ∀ n m, deep ≤ n → deep ≤ m → Same (w.round n) (w.round m) path := by
   induction deep with
   | zero => intro path q after h; simp [ableTo] at h
@@ -184,23 +174,28 @@ theorem rounds_same (deep : Nat) : ∀ path q after, ableTo w deep path q = some
     obtain ⟨q', f⟩ := able_mem h leg hl
     obtain ⟨n, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
     obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
-    refine holds_same (of_round _) (of_round _) f (fun path q after ab => ih path q after ab _ _ (by omega) (by omega)) fun k1 k2 k3 env => ?_
+    refine holds_same (of_round _) (of_round _) f (fun path q after ab => ih path q after ab _ _ (by omega) (by omega)) fun own env => ?_
     have on := of_round (w := w) n
     have om := of_round (w := w) m
     rw [round_says, round_says]
-    have kinds := fits_other f k1 k2 k3
-    rw [fits_kind] at f
-    rcases kinds with k | k | k | k | k
-    · simp [k, factSays_of on om]
-    · simp [k, typeSays_of on om]
-    · simp [k] at f
+    cases fits_of f with
+    | none k => exact absurd k own.1
+    | other k => exact absurd k own.2.1
+    | amount k => exact absurd k own.2.2
+    | least k f => simp only [leastFits, Bool.and_eq_true] at f; exact absurd k (plain _ f.1.1).1
+    | asked k f => simp only [askedFits, Bool.and_eq_true] at f; exact absurd k (plain _ f.1).2
+    | fact k => simp [k, factSays_of on om]
+    | type k => simp [k, typeSays_of on om]
+    | less k => simp [k]
+    | function k => simp [k]
+    | rule k f =>
       simp only [ruleFits, Bool.and_eq_true] at f
       obtain ⟨-, f⟩ := f
       split at f
       case h_2 => simp at f
       rename_i ab
       simp [k, ruleSays_same (ih _ _ _ ab n m (by omega) (by omega))]
-    · simp [k] at f
+    | any k f =>
       simp only [anyFits, Bool.and_eq_true, all_eq, List.all_eq_true, Option.isSome_iff_exists] at f
       obtain ⟨g, f⟩ := f
       have : AnySays (w.round n) (w.look (leg.part 1)).den ((leg.items.tail.map Ob.den).map (mean env)) ↔
@@ -211,61 +206,58 @@ theorem rounds_same (deep : Nat) : ∀ path q after, ableTo w deep path q = some
         obtain ⟨after, ab⟩ := f x hx
         exact any_single on om (single_able on.kind deep) g ab (ih _ _ _ ab n m (by omega) (by omega)) env
       rw [this]; simp only [k]; simp
-    · simp [k]
 
 theorem same_trans {M M' M'' : Meaning} {path : List Ob} (h : Same M M' path) (h' : Same M' M'' path) : Same M M'' path :=
   fun leg hl env => (h leg hl env).trans (h' leg hl env)
 theorem same_symm {M M' : Meaning} {path : List Ob} (h : Same M M' path) : Same M' M path := fun leg hl env => (h leg hl env).symm
 
 /-- What is the same in every round from some round on is so in the population. -/
-theorem settled {h : Obj} {xs : List Obj} {S : Prop} (n : Nat) (s : ∀ m, n ≤ m → ((w.round m).P h xs ↔ S)) : w.meaning.P h xs ↔ S := by
+theorem from_there {h : Obj} {xs : List Obj} {S : Prop} (n : Nat) (s : ∀ m, n ≤ m → ((w.round m).P h xs ↔ S)) : w.meaning.P h xs ↔ S := by
   constructor
   · rintro ⟨k, hk⟩; exact (s (max n k) (by omega)).1 (hk _ (by omega))
   · intro hs; exact ⟨n, fun m hm => (s m hm).2 hs⟩
 
 /-- What can be worked out says of the population what it says of the rounds. -/
-theorem meaning_same (deep : Nat) : ∀ path q after, ableTo w deep path q = some after → ∀ n, deep ≤ n → Same w.meaning (w.round n) path := by
+theorem meaning_same (plain : Plain w) (deep : Nat) : ∀ path q after, ableTo deep w path q = some after → ∀ n, deep ≤ n → Same w.meaning (w.round n) path := by
   induction deep with
   | zero => intro path q after h; simp [ableTo] at h
   | succ deep ih =>
     intro path q after h n hn leg hl
     obtain ⟨q', f⟩ := able_mem h leg hl
-    refine holds_same of_meaning (of_round _) f (fun path q after ab => ih path q after ab n (by omega)) fun k1 k2 k3 env => ?_
+    refine holds_same of_meaning (of_round _) f (fun path q after ab => ih path q after ab n (by omega)) fun own env => ?_
     have ne : (w.look (leg.part 1)).kind ≠ "" := by
-      rcases fits_other f k1 k2 k3 with k | k | k | k | k <;> rw [k] <;> decide
-    refine settled n fun m hm => ?_
-    have := rounds_same (deep + 1) path q after h m n (by omega) hn leg hl env
-    rw [leg_den leg ne, holds_fact _ _ _ _ (by rw [round_kind]; exact ⟨k1, k2, k3⟩), holds_fact _ _ _ _ (by rw [round_kind]; exact ⟨k1, k2, k3⟩)] at this
+      intro e; rw [fits_kind, e] at f; simp at f
+    refine from_there n fun m hm => ?_
+    have := rounds_same plain (deep + 1) path q after h m n (by omega) hn leg hl env
+    rw [leg_den leg ne, holds_fact _ _ _ _ (by rw [round_kind]; exact own), holds_fact _ _ _ _ (by rw [round_kind]; exact own)] at this
     exact this
 
 /-- **Every state has its population.** -/
-theorem meaning_populated (w : World) (deep : Nat) : Populated w w.meaning (ableTo w deep) := by
+theorem meaning_populated (w : World) (plain : Plain w) (deep : Nat) : Populated w w.meaning (ableTo deep w) := by
   have ob : ∀ h : Obj, (w.meaning.look h) = (w.look h.toOb).den := fun _ => rfl
-  refine ⟨fun h k xs => ?_, fun h k xs => ?_, fun h k xs => ?_, fun h k q after ab xs => ?_, fun h k ts q g f env => ?_⟩
+  -- what each round after the first says of a name
+  have each : ∀ (h : Obj) (xs : List Obj) (m : Nat), 1 ≤ m → ((w.round m).P h xs ↔ (w.round (m - 1 + 1)).P h.toOb.den xs) := by
+    intro h xs m hm; rw [den_toOb, Nat.sub_add_cancel hm]
+  refine ⟨fun h k xs => ?_, fun h k xs => ?_, fun h k xs => ?_, fun h k xs => ?_, fun h k q after ab xs => ?_, fun h k ts q g f env => ?_⟩
   · rw [ob, kind_den] at k
     rw [ob]
-    refine settled 1 fun m hm => ?_
-    obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
-    have := round_says (w := w) m h.toOb xs
-    rw [den_toOb] at this
-    rw [this, factSays_of (of_round m) of_meaning]; simp [k]
+    refine from_there 1 fun m hm => ?_
+    rw [each h xs m hm, round_says, factSays_of (of_round _) of_meaning]; simp [k]
   · rw [ob, kind_den] at k
     rw [ob]
-    refine settled 1 fun m hm => ?_
-    obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
-    have := round_says (w := w) m h.toOb xs
-    rw [den_toOb] at this
-    rw [this, typeSays_of (of_round m) of_meaning]; simp [k]
+    refine from_there 1 fun m hm => ?_
+    rw [each h xs m hm, round_says, typeSays_of (of_round _) of_meaning]; simp [k]
   · rw [ob, kind_den] at k
-    refine settled 1 fun m hm => ?_
+    refine from_there 1 fun m hm => ?_
+    rw [each h xs m hm, round_says]; simp [k]
+  · rw [ob, kind_den] at k
+    rw [ob]
+    refine from_there 1 fun m hm => ?_
+    rw [each h xs m hm, round_says]; simp [k]
+  · refine from_there (deep + 1) fun m hm => ?_
     obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
-    have := round_says (w := w) m h.toOb xs
-    rw [den_toOb] at this
-    rw [this]; simp [k]
-  · refine settled (deep + 1) fun m hm => ?_
-    obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
-    rw [round_says, ruleSays_same (same_symm (meaning_same deep _ _ _ ab m (by omega)))]; simp [k]
-  · refine settled (deep + 1) fun m hm => ?_
+    rw [round_says, ruleSays_same (same_symm (meaning_same plain deep _ _ _ ab m (by omega)))]; simp [k]
+  · refine from_there (deep + 1) fun m hm => ?_
     obtain ⟨m, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
     rw [round_says]
     have : AnySays (w.round m) (w.look h).den ((ts.map Ob.den).map (mean env)) ↔ AnySays w.meaning (w.look h).den ((ts.map Ob.den).map (mean env)) := by
@@ -273,7 +265,7 @@ theorem meaning_populated (w : World) (deep : Nat) : Populated w w.meaning (able
       rw [Ob.den_items, ← List.map_tail, List.mem_map] at hp
       obtain ⟨x, hx, rfl⟩ := hp
       obtain ⟨after, ab⟩ := f x hx
-      exact any_single (of_round m) of_meaning (single_able (of_round m).kind deep) g ab (same_symm (meaning_same deep _ _ _ ab m (by omega))) env
+      exact any_single (of_round m) of_meaning (single_able (of_round m).kind deep) g ab (same_symm (meaning_same plain deep _ _ _ ab m (by omega))) env
     rw [this]; simp only [k]; simp
 
 /-- That the relations of FILE were made by `store`. -/
@@ -293,11 +285,19 @@ theorem meaning_keeps (made : w.Made) : Keeps w w.meaning := by
     rw [Cells.agrees_iff]
     exact fun p hp => by rw [Ob.den_part]; exact ha p hp
 
+/-- What the statements take from a state: that the relations of FILE were made by `store`; and still that no fact type depends on itself, and that a sum is
+the same in any order. -/
+structure World.Sane (w : World) : Prop where
+  made : w.Made
+  plain : Plain w
+  adds : AddsUp
+
 /-- **What `World.ask` gives of a path is just what the path says** (AREST, Lemma 2, by Codd's reduction of 1972): the values that agree with the way and make every leg hold are
 those with which one of the ways agrees that come back, and in all of those the same is known. -/
-theorem ask_says (made : w.Made) {path : List Ob} {e q after : Ob} (able : w.able path q = some after) (al : Alike e q := by exact fun _ => rfl) :
+theorem ask_says (sane : w.Sane) {path : List Ob} {e q after : Ob} {deep : Nat} (able : ableTo deep w path q = some after) (enough : deep ≤ 1000000000)
+    (al : Alike e q := by exact fun _ => rfl) :
     (∀ env, (∃ e' ∈ w.ask path e, Agrees e' env) ↔ Agrees e env ∧ ∀ leg ∈ path, Holds w.meaning leg.den env) ∧
       ∀ e' ∈ w.ask path e, Alike e' after :=
-  solve_says (meaning_keeps made) (meaning_populated w) 1000 path q after able e al
+  solve_says sane.adds (meaning_keeps sane.made) sane.plain (meaning_populated w sane.plain) 1000000000 path q after (ableTo_mono enough _ _ _ _ able) e al
 
 end Ast
