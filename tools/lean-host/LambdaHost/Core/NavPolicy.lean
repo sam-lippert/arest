@@ -138,7 +138,9 @@ def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × S
       (fields ++ tableNames table)
   let across := turned.map fun c =>
     let refs := (((fts.lookup c.fact).getD []).map fun n => String.join (m.top n)).eraseDups.filter objects.contains
-    entry "resource" c.name (granted c ++ refs.flatMap tableNames ++ parts c.name) []
+    -- a fact is entered in an entity's list by the grants of its fact type
+    entry "resource" c.name (granted c ++ refs.flatMap tableNames ++ parts c.name)
+      (if c.holder.isNone then [c.own, c.fact].eraseDups else [])
   -- what an App lists can be an object type that a supertype's table holds
   let under := (turned.filter fun c => c.columns.isEmpty && c.fact == Bootstrap.instances).map (·.own)
   let root := entry "resource" "" ((m.tables.map Prod.fst).flatMap tableNames ++ under) []

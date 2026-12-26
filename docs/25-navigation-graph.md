@@ -16,7 +16,7 @@ An entity offers the transitions it may take now, and the way to what it is rela
 In an answer of `resource`:
 
 - `references` are the peers, and the lists that the entity is in.
-- `links` are its children and its collections: one link for each fact type in which it has facts that aren't on its own row.
+- `links` are its children and its collections: one link for each fact type in which it has facts that aren't on its own row, and one for each fact type with a table of its own in which a fact about it can be entered. That list may still be empty. Its page has the form for a new fact, with the entity already filled in.
 - `actions` are the transitions.
 
 A fact type is stored once, in the table of the role that keys it, so an order's row holds its customer. Read from the customer, the same fact type has pages of its own, named by the fact type and the number of the role they begin with: `/OrderWasPlacedByCustomer.2/acme` lists the orders of acme.

@@ -55,16 +55,27 @@ def eligible (A : App) : String → Bool :=
   fun k => !protectedNames.contains k &&
     (A.fts.lookup k).any fun ns => A.P.contains (k, ns.length) && !ns.any A.sealed.contains
 
+/-- The fact types with a table of their own that a person enters facts of. -/
+def taken (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (declared : List String) : List String :=
+  let allowed := eligible A
+  let said := Std.HashSet.ofList declared
+  ((Sql.ownFts m.group fts).map Prod.fst).filter fun k => said.contains k && allowed k
+
 /-- A field is identified by the predicate in a grouped row or by its
 one-based primary position in a tuple. Slots never depend on a label.
-The policy vocabulary, derived heads and event predicates are excluded. -/
+The policy vocabulary, derived heads and event predicates are excluded.
+A fact type read from another role has the fields of its table's page, in
+the order of its own page's address. -/
 def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (declared entities reserved : List String) (design : List Fact := []) : Form :=
   let metadata := A.S.lits ++ design
   let allowed := eligible A
   let writable := fun (k : String) => declared.contains k && !reserved.contains k && allowed k
   let own := (Sql.ownFts m.group fts).map fun (k,_) => (m.own k, k)
-  let rows := m.tables.filterMap fun (table,cs,ks) => do
+  let across := (m.turned fts).foldl (fun h c =>
+    if c.columns.isEmpty || c.holder.isSome then h else h.insert c.own ((c.name, c.roles) :: h.getD c.own []))
+    ({} : Std.HashMap String (List (String × List Nat)))
+  let rows := m.tables.flatMap fun (table,cs,ks) => Option.getD (dflt := []) do
     let entity := cs.head? == some table && ks == [table]
     let ft := (own.lookup table).getD ""
     let ref := (A.independent.find? (fun n => n.replace " " "" == table)).getD ""
@@ -91,8 +102,10 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     let duplicate := "SELECT 1 FROM " ++ Sql.quote table ++ " WHERE " ++ " AND ".intercalate tests
     let blocked := if entity then blockers m fts A table editable else ""
     let targets := [table, if entity then noun else ft].eraseDups
-    return Obj.q [.a table, .q [.a ft, .q fields, .a ref, .q (targets.map .a), .a blocked, .a duplicate,
-      .a noun, FieldDesign.descriptor metadata noun]]
+    let order := if entity then [] else (List.range fields.length).map fun i => Obj.a (toString (i+1))
+    let row := fun (page : String) (fields : List Obj) => Obj.q [.a page, .q [.a ft, .q fields, .a ref,
+      .q (targets.map .a), .a blocked, .a duplicate, .a noun, FieldDesign.descriptor metadata noun, .a table, .q order]]
+    return row table fields :: (across.getD table []).map fun (page, roles) => row page (roles.filterMap (fields[·]?))
   let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
   .comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (lookup (.prim "id") (.const ix))
 
@@ -167,7 +180,9 @@ private def offer (op title confirmation : String) (allow specific : Nat) : Form
     else if creating then either independent (neg (nullF fields))
     else neg (nullF fields)
   let ix := bin "theta:keyed" (num 1) (val 6 (.sel 3))
-  let values := if creating then project (text "") fields else
+  -- a fact entered in an entity's list has the entity in its role
+  let values := if creating then
+      bin "theta:take" (cat (tail path) (project (text "") fields)) (unary "length" fields) else
     Form.cond entity (project initial (bin "distr" fields ix)) (tail path)
   let populated := project wireField (zip fields values)
   let key := listF [text "id", atF 7 p, text "", .const T]
@@ -188,8 +203,8 @@ def menu : Form :=
   let add := offer "create" "Create" "" 3 5
   let save := offer "update" "Save changes" "" 6 7
   let remove := offer "delete" "Delete" "Delete this entry?" 8 9
-  let choices := Form.cond (eqF kind (text "collection")) add (cat save remove)
-  let eligible := has kind (.const (.q [.a "collection", .a "item", .a "fact"]))
+  let choices := Form.cond (has kind (.const (.q [.a "collection", .a "prefix"]))) add (cat save remove)
+  let eligible := has kind (.const (.q [.a "collection", .a "prefix", .a "item", .a "fact"]))
   .cond eligible (.comp (.cond (nullF (.sel 4)) empty choices)
     (bin "apndr" (.prim "id") p)) empty
 
@@ -229,18 +244,20 @@ private def perform (ik : String) : Form :=
   let invalid := both (eqF mode (text "flag"))
     (neg (has (atF 2 (.sel 1)) (.const (.q [.a "", T]))))
   let id := Form.cond ref (listF [listF [text ik, key, p 3]]) empty
-  let values := project (.sel 2) (arg 4)
+  -- the values that pairs give the roles, in the order of the reading
+  let told := fun pairs => project (atF 2 (atF 1 (lookup (.sel 1) (.sel 2)))) (bin "distr" (p 10) (bin "theta:keyed" (num 1) pairs))
+  let values := told (arg 4)
+  let here := told (zip (project (.sel 1) (p 2)) (tail path))
   let before := Form.cond entity (cat (grouped (bindings (arg 3))) (.cond deleting id empty))
-    (listF [prepend (p 1) (tail path)])
+    (listF [prepend (p 1) here])
   let after := Form.cond entity (cat (grouped changed) (.cond creating id empty))
     (listF [prepend (p 1) values])
   let adds := Form.cond deleting empty after
   let drops := Form.cond creating empty before
-  let dest := Form.cond deleting (listF [atF 1 path])
-    (prepend (atF 1 path) (.cond entity (listF [key]) values))
+  let dest := Form.cond deleting (listF [p 9]) (prepend (p 9) (.cond entity (listF [key]) values))
   let conflict := unary "sqlite:query" (listF [db, p 6, .cond entity (listF [key]) values])
   let checkNew := Form.cond deleting (.const F) (.cond creating (.const T)
-    (.cond entity (.const F) (neg (eqF (tail path) values))))
+    (.cond entity (.const F) (neg (eqF here values))))
   let ok := Form.cond entity (.cond deleting (.const T)
       (both (nullF (keep invalid changed)) (either ref (neg (nullF adds))))) (.const T)
   let write := unary "app:edit" (listF [db, adds, drops])

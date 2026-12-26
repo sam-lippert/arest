@@ -24,26 +24,31 @@ def alike (m : Bootstrap.Mapping) : List (String × String) :=
 
 /-- What the routes' SQL shares, computed once for the whole map: each fact
 type's conceptual name by the name of its pages, the link from an item to each,
-by the table of the type its pages begin with, and to its other pages, and the
-fact types read from another role. -/
+by the table of the type its pages begin with, and to its other pages, the
+fact types read from another role, and the empty lists of an item. -/
 structure Shared where
   own : Std.HashMap String String
   links : List (String × String)
   turned : Std.HashMap String Bootstrap.Turned
+  empty : Std.HashMap String String
 
 def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared :=
   let fs := Sql.ownFts m.group fts
   let ts := m.turned fts
-  { own := .ofList (fs.map (fun (k, _) => (m.own k, k)) ++ ts.map fun c => (c.name, c.fact))
-    turned := .ofList (ts.map fun c => (c.name, c))
-    links := alike m ++ ((ts.filter (!·.columns.isEmpty)).map fun c =>
-      (c.player, s!"SELECT '', '3', {literal c.name}, ?1 WHERE EXISTS ({c.witness})")) ++
-     fs.filterMap fun (k, ns) => do
+  let listing := m.listing fts (Membership.linksOf m.links) (Std.HashSet.ofList m.takes)
+  let entries := ((ts.filter (!·.columns.isEmpty)).filterMap fun c => do
+      let i ← c.roles.head?
+      let ns ← fts.lookup c.fact
+      return listing c.fact c.name (ns.getD i []) c.witness) ++
+    fs.filterMap fun (k, ns) => do
       let n ← ns.head?
       let p ← Sql.projectionIn m.top m.own m.group k ns
       let first ← p.columns.head?
-      return (String.join (m.top n), s!"SELECT '', '3', {literal (m.own k)}, ?1 WHERE EXISTS (" ++
-        p.selectCols ["1"] (some first) ++ ")") }
+      return listing k (m.own k) n (p.selectCols ["1"] (some first))
+  { own := .ofList (fs.map (fun (k, _) => (m.own k, k)) ++ ts.map fun c => (c.name, c.fact))
+    turned := .ofList (ts.map fun c => (c.name, c))
+    links := alike m ++ entries.map fun e => (e.player, s!"SELECT '', '3', {literal e.name}, ?1{e.leads}")
+    empty := .ofList (entries.filterMap fun e => e.empty.map (e.name, ·)) }
 
 /-- An item contains the facts grouped into its row. A separate tagged row
 witnesses the key even when an independent object has no optional fields.
@@ -58,7 +63,8 @@ private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) 
     let values := if ns.length == 1 then ["'1'"] ++ p.columns ++ ["''"] else "'2'" :: p.columns
     return p.selectCols (literal k :: values) (some p.table)
   -- Follow a fact type from the role this type (or a subtype) plays,
-  -- where the current population witnesses the link.
+  -- where the current population witnesses the link or a person enters
+  -- its facts.
   let links := sh.links.filterMap fun (top, sql) => if top == name then some sql else none
   let key := s!"SELECT '', '0', {t}, '' FROM {t} WHERE {t} = ?1"
   let terms := cells ++ links
@@ -66,14 +72,17 @@ private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) 
 
 /-- Each intermediate resource fixes a prefix of the roles. Its links
 are the distinct values at the next role under exactly that prefix. Under all
-of them stands the fact, its values in the order of the reading. -/
-private def linksSql (t : String) (cs fixed whole : List String) : String :=
+of them stands the fact, its values in the order of the reading. A list that is
+there before it has a value answers a row without one (empty). -/
+private def linksSql (t : String) (cs fixed whole : List String) (empty : Option String) : String :=
   let conds := fixed.mapIdx fun i c => Sql.quote c ++ " = " ++ Sql.param i
   let clause := if fixed.isEmpty then "" else " WHERE " ++ " AND ".intercalate conds
   match cs[fixed.length]? with
   | some next =>
     let col := Sql.quote next
-    s!"SELECT DISTINCT {col} FROM {t}{clause} ORDER BY {col}"
+    match empty with
+    | some e => s!"SELECT DISTINCT {col} FROM {t}{clause} UNION ALL {e} ORDER BY 1"
+    | none => s!"SELECT DISTINCT {col} FROM {t}{clause} ORDER BY {col}"
   | none => "SELECT " ++ Sql.commas (whole.map Sql.quote) ++ " FROM " ++ t ++ clause
 
 /-- A path pattern before rendering its placeholders or attaching SQL. -/
@@ -121,6 +130,7 @@ def pageOf (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Sha
       else match part with
         | some c => list c.player (" WHERE " ++ c.source)
         | none => linksSql ((turned.map (·.source)).getD (Sql.quote n)) cs fixed whole
+            (if fixed.length == 1 then sh.empty[n]? else none)
     let own := if kind == "collection" then (part.map (·.player)).getD n else sh.own.getD n n
     ⟨n, fixed.length, kind, whole, sql, own⟩
 
@@ -154,12 +164,14 @@ private def missing (path : Form) : Form :=
   response "404" (word "error") path empty empty empty empty
 
 /-- On ⟨path, plan, rows, original call⟩, a collection may be empty.
-Each other address must have a witness in the current population. -/
+Each other address must have a witness in the current population. A row
+without a value witnesses a list, and is no entry of it. -/
 def view (withScope : Bool) : Form :=
   let kind := Form.comp (.sel 2) (.sel 2)
   let cols := Form.comp (.sel 3) (.sel 2)
   let child := Form.pair (.comp (.sel 1) (.sel 2)) (.comp (.prim "concat") (.prim "id"))
-  let links := fun (below : Form) => Form.comp (.alpha child) (.comp (.prim "distl") (.pair below (.sel 3)))
+  let entries := Form.comp (.filter (.comp (.prim "not") (same (.sel 1) ""))) (.sel 3)
+  let links := fun (below : Form) => Form.comp (.alpha child) (.comp (.prim "distl") (.pair below entries))
   let item := Form.pair (.sel 1) (listF [.cond (same (.sel 2) "1")
     (listF [.sel 3]) (.pair (.sel 3) (.sel 4))])
   let related := same (.sel 2) "3"

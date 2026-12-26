@@ -27,11 +27,13 @@ goes on from its own address. -/
 def _root_.Core.Serve.Resource.Page.base (p : Page) (path : List String) : List String :=
   if p.kind = "collection" then [p.own] else path
 
-/-- What a page shows of the rows its statement answers at an address. -/
+/-- What a page shows of the rows its statement answers at an address. A row without a value says that the list is there,
+and is no entry of it. -/
 def _root_.Core.Serve.Resource.Page.shown (p : Page) (path : List String) (rows : List (List String)) (menu : Obj) :
     Rep :=
   if p.kind = "collection" ∨ p.kind = "prefix" ∧ rows ≠ [] then
-    ⟨"200", p.kind, path, rows.map fun r => (r.headD "", p.base path ++ r), p.columns, [], .q []⟩
+    ⟨"200", p.kind, path, (rows.filter (!·.headD "" == "")).map fun r => (r.headD "", p.base path ++ r), p.columns, [],
+      .q []⟩
   else if rows = [] then missed path
   else if p.kind = "item" then
     let cells := rows.map cellOf
@@ -169,21 +171,28 @@ theorem read_run {m : Bootstrap.Mapping} {fts : NavPolicy.Types} (few : (pages m
       .pair (.const (.a "kind")) (.comp (.sel 2) (.sel 2)), .pair (.const (.a "path")) (.sel 1),
       .pair (.const (.a "links")) (.comp
           (.alpha (.pair (.comp (.sel 1) (.sel 2)) (.comp (.prim "concat") (.prim "id"))))
-        (.comp (.prim "distl") (.pair f (.sel 3)))), .pair (.const (.a "columns")) (.comp (.sel 3) (.sel 2)),
+        (.comp (.prim "distl") (.pair f (.comp (.filter (.comp (.prim "not") (.comp (.prim "eq")
+          (.pair (.sel 1) (.const (.a "")))))) (.sel 3))))), .pair (.const (.a "columns")) (.comp (.sel 3) (.sel 2)),
       .pair (.const (.a "facts")) (.const (.q [])), .pair (.const (.a "actions")) (.const (.q []))]) Z
-      (Rep.obj ⟨"200", p.kind, name :: values, rs.map fun r => (r.headD "", below ++ r), p.columns, [],
-        .q []⟩) := by
+      (Rep.obj ⟨"200", p.kind, name :: values, (rs.filter (!·.headD "" == "")).map fun r => (r.headD "", below ++ r),
+        p.columns, [], .q []⟩) := by
     intro f below hu hf
     refine .pure hd (by simp [listF, Form.usesDedup, hu]) ?_
+    have entries : evF (.comp (.filter (.comp (.prim "not") (.comp (.prim "eq") (.pair (.sel 1) (.const (.a "")))))) (.sel 3)) Z =
+        some (.q ((rs.filter (!·.headD "" == "")).map row)) := by
+      rw [evF_comp, show evF (.sel 3) Z = some (.q (rs.map row)) from rfl, Option.bind_some]
+      refine filter_ev fun r hr => ?_
+      obtain ⟨v, vs, rfl⟩ := List.exists_cons_of_ne_nil (store.wide p hin values r hr)
+      exact ev_not ((ev_equal (u := .a v) rfl rfl).trans (by rw [beq_atoms]; rfl))
     have links : evF (.comp (.alpha (.pair (.comp (.sel 1) (.sel 2)) (.comp (.prim "concat") (.prim "id"))))
-        (.comp (.prim "distl") (.pair f (.sel 3)))) Z =
-          some (.q ((rs.map fun r => (r.headD "", below ++ r)).map linkO)) := by
-      rw [evF_comp, evF_comp, evF_pair, hf,
-        show evF (.sel 3) Z = some (.q (rs.map row)) from rfl, Option.bind_some, Option.bind_some, Option.bind_some,
+        (.comp (.prim "distl") (.pair f (.comp (.filter (.comp (.prim "not") (.comp (.prim "eq")
+          (.pair (.sel 1) (.const (.a "")))))) (.sel 3))))) Z =
+          some (.q (((rs.filter (!·.headD "" == "")).map fun r => (r.headD "", below ++ r)).map linkO)) := by
+      rw [evF_comp, evF_comp, evF_pair, hf, entries, Option.bind_some, Option.bind_some, Option.bind_some,
         evF_prim, prim_distl, List.map_map, Option.bind_some, List.map_map]
       refine each_ev (enc := fun r => .q [atoms below, row r])
         (out := fun r => linkO (r.headD "", below ++ r)) fun r hr => ?_
-      obtain ⟨v, vs, rfl⟩ := List.exists_cons_of_ne_nil (store.wide p hin values r hr)
+      obtain ⟨v, vs, rfl⟩ := List.exists_cons_of_ne_nil (store.wide p hin values r (List.mem_filter.mp hr).1)
       rw [evF_pair, evF_comp, evF_comp, evF_prim, prim_id, Option.bind_some, evF_prim, atoms, row, prim_concat2,
         ← List.map_append]
       rfl

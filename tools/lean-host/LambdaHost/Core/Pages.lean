@@ -10,6 +10,9 @@ plays is on its own row, leads to its fact type's own pages, or has pages of its
 A unary fact type and a subtype that a supertype's table holds divide a list and have no table of their own. Each has a
 page that is the list held to some of its entries (parts), and the list leads to it (branches).
 
+An instance also leads to the list of a fact type that a person enters facts of while that list is empty, as its first
+fact is entered there. It leads only to the lists of the object types that it is an instance of (Listing).
+
 The representation an app starts with is Corollary 3's: the collections no other collection leads to (edges, starts).
 Types on a cycle of the child relation have no such beginning. Those that only a cycle reaches are starting points too,
 so every collection is one or is led to from one (starts_lead).
@@ -33,6 +36,8 @@ structure Turned where
   columns : List String
   /-- the same columns in the order of the reading -/
   inOrder : List String
+  /-- the roles, counted from 0, in the order of the columns -/
+  roles : List Nat := []
   /-- the facts under those columns -/
   source : String
   /-- the condition that finds an instance's facts, and their table -/
@@ -56,9 +61,17 @@ def Mapping.turn (m : Mapping) (k : String) (ns : List Words) (p : Sql.Projectio
   let roles := i :: order.filter (· != i)
   { name := s!"{m.own k}.{i + 1}", fact := k, own := m.own k, player := m.player ns i
     holder := (m.group k ns).map (m.player ns)
-    columns := roles.map name, inOrder := order.map name
+    columns := roles.map name, inOrder := order.map name, roles
     source := "(" ++ p.selectCols (roles.map fun j => s!"{col j} AS {Sql.quote (name j)}") ++ ")"
     witness := p.selectCols ["1"] (some (col i)) }
+
+/-- The instances kept of an object type or a subtype of it, as a select, by the supertypes that links gives each type. -/
+def Mapping.keptOf (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links) (n : Words) :
+    Option String := do
+  let ns ← keptPlayers m.group fts
+  let types := (Membership.below up (" ".intercalate n)).map fun s => "'" ++ s.replace "'" "''" ++ "'"
+  return s!"SELECT {Sql.quote (Sql.ownCol ns 0)} FROM {Sql.quote (m.own kept)} WHERE " ++
+    s!"{Sql.quote (Sql.ownCol ns 1)} IN ({Sql.commas types})"
 
 /-- The lists that are another's held to some of its entries: the instances a unary fact type holds of, where a column of
 their table says it, and those of an object type that the map files in a supertype's table and that has none of its own,
@@ -75,13 +88,10 @@ def Mapping.parts (m : Mapping) (fts : List (String × List Words)) : List Turne
   let tables := Std.HashSet.ofList (m.tables.map Prod.fst)
   let up := Membership.linksOf m.links
   let under := (m.links.map Prod.fst).eraseDups.filterMap fun n => do
-    let ns ← keptPlayers m.group fts
+    let rows ← m.keptOf fts up n
     let t := String.join (m.top n)
     guard (String.join n != t && paged.contains t && !tables.contains (String.join n))
-    let name := " ".intercalate n
-    let types := (Membership.below up name).map fun s => "'" ++ s.replace "'" "''" ++ "'"
-    return part (String.join n) instances name t (s!"{Sql.quote t} IN (SELECT {Sql.quote (Sql.ownCol ns 0)} FROM " ++
-      s!"{Sql.quote (m.own kept)} WHERE {Sql.quote (Sql.ownCol ns 1)} IN ({Sql.commas types}))")
+    return part (String.join n) instances (" ".intercalate n) t s!"{Sql.quote t} IN ({rows})"
   holding ++ under
 
 /-- Each fact type of two roles or more, read from each role that an instance with a page plays and the map does not
@@ -93,6 +103,30 @@ def Mapping.turned (m : Mapping) (fts : List (String × List Words)) : List Turn
     | none => []
     | some p => ((List.range ns.length).filter fun i => i != m.home k ns && paged.contains (m.player ns i)).map
         (m.turn k ns p)) ++ m.parts fts
+
+/-- A list of the facts that an instance plays a role in. Where a person enters them, the instance leads to the list
+while it is empty too. -/
+structure Listing where
+  /-- the list's page -/
+  name : String
+  /-- the table of the role's player -/
+  player : String
+  /-- the condition under which an instance leads to the list -/
+  leads : String
+  /-- a row with no value where the instance may enter a fact, so that its list is there before it has one -/
+  empty : Option String
+
+/-- The list named name of the facts of k that an instance plays role n in, found by witness. -/
+def Mapping.listing (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links)
+    (takes : Std.HashSet String) (k name : String) (n : Words) (witness : String) : Listing :=
+  let t := String.join (m.top n)
+  let has := s!" WHERE EXISTS ({witness})"
+  let rows := s!"SELECT '' FROM {Sql.quote t} WHERE {Sql.quote t} = ?1"
+  if !takes.contains k then ⟨name, t, has, none⟩
+  else if String.join n == t then ⟨name, t, "", some rows⟩
+  else match m.keptOf fts up n with
+    | some kept => ⟨name, t, s!"{has} OR ?1 IN ({kept})", some s!"{rows} AND ?1 IN ({kept})"⟩
+    | none => ⟨name, t, has, none⟩
 
 /-- The tables an app is browsed by: the map's own, and each fact type read from its other roles. -/
 def Mapping.pages (m : Mapping) (fts : List (String × List Words)) : Tables :=

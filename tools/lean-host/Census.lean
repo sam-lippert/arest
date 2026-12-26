@@ -3028,6 +3028,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         Core.Bootstrap.machineRelations.contains f.1 || Core.SurfacePlan.relations.contains f.1).eraseDups
       out.putStrLn (← programText b (design ++ publication))
       return 0
+    -- the lists that a person enters facts in are led to while they are empty too
+    let mapping := { mapping with takes := Core.Publication.taken mapping fts A publication }
     let edits := Core.Publication.editPlan mapping fts A publication
     if timed then stamp "edits" (withPtrAddr edits (fun _ => 0) (fun _ _ => rfl))
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model

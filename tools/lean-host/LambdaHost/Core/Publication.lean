@@ -201,6 +201,9 @@ def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
       [("app:weigh", Core.Serve.weighF A), ("app:suppose", Core.Serve.changeF A), ("app:unplaced", Core.Serve.unplacedF A),
        ("app:change", Core.Serve.commitF A)]
 
+def taken (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (p : List Fact) : List String :=
+  Crud.taken mapping fts A (targets p factInput)
+
 def editPlan (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (p : List Fact) :=
   Crud.plan mapping fts A (targets p factInput) (targets p entityInput) [] p
 

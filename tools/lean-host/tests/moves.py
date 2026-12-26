@@ -71,6 +71,10 @@ Ticket is in Batch.
   Each Ticket is in at most one Batch.
 Ticket(.id) is an entity type.
 Clerk(.Name) is an entity type.
+Clerk stamps Batch.
+  Each Clerk, Batch combination occurs at most once in the population of Clerk stamps Batch.
+Clerk opens Sealed Batch.
+  Each Clerk, Sealed Batch combination occurs at most once in the population of Clerk opens Sealed Batch.
 Desk(.Name) is an entity type.
 Ticket is urgent.
 Ticket waits at Desk. +
@@ -224,7 +228,39 @@ class Moves(unittest.TestCase):
         self.write("assert", ["BatchIsHeavy", "b4"], ["ForeignBatchHasCustomsCode", "b4", "7208"])
         self.assertEqual(page("ForeignBatch"), ([["b4", ["ForeignBatch", "b4"]]], [whole]))
         self.assertEqual(page("ForeignBatch", "b4"), ([["Batch", ["Batch", "b4"]]], [foreign]))
-        self.assertEqual(page("Batch", "b4"), ([["ForeignBatch", ["ForeignBatch", "b4"]]], [whole, heavy]))
+        self.assertEqual(page("Batch", "b4"), ([["ForeignBatch", ["ForeignBatch", "b4"]],
+                                                ["ClerkStampsBatch.2", ["ClerkStampsBatch.2", "b4"]]], [whole, heavy]))
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_a_first_fact_is_entered_in_its_list(self):
+        self.write("assert", ["BatchIsHeavy", "b1"], ["BatchIsHeavy", "b3"],
+                   ["ObjectTypeInstanceIsInstanceOfObjectType", "b3", "Sealed Batch"])
+
+        def page(*path):
+            return dict(self.call("resource", list(path)))
+
+        def submit(command, *values):
+            answer = dict(self.call("submit", *command["submit"][1:], list(values)))
+            return answer["outcome"], answer["path"]
+        stamps, opens = "ClerkStampsBatch.2", "ClerkOpensSealedBatch.2"
+        # An entity leads to each list that its facts are entered in, while it is empty too, by the types that it is of.
+        self.assertEqual(page("Batch", "b1")["links"], [[stamps, [stamps, "b1"]]])
+        self.assertCountEqual(page("Batch", "b3")["links"], [[stamps, [stamps, "b3"]], [opens, [opens, "b3"]]])
+        empty = page(stamps, "b1")
+        self.assertEqual((empty["status"], empty["links"]), ("200", []))
+        self.assertEqual([page(*path)["status"] for path in ([stamps, "b2"], [opens, "b1"], [opens, "b3"])], ["404", "404", "200"])
+        # The first is entered there, and the entity is in its role already.
+        [command] = map(dict, empty["commands"])
+        self.assertEqual(command["fields"], [["2", "Batch", "b1", "T"], ["1", "Clerk", "", "T"]])
+        self.assertEqual(submit(command, ["2", "b1"], ["1", "Ann"]), ("committed", ["ClerkStampsBatch", "Ann", "b1"]))
+        self.assertEqual(page(stamps, "b1")["links"], [["Ann", [stamps, "b1", "Ann"]]])
+        # The fact is changed and deleted from there as from its table's page.
+        change, delete = map(dict, page(stamps, "b1", "Ann")["commands"])
+        self.assertEqual(submit(change, ["2", "b1"], ["1", "Bob"]), ("committed", ["ClerkStampsBatch", "Bob", "b1"]))
+        self.assertEqual(self.call("query", "ClerkStampsBatch"), [["Bob", "b1"]])
+        delete = dict(page(stamps, "b1", "Bob")["commands"][1])
+        self.assertEqual(submit(delete), ("committed", ["ClerkStampsBatch"]))
+        self.assertEqual(page(stamps, "b1")["links"], [])
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_guard_met_later_moves_nothing(self):

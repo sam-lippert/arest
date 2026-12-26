@@ -145,6 +145,8 @@ structure Mapping where
   top : Words → Words
   /-- The declared subtype pairs. -/
   links : List (Words × Words) := []
+  /-- The fact types with a table of their own that a person enters facts of. -/
+  takes : List String := []
 
 /-- The players of the instance-of fact type, where its facts have a table of their own. -/
 def keptPlayers (g : Grouping) (fts : List (String × List Words)) : Option (List Words) := do
