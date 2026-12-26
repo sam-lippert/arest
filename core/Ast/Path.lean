@@ -183,14 +183,15 @@ def withinOf (reads : Ob → List Ob) (path : Ob) (vs ts : List Ob) : List Ob :=
   Sq.each (fun leg => .ofList (leg.part 1 :: Sq.each (fun t =>
     if t.atomic then (match Sq.keep (fun (v, _) => v == t) known with | (_, u) :: _ => u | [] => .nil) else t) leg.items.tail)) (Sq.gather reads path.items)
 def ownReads (_o : Ob) (_reads : Ob → List Ob) (leg : Ob) : List Ob := [leg]
-/-- A rule with a name is what others depend on by that name. -/
-def ruleReads (o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob :=
-  if (leg.part 1).atomic then [leg] else withinOf reads (o.part 3) (o.part 2).items leg.items.tail
+def ruleReads (o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob := withinOf reads (o.part 3) (o.part 2).items leg.items.tail
+/-- What has a name is what others depend on by that name. -/
+def anyReads (o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob :=
+  if (leg.part 1).atomic then [leg] else Sq.gather (fun x => reads (.ofList (x :: leg.items.tail))) o.items.tail
 def noneReads (_o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob := let vs := (leg.part 3).items; withinOf reads (leg.part 2) vs vs
 def otherReads (_o : Ob) (_reads : Ob → List Ob) (_leg : Ob) : List Ob := []
 def countReads (_o : Ob) (reads : Ob → List Ob) (leg : Ob) : List Ob := let vs := (leg.part 5).items; withinOf reads (leg.part 4) vs vs
 ability reads (o : Ob) (again : Ob → List Ob) (leg : Ob) : List Ob := ownReads o again leg where
-  "rule" => ruleReads, "none" => noneReads, "other" => otherReads, "precedes" => otherReads, "count" => countReads
+  "rule" => ruleReads, "any" => anyReads, "none" => noneReads, "other" => otherReads, "precedes" => otherReads, "count" => countReads
 /-- What a leg depends on. A leg that goes deeper than this depends on a name that nothing has, and `Compile` refuses that. -/
 def readsOf (w : World) : Nat → Ob → List Ob
   | 0, _ => [.ofList [.nil]]

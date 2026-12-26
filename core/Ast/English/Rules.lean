@@ -225,8 +225,8 @@ theorem agree_iff (xs ys : List Obj) : ∀ ks js : List Nat, (∀ i ∈ ks.zip j
   | _ :: _, [] => by simp [Agree]
   | k :: ks, j :: js => by rw [List.zip_cons_cons, List.forall_mem_cons, agree_iff xs ys ks js, Agree]
 theorem subset_iff (P : Obj → List Obj → Prop) (p : Obj) (n : Nat) (ks : List Nat) (others : List (Obj × Nat × List Nat)) : Subset P p n ks others ↔
-    ∀ xs : List Obj, xs.length = n → P p xs → ∃ a ∈ others, ∃ ys : List Obj, ys.length = a.2.1 ∧ P a.1 ys ∧ Agree xs ys ks a.2.2 := by
-  simp only [Subset, agree_iff]
+    ∀ xs : List Obj, xs.length = n → P p xs → ∃ a ∈ others, ∃ ys : List Obj, ys.length = a.2.1 ∧ Agree xs ys ks a.2.2 ∧ P a.1 ys := by
+  simp only [Subset, agree_iff, and_comm (a := P _ _)]
 theorem exclusive_iff (P : Obj → List Obj → Prop) (these : List (Obj × Nat × List Nat)) : Exclusive P these ↔
     these.Pairwise fun a b => ∀ xs ys : List Obj, xs.length = a.2.1 → ys.length = b.2.1 → P a.1 xs → P b.1 ys → ¬ Agree xs ys a.2.2 b.2.2 := by
   simp only [Exclusive, agree_iff]
@@ -237,7 +237,7 @@ syntax "in_objects" "[" simpLemma,* "]" (location)? : tactic
 macro_rules
   | `(tactic| in_objects [$ls,*] $[$at']?) => `(tactic| (
     set_option linter.unusedSimpArgs false in
-    simp [$ls,*, Meaning.population, Unique, Mandatory, Irreflexive, Never, subset_iff, exclusive_iff, Agree, Among, lists_two, lists_more, lists_none,
+    simp [$ls,*, Meaning.population, Unique, Mandatory, Irreflexive, Never, Equal, subset_iff, exclusive_iff, Agree, Among, lists_two, lists_more, lists_none,
       list_more, list_none, defined_iff, count_things, ownOf, numbersIn, atom_role, atom_seq, number_role, mean_role, mean_const, List.filter_cons,
       List.idxOf_cons, over, HoldAll, holds_plain, leg_none, leg_other, leg_count, depends_plain, depends_none, depends_other, depends_count, and_assoc] $[$at']?))
 

@@ -6,7 +6,7 @@ relation, and any other is a relation of its own.
     Unique       fact type, ⟨role, …⟩
     Mandatory    fact type, role
     Decided      fact type of one role: whether it holds is always told
-    Rule         sentence, fact type
+    Rule         sentence of the constraint that supplies facts, fact type
     Constraint   sentence, necessary or obligatory
     Column       relation, place, name, whether it is of the key, whether it may be empty
     Default      relation, column, what stands there in a new row
@@ -146,18 +146,21 @@ def feed (cell : Store) (w : World) (legs vs : List Ob) (what : List Ob) : Store
   fold (fun cell leg =>
     let x := Ob.ofList (what ++ [positions vs leg.items.tail])
     if member x (cell.at' (leg.part 1)).items then cell else cell.push (leg.part 1) x) cell (gather (readsOf w 50) legs)
-/-- Which facts and types a change of others may change, by the rules. -/
+/-- Which facts and types a change of others may change, by the paths that give them. -/
 def feedsOf (w : World) : Store :=
   fold (fun s (n, o) => if !Text.same o.kind "any" then s else
-    fold (fun s x => if x.atomic then (let r := w.look x; feed s w (r.part 3).items (r.part 2).items [n]) else s) s o.items.tail) .empty (cells w)
+    fold (fun s x => if Text.same x.kind "rule" then feed s w (x.part 3).items (x.part 2).items [n] else s) s o.items.tail) .empty (cells w)
+/-- Every constraint with each of its denials that may find something: ⟨constraint, which of its denials, denial⟩. -/
+def denials (w : World) : List Ob :=
+  gather (fun r => pick (fun (j, dn) => if byDefinition w dn then none else some (Ob.ofList [r.part 1, .ofNat j, dn])) (numbered (asks (w.look (r.part 1)) w)))
+    (w.schema.rows "Constraint" [])
 /-- Which denials of which constraints it concerns. -/
 def checksOf (w : World) : Store :=
-  fold (fun s row => fold (fun s (j, dn) =>
-    feed s w (dn.part 2).items (upTo (dn.part 1).number) [row.part 1, .ofNat j]) s (numbered (asks (w.look (row.part 1)) w))) .empty (w.schema.rows "Constraint" [])
+  fold (fun s x => let dn := x.part 3; feed s w (dn.part 2).items (upTo (dn.part 1).number) [x.part 1, x.part 2]) .empty (denials w)
 
 /-- Where the facts of a name are, each place as ⟨fact, …⟩. -/
 def places (o : Ob) : List Ob :=
-  if Text.same o.kind "fact" then [o] else if Text.same o.kind "any" then keep (fun x => !x.atomic) o.items.tail
+  if Text.same o.kind "fact" then [o] else if Text.same o.kind "any" then keep (fun x => Text.same x.kind "fact") o.items.tail
   else if Text.same o.kind "type" then each (fun p => Ob.ofList ["fact", p.part 1, .ofList [p.part 2], .ofList [p.part 3], .nil, p.part 4]) o.items.tail else []
 /-- What a row of a relation says, as ⟨relation, name, ⟨fact, …⟩⟩: the fact of each fact type that is stated there, and what is of a type by it.
 Of what is not stated, only what something reads. -/
@@ -176,12 +179,13 @@ def stateOf (w : World) : Store :=
 
 /-! ### From the schema to the definitions -/
 
-def rulesFor (schema : Store) (f : Ob) : List Ob := each (·.part 1) (schema.rows "Rule" [(2, f)])
+/-- The paths that give the facts of a fact type, by the sentences that supply them. -/
+def rulesFor (schema d : Store) (f : Ob) : List Ob := each (fun r => (supplies (d.at' (r.part 1))).part 2) (schema.rows "Rule" [(2, f)])
 /-- Each fact type with where its facts go, and with its rules. -/
 def layFacts (schema d : Store) (parts : List Ob) : Store × Store :=
   fold (fun (schema, d) row =>
     let f := row.part 1
-    let rs := rulesFor schema f
+    let rs := rulesFor schema d f
     if isDerived (row.part 2) || any (fun p => p.part 1 == f) parts then (schema, d.store f (.ofList ("any" :: rs)))
     else
       let (schema, o) := mapFact schema f
@@ -212,19 +216,19 @@ def layTypes (schema d types : Store) (defined : Ob → Bool) : Store :=
     let t := row.part 1
     let o := Ob.ofList ("type" :: (types.at' t).items)
     if defined t then
-      ((d.store t (match rulesFor schema t with
+      ((d.store t (match rulesFor schema d t with
         | [] => .ofList ["type", .ofList [t, .ofList (upTo (schema.partsOf t).length), .nil, .nil]]
         | rs => .ofList ("any" :: rs))).store (playing t) o).store (asDefined t) (.ofList ["mandatory", playing t, .ofList [t, 1]])
     else d.store t o) d (schema.rows "Object Type" [])
 
-/-- From the relations of the metamodel, and the rules and constraints under their sentences, to the definitions of the app: where the facts of each
-fact type are or which rules give them, and what is of each type. -/
+/-- From the relations of the metamodel, and the constraints under their sentences, to the definitions of the app: where the facts of each
+fact type are or which paths give them, and what is of each type. -/
 def layout (d schema : Store) : World :=
   let parts := pick (fun row => partOf schema (row.part 1)) (schema.rows "Fact Type" [])
   let (schema, d) := layFacts schema d parts
   let (d, types) := layParts schema d (layPlaces schema d) parts
   let objects := schema.rows "Objectifies" []
-  let defined := fun (t : Ob) => !(rulesFor schema t).isEmpty || any (fun r => r.part 1 == t) objects
+  let defined := fun (t : Ob) => !(schema.rows "Rule" [(2, t)]).isEmpty || any (fun r => r.part 1 == t) objects
   let d := layTypes schema d types defined
   let schema := fold (fun schema row => if defined (row.part 1) then schema.addRow "Role" (.ofList [playing (row.part 1), 1, row.part 1]) else schema) schema (schema.rows "Object Type" [])
   { d, schema, file := .empty, old := .empty }

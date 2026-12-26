@@ -128,9 +128,8 @@ def offenders (w : World) (a : Ob) : List Ob :=
       (m.part 1).shown ++ " " ++ Text.join ", " (each (fun v => quoted (written (v.part 1))) (project [m.part 2] these))) (dn.part 4).items
     .ofList [a.part 1, if more.isEmpty then one else one ++ ": " ++ Text.join ", " more]) (project vars (w.ask path (a.part 3)))
 
-/-- Every constraint with each of its denials, to be asked of all there is. -/
-def everything (w : World) : List Ob :=
-  gather (fun r => each (fun (j, dn) => Ob.ofList [r.part 1, .ofNat j, blank (dn.part 1).number]) (numbered (asks (w.look (r.part 1)) w))) (w.schema.rows "Constraint" [])
+/-- Every denial, to be asked of all there is. -/
+def everything (w : World) : List Ob := each (fun x => Ob.ofList [x.part 1, x.part 2, blank ((x.part 3).part 1).number]) (denials w)
 
 /-! ### Emit -/
 

@@ -86,18 +86,17 @@ def declareRest (x : Said) (s us : Ob) : Said :=
   let w : World := { d := x.d, schema := x.schema, file := .empty, old := .empty }
   let text := Ob.ofText (sayAll s)
   let bad := { x with unread := text.shown :: x.unread }
-  if !(s.part 1).isNil then match ruleOf x.schema w us.items with
-    | some (f, o) =>
-      let schema := x.schema.addRow "Rule" (.ofList [text, f])
-      { x with d := x.d.store text o, schema := if schema.isType f then schema.addRow "Constraint" (.ofList [asDefined f, "necessary", text]) else schema }
+  let rule := !(s.part 1).isNil
+  match (if rule then ruleOf x.schema w us.items else constraintOf x.schema w us.items) with
+  | some o =>
+    let schema := fold (fun (schema : Store) (r : Ob) => schema.addRow (r.part 1) (r.part 2)) (x.schema.addRow "Constraint" (.ofList [text, "necessary", text])) (gives o)
+    let f := if rule then (supplies o).part 1 else .nil
+    let schema := if f.isNil then schema else schema.addRow "Rule" (.ofList [text, f])
+    if rule && f.isNil then bad
+    else { x with d := x.d.store text o, schema := if !f.isNil && schema.isType f then schema.addRow "Constraint" (.ofList [asDefined f, "necessary", text]) else schema }
+  | none => match (if rule then none else factOf x.schema us.items) with
+    | some (f, vs) => { x with facts := change "+" f vs :: x.facts }
     | none => bad
-  else match constraintOf x.schema w us.items with
-    | some o =>
-      let schema := fold (fun (schema : Store) (r : Ob) => schema.addRow (r.part 1) (r.part 2)) (x.schema.addRow "Constraint" (.ofList [text, "necessary", text])) (gives o)
-      { x with d := x.d.store text o, schema }
-    | none => match factOf x.schema us.items with
-      | some (f, vs) => { x with facts := change "+" f vs :: x.facts }
-      | none => bad
 
 /-- Until the mapping gives it a place, a name is an object of its kind and no more. -/
 def nameAll (kind : String) (d : Store) (rows : List Ob) : Store :=
@@ -122,16 +121,15 @@ def take' (x : Said) (text : String) : Said :=
 
 /-- Whether a path can be worked out from nothing: it leaves nothing open that nothing gives. -/
 def works (w : World) (path : List Ob) (n : Nat) : Bool := (w.able path (blank n)).isSome
-def ruleHolds (w : World) (s : Ob) : Bool := let n := ((w.look s).part 2).items.length; works w [.ofList (s :: upTo n)] n
 def constraintHolds (w : World) (s : Ob) : Bool :=
   let o := w.look s
   s.atomic && w.d.has s && formed o w && all (fun dn => works w (dn.part 2).items (dn.part 1).number) (asks o w)
 /-- Whether an object says where facts are, of one role at least. -/
 def placeGood (x : Ob) : Bool := Text.same x.kind "fact" && 0 < (x.part 3).items.length
-/-- Whether what something reads is a name whose object says where its facts are or which rules give them. -/
+/-- Whether what something reads is a name whose object says where its facts are or which paths give them. -/
 def nameGood (w : World) (n : Ob) : Bool :=
   let o := w.look n
-  n.atomic && !n.is "" && w.d.has n && (if Text.same o.kind "any" then all (fun (x : Ob) => if x.atomic then Text.same (w.look x).kind "rule" else placeGood x) o.items.tail
+  n.atomic && !n.is "" && w.d.has n && (if Text.same o.kind "any" then all (fun (x : Ob) => Text.same x.kind "rule" || placeGood x) o.items.tail
     else Text.same o.kind "type" || placeGood o)
 /-- What a step asks when these places of a change are known. -/
 def known' (places : Ob) : Ob := .ofList (each (fun p => if p.atomic then "T" else p.part 2) places.items)
@@ -151,7 +149,6 @@ where dn (a : Ob) : Ob := (drop ((a.part 2).number - 1) (asks (w.look (a.part 1)
 def faults (d : Store) : List String :=
   let w := world d
   each (fun k => "nothing else can be called " ++ k) (keep (fun k => !Text.same (w.look (.ofText k)).kind k) aboutLegs)
-    ++ each (fun r => "nothing gives all that this speaks of: " ++ (r.part 1).shown) (keep (fun r => !ruleHolds w (r.part 1)) (w.schema.rows "Rule" []))
     ++ each (fun r => "nothing gives all that this speaks of: " ++ (r.part 3).shown) (keep (fun r => !constraintHolds w (r.part 1)) (w.schema.rows "Constraint" []))
     ++ each (fun n => "a step can't ask of " ++ n.shown) (distinct (unasked w (d.at' "FEEDS").asStore (d.at' "CHECKS").asStore))
 
@@ -160,7 +157,7 @@ app until it is read or taken out (AREST, Definition 4), and neither where a sen
 def compile (library text : String) : Outcome × Store :=
   let x := take' { d := .empty, schema := .empty } library
   let schema := fold (fun (schema : Store) (r : Ob) => schema.addRow "Library" (.ofList [r.part 1])) x.schema
-    (gather (fun t => x.schema.rows t []) ["Object Type", "Fact Type", "Constraint", "Rule"])
+    (gather (fun t => x.schema.rows t []) ["Object Type", "Fact Type", "Constraint"])
   let x := take' { x with schema } text
   let d := stateOf (layout x.d x.schema)
   let o := match each ("not read: " ++ ·) x.unread.reverse ++ faults d with

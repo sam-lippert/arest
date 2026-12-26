@@ -275,13 +275,18 @@ def Subset (P : Obj → List Obj → Prop) (p : Obj) (n : Nat) (ks : List Nat) (
 def Exclusive (P : Obj → List Obj → Prop) (these : List (Obj × Nat × List Nat)) : Prop :=
   these.Pairwise fun a b => ∀ xs ys : List Obj, xs.length = a.2.1 → ys.length = b.2.1 → P a.1 xs → P b.1 ys → ¬ ∀ i ∈ a.2.2.zip b.2.2, ys[i.2 - 1]? = xs[i.1 - 1]?
 
+/-- The first and each of the others have the same in their roles. -/
+def Equal (P : Obj → List Obj → Prop) (a : Obj × Nat × List Nat) (others : List (Obj × Nat × List Nat)) : Prop :=
+  ∀ b ∈ others, Subset P a.1 a.2.1 a.2.2 [b] ∧ Subset P b.1 b.2.1 b.2.2 [a]
+
 /-- That objects ⟨fact type, roles⟩ say these roles, each of which there is. -/
 structure Roles (w : World) (others : List Ob) (rs : List (Ob × List Nat)) : Prop where
   same : others.map (fun a => (a.part 1, (rolesIn a).map Ob.den)) = rs.map fun a => (a.1, a.2.map role)
   known : ∀ a ∈ rs, IsPredicate w a.1
   good : ∀ a ∈ rs, a.2.Nodup ∧ ∀ j ∈ a.2, j ≠ 0 ∧ j ≤ (w.typesOf a.1).length
-/-- Each with how many roles its fact type has. -/
-def World.sized (w : World) (rs : List (Ob × List Nat)) : List (Obj × Nat × List Nat) := rs.map fun a => (a.1.den, (w.typesOf a.1).length, a.2)
+/-- With how many roles its fact type has. -/
+def World.size (w : World) (a : Ob × List Nat) : Obj × Nat × List Nat := (a.1.den, (w.typesOf a.1).length, a.2)
+def World.sized (w : World) (rs : List (Ob × List Nat)) : List (Obj × Nat × List Nat) := rs.map w.size
 
 theorem Roles.of {others : List Ob} {rs : List (Ob × List Nat)} (r : Roles w others rs) {a : Ob} (h : a ∈ others) :
     ∃ b ∈ rs, a.part 1 = b.1 ∧ (rolesIn a).map Ob.den = b.2.map role := by
@@ -354,6 +359,43 @@ theorem subset_says (made : w.Made) {p : Ob} {ts ks others : List Ob} {ks' : Lis
     have e : i.1 - 1 + 1 = i.1 := by omega
     rw [same i hi, means_up, ite_eq_left (by omega), e]
 
+/-- That what the one has in its roles, the other has. -/
+theorem within_says (made : w.Made) {a b : Ob} {a' b' : Ob × List Nat} (r : Roles w [a, b] [a', b']) (none : (w.look "none").kind = "none")
+    (work : ∀ dn ∈ within w a [b], Workable w dn) :
+    (∀ dn ∈ within w a [b], Clean w dn) ↔ Subset w.meaning.P (w.size a').1 (w.size a').2.1 (w.size a').2.2 [w.size b'] := by
+  have same := r.same
+  simp only [List.map_cons, List.map_nil, List.cons.injEq, Prod.mk.injEq, and_true] at same
+  have r' : Roles w [b] [b'] := ⟨by simp [same.2], fun x h => r.known x (.tail _ h), fun x h => r.good x (.tail _ h)⟩
+  have := subset_says made (by rw [same.1.1]; exact r.known a' (.head _)) same.1.2 (by rw [same.1.1]; exact (r.good a' (.head _)).2) r' none work
+  rw [within, this, same.1.1]; rfl
+/-- ⟨equality, ⟨p, ks⟩, ⟨q, js⟩, …⟩ -/
+theorem equality_says (made : w.Made) {o : Ob} {a' : Ob × List Nat} {rs : List (Ob × List Nat)} (r : Roles w (o.part 2 :: drop 2 o.items) (a' :: rs))
+    (none : (w.look "none").kind = "none") (work : ∀ dn ∈ equalityAsks o w, Workable w dn) :
+    (∀ dn ∈ equalityAsks o w, Clean w dn) ↔ Equal w.meaning.P (w.size a') (w.sized rs) := by
+  have same := r.same
+  simp only [List.map_cons, List.cons.injEq, Prod.mk.injEq] at same
+  obtain ⟨⟨e1, e2⟩, same⟩ := same
+  have rest : Roles w (drop 2 o.items) rs := ⟨same, fun a h => r.known a (.tail _ h), fun a h => r.good a (.tail _ h)⟩
+  have two : ∀ b ∈ drop 2 o.items, ∀ b' ∈ rs, b.part 1 = b'.1 → (rolesIn b).map Ob.den = b'.2.map role → Roles w [o.part 2, b] [a', b'] ∧ Roles w [b, o.part 2] [b', a'] := by
+    intro b _ b' hb' f1 f2
+    refine ⟨⟨by simp [e1, e2, f1, f2], ?_, ?_⟩, ⟨by simp [e1, e2, f1, f2], ?_, ?_⟩⟩ <;> simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+    · exact ⟨r.known _ (.head _), rest.known _ hb'⟩
+    · exact ⟨r.good _ (.head _), rest.good _ hb'⟩
+    · exact ⟨rest.known _ hb', r.known _ (.head _)⟩
+    · exact ⟨rest.good _ hb', r.good _ (.head _)⟩
+  simp only [equalityAsks, gather_eq, List.mem_flatMap, List.mem_append, forall_exists_index, and_imp] at work ⊢
+  have pair := fun b hb b' hb' f1 f2 => and_congr (within_says made (two b hb b' hb' f1 f2).1 none fun dn h => work dn b hb (.inl h))
+    (within_says made (two b hb b' hb' f1 f2).2 none fun dn h => work dn b hb (.inr h))
+  constructor
+  · intro clean b'' hb
+    obtain ⟨b', hb', rfl⟩ := List.mem_map.1 hb
+    obtain ⟨b, hb, f1, f2⟩ := rest.has hb'
+    exact (pair b hb b' hb' f1 f2).1 ⟨fun dn h => clean dn b hb (.inl h), fun dn h => clean dn b hb (.inr h)⟩
+  · intro eq dn b hb h
+    obtain ⟨b', hb', f1, f2⟩ := rest.of hb
+    have := (pair b hb b' hb' f1 f2).2 (eq _ (List.mem_map_of_mem hb'))
+    exact h.elim (this.1 dn) (this.2 dn)
+
 /-- ⟨mandatory, t, ⟨p, r⟩, …⟩ -/
 theorem mandatory_says (made : w.Made) {o : Ob} {rs : List (Ob × Nat)} (r : Roles w (drop 2 o.items) (rs.map fun a => (a.1, [a.2])))
     (h : IsPredicate w (o.part 2)) (one : (w.typesOf (o.part 2)).length = 1) (none : (w.look "none").kind = "none")
@@ -366,13 +408,13 @@ theorem mandatory_says (made : w.Made) {o : Ob} {rs : List (Ob × Nat)} (r : Rol
     obtain ⟨a', ha', ys, ly, py, same⟩ := sub [x] rfl px
     simp only [World.sized, List.map_map, List.mem_map] at ha'
     obtain ⟨a, ha, rfl⟩ := ha'
-    exact ⟨_, List.mem_map_of_mem ha, ys, ly, by simpa using same (1, a.2) (by simp), py⟩
+    exact ⟨_, List.mem_map_of_mem ha, ys, ly, by simpa using same (1, a.2) (by simp [World.size]), py⟩
   · intro must xs lx px
     obtain ⟨x, rfl⟩ := List.length_eq_one_iff.1 lx
     obtain ⟨a', ha', ys, ly, e, py⟩ := must x px
     obtain ⟨a, ha, rfl⟩ := List.mem_map.1 ha'
-    refine ⟨(a.1.den, (w.typesOf a.1).length, [a.2]), by simp only [World.sized, List.map_map, List.mem_map]; exact ⟨a, ha, rfl⟩, ys, ly, py, ?_⟩
-    simpa using e
+    refine ⟨w.size (a.1, [a.2]), by simp only [World.sized, List.map_map, List.mem_map]; exact ⟨a, ha, rfl⟩, ys, ly, py, ?_⟩
+    simpa [World.size] using e
 
 /-- ⟨exclusion, t, ⟨p, r⟩, …⟩ -/
 theorem apart_says (made : w.Made) : ∀ {these : List Ob} {rs : List (Ob × List Nat)}, Roles w these rs → (∀ dn ∈ apart w these, Workable w dn) →
@@ -580,13 +622,87 @@ theorem facts_says (made : w.Made) {f : Ob} {vs : List Ob} {q after : Ob} (able 
     refine ⟨y, by simpa [project] using hy, ?_⟩
     rw [ey, Ob.den_ofList, values_mean a' g (known e' he), m]
 
-/-- **A rule has just the facts of its definition**: those for which some values make the head and every leg of its path hold. -/
-theorem rule_says (h : Ob) (k : (w.look h).kind = "rule") {deep : Nat} (work : ∃ q after, ableTo w deep ((w.look h).part 3).items q = some after) (xs : List Obj) :
+/-- **A path as a fact type of its own has just the facts of its definition**: those for which some values make the head and every leg of it hold. -/
+theorem path_says (h : Ob) (k : (w.look h).kind = "rule") {deep : Nat} (work : ∃ q after, ableTo w deep ((w.look h).part 3).items q = some after) (xs : List Obj) :
     w.meaning.P h.den xs ↔ ∃ env, xs = ((w.look h).part 2).items.map (fun t => mean env t.den) ∧ ∀ leg ∈ ((w.look h).part 3).items, Holds w.meaning leg.den env := by
   obtain ⟨q, after, ab⟩ := work
   rw [(meaning_populated w deep).rule h k q after ab]
   refine exists_congr fun env => ?_
   rw [← Ob.den_part, ← Ob.den_part, Ob.den_items, Ob.den_items, List.map_map, den_mem]
   rfl
+
+/-! ### The completing mode: a constraint that supplies the facts which it asks for holds by that -/
+
+theorem kind_list {x : Ob} (k : x.kind ≠ "") : x.atomic = false := by
+  cases h : x.atomic with
+  | false => rfl
+  | true => cases x <;> first | exact absurd rfl k | cases h
+/-- What is given by paths has just the facts that one of them has. -/
+theorem given_says {leg q : Ob} {deep : Nat} (k : (w.look (leg.part 1)).kind = "any") (fit : fits (w.look (leg.part 1)) (ableTo w deep) leg q = true)
+    (env : Env) : w.meaning.P (leg.part 1).den ((leg.items.tail.map Ob.den).map (mean env)) ↔
+      ∃ x ∈ (w.look (leg.part 1)).items.tail, w.meaning.P x.den ((leg.items.tail.map Ob.den).map (mean env)) := by
+  rw [fits_kind] at fit
+  simp only [k, String.reduceEq, ite_true, ite_false, anyFits, Bool.and_eq_true, all_eq, List.all_eq_true, Option.isSome_iff_exists] at fit
+  rw [(meaning_populated w deep).any _ k _ q fit.1 fit.2 env, AnySays]
+  constructor
+  · rintro ⟨x, hx, h⟩
+    rw [Ob.den_items, ← List.map_tail, List.mem_map] at hx
+    obtain ⟨y, hy, rfl⟩ := hx; exact ⟨y, hy, h⟩
+  · rintro ⟨x, hx, h⟩; exact ⟨x.den, by rw [Ob.den_items, ← List.map_tail]; exact List.mem_map_of_mem hx, h⟩
+
+/-- **What a path gives of a fact type, there is no need to look for**: a denial that asks for it finds nothing in any state. -/
+theorem byDefinition_clean (made : w.Made) (none : (w.look "none").kind = "none") {dn : Ob} (h : byDefinition w dn = true) (work : Workable w dn) : Clean w dn := by
+  obtain ⟨after, able⟩ := work
+  rw [Clean, ask_none made able]
+  intro env all
+  unfold byDefinition at h
+  split at h
+  case h_2 => simp at h
+  rename_i a n e
+  simp only [Bool.and_eq_true, beq_iff_eq, Ob.is_iff, Text.same, Bool.or_eq_true, Ob.beq_iff, member_iff] at h
+  obtain ⟨⟨⟨n1, len⟩, same⟩, giv⟩ := h
+  have mem := able_mem (deep := 999) able
+  rw [e] at all mem
+  have ha := all a (.head _)
+  have hn := all n (.tail _ (.head _))
+  obtain ⟨qa, fa⟩ := mem a (.head _)
+  obtain ⟨qn, fn⟩ := mem n (.tail _ (.head _))
+  have kn : (w.look (n.part 1)).kind = "none" := by
+    have : (n.part 1).den = (Ob.ofText "none").den := by rw [n1, Ob.den_ofText]
+    rw [← kind_den, look_den w this, kind_den]; exact none
+  rw [fits_kind] at fn
+  simp only [kn, String.reduceEq, ite_true, ite_false, noneFits, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', Option.isSome_iff_exists] at fn
+  obtain ⟨⟨⟨⟨⟨l3, a2⟩, a3⟩, -⟩, -⟩, inner, ab⟩ := fn
+  rw [three l3 a2 a3, holds_none _ _ _ _ _ (by rw [meaning_kind, kn])] at hn
+  refine hn ⟨env, fun _ _ => rfl, ?_⟩
+  obtain ⟨b, eb⟩ : ∃ b, (n.part 2).items = [b] := List.length_eq_one_iff.1 len
+  have pb : (n.part 2).part 1 = b := by unfold Ob.part at eb ⊢; simp only [eb]; rfl
+  rw [pb] at same giv
+  rw [eb] at ab ⊢
+  obtain ⟨qb, fb⟩ := able_mem (deep := 998) ab b (.head _)
+  simp only [List.map_cons, List.map_nil, List.mem_singleton, forall_eq]
+  have ne : ∀ {leg q : Ob} {deep : Nat}, fits (w.look (leg.part 1)) (ableTo w deep) leg q = true → (w.look (leg.part 1)).kind ≠ "" := by
+    intro leg q deep f e; rw [fits_kind] at f; simp [e] at f
+  have terms : a.items.tail.map Ob.den = b.items.tail.map Ob.den := by simpa using same
+  -- a path stands for itself
+  have own : ∀ {p : Ob}, p.kind = "rule" → w.look p = p := fun k => by unfold World.look; rw [kind_list (by rw [k]; decide)]; rfl
+  have says : ∀ {leg : Ob}, (w.look (leg.part 1)).kind = "any" ∨ (leg.part 1).kind = "rule" → (w.look (leg.part 1)).kind ≠ "" →
+      (Holds w.meaning leg.den env ↔ w.meaning.P (leg.part 1).den ((leg.items.tail.map Ob.den).map (mean env))) := by
+    intro leg k ne
+    rw [leg_den leg ne]
+    refine holds_fact _ _ _ _ ?_
+    rw [meaning_kind]
+    rcases k with k | k
+    · rw [k]; decide
+    · rw [own k, k]; decide
+  rcases giv with ⟨⟨kf, kp⟩, y, hy, ey⟩ | ⟨⟨⟨kf, kp⟩, y, hy, ey⟩, two⟩
+  · rw [says (.inl kf) (ne fb), given_says kf fb]
+    refine ⟨y, hy, ?_⟩
+    rw [ey, ← terms]; exact (says (.inr kp) (ne fa)).1 ha
+  · rw [says (.inr kp) (ne fb), ← terms]
+    obtain ⟨x, hx, px⟩ := (given_says kf fa env).1 ((says (.inl kf) (ne fa)).1 ha)
+    obtain ⟨z, ez⟩ : ∃ z, (w.look (a.part 1)).items.tail = [z] := List.length_eq_one_iff.1 (by simp [two])
+    rw [ez, List.mem_singleton] at hx hy
+    rw [← ey, hy, ← hx]; exact px
 
 end Ast

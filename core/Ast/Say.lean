@@ -159,31 +159,21 @@ def altSaid (w : World) (types : List Ob) (a : Ob) : String :=
   let (legs, heads, ts) := opened w (a.part 1)
   let vs := rolesAt heads (rolesIn a)
   pathSaid w (callRest (putAll (zip vs types) ts) (zip vs (callAll types)) types) { known := vs } legs
-def altsTell (o : Ob) (w : World) (how : String) : String :=
-  let alts := drop 2 o.items
+def altsTell (w : World) (type : Ob) (alts : List Ob) (how : String) : String :=
   let a := alts.headD .nil
-  let types := if (o.part 2).isNil then rolesAt (w.typesOf (a.part 1)) (rolesIn a) else [o.part 2]
+  let types := if type.isNil then rolesAt (w.typesOf (a.part 1)) (rolesIn a) else [type]
   forEachSaid (callAll types) ++ (match alts with
     | [a] => altSaid w types a
-    | _ => how ++ " of the following holds: " ++ Text.join "; " (each (altSaid w types) alts))
+    | _ => how ++ " of the following " ++ (if Text.starts how "all" then "hold" else "holds") ++ ": " ++ Text.join "; " (each (altSaid w types) alts))
 def mandatoryTell (o : Ob) (w : World) (_f : Ob) : String := match drop 2 o.items with
   | [a] =>
     let r := (rolesIn a).headD .nil
     if leads w (a.part 1) r then
       sayFact w.schema (a.part 1) r.number (each (fun (i, t) => if i == r.number then ("Each", (o.part 2).shown) else ("some", t.shown)) (numbered (w.typesOf (a.part 1))))
-    else altsTell o w ""
-  | _ => altsTell o w "at least one"
-def exclusionTell (o : Ob) (w : World) (_f : Ob) : String := altsTell o w "at most one"
-def eitherTell (o : Ob) (w : World) (_f : Ob) : String := altsTell o w "exactly one"
-
-def subsetTell (o : Ob) (w : World) (_f : Ob) : String :=
-  let (legs, heads, ts) := opened w ((o.part 2).part 1)
-  let ns := callAll ts
-  let vs := rolesAt heads (rolesIn (o.part 2))
-  let (legs', heads', ts') := opened w ((o.part 3).part 1)
-  let us := rolesAt heads' (rolesIn (o.part 3))
-  let ns' := callRest ts' (each (fun (u, v) => (u, (drop (v.number - 1) ns).headD "")) (zip us vs)) ts
-  "If " ++ pathSaid w ns {} legs ++ " then " ++ pathSaid w ns' { known := us, some' := us } legs'
+    else altsTell w (o.part 2) (drop 2 o.items) ""
+  | alts => altsTell w (o.part 2) alts "at least one"
+def exclusionTell (o : Ob) (w : World) (_f : Ob) : String := altsTell w (o.part 2) (drop 2 o.items) "at most one"
+def eitherTell (o : Ob) (w : World) (_f : Ob) : String := altsTell w (o.part 2) (drop 2 o.items) "exactly one"
 def amongTell (o : Ob) (_w : World) (_f : Ob) : String :=
   "The possible values of " ++ (o.part 2).shown ++ " are " ++ Text.join ", " (each (fun v => quoted (written v)) (drop 2 o.items))
 def irreflexiveTell (o : Ob) (w : World) (_f : Ob) : String :=
@@ -207,25 +197,39 @@ def definitionTell (o : Ob) (w : World) (t : Ob) : String :=
 where more (first : Bool) (said : List String) : String := match said with
   | x :: y :: ys => if first then x ++ " that " ++ Text.join " and " (y :: ys) else Text.join " and " said
   | _ => Text.join " and " said
-def ruleTell (o : Ob) (w : World) (f : Ob) : String :=
-  let heads := (o.part 2).items
-  let legs := (o.part 3).items
-  if w.schema.isType f then definitionTell o w f else
+/-- What a constraint says that a fact type has the facts of, `x` as ⟨fact type, path⟩. -/
+def pathTell (w : World) (x : Ob) (how : String) : String :=
+  let f := x.part 1
+  let heads := ((x.part 2).part 2).items
+  let legs := ((x.part 2).part 3).items
+  if w.schema.isType f then definitionTell (x.part 2) w f else
   let ns := callAll (typesIn w 20 [] (.ofList (f :: heads) :: legs))
   let said := each (fun (t, u) => ("", if t.atomic then (drop (t.number - 1) ns).headD "" else u.shown ++ " " ++ quoted (written (t.part 2)))) (zip heads (w.typesOf f))
   let lead := match w.schema.rows "Reading" [(2, f)] with | r :: _ => ((r.part 3).part 1).number | [] => 1
-  sayFact w.schema f lead said ++ " iff " ++ pathSaid w ns { known := heads } legs
+  sayFact w.schema f lead said ++ how ++ pathSaid w ns { known := heads } legs
+def equalityTell (o : Ob) (w : World) (f : Ob) : String := if f.isNil then altsTell w .nil o.items.tail "all or none" else pathTell w (supplies o) " iff "
+def subsetTell (o : Ob) (w : World) (f : Ob) : String :=
+  if !f.isNil then pathTell w (supplies o) " if " else
+  let (legs, heads, ts) := opened w ((o.part 2).part 1)
+  let ns := callAll ts
+  let vs := rolesAt heads (rolesIn (o.part 2))
+  let (legs', heads', ts') := opened w ((o.part 3).part 1)
+  let us := rolesAt heads' (rolesIn (o.part 3))
+  let ns' := callRest ts' (each (fun (u, v) => (u, (drop (v.number - 1) ns).headD "")) (zip us vs)) ts
+  "If " ++ pathSaid w ns {} legs ++ " then " ++ pathSaid w ns' { known := us, some' := us } legs'
 
+/-- The sentence of a constraint, where `f` is the fact type that it supplies, or φ. -/
 ability tells (o : Ob) (w : World) (f : Ob) : String := "" where
-  "rule" => ruleTell, "uniqueness" => uniquenessTell, "mandatory" => mandatoryTell, "one" => oneTell, "irreflexive" => irreflexiveTell,
-  "never" => neverTell, "subset" => subsetTell, "exclusion" => exclusionTell, "either" => eitherTell, "among" => amongTell
+  "uniqueness" => uniquenessTell, "mandatory" => mandatoryTell, "one" => oneTell, "irreflexive" => irreflexiveTell, "never" => neverTell,
+  "subset" => subsetTell, "equality" => equalityTell, "exclusion" => exclusionTell, "either" => eitherTell, "among" => amongTell
 
 def marked (mark : Ob) (s : String) : String := if mark.isNil then s else mark.shown ++ " " ++ s
-/-- The sentence of a rule or a constraint, from its object. What defines a type has the mark that the type has nowhere else. -/
-def sentence (w : World) (name : Ob) : String :=
-  let f := match w.schema.rows "Rule" [(1, name)] with | r :: _ => r.part 2 | [] => .nil
+/-- The sentence of a constraint, from its object and the fact type that it supplies. What defines a type has the mark that the type has nowhere
+else. -/
+def saying (w : World) (o f : Ob) : String :=
   let mark := match w.schema.rows "Fact Type" [(1, f)] with | r :: _ => r.part 2 | [] => if f.isNil then .nil else "*"
-  marked mark (tells (w.look name) w f) ++ "."
+  marked mark (tells o w f) ++ "."
+def sentence (w : World) (name : Ob) : String := saying w (w.look name) (match w.schema.rows "Rule" [(1, name)] with | r :: _ => r.part 2 | [] => .nil)
 
 def sayType (row : Ob) : String :=
   let ps := (row.part 5).items
@@ -238,7 +242,7 @@ def sayFactType (w : World) (row : Ob) : String :=
     ++ (if (row.part 2).isNil then "" else " " ++ (row.part 2).shown)
 def sayFactOf (w : World) (f : Ob) (vs : List Ob) : String := (sayTerms w [] f {} (each (fun v => .ofList ["CONST", v]) vs)).1 ++ "."
 
-/-- The readings of an app, said again from what it holds of them: its types, its fact types, and its rules and constraints. -/
+/-- The readings of an app, said again from what it holds of them: its types, its fact types and its constraints. -/
 def readings (w : World) : List String :=
   let schema := w.schema
   let own := fun t => keep (fun r => (schema.rows "Library" [(1, r.part 1)]).isEmpty) (schema.rows t [])
@@ -246,7 +250,7 @@ def readings (w : World) : List String :=
   each sayType (keep (fun r => !(r.part 2).isNil && !any (fun a => a.part 1 == r.part 1) as) (own "Object Type"))
     ++ each (fun r => (r.part 1).shown ++ " is a subtype of " ++ (r.part 2).shown ++ ".") (schema.rows "Subtype" [])
     ++ each (sayFactType w) (own "Fact Type") ++ each (fun a => (a.part 3).shown) as
-    ++ each (fun r => sentence w (r.part 3)) (keep (fun r => !any (fun a => a.part 3 == r.part 3) as) (own "Constraint")) ++ each (fun r => sentence w (r.part 1)) (keep (fun r => !schema.isType (r.part 2)) (own "Rule"))
+    ++ each (sentence w) (distinct (each (·.part 3) (keep (fun r => !any (fun a => a.part 3 == r.part 3) as) (own "Constraint"))))
 
 /-- The sentences of an app that say something else when they are said again from its objects, and read again. -/
 def misread (w again : World) : List String :=
@@ -254,6 +258,6 @@ def misread (w again : World) : List String :=
     (zip (w.schema.rows t []) (again.schema.rows t []))
   pick (fun t => if Ob.ofList (w.schema.rows t []) == .ofList (again.schema.rows t []) then none else some (t ++ " has other rows")) ["Object Type", "Subtype", "Objectifies", "Role", "Reading", "Column"]
     ++ pick (fun t => if (w.schema.rows t []).length == (again.schema.rows t []).length then none else some (t ++ " has more or fewer rows")) ["Constraint", "Rule"]
-    ++ sames "Constraint" ++ sames "Rule"
+    ++ sames "Constraint"
 
 end Ast

@@ -7,9 +7,7 @@ each kind, and that its denials give nothing just where the statement holds. -/
 namespace Ast
 open Sq
 
-/-- The type of each role of a fact type. A type has one role, its own. -/
-def World.typesOf (w : World) (p : Ob) : List Ob :=
-  if p.atomic then match w.schema.rolesOf p with | [] => [p] | ts => ts else (p.part 5).items
+def World.typesOf (w : World) (p : Ob) : List Ob := w.schema.typesOf p
 
 def denial (n : Nat) (legs keys each' : List Ob) : Ob := .ofList [n, .ofList legs, .ofList keys, .ofList each']
 def typed (ts vs : List Ob) : List Ob := each (fun v => .ofList [(drop (v.number - 1) ts).headD .nil, v]) vs
@@ -40,8 +38,12 @@ def subsetOf (w : World) (p : Ob) (ts ks others : List Ob) : List Ob :=
   let n := ts.length
   let vs := upTo n
   [denial n (.ofList (p :: vs) :: each (fun a => .ofList ["none", .ofList [filling w n ks a], .ofList ks]) others) (typed ts vs) []]
+/-- That what ⟨fact type, ⟨role, …⟩⟩ has in its roles, one of the others has. -/
+def within (w : World) (a : Ob) (others : List Ob) : List Ob := subsetOf w (a.part 1) (w.typesOf (a.part 1)) (rolesIn a) others
 /-- ⟨subset, ⟨fact type, ⟨role, …⟩⟩, ⟨fact type, ⟨role, …⟩⟩⟩ -/
-def subsetAsks (o : Ob) (w : World) : List Ob := subsetOf w ((o.part 2).part 1) (w.typesOf ((o.part 2).part 1)) (rolesIn (o.part 2)) (drop 2 o.items)
+def subsetAsks (o : Ob) (w : World) : List Ob := within w (o.part 2) (drop 2 o.items)
+/-- ⟨equality, ⟨fact type, ⟨role, …⟩⟩, …⟩: the first and each of the others have the same in their roles. -/
+def equalityAsks (o : Ob) (w : World) : List Ob := gather (fun b => within w (o.part 2) [b] ++ within w b [o.part 2]) (drop 2 o.items)
 /-- ⟨mandatory, type, ⟨fact type, role⟩, …⟩: everything of the type fills one of the roles. -/
 def mandatoryAsks (o : Ob) (w : World) : List Ob :=
   let t := o.part 2
@@ -83,7 +85,7 @@ def neverAsks (o : Ob) (w : World) : List Ob :=
 /-- What must not be, for each kind. -/
 ability asks (o : Ob) (w : World) : List Ob := [] where
   "uniqueness" => uniquenessAsks, "mandatory" => mandatoryAsks, "one" => oneAsks, "irreflexive" => irreflexiveAsks, "never" => neverAsks,
-  "subset" => subsetAsks, "exclusion" => exclusionAsks, "either" => eitherAsks, "among" => amongAsks
+  "subset" => subsetAsks, "equality" => equalityAsks, "exclusion" => exclusionAsks, "either" => eitherAsks, "among" => amongAsks
 
 /-! ### What an object of each kind has to be. Compile refuses a sentence whose object is not, and one of a kind that has no definition. -/
 
@@ -108,7 +110,34 @@ def neverFormed (o : Ob) (w : World) : Bool := hasFacts w 1 (o.part 2)
 def amongFormed (o : Ob) (w : World) : Bool := hasFacts w 1 (o.part 2)
 ability formed (o : Ob) (w : World) : Bool := false where
   "uniqueness" => uniquenessFormed, "mandatory" => mandatoryFormed, "one" => oneFormed, "irreflexive" => irreflexiveFormed, "never" => neverFormed,
-  "subset" => subsetFormed, "exclusion" => exclusionFormed, "either" => mandatoryFormed, "among" => amongFormed
+  "subset" => subsetFormed, "equality" => subsetFormed, "exclusion" => exclusionFormed, "either" => mandatoryFormed, "among" => amongFormed
+
+/-! ### The completing mode. A rule is no kind of its own: it is an equality or a subset, which supplies the facts that it asks for where the fact type
+that should have them is a derived one, and refuses what breaks it where that is not (`metamodel/core.md`, "Derivations provided by constraints"). -/
+
+/-- ⟨fact type, path⟩, where one side is a fact type and the other a path that says each of its roles; or the one side is a path of just one fact, with
+values in it, and then the path has these too. -/
+def suppliedBy (a b : Ob) : Ob :=
+  let q := a.part 1
+  let p := b.part 1
+  if p.atomic || !(a.part 2 == b.part 2) then .nil
+  else if q.atomic then (if (b.part 2).items.length == (p.part 2).items.length then .ofList [q, p] else .nil)
+  else match (q.part 3).items with
+    | [leg] => if (leg.part 1).atomic && q.part 2 == p.part 2 then .ofList [leg.part 1, .ofList ["rule", .ofList leg.items.tail, p.part 3, p.part 4, .nil]] else .nil
+    | _ => .nil
+def equalitySupplies (o : Ob) : Ob := suppliedBy (o.part 2) (o.part 3)
+def subsetSupplies (o : Ob) : Ob := suppliedBy (o.part 3) (o.part 2)
+/-- What it says a fact type has the facts of. -/
+ability supplies (o : Ob) : Ob := .nil where "equality" => equalitySupplies, "subset" => subsetSupplies
+
+/-- Whether a denial finds nothing, whatever the facts are: it asks for what the one has and the other has not, and the one is given by the other. -/
+def byDefinition (w : World) (dn : Ob) : Bool := match (dn.part 2).items with
+  | [a, n] =>
+    let b := (n.part 2).part 1
+    let given := fun (f p : Ob) => Text.same (w.look f).kind "any" && Text.same p.kind "rule" && member p (w.look f).items.tail
+    (n.part 1).is "none" && (n.part 2).items.length == 1 && Ob.ofList a.items.tail == Ob.ofList b.items.tail
+      && (given (b.part 1) (a.part 1) || (given (a.part 1) (b.part 1) && (w.look (a.part 1)).items.length == 2))
+  | _ => false
 
 /-! ### What the mapping has to know of a constraint, as rows of the metamodel: ⟨relation, row⟩ -/
 
@@ -125,7 +154,7 @@ ability gives (o : Ob) : List Ob := [] where
 
 /-- The object where the facts that are stated of a fact type go, φ where they follow from others. -/
 def factHome (o : Ob) : Ob := if (o.part 5).isNil then .nil else o
-def anyHome (o : Ob) : Ob := (keep (fun x => !x.atomic && !(x.part 5).isNil) o.items.tail).headD .nil
+def anyHome (o : Ob) : Ob := (keep (fun x => Text.same x.kind "fact" && !(x.part 5).isNil) o.items.tail).headD .nil
 ability home (o : Ob) : Ob := .nil where "fact" => factHome, "any" => anyHome
 
 end Ast

@@ -7,7 +7,7 @@ object:
 
     entity type, value type     a type, and a subtype the type above it with a predicate of its own
     fact type                   what makes a fact of things of its types
-    constraint, rule            a proposition about a population
+    constraint                  a proposition about a population, also where it supplies the facts that it asks for
     fact                        that the population has it
 
 An object is made again from the proposition itself, and has to give the sentence that the first one gives. And that the proposition is
@@ -158,8 +158,26 @@ def exclusion (o : Ob) : MacroM Term := do
     | a :: rest => do return (← rest.mapM (two a)) ++ (← pairs rest)
   andOf (← pairs alts)
 
+/-- What a constraint says that a fact type has the facts of, `x` as ⟨fact type, path⟩: just those that the path gives, or those among others. -/
+def supplied (x : Ob) (whole : Bool) : MacroM Term := do
+  let f := x.part 1
+  let heads := ((x.part 2).part 2).items
+  let legs := ((x.part 2).part 3).items
+  let types := if w.schema.isType f then typesIn w 20 [f] legs else typesIn w 20 [] (.ofList (f :: heads) :: legs)
+  let vs := (varsOf types).toArray
+  let own := (upIn w legs).filter fun v => !member v heads
+  let head ← fact w f (← heads.mapM (termOf vs))
+  let body ← someOf (own.map fun v => vs[v.number - 1]!) (← andOf (← path w types vs legs))
+  allOf ((distinct (heads.filter (·.atomic))).map fun h => vs[h.number - 1]!) (← if whole then `($head ↔ $body) else `($body → $head))
+/-- That the first and each of the others have the same. -/
+def equality (o : Ob) : MacroM Term := do
+  let a := o.part 2
+  let xs := varsOf (rolesAt (w.typesOf (a.part 1)) (rolesIn a))
+  let said ← alternative w a xs xs.length
+  allOf xs (← andOf (← (o.items.drop 2).mapM fun b => do `($said ↔ $(← alternative w b xs xs.length))))
+
 /-- The statement of an object, by its kind. `P` is the population. -/
-def statement (name o : Ob) : MacroM Term := do
+def statement (o : Ob) : MacroM Term := do
   let p := o.part 2
   let ts := w.typesOf p
   match o.kind with
@@ -169,9 +187,11 @@ def statement (name o : Ob) : MacroM Term := do
   | "exclusion" => exclusion w o
   | "either" => `($(← mandatory w o) ∧ $(← exclusion w o))
   | "subset" =>
+    if !(supplies o).isNil then supplied w (supplies o) false else
     let vs := varsOf (w.typesOf (p.part 1))
     let q := o.part 3
     allOf vs (← `($(← body w (p.part 1) vs vs.length) → $(← alternative w q ((rolesIn p).map fun r => vs[r.number - 1]!) vs.length)))
+  | "equality" => if !(supplies o).isNil then supplied w (supplies o) true else equality w o
   | "among" =>
     let x : Var := ⟨letter 0, p⟩
     allOf [x] (← `($(← fact w p [x.id]) → $(← orOf (← (o.items.drop 2).mapM fun v => do `($(x.id) = $(← termOf #[] (.ofList ["CONST", v])))))))
@@ -181,17 +201,6 @@ def statement (name o : Ob) : MacroM Term := do
   | "never" =>
     let vs := varsOf ts
     allOf vs (← `(¬ $(← body w p vs vs.length)))
-  | "rule" =>
-    let some row := (w.schema.rows "Rule" [(1, name)]).head? | Macro.throwError "a rule of no fact type"
-    let f := row.part 2
-    let heads := (o.part 2).items
-    let legs := (o.part 3).items
-    let types := if w.schema.isType f then typesIn w 20 [f] legs else typesIn w 20 [] (.ofList (f :: heads) :: legs)
-    let vs := varsOf types
-    let arr := vs.toArray
-    let own := (upIn w legs).filter fun v => !member v heads
-    let body ← andOf (← path w types arr legs)
-    allOf ((distinct heads).map fun h => arr[h.number - 1]!) (← `($(← fact w f (← heads.mapM (termOf arr))) ↔ $(← someOf (own.map fun v => arr[v.number - 1]!) body)))
   | k => Macro.throwError s!"no statement for {k}"
 
 /-! ### That the statement is the one of the kind -/
@@ -209,8 +218,8 @@ partial def names (legs : List Ob) : List Ob := legs.flatMap fun leg =>
   let kind := (w.look (leg.part 1)).kind
   if kind == "none" then names (leg.part 2).items else if kind == "count" then names (leg.part 4).items
   else if kind == "other" then [] else [leg.part 1]
-/-- What the general theorem of the kind says of this object, and what it speaks of: names, and rules without one. `M` is what a state holds. -/
-def general (name o : Ob) : MacroM (Term × List Ob) := do
+/-- What the general theorem of the kind says of this object, and what it speaks of: names, and paths. `M` is what a state holds. -/
+def general (o : Ob) : MacroM (Term × List Ob) := do
   let P := mkIdent `M.P
   let p := o.part 2
   let sized (a : Ob) := numeral (w.typesOf a).length
@@ -219,9 +228,8 @@ def general (name o : Ob) : MacroM (Term × List Ob) := do
   let must (o : Ob) : MacroM Term := do
     let as ← (o.items.drop 2).toArray.mapM fun a => do `(($(← literal false (a.part 1)), $(sized (a.part 1)), $(numeral ((rolesIn a).headD .nil).number)))
     `(Ast.Mandatory $P $(← literal false (o.part 2)) [$as,*])
-  let roled (as : List Ob) : MacroM Term := do
-    let as ← as.toArray.mapM fun a => do `(($(← literal false (a.part 1)), $(sized (a.part 1)), $(← nums (rolesIn a))))
-    `([$as,*])
+  let one (a : Ob) : MacroM Term := do `(($(← literal false (a.part 1)), $(sized (a.part 1)), $(← nums (rolesIn a))))
+  let roled (as : List Ob) : MacroM Term := do `([$(← as.toArray.mapM one),*])
   let alts := o.items.drop 2
   let of (as : List Ob) := distinct (as.map (·.part 1))
   match o.kind with
@@ -231,14 +239,11 @@ def general (name o : Ob) : MacroM (Term × List Ob) := do
   | "exclusion" => return (← `(Ast.Exclusive $P $(← roled alts)), of alts)
   | "either" => return (← `($(← must o) ∧ Ast.Exclusive $P $(← roled alts)), p :: of alts)
   | "subset" => return (← `(Ast.Subset $P $(← literal false (p.part 1)) $(sized (p.part 1)) $(← nums (rolesIn p)) $(← roled alts)), of (p :: alts))
+  | "equality" => return (← `(Ast.Equal $P $(← one p) $(← roled alts)), of (p :: alts))
   | "among" => return (← `(Ast.Among $P $(← literal false p) [$(← alts.toArray.mapM (literal true)),*]), [p])
   | "irreflexive" => return (← `(Ast.Irreflexive $P $(← literal false p)), [p])
   | "never" => return (← `(Ast.Never $P $(← literal false p) $(sized p)), [p])
-  | _ =>
-    let some row := (w.schema.rows "Rule" [(1, name)]).head? | Macro.throwError "a rule of no fact type"
-    let f := row.part 2
-    let legs := (o.part 3).items
-    return (← `(Ast.Defined $(mkIdent `M) $(← literal false f) $(numeral (o.part 2).items.length) $(← literal false o)), f :: distinct (names w legs))
+  | k => Macro.throwError s!"no theorem for {k}"
 
 /-! ### From a statement to its object -/
 
@@ -293,21 +298,21 @@ partial def split (op : Name) (e : Expr) : List Expr :=
   let e := e.consumeMData
   if e.isAppOf op then split op e.appFn!.appArg! ++ split op e.appArg! else [e]
 
-/-- The object that a proposition about a population is the statement of, and the fact type that it gives if it is a rule. -/
-partial def objectOf (w : World) (e : Expr) : MetaM (Ob × Ob) := lambdaBoundedTelescope e 1 fun ps e => do
+/-- The object that a proposition about a population is the statement of. -/
+partial def objectOf (w : World) (e : Expr) : MetaM Ob := lambdaBoundedTelescope e 1 fun ps e => do
   let P := ps[0]!.fvarId!
   let parts := split ``And e
   if parts.length > 1 then
-    let os ← parts.mapM fun e => do return (← objectOf w (← mkLambdaFVars ps e)).1
+    let os ← parts.mapM fun e => do objectOf w (← mkLambdaFVars ps e)
     let alts := distinct (os.flatMap fun o => if o.kind == "exclusion" then o.items.drop 2 else [])
     match os with
-    | [a, b] => if a.kind == "mandatory" && b.kind == "uniqueness" then return (.ofList ["one", b.part 2, b.part 3], .nil)
+    | [a, b] => if a.kind == "mandatory" && b.kind == "uniqueness" then return .ofList ["one", b.part 2, b.part 3]
     | _ => pure ()
     match os with
-    | a :: rest => if a.kind == "mandatory" && rest.all (·.kind == "exclusion") then return (.ofList ("either" :: a.items.tail), .nil)
+    | a :: rest => if a.kind == "mandatory" && rest.all (·.kind == "exclusion") then return .ofList ("either" :: a.items.tail)
     | _ => pure ()
     unless os.all (·.kind == "exclusion") do throwError "no sentence says all of this"
-    return (.ofList ("exclusion" :: (os.headD .nil).part 2 :: alts), .nil)
+    return .ofList ("exclusion" :: (os.headD .nil).part 2 :: alts)
   forallTelescope e fun xs c => do
     let mut vs := #[]
     let mut hyps := #[]
@@ -318,18 +323,18 @@ partial def objectOf (w : World) (e : Expr) : MetaM (Ob × Ob) := lambdaBoundedT
     let scope := vs
     if c.isAppOf ``Iff then
       let head ← legIn P vs c.appFn!.appArg!
-      return ← pathIn P vs c.appArg! fun vs legs => return (.ofList ["rule", .ofList head.items.tail, .ofList legs, .ofNat vs.size], head.part 1)
+      return ← pathIn P vs c.appArg! fun vs' legs => return ofPath w.schema true (head.part 1) head.items.tail vs.size (← scopeOf vs') legs
     if hyps.size == 0 then
       if c.isAppOf ``Not then
         return ← pathIn P vs c.appArg! fun vs' legs => do
           match legs with
           | [leg] => match leg.items.tail with
-            | [a, b] => if a == b then return (.ofList ["irreflexive", leg.part 1], .nil)
+            | [a, b] => if a == b then return .ofList ["irreflexive", leg.part 1]
             | _ => pure ()
           | _ => pure ()
-          return (.ofList ["never", (pathObject w (← scopeOf vs') legs (upTo scope.size)).1], .nil)
+          return .ofList ["never", (pathObject w (← scopeOf vs') legs (upTo scope.size)).1]
       let leg ← legIn P vs c
-      return (.ofList ("holds" :: leg.items), .nil)
+      return .ofList ("holds" :: leg.items)
     if hyps.size == 2 && !c.isAppOf ``Not then
       -- the variables that the second does not speak of are those that are the same as others
       let sames ← if c.isConstOf ``True then pure [] else (split ``And c).mapM fun e => do
@@ -338,23 +343,23 @@ partial def objectOf (w : World) (e : Expr) : MetaM (Ob × Ob) := lambdaBoundedT
       return ← pathIn P vs hyps[0]! fun vs' legs => do
         let n := scope.size - sames.length
         let (p, ts) := pathObject w (← scopeOf vs') legs (upTo n)
-        return (.ofList ["uniqueness", p, .ofList (((upTo n).filter fun v => !member v sames).map (placeIn ts))], .nil)
+        return .ofList ["uniqueness", p, .ofList (((upTo n).filter fun v => !member v sames).map (placeIn ts))]
     if hyps.size == 1 && c.isAppOf ``Not then
       let ts ← scopeOf vs
       let type := if vs.size == 1 then (ts.headD .nil).part 1 else .nil
-      return (.ofList ["exclusion", type, ← alternativeIn w P vs hyps[0]!, ← alternativeIn w P vs c.appArg!], .nil)
+      return .ofList ["exclusion", type, ← alternativeIn w P vs hyps[0]!, ← alternativeIn w P vs c.appArg!]
     if hyps.size == 1 then
       let about ← pathIn P vs hyps[0]! fun vs' legs => return pathObject w (← scopeOf vs') legs (upTo scope.size)
       let (p, ts) := about
       let cs := split ``Or c
       if cs.all (·.isAppOf ``Eq) then
-        return (.ofList ("among" :: p :: (← cs.mapM fun e => do return (← termIn vs e.appArg!).part 2)), .nil)
+        return .ofList ("among" :: p :: (← cs.mapM fun e => do return (← termIn vs e.appArg!).part 2))
       if w.schema.isType p then
-        return (.ofList ("mandatory" :: p :: (← cs.mapM (alternativeIn w P vs))), .nil)
+        return .ofList ("mandatory" :: p :: (← cs.mapM (alternativeIn w P vs)))
       return ← pathIn P vs c fun vs' legs => do
         let (q, us) := pathObject w (← scopeOf vs') legs
         let shared := ts.filter fun t => member t us
-        return (.ofList ["subset", .ofList [p, .ofList (shared.map (placeIn ts))], .ofList [q, .ofList (shared.map (placeIn us))]], .nil)
+        return .ofList ["subset", .ofList [p, .ofList (shared.map (placeIn ts))], .ofList [q, .ofList (shared.map (placeIn us))]]
     throwError "no sentence says this"
 
 /-- The sentence that says what the proposition of this name says. -/
@@ -362,10 +367,9 @@ def sentenceOf (n : Name) : MetaM String := do
   let some v := (← getConstInfo n).value? | throwError "{n} has no statement"
   let x := said.getState (← getEnv)
   let w : World := { d := x.d, schema := x.schema, file := .empty, old := .empty }
-  let (o, f) ← objectOf w v
+  let o ← objectOf w v
   if o.kind == "holds" then return sayFactOf w (o.part 2) ((o.items.drop 2).map (·.part 2))
-  let mark := match w.schema.rows "Fact Type" [(1, f)] with | r :: _ => r.part 2 | [] => if f.isNil then .nil else "*"
-  return marked mark (tells o w f) ++ "."
+  return saying w o ((supplies o).part 1)
 
 /-! ### The command -/
 
@@ -386,7 +390,7 @@ def docOf (s : String) : TSyntax ``Lean.Parser.Command.docComment := mkNode ``Le
     let again ← liftTermElabM (sentenceOf ((← getCurrNamespace) ++ .mkSimple name))
     unless again == says do throwError "the statement says: {again}"
   let stands (name o : Ob) : CommandElabM Unit := do
-    let (says, ns) ← liftMacroM (general w name o)
+    let (says, ns) ← liftMacroM (general w o)
     let ns := distinct (ns ++ (ns.filter fun n => !n.atomic).flatMap fun p => names w (p.part 3).items)
     let idOf := fun (n : Ob) => if w.schema.isType n then isThere n else typeId n
     -- a rule without a name is one whose facts are those of its definition
@@ -419,8 +423,8 @@ def docOf (s : String) : TSyntax ``Lean.Parser.Command.docComment := mkNode ``Le
     let bs := binders vs
     let xs ← vs.toArray.mapM fun v => `(Ast.obj $(v.id))
     elabCommand (← `(command| def $(typeId (row.part 1)) $bs* : Ast.Fact := ⟨.atom $n, [$xs,*]⟩))
-  for row in rowsNew was.schema now.schema "Rule" ++ (rowsNew was.schema now.schema "Constraint").filter fun r => r.part 1 == r.part 3 do
-    define (row.part 1).shown (sentence w (row.part 1)) (← liftMacroM (statement w (row.part 1) (w.look (row.part 1))))
+  for row in (rowsNew was.schema now.schema "Constraint").filter fun r => r.part 1 == r.part 3 do
+    define (row.part 1).shown (sentence w (row.part 1)) (← liftMacroM (statement w (w.look (row.part 1))))
     stands (row.part 1) (w.look (row.part 1))
   for f in now.facts do
     define text text (← liftMacroM (fact w (f.part 2) (← liftMacroM ((f.part 3).items.mapM fun v => termOf #[] (.ofList ["CONST", v])))))

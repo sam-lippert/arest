@@ -14,6 +14,8 @@ open Sq
 /-! ### What the metamodel says -/
 
 def Cells.rolesOf (schema : Store) (f : Ob) : List Ob := each (·.part 3) (schema.rows "Role" [(1, f)])
+/-- The type of each role of a fact type. A type has one role, its own, and a path as a fact type of its own says them. -/
+def Cells.typesOf (schema : Store) (p : Ob) : List Ob := if p.atomic then match schema.rolesOf p with | [] => [p] | ts => ts else (p.part 5).items
 def Cells.above (schema : Store) (t : Ob) : List Ob := each (·.part 2) (schema.rows "Subtype" [(1, t)])
 /-- The types above one, itself first. -/
 def Cells.supers (schema : Store) : Nat → List Ob → List Ob → List Ob
@@ -383,6 +385,33 @@ def combination (schema : Store) (us : List Ob) : Option Ob := match splitAt "co
           let i := placeIn (each (fun x => Ob.ofList [x.part 2, x.part 3]) (names r)) (.ofList [m.part 2, m.part 3])
           (drop (i.number - 1) order).headD .nil) (names ks))])
 
+/-- That a fact type has the facts which a path gives with these terms in its roles: just those, which is an equality, or those among others, a
+subset. A value among the terms leaves the facts with other values out of what an equality says, so that is one of two paths. -/
+def ofPath (schema : Store) (whole : Bool) (f : Ob) (ts : List Ob) (n : Nat) (s : Scope) (legs : List Ob) : Ob :=
+  let path := fun (hs legs : List Ob) (n : Nat) (types : List Ob) =>
+    Ob.ofList [.ofList ["rule", .ofList hs, .ofList legs, .ofNat n, .ofList types], .ofList (upTo hs.length)]
+  let types := schema.typesOf f
+  let a := Ob.ofList [f, .ofList (upTo types.length)]
+  let b := path ts legs s.length types
+  if !whole then .ofList ["subset", b, a]
+  else if all Ob.atomic ts && (distinct ts).length == ts.length then .ofList ["equality", a, b]
+  else let own := each (·.part 1) (take n s); .ofList ["equality", path (upTo n) [.ofList (f :: ts)] n own, path (upTo n) legs s.length own]
+
+/-- '… iff …', '… if …', and '* Each Teacher is an Academic that …', which says what the type is. -/
+def ruleOf (schema : Store) (w : World) (us : List Ob) : Option Ob :=
+  let given := fun (whole : Bool) (f : Ob) (ts : List Ob) (s : Scope) (b : List Ob) => match pathOf schema w false 20 s b with
+    | some (s', legs) => if grounded s' then some (ofPath schema whole f ts s.length s' legs) else none
+    | none => none
+  let halves := fun (a : String) => each (fun p => (Text.same a "iff", p)) (splitAt a [] us)
+  match halves "iff" ++ halves "if" with
+  | [] => (match us with
+    | m :: rest => if !isMention m || !(m.part 5).is "each" then none else
+      given true (m.part 2) [1] (termsOf schema [] [m]).2 (.ofList (put 5 "that" m.items) :: rest)
+    | [] => none)
+  | (whole, h, b) :: _ => match readingOf schema h with
+    | none => none
+    | some (f, order) => let (ts, s) := termsOf schema [] (names h); given whole f (byRole order ts) s b
+
 /-- What a sentence asks of every state, as the object of its kind. -/
 def constraintOf (schema : Store) (w : World) (us : List Ob) : Option Ob :=
   match forEach schema us with
@@ -390,27 +419,6 @@ def constraintOf (schema : Store) (w : World) (us : List Ob) : Option Ob :=
   | none => match pick id [valuesOf us, combination schema us, ifThen schema w us] with
     | o :: _ => some o
     | [] => quantified schema w [] us
-
-/-- '* Each Teacher is an Academic that …': the type, and its rule. -/
-def definitionOf (schema : Store) (w : World) (us : List Ob) : Option (Ob × Ob) := match us with
-  | m :: rest => if !isMention m || !(m.part 5).is "each" then none else
-    let (_, s) := termsOf schema [] [m]
-    (match pathOf schema w false 20 s (.ofList (put 5 "that" m.items) :: rest) with
-    | some (s, legs) => if !grounded s then none else some (m.part 2, .ofList ["rule", .ofList [1], .ofList legs, .ofNat s.length])
-    | none => none)
-  | [] => none
-/-- ⟨rule, head, path, how many variables⟩ and the fact type that it gives, from '… iff …' or '… if …'. -/
-def ruleOf (schema : Store) (w : World) (us : List Ob) : Option (Ob × Ob) :=
-  let halves := fun (a : String) => splitAt a [] us
-  match halves "iff" ++ halves "if" with
-  | [] => definitionOf schema w us
-  | (h, b) :: _ => match readingOf schema h with
-    | none => none
-    | some (f, order) =>
-      let (ts, s) := termsOf schema [] (names h)
-      match pathOf schema w false 20 s b with
-      | none => none
-      | some (s, legs) => if !grounded s then none else some (f, .ofList ["rule", .ofList (byRole order ts), .ofList legs, .ofNat s.length])
 
 /-- A fact that a sentence states: the fact type and the values, in the order of the roles. -/
 def factOf (schema : Store) (us : List Ob) : Option (Ob × List Ob) :=

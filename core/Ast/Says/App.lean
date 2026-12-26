@@ -108,8 +108,8 @@ theorem asks_same (w : World) (f o : Store) (x : Ob) : asks x { w with file := f
     intro these; induction these with
     | nil => rfl
     | cons a rest ih => simp only [apart, ih, types, fill]
-  simp only [asks, uniquenessAsks, mandatoryAsks, oneAsks, irreflexiveAsks, neverAsks, subsetAsks, exclusionAsks, eitherAsks, amongAsks, subsetOf, someOf, types, fill,
-    apart', asks.other]
+  simp only [asks, uniquenessAsks, mandatoryAsks, oneAsks, irreflexiveAsks, neverAsks, subsetAsks, equalityAsks, exclusionAsks, eitherAsks, amongAsks, within, subsetOf,
+    someOf, types, fill, apart', asks.other]
 theorem formed_same (w : World) (f o : Store) (x : Ob) : formed x { w with file := f, old := o } = formed x w := rfl
 
 theorem works_same (w : World) (f o : Store) (path : List Ob) (n : Nat) : works { w with file := f, old := o } path n = works w path n := by
@@ -124,7 +124,8 @@ theorem feed_same (w : World) (f o : Store) (cell : Store) (legs vs what : List 
   simp only [feed, this]
 theorem feeds_same (w : World) (f o : Store) : feedsOf { w with file := f, old := o } = feedsOf w := by
   simp only [feedsOf, feed_same, look_same]; rfl
-theorem checks_same (w : World) (f o : Store) : checksOf { w with file := f, old := o } = checksOf w := by simp only [checksOf, feed_same, look_same, asks_same]
+theorem denials_same (w : World) (f o : Store) : denials { w with file := f, old := o } = denials w := by simp only [denials, look_same, asks_same]; rfl
+theorem checks_same (w : World) (f o : Store) : checksOf { w with file := f, old := o } = checksOf w := by simp only [checksOf, feed_same, denials_same]
 theorem tables_same (w : World) (f o : Store) (read : Ob → Bool) : tablesOf { w with file := f, old := o } read = tablesOf w read := rfl
 theorem unasked_same (w : World) (f o : Store) (a b : Store) : unasked { w with file := f, old := o } a b = unasked w a b := by
   have good : ∀ n, nameGood { w with file := f, old := o } n = nameGood w n := fun _ => rfl
@@ -180,10 +181,9 @@ theorem sound_store {d : Store} (s : Sound d) {k : String} {x : Ob} (h : k ∉ [
     · rw [at1 "CHECKS" (by simp), w', checks_same]; exact s.laid.checks
     · rw [at1 "TABLES" (by simp), w', feeds_same, checks_same, tables_same]; exact s.laid.tables
   · have := s.checked
-    have rule : ∀ f o q, ruleHolds { world d with file := f, old := o } q = ruleHolds (world d) q := fun f o q => by simp only [ruleHolds, look_same, works_same]
     have con : ∀ f o q, constraintHolds { world d with file := f, old := o } q = constraintHolds (world d) q := fun f o q => by
       simp only [constraintHolds, look_same, works_same, asks_same, formed_same]
-    simpa only [faults, w', rule, con, look_same, unasked_same, at1 "FEEDS" (by simp), at1 "CHECKS" (by simp)] using this
+    simpa only [faults, w', con, look_same, unasked_same, at1 "FEEDS" (by simp), at1 "CHECKS" (by simp)] using this
 
 theorem sound_run {d : Store} (s : Sound d) (x : Ob) : Sound (run x d).2 := by
   have go : ∀ {f : Ob → Store → Answer}, (Sound (f x d).2) → Sound (f x d).2 := fun h => h
@@ -257,12 +257,8 @@ theorem good_rest {x : Said} (g : x.d.Good) (s us : Ob) : (declareRest x s us).d
   unfold declareRest
   dsimp only
   split
-  · split
-    · exact stored g _ _
-    · exact g
-  · split
-    · exact stored g _ _
-    · split <;> exact g
+  · split <;> split <;> first | exact g | exact stored g _ _
+  · split <;> exact g
 theorem good_names (kind : String) {d : Store} (rows : List Ob) (g : d.Good) : (nameAll kind d rows).Good :=
   fold_keeps (P := Cells.Good) _ (fun d r _ g => by split; exact g; exact stored g _ _) g
 theorem good_take {x : Said} (g : x.d.Good) (text : String) : (take' x text).d.Good := by
@@ -366,6 +362,9 @@ def MandatorySays (w : World) (o : Ob) : Prop :=
 def UniquenessSays (w : World) (o : Ob) : Prop :=
   Unique w.meaning.P (o.part 2).den (w.typesOf (o.part 2)).length ((o.part 3).items.map Ob.number)
 def ExclusionSays (w : World) (o : Ob) : Prop := Exclusive w.meaning.P (w.sized ((drop 2 o.items).map roled))
+def SubsetSays (w : World) (o : Ob) : Prop :=
+  Subset w.meaning.P ((o.part 2).part 1).den (w.typesOf ((o.part 2).part 1)).length ((rolesIn (o.part 2)).map Ob.number) (w.sized ((drop 2 o.items).map roled))
+def EqualitySays (w : World) (o : Ob) : Prop := Equal w.meaning.P (w.size (roled (o.part 2))) (w.sized ((drop 2 o.items).map roled))
 /-- **What the object of a constraint says of the population**, by its kind. -/
 def Says (w : World) (o : Ob) : Prop :=
   if o.kind = "uniqueness" then UniquenessSays w o
@@ -373,8 +372,8 @@ def Says (w : World) (o : Ob) : Prop :=
   else if o.kind = "one" then MandatorySays w (someOf o w) ∧ UniquenessSays w o
   else if o.kind = "irreflexive" then Irreflexive w.meaning.P (o.part 2).den
   else if o.kind = "never" then Never w.meaning.P (o.part 2).den (w.typesOf (o.part 2)).length
-  else if o.kind = "subset" then
-    Subset w.meaning.P ((o.part 2).part 1).den (w.typesOf ((o.part 2).part 1)).length ((rolesIn (o.part 2)).map Ob.number) (w.sized ((drop 2 o.items).map roled))
+  else if o.kind = "subset" then SubsetSays w o
+  else if o.kind = "equality" then EqualitySays w o
   else if o.kind = "exclusion" then ExclusionSays w o
   else if o.kind = "either" then MandatorySays w o ∧ ExclusionSays w o
   else if o.kind = "among" then Among w.meaning.P (o.part 2).den ((drop 2 o.items).map Ob.den)
@@ -399,9 +398,8 @@ theorem mandatory_stands (f : mandatoryFormed o w = true) (work : ∀ dn ∈ man
 theorem exclusion_stands {k : Nat} (f : allGood w k (drop 2 o.items) = true) (work : ∀ dn ∈ exclusionAsks o w, Workable w dn) :
     (∀ dn ∈ exclusionAsks o w, Clean w dn) ↔ ExclusionSays w o := exclusion_says made (allGood_iff f).1 work
 
-theorem subset_stands (f : subsetFormed o w = true) (work : ∀ dn ∈ subsetAsks o w, Workable w dn) :
-    (∀ dn ∈ subsetAsks o w, Clean w dn) ↔
-      Subset w.meaning.P ((o.part 2).part 1).den (w.typesOf ((o.part 2).part 1)).length ((rolesIn (o.part 2)).map Ob.number) (w.sized ((drop 2 o.items).map roled)) := by
+omit made none other in
+theorem both_formed (f : subsetFormed o w = true) : Roles w (o.part 2 :: drop 2 o.items) (roled (o.part 2) :: (drop 2 o.items).map roled) := by
   simp only [subsetFormed, Bool.and_eq_true, decide_eq_true_eq] at f
   obtain ⟨long, f⟩ := f
   have two : o.items.tail = o.part 2 :: drop 2 o.items := by
@@ -411,7 +409,12 @@ theorem subset_stands (f : subsetFormed o w = true) (work : ∀ dn ∈ subsetAsk
       | nil => simp [e] at long
       | cons b bs => simp [Ob.part, e, drop]
   rw [two] at f
-  obtain ⟨r, len⟩ := allGood_iff f
+  exact (allGood_iff f).1
+theorem equality_stands (f : subsetFormed o w = true) (work : ∀ dn ∈ equalityAsks o w, Workable w dn) :
+    (∀ dn ∈ equalityAsks o w, Clean w dn) ↔ EqualitySays w o := equality_says made (both_formed f) none work
+theorem subset_stands (f : subsetFormed o w = true) (work : ∀ dn ∈ subsetAsks o w, Workable w dn) :
+    (∀ dn ∈ subsetAsks o w, Clean w dn) ↔ SubsetSays w o := by
+  have r := both_formed f
   have ks := r.good _ (.head _)
   have p := r.known _ (.head _)
   have den := r.same
@@ -442,6 +445,8 @@ theorem formed_says (f : formed o w = true) (work : ∀ dn ∈ asks o w, Workabl
   split at f
   · rename_i k; simp only [k] at work ⊢; exact subset_stands made none other f work
   split at f
+  · rename_i k; simp only [k] at work ⊢; exact equality_stands made none other f work
+  split at f
   · rename_i k; simp only [k] at work ⊢; exact exclusion_stands made none other f work
   split at f
   · rename_i k; simp only [k] at work ⊢
@@ -456,38 +461,47 @@ theorem formed_says (f : formed o w = true) (work : ∀ dn ∈ asks o w, Workabl
 end
 
 theorem faults_none {d : Store} (h : faults d = []) : let w := world d; (∀ k ∈ aboutLegs, (w.look (.ofText k)).kind = k) ∧
-    (∀ r ∈ w.schema.rows "Rule" [], ruleHolds w (r.part 1) = true) ∧ ∀ r ∈ w.schema.rows "Constraint" [], constraintHolds w (r.part 1) = true := by
+    ∀ r ∈ w.schema.rows "Constraint" [], constraintHolds w (r.part 1) = true := by
   intro w
   simp only [faults, each_eq, keep_eq, List.append_eq_nil_iff, List.map_eq_nil_iff, List.filter_eq_nil_iff, Bool.not_eq_true', Bool.not_eq_false, Text.same,
     beq_iff_eq] at h
-  exact ⟨h.1.1.1, h.1.1.2, h.1.2⟩
+  exact ⟨h.1.1, h.1.2⟩
 
 /-- **In every state of an app, what a constraint asks finds nothing just where the constraint holds** (Lemma 2 of AREST). Of an app that compile accepted and
 of what was said to it since (`sound_compile`, `sound_talk`) there is nothing else to assume. -/
 theorem app_says {d : Store} (s : Sound d) {r : Ob} (h : r ∈ (world d).schema.rows "Constraint" []) :
     let o := (world d).look (r.part 1)
     (∀ dn ∈ asks o (world d), Clean (world d) dn) ↔ Says (world d) o := by
-  obtain ⟨k, -, c⟩ := faults_none s.checked
+  obtain ⟨k, c⟩ := faults_none s.checked
   have c := c r h
   simp only [constraintHolds, Bool.and_eq_true, all_eq, List.all_eq_true, works, Option.isSome_iff_exists] at c
   exact formed_says s.kept.all (k "none" (by decide)) (k "other" (by decide)) c.1.2 c.2
 
-/-- **In every state of an app, a rule gives the facts that its definition says**, and no other (Lemma 2 of AREST). -/
-theorem app_rules {d : Store} (s : Sound d) {r : Ob} (h : r ∈ (world d).schema.rows "Rule" []) (k : ((world d).look (r.part 1)).kind = "rule") (xs : List Obj) :
-    let o := (world d).look (r.part 1)
-    (world d).meaning.P (r.part 1).den xs ↔
-      ∃ env, xs = (o.part 2).items.map (fun t => mean env t.den) ∧ ∀ leg ∈ (o.part 3).items, Holds (world d).meaning leg.den env := by
-  obtain ⟨-, c, -⟩ := faults_none s.checked
+/-- **In every state of an app, a constraint holds of which all that it asks for is given by its own path**: that is a rule, which supplies the facts of a fact
+type, and there is nothing to check of it (Lemma 2 of AREST, and `metamodel/core.md`, "Derivations provided by constraints"). -/
+theorem app_rules {d : Store} (s : Sound d) {r : Ob} (h : r ∈ (world d).schema.rows "Constraint" [])
+    (given : ∀ dn ∈ asks ((world d).look (r.part 1)) (world d), byDefinition (world d) dn = true) : Says (world d) ((world d).look (r.part 1)) := by
+  refine (app_says s h).1 fun dn hd => ?_
+  obtain ⟨k, c⟩ := faults_none s.checked
   have c := c r h
-  simp only [ruleHolds, works, Option.isSome_iff_exists] at c
-  obtain ⟨after, ab⟩ := c
-  obtain ⟨q, f⟩ := able_mem ab _ (List.mem_singleton.2 rfl)
-  have p1 : ∀ xs, (Ob.ofList (r.part 1 :: xs)).part 1 = r.part 1 := fun _ => rfl
-  rw [p1, fits_kind] at f
+  simp only [constraintHolds, Bool.and_eq_true, all_eq, List.all_eq_true, works, Option.isSome_iff_exists] at c
+  exact byDefinition_clean s.kept.all (k "none" (by decide)) (given dn hd) (c.2 dn hd)
+
+/-- **What a path has, in every state of an app**: a path as a fact type of its own that a constraint speaks of has just the facts of its definition. -/
+theorem app_path {d : Store} (s : Sound d) {r dn leg : Ob} (h : r ∈ (world d).schema.rows "Constraint" []) (hd : dn ∈ asks ((world d).look (r.part 1)) (world d))
+    (hl : leg ∈ (dn.part 2).items) (k : ((world d).look (leg.part 1)).kind = "rule") (xs : List Obj) :
+    let o := (world d).look (leg.part 1)
+    (world d).meaning.P (leg.part 1).den xs ↔
+      ∃ env, xs = (o.part 2).items.map (fun t => mean env t.den) ∧ ∀ leg ∈ (o.part 3).items, Holds (world d).meaning leg.den env := by
+  have c := (faults_none s.checked).2 r h
+  simp only [constraintHolds, Bool.and_eq_true, all_eq, List.all_eq_true, works, Option.isSome_iff_exists] at c
+  obtain ⟨after, ab⟩ := c.2 dn hd
+  obtain ⟨q, f⟩ := able_mem (deep := 999) ab _ hl
+  rw [fits_kind] at f
   simp only [k, String.reduceEq, ite_true, ite_false, ruleFits, Bool.and_eq_true] at f
   have f := f.2
   split at f
-  · rename_i e; exact rule_says _ k ⟨_, _, e⟩ xs
+  · rename_i e; exact path_says _ k ⟨_, _, e⟩ xs
   · simp at f
 
 end Ast

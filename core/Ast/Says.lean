@@ -18,8 +18,12 @@ compile accepts. -/
 #print axioms Ast.among_says
 #print axioms Ast.irreflexive_says
 #print axioms Ast.never_says
-#print axioms Ast.rule_says
+#print axioms Ast.equality_says
+-- a constraint that supplies what it asks for has nothing to check, and a path the facts of its definition
+#print axioms Ast.byDefinition_clean
+#print axioms Ast.path_says
 #print axioms Ast.sound_compile
 #print axioms Ast.sound_talk
 #print axioms Ast.app_says
 #print axioms Ast.app_rules
+#print axioms Ast.app_path
