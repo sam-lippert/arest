@@ -120,6 +120,8 @@ Every write is one step. The rules derive what follows from it, the constraints 
 | `retract` | `[{"Collection": id}]` | Takes back an entity whole, with what others say of it. Refused where another entity would lack a fact it must have. |
 | `retract` | `[{"Collection": recipe}]` | Does so for every entity a recipe answers. |
 
+An object stands for the list of its entries: `{"Room": "20", "RoomIsLocked": true}` is `[["Room", "20"], ["RoomIsLocked", "T"]]`. A fact type of one role takes any value. One of more than two takes the values of its other roles in their order, which only the list can say: `[["Room", "20"], ["RoomAtHourSlotIsBookedForActivity", "Mo9", "AQD"]]`.
+
 Prefer a transition over a bare write where one is offered. The link is already bound to its subject, and `fields` says what is still to be filled in:
 
 ```json

@@ -224,6 +224,8 @@ Depot serves Campus.
 Depot pairs with Campus.
   Each Depot pairs with at most one Campus.
   For each Campus, at most one Depot pairs with that Campus.
+Shelf Code is a value type.
+Depot stores Extra Code on Shelf Code.
 
 Visitor(.id) is an entity type.
 Visitor is invited.
@@ -610,6 +612,14 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("retract", [["Campus", thing]])[0], "committed")
         self.assertNotIn(instance, self.facts(thing))
         self.assertEqual(held(), ([], []))
+
+    def test_row_of_three_roles(self):
+        # Beside the id, a row says the values of the other roles in their order.
+        role, depot, *others = "DepotStoresExtraCodeOnShelfCode", "depot-row", "coil", "top"
+        for verb, stands in ("create", True), ("retract", False), ("replace", True), ("retract", False):
+            result = self.call(verb, [["Depot", depot], [role, *others]])
+            self.assertEqual(result[0], "committed", result)
+            self.assertEqual(self.facts(depot).get(role, []), [[depot, *others]] if stands else [])
 
     def test_implied_mandatory(self):
         instance = "ObjectTypeInstanceIsInstanceOfObjectType"

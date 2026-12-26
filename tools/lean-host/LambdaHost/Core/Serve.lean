@@ -81,11 +81,15 @@ def namedF (ns : List String) (tell : List (Form → Form) := []) : Form :=
   .comp (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 2))))
     (listF (ns.mapIdx fun i n => .pair (.const (.a n)) (tell.getD i id (.sel (i + 1)))))
 
-/-- A row, ⟨⟨collection, id⟩, ⟨fact type, value⟩, …⟩, to its facts: each fact type with the id and the value, or with
-the id alone where the fact type has a place of one role and none of two. -/
+/-- Over ⟨id, a fact without its first value⟩, the fact with the id for it. -/
+def rowFactF : Form :=
+  .comp (.prim "apndl") (.pair (.comp (.sel 1) (.sel 2)) (.comp (.prim "apndl")
+    (.pair (.sel 1) (.comp (.prim "tl") (.sel 2)))))
+
+/-- A row, ⟨⟨collection, id⟩, ⟨fact type, value, …⟩, …⟩, to its facts: each fact type with the id and what is said beside
+it, or with the id alone where the fact type has a place of one role and none of so many. -/
 def rowFactsF (P : List (String × Nat)) : Form :=
-  .comp (.alpha (.cond (.comp (unfitTF P) (listF [.comp (.sel 1) (.sel 2), .sel 1, .comp (.sel 2) (.sel 2)]))
-      (listF [.comp (.sel 1) (.sel 2), .sel 1]) (listF [.comp (.sel 1) (.sel 2), .sel 1, .comp (.sel 2) (.sel 2)])))
+  .comp (.alpha (.cond (.comp (unfitTF P) rowFactF) (listF [.comp (.sel 1) (.sel 2), .sel 1]) rowFactF))
     (.comp (.prim "distl") (.pair (.comp (.sel 2) (.sel 1)) (.prim "tl")))
 
 /-- query [recipe]: the rows the recipe answers over the store (Core.Ask, app:query). -/

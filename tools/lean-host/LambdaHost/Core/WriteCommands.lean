@@ -85,36 +85,34 @@ end
 
 /-! ## The facts of a row -/
 
-/-- A row: a collection and an id, and the values of the id by fact type. -/
+/-- A row: a collection and an id, and the values beside the id by fact type. -/
 structure Row where
   coll : String
   id : String
-  vals : List (String × String) := []
+  vals : List Fact := []
 
 def Row.key (r : Row) : Obj := .q [.a r.coll, .a r.id]
-def Row.obj (r : Row) : Obj := .q (r.key :: r.vals.map fun kv => .q [.a kv.1, .a kv.2])
+def Row.obj (r : Row) : Obj := .q (r.key :: r.vals.map Fact.obj)
 
-/-- Its facts: each fact type with the id and the value, or with the id alone where no place takes both. -/
+/-- Its facts: each fact type with the id and the values, or with the id alone where no place takes them all. -/
 def Row.facts (P : List (String × Nat)) (r : Row) : List Fact :=
-  r.vals.map fun kv => if fitsB P (kv.1, [r.id, kv.2]) then (kv.1, [r.id, kv.2]) else (kv.1, [r.id])
+  r.vals.map fun kv => if fitsB P (kv.1, r.id :: kv.2) then (kv.1, r.id :: kv.2) else (kv.1, [r.id])
 
 theorem evF_rowFacts (P : List (String × Nat)) (r : Row) : evF (rowFactsF P) r.obj = some (popObj (r.facts P)) := by
-  let enc := fun kv : String × String => Obj.q [.a r.id, .q [.a kv.1, .a kv.2]]
+  let enc := fun kv : Fact => Obj.q [.a r.id, kv.obj]
   have h : evF (.comp (.prim "distl") (.pair (.comp (.sel 2) (.sel 1)) (.prim "tl"))) r.obj =
       some (.q (r.vals.map enc)) := by
     rw [evF_comp, show evF (.pair (.comp (.sel 2) (.sel 1)) (.prim "tl")) r.obj =
-      some (.q [.a r.id, .q (r.vals.map fun kv => .q [.a kv.1, .a kv.2])]) from rfl, Option.bind_some, evF_prim,
-      prim_distl, List.map_map]
+      some (.q [.a r.id, .q (r.vals.map Fact.obj)]) from rfl, Option.bind_some, evF_prim, prim_distl, List.map_map]
     rfl
   rw [rowFactsF, evF_comp, h, Option.bind_some, popObj, Row.facts, List.map_map]
   refine each_ev (enc := enc) fun kv _ => ?_
-  have ht : evF (.comp (unfitTF P) (listF [.comp (.sel 1) (.sel 2), .sel 1, .comp (.sel 2) (.sel 2)])) (enc kv) =
-      some (tv (!fitsB P (kv.1, [r.id, kv.2]))) := by
-    rw [evF_comp, show evF (listF [.comp (.sel 1) (.sel 2), .sel 1, .comp (.sel 2) (.sel 2)]) (enc kv) =
-      some (Fact.obj (kv.1, [r.id, kv.2])) from rfl, Option.bind_some, evF_unfitTF]
+  have hf : evF rowFactF (enc kv) = some (Fact.obj (kv.1, r.id :: kv.2)) := rfl
+  have ht : evF (.comp (unfitTF P) rowFactF) (enc kv) = some (tv (!fitsB P (kv.1, r.id :: kv.2))) := by
+    rw [evF_comp, hf, Option.bind_some, evF_unfitTF]
   rw [Function.comp_apply]
-  cases hb : fitsB P (kv.1, [r.id, kv.2]) with
-  | true => rw [evF_cond_F _ _ _ _ (by rw [ht, hb]; rfl)]; rfl
+  cases hb : fitsB P (kv.1, r.id :: kv.2) with
+  | true => rw [evF_cond_F _ _ _ _ (by rw [ht, hb]; rfl), hf]; rfl
   | false => rw [evF_cond_T _ _ _ _ (by rw [ht, hb]; rfl)]; rfl
 
 /-! ## The facts that have a place -/
@@ -193,7 +191,7 @@ theorem unplacedF_noDedup (A : App) : (unplacedF A).usesDedup = false := by
   rfl
 
 theorem rowFactsF_usesDedup (P : List (String × Nat)) (i : Nat) : ((rowFactsF P).comp (argF i)).usesDedup = false := by
-  simp [rowFactsF, argF, listF, Form.usesDedup, unfitTF_usesDedup]
+  simp [rowFactsF, rowFactF, argF, listF, Form.usesDedup, unfitTF_usesDedup]
 
 /-! ## The commands -/
 
@@ -332,7 +330,7 @@ theorem createF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplac
     rw [evF_comp, show evF (.comp (.sel 1) (argF 1)) X = some r.key from rfl, Option.bind_some, evF_reference hd few]
   have h1 : evF (.comp (.prim "null") (.comp (.prim "tl") (argF 1))) X = some (tv r.vals.isEmpty) := by
     rw [evF_comp, show evF (.comp (.prim "tl") (argF 1)) X =
-      some (.q (r.vals.map fun kv => .q [.a kv.1, .a kv.2])) from rfl, Option.bind_some, evF_prim, prim_null,
+      some (.q (r.vals.map Fact.obj)) from rfl, Option.bind_some, evF_prim, prim_null,
       List.isEmpty_map]
   have h2 : evF (.comp (.prim "null") (.comp (referenceF A) (.comp (.sel 1) (argF 1)))) X =
       some (tv (A.refs r).isEmpty) := by
@@ -494,7 +492,7 @@ theorem retractF_run {A : App} (h : Answered defs reg one many whole quote db w 
       (Subject.readRolesF_all hd hq h r.id _ ready small)
   have h1 : evF (.comp (.prim "null") (.comp (.prim "tl") (.sel 3))) Y = some (tv r.vals.isEmpty) := by
     rw [evF_comp, show evF (.comp (.prim "tl") (.sel 3)) Y =
-      some (.q (r.vals.map fun kv => .q [.a kv.1, .a kv.2])) from rfl, Option.bind_some, evF_prim, prim_null,
+      some (.q (r.vals.map Fact.obj)) from rfl, Option.bind_some, evF_prim, prim_null,
       List.isEmpty_map]
   have h2 : evF (.comp (.prim "member") (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 3)))
       (.const (.q (A.pl.tops.map fun t => .a t.1))))) Y = some (tv (A.pl.tops.any (·.1 == r.coll))) := by
@@ -530,7 +528,7 @@ theorem retractF_run {A : App} (h : Answered defs reg one many whole quote db w 
       (.pure hd (by simp [Form.usesDedup, unfitTF_usesDedup]) (evF_fit A.P _))) (.nil hd)))
   · rw [if_neg hv, List.isEmpty_eq_false_iff.mpr hv, ite_eq_right (by decide),
       Den_after hd (.cons hd (.pure (v := db) hd rfl rfl) (.cons hd (.pure (v := popObj []) hd rfl rfl)
-        (.cons hd (.pure hd (by simp [rowFactsF, listF, Form.usesDedup, unfitTF_usesDedup])
+        (.cons hd (.pure hd (by simp [rowFactsF, rowFactF, listF, Form.usesDedup, unfitTF_usesDedup])
           (Row.rowFacts_after hd A.P r rfl)) (.nil hd))))]
     rfl
 
