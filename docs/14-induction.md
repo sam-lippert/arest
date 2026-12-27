@@ -45,7 +45,7 @@ The rule needs a venomous killer. The store knows two, so there are two events t
 
 Each row holds the events, the observed facts that follow from them, what else follows, and the inferences those facts rest on. The observed facts are left out while the events are judged, so none explains itself. Nothing is stored.
 
-An implication alone asserts neither what it reads nor what it concludes. An inference is the implication with both asserted: the facts hold, the rule holds, and so the fact it concludes from them holds, "p, therefore q". Each inference is a list of those three, and together they lead from an observed fact down to facts that were entered.
+An implication alone asserts neither what it reads nor what it concludes. An inference is the implication with both asserted: the facts hold, the rule holds, and so the fact it concludes from them holds, "p, therefore q". The metamodel names the form `E, therefore F.` among its inference patterns. Each inference is a list of those three, and together they lead from an observed fact down to facts that were entered.
 
 ## What it looks for
 

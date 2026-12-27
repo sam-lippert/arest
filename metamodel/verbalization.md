@@ -1540,7 +1540,13 @@ Verbalization Pattern 'derivation-semi' has Pattern Note 'a plus marks a semi-de
      (LambdaHost.Explain, LambdaHost.Core.Csdp) and works back from an observation
      to its events (LambdaHost.Core.Abduction). CSDP says its own checks in the same
      words: the examples are consistent with the readings (step 2), and each
-     derived example follows from the examples (steps 3 and 5). -->
+     derived example follows from the examples (steps 3 and 5).
+     An implication alone asserts neither what it reads nor what it concludes. An
+     inference is three statements asserted together: the events, the rule that
+     concludes from them, and its conclusion, "E, therefore F" (Principia
+     Mathematica, Introduction, chapter I, Inference, reads the three written as
+     one as "p, therefore q"). explain answers each inference an observed fact
+     rests on as those three (LambdaHost.Explain, Inference). -->
 
 Verbalization Pattern 'inference-follows' is in Pattern Family 'inference'.
 Verbalization Pattern 'inference-follows' has Pattern Form 'F follows from E.'.
@@ -1551,6 +1557,11 @@ Verbalization Pattern 'inference-consistent' is in Pattern Family 'inference'.
 Verbalization Pattern 'inference-consistent' has Pattern Form 'E is consistent with P.'.
 Verbalization Pattern 'inference-consistent' has Pattern Example 'Domain b is contained in Domain a is consistent with the population.'.
 Verbalization Pattern 'inference-consistent' has Pattern Note 'the events E and the population P, closed under the rules, break no alethic constraint, as a write of E is judged; said of facts, so no reading declares it; CSDP step 2 is the same check, the examples being consistent with the readings'.
+
+Verbalization Pattern 'inference-therefore' is in Pattern Family 'inference'.
+Verbalization Pattern 'inference-therefore' has Pattern Form 'E, therefore F.'.
+Verbalization Pattern 'inference-therefore' has Pattern Example 'Domain b is contained in Domain a, therefore Domain a reaches Domain b.'.
+Verbalization Pattern 'inference-therefore' has Pattern Note 'inference: three statements asserted together, the events E, the rule that concludes F from them, and F; an implication alone asserts neither E nor F; said of facts, so no reading declares it; explain answers each inference an observed fact rests on as the facts, the rule and the fact'.
 
 Verbalization Pattern 'inference-abduction' is in Pattern Family 'inference'.
 Verbalization Pattern 'inference-abduction' has Pattern Form 'E explains F iff F follows from E and E is consistent with P.'.
