@@ -211,6 +211,42 @@ theorem topOf_sub {objs : List Verbalization.Obj} {a b : Words} (h : (absorbPair
 the role whose player's table it is grouped into, or none for a separate table. -/
 abbrev Grouping := String → List Words → Option Nat
 
+/-- What a grouping gives for each of some fact types, found by the fact type's name. -/
+def Grouping.found (g : Grouping) : List (String × List Words) → Std.HashMap String (List Words × Option Nat)
+  | [] => {}
+  | x :: xs => (g.found xs).insert x.1 (x.2, g x.1 x.2)
+
+/-- A grouping asked through what was found of it. The table is an argument, so that the caller holds it: one bound in
+here would be made again each time the grouping is asked. -/
+def Grouping.through (g : Grouping) (found : Std.HashMap String (List Words × Option Nat)) : Grouping := fun k ns =>
+  match found[k]? with
+  | some (ms, j) => if ms == ns then j else g k ns
+  | none => g k ns
+
+theorem Grouping.found_gives (g : Grouping) : ∀ (fts : List (String × List Words)) {k : String}
+    {v : List Words × Option Nat}, (g.found fts)[k]? = some v → v.2 = g k v.1
+  | [], _, _, h => by simp [found] at h
+  | x :: xs, k, v, h => by
+    simp only [found, Std.HashMap.getElem?_insert] at h
+    split at h
+    · rename_i he
+      cases h
+      rw [← eq_of_beq he]
+    · exact found_gives g xs h
+
+/-- It is the same grouping. -/
+theorem Grouping.through_eq (g : Grouping) (fts : List (String × List Words)) : g.through (g.found fts) = g := by
+  funext k ns
+  simp only [through]
+  split
+  · rename_i ms j h
+    split
+    · rename_i he
+      rw [← eq_of_beq he]
+      exact found_gives g fts h
+    · rfl
+  · rfl
+
 /-- A role of a fact type is functional where a uniqueness spans it alone, or it is a unary's one role, which step 0.1
 binarizes: the role of `A smokes` is the functional role of `A has Smoker Flag`. -/
 def functional (U : List (String × List Nat)) (k : String) (ns : List Words) (j : Nat) : Bool :=

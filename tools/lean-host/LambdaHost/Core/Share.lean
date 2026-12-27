@@ -3,7 +3,7 @@ import LambdaHost.Algebra
 AN APP'S LAMBDA WITH EACH FORM IT REPEATS WRITTEN ONCE. The forms an app's DEFs are written from repeat one another: the
 closing of each stratum stands in the create, the local create, the judged write and the model alike, and each
 constraint's check in each write that asks it. A name a DEF gives a form denotes what the form denotes (Den_def,
-Backus's DEFS), so the census writes each form that recurs once, as a DEF of its own, and calls it by name at each place
+Backus's DEFS), so the census writes such a form once, as a DEF of its own, and calls it by name at each place
 it recurs, at the places a function stands: each argument of COMP and of CONS, COND's three, ALPHA's and INSERT's one
 and WHILE's two. Data, CONST's argument, and a form of any other head, which its definition reads, are written as they
 are.
@@ -19,12 +19,11 @@ A list of functions is written as one CONS of them all. The core builds it funct
 the list of the rest, so a list of n functions nests n deep, and a host that evaluates by its own stack runs out of it.
 listed reads each such construction as the CONS it means (Den_listed), which nests one deep and appends nothing.
 
-shareV is the census's writer: it reads each value bottom up, counting each form of at least th values that stands where
-a function does by its hash (countV), and then names each such form counted twice or more, where the form, its own
-recurring forms named, is the body a name holds or the body of a name it adds; a hash two bodies share names each apart.
-It also names a form that is left with cut values or more, so a definition holds fewer than cut values for each function
-it calls, and a host that reads a definition when it is first applied reads what a call uses. So each name's body is the
-form it stands for with its forms named.
+shareV is the census's writer: it reads a definition bottom up and names each form that stands where a function does and
+is left with cut values or more, its own forms so named. A form's name is its hash, so a form has one name in whatever
+definition and in whatever compile it stands, and what is written of a definition depends on that definition alone
+(rowsOf). Definitions are written side by side and put together by name (joined). A definition holds fewer than cut
+values for each function it calls, so a host that reads a definition when it is first applied reads what a call uses.
 -/
 
 namespace Core
@@ -247,7 +246,7 @@ def listOf? : V → Option (List V)
   | _ => none
 
 /-- apndl of a function and a construction, as the construction with the function first. -/
-def consV (v : V) : V :=
+def consOf (v : V) : V :=
   match v with
   | .q xs => match xs.toList with
     | [.s "COMP", .s "apndl", .q ys] => match ys.toList with
@@ -257,6 +256,16 @@ def consV (v : V) : V :=
       | _ => v
     | _ => v
   | _ => v
+
+/-- The same, asked before any of the value is copied: none where it is no apndl of two functions. -/
+def consV? (v : V) : Option V :=
+  match v with
+  | .q xs => match xs[1]? with
+    | some (V.s k) => if xs.size == 3 && k == "apndl" then some (consOf v) else none
+    | _ => none
+  | _ => none
+
+def consV (v : V) : V := (consV? v).getD v
 
 /-- A value with each list of functions one construction (consV), k levels deep. -/
 def listed : Nat → V → V
@@ -285,9 +294,9 @@ theorem listOf?_den (defs : Defs) (reg : Reg) (hb : Base defs) {g : V} {gs : Lis
     · cases h
   · cases h
 
-theorem Den_consV (defs : Defs) (reg : Reg) (hb : Base defs) (ha : defs["apndl"]? = none) (v : V) :
-    Den defs reg (consV v) = Den defs reg v := by
-  unfold consV
+theorem Den_consOf (defs : Defs) (reg : Reg) (hb : Base defs) (ha : defs["apndl"]? = none) (v : V) :
+    Den defs reg (consOf v) = Den defs reg v := by
+  unfold consOf
   split
   · rename_i xs
     split
@@ -317,6 +326,18 @@ theorem Den_consV (defs : Defs) (reg : Reg) (hb : Base defs) (ha : defs["apndl"]
     · rfl
   · rfl
 
+theorem Den_consV (defs : Defs) (reg : Reg) (hb : Base defs) (ha : defs["apndl"]? = none) (v : V) :
+    Den defs reg (consV v) = Den defs reg v := by
+  unfold consV consV?
+  split
+  · split
+    · split
+      · rw [Option.getD_some]
+        exact Den_consOf defs reg hb ha _
+      · rfl
+    · rfl
+  · rfl
+
 /-- A value with each list of functions one construction means what the value does. -/
 theorem Den_listed (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSERT"]? = none)
     (hw : defs["WHILE"]? = none) (ha : defs["apndl"]? = none) : ∀ k v, Den defs reg (listed k v) = Den defs reg v
@@ -333,107 +354,177 @@ theorem Den_listed (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSERT
 
 /-! ## The census's writer -/
 
-/-- A value's hash and its count of values, read bottom up. -/
-partial def hashV : V → UInt64 × Nat
-  | .s s => (mixHash 11 (hash s), 1)
-  | .n i => (mixHash 13 (hash i), 1)
-  | .q xs => xs.foldl (fun (h, n) c => let (hc, nc) := hashV c; (mixHash h hc, n + nc)) (17, 1)
+/-- A value's hash, read bottom up. -/
+partial def hashV : V → UInt64
+  | .s s => mixHash 11 (hash s)
+  | .n i => mixHash 13 (hash i)
+  | .q xs => xs.foldl (fun h c => mixHash h (hashV c)) 17
 
-/-- Each form of at least th values that stands where a function does (overForm), counted by its hash, with the
-value's hash and count. -/
-partial def countV (th : Nat) (fpos : Bool) (m : Std.HashMap UInt64 Nat) (v : V) :
-    Std.HashMap UInt64 Nat × UInt64 × Nat :=
-  let (m, h, n) := match v with
-    | .q xs =>
-      if (overForm id xs.toList).isSome then
-        xs.foldl (fun (m, h, n) c => let (m, hc, nc) := countV th true m c; (m, mixHash h hc, n + nc)) (m, 17, 1)
-      else let (h, n) := hashV v; (m, h, n)
-    | _ => let (h, n) := hashV v; (m, h, n)
-  (if fpos && th ≤ n then m.insert h (m.getD h 0 + 1) else m, h, n)
+/-- What is left of a number once one is taken for each value in v: none where v is of so many values or more. -/
+partial def restV : Nat → V → Nat
+  | 0, _ => 0
+  | n + 1, .q xs => xs.foldl restV n
+  | n + 1, _ => n
 
-/-- The writer's state: the counts, the values left in a form that give it a name of its own (0 for none), each name's
-body by its hash, and the names in the order given. -/
+/-- Whether a value is a form each of whose arguments stands where a function does, as overForm reads it. -/
+def isForm : List V → Bool
+  | .s h :: as =>
+    if h == "COMP" || h == "CONS" then true
+    else match as with
+      | [_, _, _] => h == "COND"
+      | [_, _] => h == "WHILE"
+      | [_] => h == "ALPHA" || h == "INSERT"
+      | _ => false
+  | _ => false
+
+theorem isForm_eq (xs : List V) : isForm xs = (overForm id xs).isSome := by
+  match xs with
+  | [] => rfl
+  | .n _ :: _ => rfl
+  | .q _ :: _ => rfl
+  | .s h :: as =>
+    simp only [isForm, overForm]
+    split
+    · rfl
+    · split <;> first
+        | rfl
+        | (split <;> rename_i hh <;> simp [hh])
+
+/-- A list with each member that a function changes changed, or none where it changes none, so that nothing is copied. -/
+def changed (f : V → Option V) : List V → Option (List V)
+  | [] => none
+  | x :: xs => match f x, changed f xs with
+    | none, none => none
+    | y, ys => some (y.getD x :: ys.getD xs)
+
+theorem changed_eq (f : V → Option V) : ∀ l, (changed f l).getD l = l.map fun x => (f x).getD x
+  | [] => rfl
+  | x :: xs => by
+    rw [List.map_cons, ← changed_eq f xs, changed]
+    split
+    · rename_i h1 h2
+      rw [h1, h2]
+      rfl
+    · rfl
+
+/-- What a value is with each list of functions one construction (listed), or none where it is that already. -/
+def relisted : Nat → V → Option V
+  | k + 1, .q xs => match xs.toList with
+    | .s h :: as => if isForm (.s h :: as) then match changed (relisted k) as with
+        | some as => some (consV (form h as))
+        | none => consV? (.q xs)
+      else consV? (.q xs)
+    | _ => consV? (.q xs)
+  | _, _ => none
+
+theorem overForm_form (u : V → V) {h : String} {as : List V} (hf : isForm (.s h :: as) = true) :
+    overForm u (.s h :: as) = some (form h (as.map u)) := by
+  simp only [isForm] at hf
+  simp only [overForm]
+  split
+  · rfl
+  · rename_i hc
+    rw [ite_eq_right hc] at hf
+    split at hf <;> simp_all
+
+theorem overForm_other (u : V → V) {l : List V} (hf : ¬isForm l = true) : overForm u l = none := by
+  cases h : overForm u l with
+  | none => rfl
+  | some v =>
+    obtain ⟨f, as, rfl, _, hs⟩ := overForm_some h
+    exact absurd ((isForm_eq _).trans hs) hf
+
+theorem relisted_eq : ∀ k v, (relisted k v).getD v = listed k v
+  | 0, .s _ => rfl
+  | 0, .n _ => rfl
+  | 0, .q _ => rfl
+  | _ + 1, .s _ => rfl
+  | _ + 1, .n _ => rfl
+  | k + 1, .q xs => by
+    rw [relisted, listed]
+    split
+    · rename_i h as e
+      split
+      · rename_i hf
+        rw [e, overForm_form _ hf, Option.getD_some]
+        have hm := changed_eq (relisted k) as
+        rw [show (fun x => ((relisted k) x).getD x) = listed k from funext (relisted_eq k)] at hm
+        split
+        · rename_i as' hc
+          rw [hc] at hm
+          rw [← hm]
+          rfl
+        · rename_i hc
+          rw [hc, Option.getD_none] at hm
+          rw [← hm, show form h as = V.q xs by rw [form, ← e, Array.toArray_toList]]
+          rfl
+      · rename_i hf
+        rw [e, overForm_other _ hf]
+        rfl
+    · rename_i hn
+      have hf : ¬isForm xs.toList = true := by
+        intro hf
+        match he : xs.toList, hf with
+        | .s h :: as, _ => exact hn h as he
+      rw [overForm_other _ hf]
+      rfl
+
+/-- The name of a form: its hash, and which body of that hash it is where there are several. -/
+def formName (h : UInt64) (k : Nat) : String :=
+  "app:f" ++ String.ofList (Nat.toDigits 16 h.toNat) ++ if k = 0 then "" else s!".{k}"
+
+/-- The writer's state: the values left in a form that give it a name of its own (0 for none), each name's body by the
+body's hash, and the definitions written. -/
 structure Sharing where
-  counts : Std.HashMap UInt64 Nat
   cut : Nat := 0
   named : Std.HashMap UInt64 (List (String × V)) := {}
   defs : Array (String × V) := #[]
 
-instance : Inhabited Sharing := ⟨{ counts := {} }⟩
+instance : Inhabited Sharing := ⟨{}⟩
 
-/-- A form, called by its name where it counts twice or more or is left with cut values or more: the name of the held
-form that is this one, or a name given now. An atom is no such form. -/
-def nameV (th : Nat) (fpos : Bool) (st : Sharing) (body : V) (h : UInt64) (n left : Nat) :
-    Sharing × V × UInt64 × Nat × Nat :=
-  if fpos && ((th ≤ n && 2 ≤ st.counts.getD h 0) || (st.cut != 0 && st.cut ≤ left)) then
-    match (st.named.getD h []).find? fun p => veq p.2 body with
-    | some p => (st, .s p.1, h, n, 1)
+/-- A form, called by its name where it is left with cut values or more: the name of the held form that is this one, or
+a name given now. -/
+def nameV (fpos : Bool) (st : Sharing) (body : V) : Sharing × V :=
+  if fpos && st.cut != 0 && restV st.cut body == 0 then
+    let h := hashV body
+    let held := st.named.getD h []
+    match held.find? fun p => veq p.2 body with
+    | some p => (st, .s p.1)
     | none =>
-      let nm := s!"app:f{st.defs.size}"
-      ({ st with named := st.named.insert h ((nm, body) :: st.named.getD h []), defs := st.defs.push (nm, body) },
-        .s nm, h, n, 1)
-  else (st, body, h, n, left)
+      let nm := formName h held.length
+      ({ st with named := st.named.insert h ((nm, body) :: held), defs := st.defs.push (nm, body) }, .s nm)
+  else (st, body)
 
 mutual
-/-- A value with each form counted twice or more, and each left with cut values or more, called by its name, the name
-given where the form, its own forms so named, is no name's body; with the value's hash, its count and the count of the
-values left in it. -/
-def shareV (th : Nat) : Bool → Sharing → V → Sharing × V × UInt64 × Nat × Nat
+/-- A value with each form left with cut values or more called by its name, the name given where the form, its own forms
+so named, is no name's body. The state is taken apart where it is answered, so that only one holds it and it is added to
+in place, and a member of fewer values holds no such form and is handed on as it is. -/
+def shareV : Bool → Sharing → V → Sharing × V
   | fpos, st, .q ⟨xs⟩ =>
-    if (overForm id xs).isSome then
-      let r := shareL th st xs 17 1 1
-      nameV th fpos r.1 (.q ⟨r.2.1⟩) r.2.2.1 r.2.2.2.1 r.2.2.2.2
-    else let h := hashV (.q ⟨xs⟩); nameV th fpos st (.q ⟨xs⟩) h.1 h.2 h.2
-  | _, st, v => let h := hashV v; (st, v, h.1, h.2, h.2)
-/-- The members of a form so, from the hash, the count and the values left of those before them. -/
-def shareL (th : Nat) : Sharing → List V → UInt64 → Nat → Nat → Sharing × List V × UInt64 × Nat × Nat
-  | st, [], h, n, l => (st, [], h, n, l)
-  | st, x :: xs, h, n, l =>
-    let r := shareV th true st x
-    let s := shareL th r.1 xs (mixHash h r.2.2.1) (n + r.2.2.2.1) (l + r.2.2.2.2)
-    (s.1, r.2.1 :: s.2.1, s.2.2.1, s.2.2.2.1, s.2.2.2.2)
+    if isForm xs then match shareL st xs with
+      | (st, ys) => nameV fpos st (.q ⟨ys⟩)
+    else nameV fpos st (.q ⟨xs⟩)
+  | _, st, v => (st, v)
+/-- The members of a form so. -/
+def shareL : Sharing → List V → Sharing × List V
+  | st, [] => (st, [])
+  | st, x :: xs =>
+    if st.cut != 0 && restV st.cut x != 0 then match shareL st xs with
+      | (st, ys) => (st, x :: ys)
+    else match shareV true st x with
+      | (st, y) => match shareL st xs with
+        | (st, ys) => (st, y :: ys)
 end
 
-/-- The definitions written of some, from a state: before each, the forms it names that no definition before it did. -/
-def rowsFrom (th : Nat) : Sharing → List (String × V) → List (String × V)
-  | _, [] => []
-  | st, (name, v) :: ds =>
-    let r := shareV th false st v
-    (r.1.defs.extract st.defs.size r.1.defs.size).toList ++ (name, r.2.1) :: rowsFrom th r.1 ds
-
-/-- A list cut into parts of a size, as many as said, and what is left. -/
-def inParts {α : Type} (size : Nat) : Nat → List α → List (List α)
-  | 0, l => [l]
-  | n + 1, l => l.take size :: inParts size n (l.drop size)
-
-theorem inParts_flatten {α : Type} (size : Nat) : ∀ (n : Nat) (l : List α), (inParts size n l).flatten = l
-  | 0, l => by simp [inParts]
-  | n + 1, l => by rw [inParts, List.flatten_cons, inParts_flatten size n, List.take_append_drop]
-
-/-- Definitions with each list of functions one construction (listed), and how often each form stands in them, worked
-out in 16 parts side by side. -/
-def listedIn (th : Nat) (said : List (String × V)) : List (Task (List (String × V) × Std.HashMap UInt64 Nat)) :=
-  (inParts (said.length / 16 + 1) 16 said).map fun part => Task.spawn fun _ =>
-    let ds := part.map fun p => (p.1, listed 1000000 p.2)
-    (ds, ds.foldl (fun m p => (countV th false m p.2).1) {})
-
-theorem listedIn_all (th : Nat) (said : List (String × V)) :
-    (listedIn th said).flatMap (·.get.1) = said.map fun p => (p.1, listed 1000000 p.2) := by
-  rw [listedIn, List.flatMap_map]
-  show ((inParts (said.length / 16 + 1) 16 said).flatMap fun part => part.map fun p => (p.1, listed 1000000 p.2)) = _
-  rw [List.flatMap_def, ← List.map_flatten, inParts_flatten]
-
-/-- The state the writer starts from: how often each form of the definitions stands in them. -/
-def sharing (cut : Nat) (counts : List (Std.HashMap UInt64 Nat)) : Sharing :=
-  { counts := match counts with
-      | [] => {}
-      | m :: ms => ms.foldl (fun m q => q.fold (fun m h n => m.insert h (m.getD h 0 + n)) m) m
-    cut }
+/-- A definition written after the others: the forms that it is the first to use, then what its own name stands for. -/
+def written (st : Sharing) (name : String) (v : V) : Sharing :=
+  match shareV false st v with
+  | (st, v) => { st with defs := st.defs.push (name, v) }
 
 /-- The definitions an app is served as: each said, its lists of functions one construction each (listed), and the forms
-they share, or that are left with cut values or more, each a definition of its own. -/
-def rows (th cut : Nat) (said : List (String × V)) : List (String × V) :=
-  let ds := listedIn th said
-  rowsFrom th (sharing cut (ds.map (·.get.2))) (ds.flatMap (·.get.1))
+they are written with, each a definition of its own. A form's name is the hash of what it stands for, so a definition is
+written alike in every compile that says it so. One pass over what is said. -/
+def rows (cut : Nat) (said : List (String × (Unit → V))) : List (String × V) :=
+  (said.foldl (fun st p => let v := p.2 (); written st p.1 ((relisted 1000000 v).getD v)) { cut }).defs.toList
 
 end Core

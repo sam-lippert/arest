@@ -393,6 +393,10 @@ class Moves(unittest.TestCase):
 
         check()
         self.stop_host()
+        # The readings gain a fact type, so the store is changed in place.
+        orders = self.root / "package" / "orders.md"
+        self.addCleanup(orders.write_text, MODEL, encoding="utf-8")
+        orders.write_text(MODEL + "\nOrder is boxed.\n", encoding="utf-8")
         self.assertEqual(self.build(self.store), "installed")
         check()
         # Built from the start, where the last compile left no account of what it said.

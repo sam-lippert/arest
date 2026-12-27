@@ -372,6 +372,27 @@ Courier rides for Depot.
         self.assertEqual(tables(self.store), held)
         self.assertEqual([p.name for p in self.store.iterdir() if p.suffix in (".owed", ".build")], [])
 
+    def test_a_compile_of_what_was_compiled(self):
+        # Where nothing that is read changed there is nothing to do: what is served is not written again, and what was
+        # entered stands. Another account of what was read, or another program than the one it tells of, is no such case.
+        self.stop_host()
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        files = {f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in self.store.iterdir()}
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn("nothing that is read changed since the compile before, so its store is served as it is", said)
+        self.assertEqual({f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in self.store.iterdir()}, files)
+        self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
+        self.stop_host()
+        with (self.store / "app.lam").open("a", encoding="utf-8") as program:
+            program.write("\n")
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertNotIn("nothing that is read changed", said)
+        self.assertEqual((self.store / "app.lam").read_bytes(), files["app.lam"][1])
+        self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
+
     @unittest.skipUnless(os.name == "nt", "a file held open is replaced elsewhere")
     def test_a_store_held_open(self):
         self.stop_host()

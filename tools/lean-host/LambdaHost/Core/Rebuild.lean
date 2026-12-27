@@ -283,7 +283,8 @@ def mapWith (placed : Placement) (names : Std.HashMap String String) (u : List (
     (mandatory : List (String × Nat)) (independents : List Words) (links : List (Words × Words))
     (stored : List (String × List Words)) (shown : List (String × List Words) := stored) : Mapping :=
   let top := placed.top
-  let g := placed.group u mandatory
+  let found := (placed.group u mandatory).found stored
+  let g := (placed.group u mandatory).through found
   let grouped := (Sql.objEnts top g stored).foldl (fun h e => h.insert e.1) ({} : Std.HashSet String)
   let own := fun k => if grouped.contains k then names.getD k k else k
   mapOf top own g u shown independents (independentIn top g stored independents) links
@@ -405,6 +406,10 @@ def recoverSpeech (rows : List Fact) : Except String (List Verbalization.FactTyp
   let p := rows.mergeSort leRow
   return (← declarations p (← ordered p ftOrder)).2
 
+/-- What each first member is paired with, in the order of the pairs. -/
+private def byFirst (ps : List (String × String)) : Std.HashMap String (List String) :=
+  ps.foldr (fun (a, b) h => h.insert a (b :: h.getD a [])) {}
+
 private def constraints (p : List Fact) (fts : List FT) :
     Except String (List UC × List (String × String × Nat) × List Implication × List ValueComparison) := do
   let order ← ordered p cOrder
@@ -413,24 +418,26 @@ private def constraints (p : List Fact) (fts : List FT) :
     for ((role, _), j) in f.roles.zipIdx do
       owners := owners.insert role (f, j)
   let classes ← pairs p classified
-  let modes ← pairs p modality
-  let spansBy ← pairs p spans
-  let positionsBy ← pairs p spanPos
-  let seqs ← pairs p sequenceNo
+  let classesOf := byFirst classes
+  let modesOf := byFirst (← pairs p modality)
+  let spansOf := byFirst (← pairs p spans)
+  let positionsOf := byFirst (← pairs p spanPos)
+  let seqsOf := byFirst (← pairs p sequenceNo)
+  let placed := Std.HashSet.ofList order
   let ix := comparisonIndex p
   let mut implications := #[]
   let mut comparisons := #[]
   let mut ucs := #[]
   let mut mcs := #[]
-  let implied := (← pairs p impliesMandatory).map Prod.snd
+  let implied := Std.HashSet.ofList ((← pairs p impliesMandatory).map Prod.snd)
   for (c, k) in classes do
-    if k == "MC" && implied.contains c && !order.contains c then continue
-    if ["UC", "MC", "SS", "EQ", "VC"].contains k && modes.contains (c, "Alethic") && !order.contains c then
+    if placed.contains c || k == "MC" && implied.contains c then continue
+    if ["UC", "MC", "SS", "EQ", "VC"].contains k && (modesOf.getD c []).contains "Alethic" then
       throw s!"missing declaration order of {c}"
   for c in order do
-    let [(_, kind)] := classes.filter (·.1 == c) | throw s!"missing or ambiguous type of {c}"
-    if (modes.filter (·.1 == c)) != [(c, "Alethic")] then throw s!"missing or ambiguous modality of {c}"
-    let rs := (spansBy.filter (·.1 == c)).map Prod.snd
+    let [kind] := classesOf.getD c [] | throw s!"missing or ambiguous type of {c}"
+    if modesOf.getD c [] != ["Alethic"] then throw s!"missing or ambiguous modality of {c}"
+    let rs := spansOf.getD c []
     if kind == "SS" || kind == "EQ" then
       implications := implications.push (← readImplication ix owners c kind rs)
       continue
@@ -442,8 +449,8 @@ private def constraints (p : List Fact) (fts : List FT) :
     let mut byPos : List (String × String) := []
     for role in rs do
       let id := c ++ "." ++ role
-      let [(_, i)] := positionsBy.filter (·.1 == id) | throw s!"invalid span numbering of {c}"
-      if (seqs.filter (·.1 == id)) != [(id, "1")] then throw s!"invalid span sequence of {c}"
+      let [i] := positionsOf.getD id [] | throw s!"invalid span numbering of {c}"
+      if seqsOf.getD id [] != ["1"] then throw s!"invalid span sequence of {c}"
       byPos := (i, role) :: byPos
     let some orderedRoles := (List.range rs.length).mapM (fun i => byPos.lookup (toString (i + 1)))
       | throw s!"invalid span numbering of {c}"

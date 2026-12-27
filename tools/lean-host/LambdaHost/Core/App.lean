@@ -2952,13 +2952,14 @@ the census's tests are answered by, and in place of lambda's value equality, whi
 implementations each proved to answer as the definition does (`@[csimp]`: strata_eq_strataFast, strataA_eq_strataAFast,
 stratB_eq_stratBFast, levels_eq_levelsFast, lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast,
 chTable_eq_chTableFast, allFTs_eq_allFTsFast, closeSpec_eq_closeSpecFast, closeTSpec_eq_closeTSpecFast,
-commitDSpec_eq_commitDSpecFast, veq_csimp); and the proofs' objects are lambda's values: an
+commitDSpec_eq_commitDSpecFast, veq_csimp); the grouping that the census asks through a table of what it gave for the
+stored fact types is that grouping (Grouping.through_eq); and the proofs' objects are lambda's values: an
 atom is an atom, a number a number, and T and F are lambda's truth values.
 
 The program a host is served is that code's. The census is given the definitions an app is served as, by name, as the
 values the theorems are about. It writes each list of functions among them as one construction (Den_listed) and each
-form they repeat once, as a definition of its own that the others call by name (Core.Share, rows_mean), and prints them
-in lambda's grammar (Text), a statement each. Of whatever it prints so (serve_means): the text of lambda/base it read
+form past a size as a definition of its own that the others call by name (Core.Share, rows_mean), and prints them in
+lambda's grammar (Text), a statement each. Of whatever it prints so (serve_means): the text of lambda/base it read
 beside the hosts and the text it printed are both of that grammar, the second read back as the definitions written,
 every character of a text, every number and every sequence as it was (Text.read_written); the table the two make holds
 each definition of lambda/base that the theorems are over, and any other name in it is one the mu resolves by its
@@ -2972,10 +2973,11 @@ def CompiledAsProved : Prop :=
     @lvRoundsB0 = @lvRoundsB0Fast ∧ @lvRounds = @lvRoundsL ∧ @rdTable = @rdTableFast ∧ @chTable = @chTableFast ∧
     @CSchema.allFTs = @CSchema.allFTsFast ∧ @closeSpec = @closeSpecFast ∧
     @closeTSpec = @closeTSpecFast ∧ @commitDSpec = @commitDSpecFast ∧ @Mu.veq = @Mu.veqFast ∧
+    (∀ (g : Grouping) (fts : List (String × List Verbalization.Words)), g.through (g.found fts) = g) ∧
     (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F ∧
-    (∀ (reg : Reg) (th cut : Nat) (baseText : String) (said ds : List (String × V)),
-      serve th cut baseText said = .ok ds →
-        ServedAs reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) said) ∧
+    (∀ (reg : Reg) (cut : Nat) (baseText : String) (said : List (String × (Unit → V))) (ds : List (String × V)),
+      serve cut baseText said = .ok ds →
+        ServedAs reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) (said.map fun p => (p.1, p.2 ()))) ∧
     ∀ (defs : Defs) (reg : Reg), Rules.Nameless defs reg →
       ∀ f x v, Rules.Means defs reg f x v ↔ Algebra.Den defs reg f x = some v
 
@@ -3801,8 +3803,9 @@ theorem compiledAsProved : CompiledAsProved :=
   ⟨strata_eq_strataFast, strataA_eq_strataAFast, stratB_eq_stratBFast, levels_eq_levelsFast,
     lvRoundsB0_eq_lvRoundsB0Fast, lvRounds_eq_lvRoundsL, rdTable_eq_rdTableFast, chTable_eq_chTableFast,
     allFTs_eq_allFTsFast, closeSpec_eq_closeSpecFast,
-    closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, toV_a, toV_n, toV_T, toV_F,
-    fun reg _ _ _ _ _ h => serve_means reg h, fun _ _ h0 _ _ _ => Rules.means_iff h0⟩
+    closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, Grouping.through_eq, toV_a, toV_n,
+    toV_T, toV_F,
+    fun reg _ _ _ _ h => serve_means reg h, fun _ _ h0 _ _ _ => Rules.means_iff h0⟩
 
 theorem deployedNeedsNoMetamodel : DeployedNeedsNoMetamodel := fun _ Meta x =>
   ⟨fun s e => Deployed.spec_eval Meta s x e, fun s e => Deployed.spec_reads Meta s e,

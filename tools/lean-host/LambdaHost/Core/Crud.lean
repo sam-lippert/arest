@@ -48,16 +48,20 @@ edit planner share this check. A derived consequence or a machine event
 can appear on a screen without being an editable predicate. A fact type
 derived in part (marked +) also holds what is entered, so it is one, but
 for what is owed, which the write that calls for it enters. -/
-def eligible (A : App) : String → Bool :=
-  let entered := A.enters.map (·.ft)
-  let protectedNames := (ruleHeads A.S.lv).filter (!entered.contains ·) ++ (triggers A).map Prod.fst ++
-    [A.ik, A.cur, A.passed, owed, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant] ++ NavPolicy.gated A.fts
-  fun k => !protectedNames.contains k &&
-    (A.fts.lookup k).any fun ns => A.P.contains (k, ns.length) && !ns.any A.sealed.contains
+def eligibleIn (withheld : Std.HashSet String) (A : App) (k : String) : Bool :=
+  !withheld.contains k && (A.fts.lookup k).any fun ns => A.P.contains (k, ns.length) && !ns.any A.sealed.contains
+
+/-- The fact types no ordinary input enters: what rules alone derive, what triggers a machine, what the machines hold and
+what the policy reads. A caller holds them and asks eligibleIn, so that they are worked out once. -/
+def withheld (A : App) : Std.HashSet String :=
+  let entered := Std.HashSet.ofList (A.enters.map (·.ft))
+  .ofList ((ruleHeads A.S.lv).filter (!entered.contains ·) ++ (triggers A).map Prod.fst ++
+    [A.ik, A.cur, A.passed, owed, NavPolicy.auth, NavPolicy.grants, NavPolicy.publicGrant] ++ NavPolicy.gated A.fts)
 
 /-- The fact types with a table of their own that a person enters facts of. -/
 def taken (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (declared : List String) : List String :=
-  let allowed := eligible A
+  let names := withheld A
+  let allowed := eligibleIn names A
   let said := Std.HashSet.ofList declared
   ((Sql.ownFts m.group fts).map Prod.fst).filter fun k => said.contains k && allowed k
 
@@ -69,7 +73,8 @@ the order of its own page's address. -/
 def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (declared entities reserved : List String) (design : List Fact := []) : Form :=
   let metadata := A.S.lits ++ design
-  let allowed := eligible A
+  let names := withheld A
+  let allowed := eligibleIn names A
   let writable := fun (k : String) => declared.contains k && !reserved.contains k && allowed k
   let own := (Sql.ownFts m.group fts).map fun (k,_) => (m.own k, k)
   let across := (m.turned fts).foldl (fun h c =>

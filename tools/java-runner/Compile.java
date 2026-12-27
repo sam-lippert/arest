@@ -7,7 +7,8 @@ import java.nio.file.StandardCopyOption;
 // AN APP COMPILED FROM ITS PACKAGE. The census (tools/lean-host, readings-census) reads the package's readings, those of
 // each package its package.json's dependencies reach, and the metamodel, and writes the core's DEFs for the app
 // (app.lam). Where a store of the compile before holds facts, the census reads what that compile said (app.lam.said) and
-// writes the change from it (app.lam.install), and a copy of the store is changed so (app:install). Where there is none,
+// writes the change from it (app.lam.install), and a copy of the store is changed so (app:install); where nothing that is
+// read has changed since, it writes nothing and what is served stays. Where there is no such compile,
 // or the change is no extension of what was said, the store is built from the DEFs (app:init), and the facts written to
 // the store it replaces since that one was built (the verb facts, which a host answers over the DEFs that store was
 // built from) are asserted into it as one write the readings judge. Where the census fails or the readings refuse those
@@ -35,6 +36,8 @@ public class Compile {
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         // the census writes the DEFs beside those served
         int code = census(pkg, blam, ours ? lam : null, null).waitFor();
+        // nothing that is read changed: what is served is what this compile would write
+        if (code == 3 && ours) return;
         if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
         String base = basePath();
         Reader.load(base);

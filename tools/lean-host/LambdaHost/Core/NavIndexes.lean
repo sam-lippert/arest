@@ -49,14 +49,13 @@ private def navIndexSql (name table : String) (cols : List String) (present : Op
 /-- A separate fact table answers existence from any row. In an object
 table the fact can be absent on most rows, so use the same presence
 predicate as the projected query to index only its witnesses. -/
-private def probeIndex (m : Bootstrap.Mapping) (fts : List (String × List Words))
-    (k : String) (roles : List Nat) (suffix : String := "") : Option String := do
-  let ns ← fts.lookup k
+private def probeIndex (m : Bootstrap.Mapping) (tables : Std.HashMap String (String × List String × List String))
+    (k : String) (ns : List Words) (roles : List Nat) (suffix : String := "") : Option String := do
   let p ← Sql.projectionIn m.top m.own m.group k ns
   let cols ← roles.mapM fun i => p.columns[i]?
   if p.group.isNone then
     guard (!cols.isEmpty)
-    let (n, cs, ks) ← m.tables.find? fun t => Sql.quote t.1 == p.table
+    let (n, cs, ks) ← tables[p.table]?
     guard (!cols.isPrefixOf (ks.map Sql.quote))
     guard (!(needsPathIndex n cs ks && cols.isPrefixOf (cs.map Sql.quote)))
   if p.group.isSome && cols.head? == some p.table then
@@ -108,7 +107,8 @@ the player. Filing still follows every declared supertype, including
 those stored separately. What the app says of itself, where it is not
 given, is the obligations of the model, each named by its roles. -/
 def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Option Says := none)
-    (D : List Dflt := entersIn m s) (mapping : Bootstrap.Mapping := shownMap m s D) : App :=
+    (D : List Dflt := entersIn m s) (mapping : Bootstrap.Mapping := shownMap m s D)
+    (whole : Bootstrap.Mapping := storedMap m s D) : App :=
   let fts := m.fts
   let places := inputPlaces m s
   let key := keyOf m
@@ -120,7 +120,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Op
     tops := nouns.flatMap fun n =>
       ([String.join n, " ".intercalate n].eraseDups.map fun alias => (alias, table n))
     roles := fts.flatMap fun (k,ns) => ns.mapIdx fun i n => (table n, k, i+1) }
-  let names := (storedMap m s).plans.filterMap fun
+  let names := whole.plans.filterMap fun
     | .q (.a k :: _) => some k
     | _ => none
   let player := fun k j => " ".intercalate (((fts.lookup k).getD []).getD j [])
@@ -173,7 +173,9 @@ def navIndexes (mapping : Bootstrap.Mapping) (fts : List (String × List Words))
     else if needsPathIndex n cs ks then
       some (navIndexSql ("path." ++ n) (Sql.quote n) (cs.map Sql.quote) none)
     else none
-  let probes := navProbes.filterMap fun (k, roles) => probeIndex mapping fts k roles
+  -- each table by the name the statements call it, gathered once for all of them
+  let tables := mapping.tables.foldl (fun h t => h.insertIfNew (Sql.quote t.1) t) {}
+  let probes := navProbes.filterMap fun (k, roles) => (fts.lookup k).bind (probeIndex mapping tables k · roles)
   -- A guard can be attached after publication. A first-role lookup
   -- normally uses the item key or fact path, except for a reversed
   -- absorption. The reverse event read can bind any trigger position.
@@ -184,7 +186,7 @@ def navIndexes (mapping : Bootstrap.Mapping) (fts : List (String × List Words))
         across.contains s!"{mapping.own k}.{i + 1}"
     positions.filterMap fun i => do
       guard (!navProbes.any fun (n, js) => n == k && js.head? == some i)
-      probeIndex mapping fts k [i] (".role." ++ toString (i + 1))
+      probeIndex mapping tables k ns [i] (".role." ++ toString (i + 1))
   (paths ++ probes ++ extra).mergeSort (fun a b => decide (a ≤ b))
 
 end Core.Serve

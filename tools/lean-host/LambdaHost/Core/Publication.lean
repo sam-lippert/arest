@@ -42,12 +42,13 @@ theorem input_iff (facts entities reserved : List String) (users standalone : Bo
     simp [inputs, factInput, entityInput, anonymous, commits]
 
 def project (A : App) (facts entities reserved : List String) (users standalone : Bool) :=
-  inputs (facts.filter (Crud.eligible A)) entities reserved users standalone
+  let names := Crud.withheld A
+  inputs (facts.filter (Crud.eligibleIn names A)) entities reserved users standalone
 
 theorem noDerived (A : App) (facts entities reserved : List String) (users standalone : Bool)
     {k : String} (derived : k ∈ ruleHeads A.S.lv) (whole : k ∉ A.enters.map (·.ft)) :
     (factInput, ["submit", k]) ∉ project A facts entities reserved users standalone := by
-  simp [project, input_iff, Crud.eligible, derived]
+  simp [project, input_iff, Crud.eligibleIn, Crud.withheld, derived]
   exact fun _ d hd h => absurd (h ▸ List.mem_map_of_mem hd) whole
 
 theorem local_iff (facts entities reserved : List String) (users standalone : Bool) :
@@ -221,7 +222,8 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let A := { A with
     sealed, says := { A.says with rd := speech m }
     signed := Actor.rolesOf ((rows.filter fun f : Fact => Actor.saidIn.contains f.1).mergeSort Bootstrap.leRow) }
-  unless (targets p factInput).all (Crud.eligible A) do throw "publication includes a protected input"
+  let names := Crud.withheld A
+  unless (targets p factInput).all (Crud.eligibleIn names A) do throw "publication includes a protected input"
   let mapping := shownMap m s
   let whole := storedMap m s
   let fts := m.fts

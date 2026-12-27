@@ -24,16 +24,38 @@ theorem inj_of_nodup {α β : Type} {f : α → β} : ∀ {L : List α}, (L.map 
     · exact absurd (List.mem_map.mpr ⟨a, h1, he⟩) hx
     · exact inj_of_nodup hn a h1 b h2 he
 
+/-- Whether no name is said twice, nor is any of those seen before, in one pass. -/
+def apartB : Std.HashSet String → List String → Bool
+  | _, [] => true
+  | seen, x :: xs => !seen.contains x && apartB (seen.insert x) xs
+
+theorem apartB_sound : ∀ (xs : List String) (seen : Std.HashSet String), apartB seen xs = true →
+    xs.Nodup ∧ ∀ x ∈ xs, seen.contains x = false
+  | [], _, _ => ⟨.nil, nofun⟩
+  | x :: xs, seen, h => by
+    simp only [apartB, Bool.and_eq_true, Bool.not_eq_true'] at h
+    obtain ⟨hn, hs⟩ := apartB_sound xs _ h.2
+    simp only [Std.HashSet.contains_insert, Bool.or_eq_false_iff] at hs
+    refine ⟨List.nodup_cons.mpr ⟨fun hx => ?_, hn⟩, fun y hy => ?_⟩
+    · simpa using (hs x hx).1
+    · rcases List.mem_cons.mp hy with rfl | hy
+      · exact h.1
+      · exact (hs y hy).2
+
 /-- What the proofs ask, decided: the names what is entered is kept under are apart from each other and from every fact
-type's, a rule and a place give each role of such a fact type a value, and no aggregate derives one. -/
+type's, a rule and a place give each role of such a fact type a value, and no aggregate derives one. One pass over the
+rules' legs and the places, each name found by its hash. -/
 def entersB (S : CSchema) (P : List (String × Nat)) (D : List Dflt) : Bool :=
   let fts := D.map (·.ft)
   let marks := D.map (·.mark)
-  decide (D.length < 2 ^ 62) && decide (fts ++ marks).Nodup &&
-    S.lv.all (fun r => !marks.contains r.head && r.legs.all fun l => !marks.contains l.ft) &&
-    S.rules.all (fun r => D.all fun d => decide (r.head = d.ft → r.out.length = d.n)) &&
-    S.aggs.all (fun a => !fts.contains a.head) &&
-    P.all fun p => !marks.contains p.1 && D.all fun d => decide (p.1 = d.ft → p.2 = d.n)
+  let said := Std.HashSet.ofList fts
+  let kept := Std.HashSet.ofList marks
+  let roles := Std.HashMap.ofList (D.map fun d => (d.ft, d.n))
+  decide (D.length < 2 ^ 62) && apartB {} (fts ++ marks) &&
+    S.lv.all (fun r => !kept.contains r.head && r.legs.all fun l => !kept.contains l.ft) &&
+    S.rules.all (fun r => (roles[r.head]?).all (r.out.length == ·)) &&
+    S.aggs.all (fun a => !said.contains a.head) &&
+    P.all fun p => !kept.contains p.1 && (roles[p.1]?).all (p.2 == ·)
 
 /-- What entersB decides. -/
 structure Enters (S : CSchema) (P : List (String × Nat)) (D : List Dflt) : Prop where
@@ -44,9 +66,17 @@ structure Enters (S : CSchema) (P : List (String × Nat)) (D : List Dflt) : Prop
 theorem entersB_sound {S : CSchema} {P : List (String × Nat)} {D : List Dflt} (h : entersB S P D = true) :
     Enters S P D := by
   simp only [entersB, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
-    List.contains_eq_mem, decide_eq_false_iff_not, List.mem_map, not_exists, not_and] at h
+    Std.HashSet.contains_ofList, List.contains_eq_mem, decide_eq_false_iff_not, List.mem_map, not_exists, not_and] at h
   obtain ⟨⟨⟨⟨⟨hz, hn⟩, hR⟩, hr⟩, ha⟩, hP⟩ := h
-  obtain ⟨n1, n2, a1⟩ := List.nodup_append.mp hn
+  obtain ⟨n1, n2, a1⟩ := List.nodup_append.mp (apartB_sound _ _ hn).1
+  -- what is found by a fact type's name is the number of its roles
+  have found : ∀ {k : String} {n : Nat}, ((Std.HashMap.ofList (D.map fun d => (d.ft, d.n)))[k]?).all (n == ·) = true →
+      ∀ d ∈ D, k = d.ft → n = d.n := by
+    intro k n hk d hd he
+    rw [Std.HashMap.getElem?_ofList_of_mem (k := d.ft) (v := d.n) (by simp [he])
+      (List.pairwise_map.mpr ((List.pairwise_map.mp n1).imp fun h => by simpa using h))
+      (List.mem_map.mpr ⟨d, hd, rfl⟩)] at hk
+    simpa using hk
   have m := fun {f : Dflt → String} {d : Dflt} (hd : d ∈ D) => List.mem_map_of_mem (f := f) hd
   exact {
     fresh := {
@@ -54,9 +84,9 @@ theorem entersB_sound {S : CSchema} {P : List (String × Nat)} {D : List Dflt} (
       apart := inj_of_nodup n2
       other := fun d hd d' hd' he => a1 _ (m hd') _ (m hd) he.symm
       free := fun d hd r hr' => ⟨fun he => (hR r hr').1 d hd he.symm, fun l hl he => (hR r hr').2 l hl d hd he.symm⟩
-      arity := fun d hd r hr' he => hr r hr' d hd he
+      arity := fun d hd r hr' he => found (hr r hr') d hd he
       rules := fun d hd a ha' he => ha a ha' d hd he.symm }
-    places := fun p hp d hd => ⟨fun he => (hP p hp).1 d hd he.symm, (hP p hp).2 d hd⟩
+    places := fun p hp d hd => ⟨fun he => (hP p hp).1 d hd he.symm, found (hP p hp).2 d hd⟩
     size := hz }
 
 /-- The fact types that rules derive and that take input, each with the number of its roles. -/

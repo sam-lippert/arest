@@ -77,16 +77,18 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
                                   said (<file>.said) and its statements (<file>.ddl); the declarations it said keep
                                   their ordinals (Core.Bootstrap.placed); and writes the change from that
                                   compile's store to this one's (Core.Serve.Install) as the DEF app:install, beside the
-                                  DEFs (<emitted>.install), or says why the store is built from the start
+                                  DEFs (<emitted>.install), or says why the store is built from the start; where this
+                                  compile would read what that one read, by the same compiler, and the DEFs named are
+                                  those that one wrote, it writes nothing and ends with 3
   CENSUS_SCHEMA=<file> ...        writes the relational schema of the last package or folder named, and not of the
                                   packages beside it, as the statements of the SQL dialect CENSUS_DIALECT names
                                   (Core.TableView), with what the tables do not hold, and ends
-  CENSUS_SHARE=<n> ...            with CENSUS_EMIT, writes each form the DEFs repeat of at least n values once, as a
-                                  DEF of its own called by name where it recurs (Core.Share), 48 where it is unset;
-                                  0 writes each DEF whole
+  CENSUS_SHARE=<n> ...            with CENSUS_EMIT, writes each form that is left with n values or more, its own forms
+                                  so written, as a DEF of its own, named by what it says and called by name wherever
+                                  it stands (Core.Share), 32 where it is unset; 0 writes each DEF whole
   CENSUS_TIME=1 ...               also prints, to stderr, the time taken to parse and to compile the schema, the
                                   time at which each part of the report is printed, and with CENSUS_EMIT the time at
-                                  which each DEF's text is written
+                                  which the DEFs are formed and written
 
 The schema is computed by Core.schemaOfFast, proved the same as Core.schemaOf. The relational map is Halpin's default
 grouping, Core.halpinIn over the schema's uniqueness and mandatory constraints, within the columns a table has
@@ -1472,21 +1474,46 @@ def baseText : IO String := do
   let here := (← IO.appPath).parent.getD "."
   IO.FS.readFile ((← IO.getEnv "AREST_BASE").getD (here / "../../../../../lambda/base").toString)
 
+/-- What a compile reads, in one number: lambda/base, and each file by its name and its bytes. -/
+def inputsOf (files : List String) : IO String := do
+  let mut h := hash (← baseText)
+  for f in files do h := mixHash (mixHash h (hash f)) (hash (← IO.FS.readBinFile f))
+  return toString h
+
+/-- The hash of a file's bytes, as an account of a compile holds it. -/
+def digestOf (file : System.FilePath) : IO String := return toString (hash (← IO.FS.readBinFile file))
+
+/-- An account's own fields, read from its first bytes: its long lists, what the readings said, come after them. -/
+def accountOf (file : System.FilePath) : IO (Option Lean.Json) := do
+  unless ← file.pathExists do return none
+  -- the fields are plain ASCII, and the bytes read may end within a character of the lists
+  let bytes := (← (← IO.FS.Handle.mk file .read).read 4096).toList.takeWhile (· < 128)
+  let some head := String.fromUTF8? ⟨bytes.toArray⟩ | return none
+  let some fields := (head.splitOn ",\"said\":").head? | return none
+  return (Lean.Json.parse (fields ++ "}")).toOption
+
 /-- Emit the same shared DEF notation for the complete application and for
 the read-only verbs recovered from the stored declarations: what Core.serve gives for them over lambda/base, a line
 each, so that what is printed is served as Core.serve_means says, or nothing and why. Answers how many characters it
 printed, and how many forms it gave a DEF of their own. -/
-def writeDefs (said : List (String × V)) (th : Nat) (put : String → IO Unit)
-    (stamp : String → Nat → IO Unit) (cut : Nat := 0) : IO (Nat × Nat) := do
-  let ds ← IO.ofExcept (Core.serve th cut (← baseText) said)
-  stamp "forms named" (ds.length - said.length)
+def writeDefs (said : List (String × (Unit → V))) (cut : Nat) (put : String → IO Unit)
+    (stamp : String → Nat → IO Unit := fun _ _ => pure ()) : IO (Nat × Nat) := do
+  let ds ← IO.ofExcept (Core.serve cut (← baseText) said)
+  stamp "the definitions formed and written" ds.length
   let mut length := 0
-  for (name, v) in ds do
-    let t := Text.line name v
+  -- the lines of some definitions at a time, side by side
+  let size := 2000
+  let lines := (List.range (ds.length / size + 1)).foldl (init := (#[], ds)) fun (ts, ds) _ =>
+    let part := ds.take size
+    (ts.push (Task.spawn fun _ => String.join (part.map fun d => Text.line d.1 d.2)), ds.drop size)
+  for t in lines.1 do
+    let t := t.get
     length := length + t.length
-    stamp name t.length
     put t
   return (length, ds.length - said.length)
+
+/-- How many values a form keeps for itself: one left with this many is a DEF of its own (CENSUS_SHARE). -/
+def formSize : Nat := 32
 
 /-- The indexes follow the same plans as the parameterized role reads.
 This also covers a bound player in a non-leading or absorbed role. -/
@@ -1525,7 +1552,7 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
     return 1
   if writable then
     let defs ← IO.ofExcept (Core.Publication.writer rows m program)
-    let _ ← writeDefs (defs.map fun (k,f) => (k,f ())) 48 IO.print (fun _ _ => pure ())
+    let _ ← writeDefs defs formSize IO.print
     return 0
   let (ms, unresolved) := Core.Serve.inputMachines m program
   if server then
@@ -1543,8 +1570,8 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
       return 1
     let lists := ("app:lists", Core.Serve.Commands.listed mapping m.fts)
     let defs := (("app:access", access) :: lists :: Core.Serve.recoveredDefs m mapping program roles navigation).map fun (k, f) =>
-      (k, (if k == "verb:declarations" then Core.Publication.declarations extensions rows else f).toV)
-    let _ ← writeDefs defs 48 IO.print (fun _ _ => pure ())
+      (k, fun (_ : Unit) => (if k == "verb:declarations" then Core.Publication.declarations extensions rows else f).toV)
+    let _ ← writeDefs defs formSize IO.print
     return 0
   let tables := mapping.tables
   let A := Core.Serve.indexApp m program ms
@@ -2133,6 +2160,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       files := files ++ ((← packageFiles a (← metamodelDir)).map System.FilePath.mk).toArray
       if ← (System.FilePath.mk a / ".env").pathExists then envFile := some (normPath (a ++ "/.env"))
     else files := files ++ (← mdFiles a)
+  -- what the compile before said, and what it read: where that is what this one would read, the store it serves is the
+  -- one this one would build, so there is nothing to do
+  let inputs ← inputsOf (files.toList.map (normPath ·.toString) ++ envFile.toList)
+  if let some served ← IO.getEnv "CENSUS_BEFORE" then
+    if let some j ← accountOf (served ++ ".said") then
+      let was (k : String) := (j.getObjValAs? String k).toOption
+      if was "inputs" == some inputs && was "compiler" == some (← digestOf (← IO.appPath)) &&
+          was "program" == some (← digestOf served) then
+        IO.println "install: nothing that is read changed since the compile before, so its store is served as it is"
+        return 3
   let mut raws : Array (String × String × List Raw) := #[]
   -- each sentence's Domain: that of the first file it is said in, the Domain its first `Domain 'X' has Description` or
   -- `has Access` sentence names
@@ -2939,7 +2976,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       let k ← Core.ftKeyIn nm r
       return (Core.Publication.objectifies, [" ".intercalate n, k])
     let A : Core.Serve.App := if let some b := boot then
-      { Core.Serve.replayApp { b.model with controls := b.model.controls ++ nestedFacts } sch ms (some says) enters mapping with
+      { Core.Serve.replayApp { b.model with controls := b.model.controls ++ nestedFacts } sch ms (some says) enters mapping whole with
         ns, sealed := sealedNs }
       else
       { S := sch, P := P, ns := ns, names := held,
@@ -2959,7 +2996,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
     -- Sources, owed calls and federated documents all use the same primary role bindings.
     let callModel := Core.Calls.model A planRows (boot.map (·.model.schema)) aliases
-    let rowsOf (k : String) : List (List String) := said0.filterMap fun f => if f.1 == k then some f.2 else none
+    -- the facts by their fact type, gathered once: a declaration is read from some of forty of them
+    let saidOf : Std.HashMap String (List (List String)) := said0.foldr (fun f h => h.insert f.1 (f.2 :: h.getD f.1 [])) {}
+    let rowsOf (k : String) : List (List String) := saidOf.getD k []
     let connOf (fn fed : String) := (Core.Calls.connection rowsOf fn fed).getD ""
     let (specs, unresolved) := fetchSpecs rowsOf callModel fts
     let calls := Core.Calls.plans callModel rowsOf A
@@ -3040,6 +3079,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let mapping := { mapping with takes := Core.Publication.taken mapping fts A publication }
     let edits := Core.Publication.editPlan mapping fts A publication
     if timed then stamp "edits" (withPtrAddr edits (fun _ => 0) (fun _ _ => rfl))
+    let rules ← if boot.isSome then IO.ofExcept (Core.Publication.notes index publication)
+      else pure (sourceRules.map fun (r, s) => (r.head,s))
+    if timed then stamp "notes" rules.length
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model
     let serve := (Core.Serve.verbs A targets).map fun (k, v) =>
       if k == "actions" then (k, Core.Serve.Commands.actionsFor A)
@@ -3062,9 +3104,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       s!"that can follow from events, {(steps.map (·.sql.length)).sum} bytes of statements")
     if timed then stamp "ways back" steps.length
     let explain := Core.Serve.Abduction.explainF A steps
-    let rules ← if boot.isSome then IO.ofExcept (Core.Publication.notes index publication)
-      else pure (sourceRules.map fun (r, s) => (r.head,s))
-    if timed then stamp "notes" rules.length
     let resource := Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
       (Core.Publication.captions A.says.rd)
     if timed then stamp "resource" (withPtrAddr resource (fun _ => 0) (fun _ _ => rfl))
@@ -3093,9 +3132,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         if cs.eraseDups.length != cs.length then IO.println s!"APART\tcolumns named twice\t{x.1}\t{cs}"
       for e in es do
         if e.1 == e.2 then IO.println s!"APART\tcolumn named as its table's key\t{e.1}"
-    -- the app's DEFs, each form they repeat of at least CENSUS_SHARE values (48 where it is unset) written once as a
-    -- DEF of its own and called by name where it recurs (Core.Share): the forms counted over all of them, then each DEF
-    -- written with its forms named; CENSUS_SHARE=0 writes each DEF whole
+    -- the app's DEFs, each formed and written on its own (Core.Share)
     let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => v.2.toV)
     -- what the host applies under its key to a value stored through a Function, and where the package is, whose .env may
     -- hold that key
@@ -3123,39 +3160,27 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (if !armed then [] else [("app:calls", hooks), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)])
     let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix served ++ ofHost ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
-    -- each form built in turn, its values counted where CENSUS_TIME asks
-    let mut made : Array (String × V) := #[]
-    for (name, form) in mk.toArray.map fun (name, f) => (name, Task.spawn fun _ => f ()) do
-      let v := form.get
-      -- the definitions of one fact type, whose names have a space, are too many to tell
-      if timed && !name.contains ' ' then
-        stamp s!"{name} formed" (withPtrAddr v (fun _ => 0) (fun _ _ => rfl))
-        stamp s!"{name} built" (Core.hashV v).2
-      made := made.push (name, v)
-    let apps := made.toList
-    let th := match (← IO.getEnv "CENSUS_SHARE").bind String.toNat? with
-      | some 0 => 1000000000000
-      | some n => n
-      | none => 48
+    let cut := ((← IO.getEnv "CENSUS_SHARE").bind String.toNat?).getD formSize
     let h ← IO.FS.Handle.mk path .write
-    let (nbytes, shared) ← writeDefs apps th h.putStr stamp (if th < 1000000000000 then 512 else 0)
+    let (nbytes, shared) ← writeDefs mk cut h.putStr stamp
     h.flush
-    IO.println s!"wrote {apps.length} DEFs and {shared} forms they repeat, {nbytes} bytes, to {path}"
+    stamp "the definitions printed" nbytes
+    IO.println s!"wrote {mk.length} DEFs and {shared} forms of theirs, {nbytes} bytes, to {path}"
     IO.println s!"rules that say no leg: {(sch.rules.filter fun r => !r.legs.any (!·.neg)).length}"
     -- what this compile says, from which the next one reads it back, and the change from the one before (Core.Install)
     if let some b := boot then
-      let marked (file : System.FilePath) := return toString (hash (← IO.FS.readBinFile file))
       let now := Core.Serve.Install.Side.of b.model b.program said00 ddl
-      let (compiler, env) := (← marked (← IO.appPath), toString (hash envBytes))
+      let (compiler, env) := (← digestOf (← IO.appPath), toString (hash envBytes))
       IO.FS.writeFile (path ++ ".said") (Lean.Json.mkObj [("compiler", Lean.toJson compiler),
-        ("reads", Lean.toJson now.mark), ("env", Lean.toJson env), ("program", Lean.toJson (← marked path)),
+        ("inputs", Lean.toJson inputs),
+        ("reads", Lean.toJson now.mark), ("env", Lean.toJson env), ("program", Lean.toJson (← digestOf path)),
         ("schema", Lean.toJson (b.facts.map fun f => f.1 :: f.2)), ("said", Lean.toJson (said00.map fun f => f.1 :: f.2))]).compress
       if let some served ← IO.getEnv "CENSUS_BEFORE" then
         let read : Except String Core.Serve.Install.Side ← do
           let some j := before | pure (.error "the compile before left no account of what it said")
           let was (k : String) := (j.getObjValAs? String k).toOption
           if was "env" != some env then pure (.error "the .env changed") else
-          if !(← System.FilePath.pathExists (served ++ ".ddl")) || was "program" != some (← marked served) then
+          if !(← System.FilePath.pathExists (served ++ ".ddl")) || was "program" != some (← digestOf served) then
             pure (.error "the account is of another program than the one served") else
           let ddl := ((← IO.FS.readFile (served ++ ".ddl")).splitOn ";\n").filter (· != "")
           pure do
@@ -3172,7 +3197,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
             s!"{p.drops.length} withdrawn; {p.heads.length} fact types derived anew; new constraints asked: {p.asks}")
           let h ← IO.FS.Handle.mk (path ++ ".install") .write
           let defs := Core.Serve.Install.definitions A (say ∘ List.map open_) p
-          let _ ← writeDefs (defs.map fun (k, f) => (k, f ())) 1000000000000 h.putStr (fun _ _ => pure ())
+          let _ ← writeDefs defs 0 h.putStr
           h.flush
   if dump == some "heads" then
     for o in drs do

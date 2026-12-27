@@ -73,18 +73,19 @@ would answer in the host's place, since the mu resolves a definition first. -/
 def asksHost : List String := ["sqlite:query", "sqlite:program", "fetch", "mbox", "clock"]
 
 /-- The definitions an app is to be served as, over lambda/base's text: refused where that text is not of lambda's
-grammar, where a name would be written twice or a number is past the mu's, and where the table both make does not extend
-coreTable or defines a function that is asked of the host. -/
-def serve (th cut : Nat) (baseText : String) (said : List (String × V)) : Except String (List (String × V)) :=
-  let ds := rows th cut said
+grammar, where a name is written twice or a number is past the mu's, and where the table both make does not
+extend coreTable or defines a function that is asked of the host. -/
+def serve (cut : Nat) (baseText : String) (said : List (String × (Unit → V))) : Except String (List (String × V)) :=
+  let ds := rows cut said
   match Text.file baseText with
   | none => throw "lambda/base is not of lambda's grammar"
   | some bs =>
+    let made := table (table {} bs) (ds.map fun d => .def d.1 d.2)
     if !whole bs then throw "lambda/base names other files"
     else if !servable ds then throw "a definition's name is written twice, or a number is past 64 bits"
-    else if !coreB (table (table {} bs) (ds.map fun d => .def d.1 d.2)) then
+    else if !coreB made then
       throw "lambda/base with the app's definitions does not hold the definitions the core is proved over"
-    else if asksHost.any (table (table {} bs) (ds.map fun d => .def d.1 d.2)).contains then
+    else if asksHost.any made.contains then
       throw "lambda/base or the app defines a function that is asked of the host"
     else pure ds
 
@@ -98,9 +99,9 @@ def ServedAs (reg : Reg) (baseText appText : String) (said : List (String × V))
 
 /-- THE PROGRAM SERVED IS THE PROGRAM PROVED. What the census prints of the definitions it is given, a line for each it
 serves, is served as ServedAs says. -/
-theorem serve_means (reg : Reg) {th cut : Nat} {baseText : String} {said ds : List (String × V)}
-    (h : serve th cut baseText said = .ok ds) :
-    ServedAs reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) said := by
+theorem serve_means (reg : Reg) {cut : Nat} {baseText : String} {said : List (String × (Unit → V))}
+    {ds : List (String × V)} (h : serve cut baseText said = .ok ds) :
+    ServedAs reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) (said.map fun p => (p.1, p.2 ())) := by
   unfold serve at h
   simp only at h
   split at h
@@ -120,18 +121,20 @@ theorem serve_means (reg : Reg) {th cut : Nat} {baseText : String} {said ds : Li
     injection h with h
     subst h
     simp only [Bool.not_eq_true', Bool.not_eq_false] at hs hc
-    obtain ⟨ss, hss, hm⟩ := served_means th cut said hs
-    have he : ss = (rows th cut said).map fun d => .def d.1 d.2 := by
+    obtain ⟨ss, hss, hm⟩ := served_means hs
+    have he : ss = (rows cut said).map fun d => .def d.1 d.2 := by
       rw [servable, Bool.and_eq_true, List.all_eq_true] at hs
-      have written : Text.file (appText th cut said) = some ((rows th cut said).map fun d => .def d.1 d.2) :=
-        Text.read_written (rows th cut said) hs.2
+      have written : Text.file (appText (rows cut said)) = some ((rows cut said).map fun d => .def d.1 d.2) :=
+        Text.read_written _ hs.2
       exact Option.some.inj (hss.symm.trans written)
     have ho := onBase_of hc
     rw [← he] at ho ha
-    refine ⟨bs, ss, hb, hss, ho, fun k hk => ?_, hm _ reg ho.plain⟩
-    cases hv : (table (table {} bs) ss)[k]? with
-    | none => rfl
-    | some v =>
-      exact absurd (List.any_eq_true.mpr ⟨k, hk, by rw [Std.HashMap.contains_eq_isSome_getElem?, hv]; rfl⟩) ha
+    refine ⟨bs, ss, hb, hss, ho, fun k hk => ?_, fun p hp => ?_⟩
+    · cases hv : (table (table {} bs) ss)[k]? with
+      | none => rfl
+      | some v =>
+        exact absurd (List.any_eq_true.mpr ⟨k, hk, by rw [Std.HashMap.contains_eq_isSome_getElem?, hv]; rfl⟩) ha
+    · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+      exact hm _ reg ho.plain q hq
 
 end Core

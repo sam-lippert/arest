@@ -26,13 +26,14 @@ def alike (m : Bootstrap.Mapping) (whole : String → String) : List (String × 
     (s, s!"SELECT '', '3', {literal t}, ?1 WHERE EXISTS (SELECT 1 FROM {whole t} WHERE {Sql.quote t} = ?1)")
 
 /-- What the routes' SQL shares, computed once for the whole map: each fact
-type's conceptual name by the name of its pages, the link from an item to each,
-by the table of the type its pages begin with, and to its other pages, the
+type's conceptual name by the name of its pages, its players, the link from an
+item to each, by the table of the type its pages begin with, and to its other pages, the
 fact types read from another role, the empty lists of an item, and what gives
 the instances of a type with a table (Mapping.wide). -/
 structure Shared where
   own : Std.HashMap String String
-  links : List (String × String)
+  players : Std.HashMap String (List Words)
+  links : Std.HashMap String (List String)
   turned : Std.HashMap String Bootstrap.Turned
   empty : Std.HashMap String String
   whole : String → String
@@ -44,9 +45,10 @@ def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared 
   let wide := Std.HashMap.ofList (m.wide fts up)
   let whole := fun (t : String) => wide.getD t (Sql.quote t)
   let listing := m.listing fts up whole (Std.HashSet.ofList m.takes)
+  let players := fts.foldl (fun h x => h.insertIfNew x.1 x.2) ({} : Std.HashMap String (List Words))
   let entries := ((ts.filter (!·.columns.isEmpty)).filterMap fun c => do
       let i ← c.roles.head?
-      let ns ← fts.lookup c.fact
+      let ns ← players[c.fact]?
       return listing c.fact c.name (ns.getD i []) c.witness) ++
     fs.filterMap fun (k, ns) => do
       let n ← ns.head?
@@ -55,18 +57,19 @@ def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared 
       return listing k (m.own k) n (p.selectCols ["1"] (some first))
   { own := .ofList (fs.map (fun (k, _) => (m.own k, k)) ++ ts.map fun c => (c.name, c.fact))
     turned := .ofList (ts.map fun c => (c.name, c))
-    links := alike m whole ++ entries.map fun e => (e.player, s!"SELECT '', '3', {literal e.name}, ?1{e.leads}")
+    players
+    links := (alike m whole ++ entries.map fun e => (e.player, s!"SELECT '', '3', {literal e.name}, ?1{e.leads}")).foldr
+      (fun (t, sql) h => h.insert t (sql :: h.getD t [])) {}
     empty := .ofList (entries.filterMap fun e => e.empty.map (e.name, ·))
     whole }
 
 /-- An item contains the facts grouped into its row. A separate tagged row
 witnesses the key even when an independent object has no optional fields.
 The grouped role need not be the first role of the reading. -/
-private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Shared)
-    (name : String) (fields : List String) : String :=
+private def itemSql (m : Bootstrap.Mapping) (sh : Shared) (name : String) (fields : List String) : String :=
   let t := Sql.quote name
   let cells := fields.filterMap fun k => do
-    let ns ← fts.lookup k
+    let ns ← sh.players[k]?
     let p ← Sql.projectionIn m.top m.own m.group k ns
     guard p.group.isSome
     let values := if ns.length == 1 then ["'1'"] ++ p.columns ++ ["''"] else "'2'" :: p.columns
@@ -74,7 +77,7 @@ private def itemSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) 
   -- Follow a fact type from the role this type (or a subtype) plays,
   -- where the current population witnesses the link or a person enters
   -- its facts.
-  let links := sh.links.filterMap fun (top, sql) => if top == name then some sql else none
+  let links := sh.links.getD name []
   let key := s!"SELECT '', '0', {t}, '' FROM {sh.whole name} WHERE {t} = ?1"
   let terms := cells ++ links
   Sql.unionAll (key :: terms)
@@ -134,7 +137,7 @@ def pageOf (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Sha
     let list := fun (t : String) (among : String) =>
       let col := Sql.quote t
       s!"SELECT {col} FROM {col}{among} ORDER BY {Sql.commas (itemOrder col)}"
-    let sql := if kind == "item" then itemSql m fts sh n cs.tail
+    let sql := if kind == "item" then itemSql m sh n cs.tail
       else if items then
         s!"SELECT {Sql.quote n} FROM {sh.whole n} ORDER BY {Sql.commas (itemOrder (Sql.quote n))}"
       else match part with

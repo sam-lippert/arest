@@ -59,7 +59,7 @@ The result is a program in Backus's algebra: one definition for each verb, with 
 | --- | --- |
 | `app.lam` | the app's definitions |
 | `app.lam.ddl`, `app.lam.places` | the statements that make the tables, and where each fact type is stored |
-| `app.lam.said` | what the readings said, for the next compile to compare with |
+| `app.lam.said` | what the compile read and what the readings said, for the next compile to compare with |
 | `store.db` | the facts, in SQLite |
 
 A [host](11-portability.md) needs `lambda/base`, `app.lam` and `store.db` and nothing else.
@@ -70,8 +70,11 @@ The facts in the readings are the store's first write. If they break a constrain
 
 If there is a store already, its data stays:
 
+0. Where nothing that the compile reads has changed, it says so and leaves the store as it is.
 1. Where the new readings only extend or adjust the old, a copy of the store is changed. Tables gain or lose columns, facts said now are entered, facts no longer said are withdrawn, and changed rules are derived again. A new constraint is asked of the whole population.
 2. Otherwise the store is built anew, and the facts entered since the last build are carried into it as one write, which the new readings judge.
+
+Most of a compile's time goes into the readings. For an app of 26,000 sentences and 4,400 fact types the census takes about 75 seconds and the change of the store a few more, and a compile of unchanged readings takes half a second. `CENSUS_TIME=1` prints where the census spends its time.
 
 If the census fails, or the new readings refuse the facts entered before, nothing is replaced. The previous program and store are kept as `app.lam.prev` and `store.db.prev`.
 

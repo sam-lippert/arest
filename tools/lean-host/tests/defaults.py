@@ -327,12 +327,16 @@ class Defaults(unittest.TestCase):
 
     @classmethod
     def build(cls, store):
-        """Compile the package into a store. Answer how many facts it carried, or that it changed the store in place."""
+        """Compile the package into a store. Answer how many facts it carried, that it changed the store in place, or that
+        nothing it reads had changed."""
         built = subprocess.run([*effects.JAVA, "Compile", cls.root / "package", store], cwd=cls.root, env=cls.env,
                                timeout=240, capture_output=True, encoding="utf-8", errors="replace")
         if built.returncode:
             raise RuntimeError(built.stderr[-1800:] + built.stdout[-500:])
-        answer = json.loads(built.stdout.strip().splitlines()[-1])
+        last = built.stdout.strip().splitlines()[-1]
+        if last.startswith("install: nothing that is read changed"):
+            return "unchanged"
+        answer = json.loads(last)
         return answer[0] if answer == ["installed"] else int(answer[0][1])
 
     def setUp(self):
@@ -737,8 +741,8 @@ class Defaults(unittest.TestCase):
         self.write("retract", ["Parcel", "p3"])
         # What was entered and still stands, and nothing that the readings say or a rule gives.
         self.assertCountEqual(self.call("facts"), entered)
-        # The store is changed in place, or built from the start where the last compile left no account of what it said.
-        for answer in ("installed", len(entered)):
+        # The store is left as it is, or built from the start where the last compile left no account of what it said.
+        for answer in ("unchanged", len(entered)):
             self.stop_host()
             self.assertEqual(self.build(self.store), answer)
             self.expect("p1", "red", "Mon", False, ["N"])

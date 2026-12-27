@@ -49,6 +49,8 @@ structure Over where
   fts : NavPolicy.Types
   A : App
   impact : List (String × List String)
+  -- the types whose instances are filed, held here so that they are gathered once
+  filed : Std.HashSet String := .ofList (A.fl.flatMap fun (_, rs) => rs.flatMap (·.2))
 
 /-- A fact type read under an alias: its table, each role's column and the test that the row holds the fact. -/
 private structure Row where
@@ -86,7 +88,7 @@ private def Over.lacks (o : Over) (k : String) (vs : List (Option String)) : Opt
 values in the roles it plays and the ones its value constraint lists. -/
 private def Over.extent (o : Over) (a : String) (n : Words) : Option (String × String × List String) := do
   let name := " ".intercalate n
-  if o.A.fl.any fun (_, rs) => rs.any (·.2.contains name) then
+  if o.filed.contains name then
     let r ← o.row a o.A.ik
     return (r.source, ← r.cols[0]?, r.tests ++ [s!"{← r.cols[1]?} = {text name}"])
   let roles := o.fts.flatMap fun (k, ns) => ns.zipIdx.filterMap fun (x, i) => if x == n then some (k, i) else Option.none
@@ -170,9 +172,10 @@ def places (k : Nat) : Nat → List (List Nat)
         (List.range k).filterMap fun i => if s.all (i < ·) then some (i :: s) else none
 
 /-- The rules read back, each with its places, that can end in events: every fact it lacks is of a fact type that is
-entered as ordinary input (Crud.eligible) or of one such a rule concludes. -/
+entered as ordinary input (Crud.eligibleIn) or of one such a rule concludes. -/
 def Over.plans (o : Over) : List (Join.JRule × List Nat) := Id.run do
-  let enters := Crud.eligible o.A
+  let names := Crud.withheld o.A
+  let enters := Crud.eligibleIn names o.A
   let mut open_ : List (Join.JRule × List Nat × List String) := o.A.S.rules.flatMap fun r =>
     let said := r.legs.filter (!·.neg)
     (places said.length most).filterMap fun s => do

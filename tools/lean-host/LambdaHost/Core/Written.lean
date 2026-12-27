@@ -2,12 +2,11 @@ import LambdaHost.Core.Share
 import LambdaHost.Text
 /-
 THE DEFINITIONS WRITTEN MEAN THE DEFINITIONS SAID. The census is given an app's definitions as the values the theorems
-are about, and writes them so that each form they share, and each form too long for one definition, is a definition of
-its own that the others call by name (Core.Share: rows). Backus's names stand for what DEFS holds of them (13.3.2), so a
-name put where a form stood means what the form means. shareV_means proves that of each form the writer names, whatever
-its counts say, and rows_mean of the whole: under any table that holds the definitions written, and leaves the mu's
-forms and lambda's CONS and CONST as lambda/base has them, each definition said, called by its name, means the value
-said.
+are about, and writes them so that each form too long for one definition is a definition of its own that the others call
+by name (Core.Share: rows). Backus's names stand for what DEFS holds of them (13.3.2), so a name put where a form stood
+means what the form means. shareV_means proves that of each form the writer names, written_means of a definition, and
+rows_mean of all of them: under any table that holds the definitions written, and leaves the mu's forms and lambda's
+CONS and CONST as lambda/base has them, each definition said, called by its name, means the value said.
 
 table is the table a host has once it has read a text: each DEF read puts its definition, a later one in the place of an
 earlier. served_means puts the three together with Text.read_written: the text the census prints is read as the
@@ -59,19 +58,20 @@ theorem holds_of_prefix {defs : Defs} {st st' : Sharing} (h : ∃ l, st'.defs.to
   obtain ⟨l, hl⟩ := h
   exact fun p hp => hd p (by rw [hl]; exact List.mem_append_left _ hp)
 
-theorem nameV_means (th : Nat) (fpos : Bool) (st : Sharing) (body : V) (h : UInt64) (n left : Nat) (hI : st.Inv) :
-    (nameV th fpos st body h n left).1.Inv ∧
-    (∃ l, (nameV th fpos st body h n left).1.defs.toList = st.defs.toList ++ l) ∧
-    ∀ (defs : Defs) (reg : Reg), HoldsAll defs (nameV th fpos st body h n left).1.defs.toList →
-      Den defs reg (nameV th fpos st body h n left).2.1 = Den defs reg body := by
+theorem nameV_means (fpos : Bool) (st : Sharing) (body : V) (hI : st.Inv) :
+    (nameV fpos st body).1.Inv ∧
+    (∃ l, (nameV fpos st body).1.defs.toList = st.defs.toList ++ l) ∧
+    ∀ (defs : Defs) (reg : Reg), HoldsAll defs (nameV fpos st body).1.defs.toList →
+      Den defs reg (nameV fpos st body).2 = Den defs reg body := by
   unfold nameV
   split
-  · split
+  · simp only
+    split
     · rename_i p hp
       refine ⟨hI, ⟨[], by simp⟩, fun defs reg hd => ?_⟩
       have hm := List.mem_of_find?_eq_some hp
       have hv : p.2 = body := eq_of_veq _ _ (by have := List.find?_some hp; exact this)
-      rw [Den_def defs reg (hd p (hI h p hm)), hv]
+      rw [Den_def defs reg (hd p (hI _ p hm)), hv]
     · refine ⟨?_, ⟨[_], by simp; rfl⟩, fun defs reg hd => ?_⟩
       · intro h' p hp
         simp only [Std.HashMap.getD_insert] at hp
@@ -81,7 +81,8 @@ theorem nameV_means (th : Nat) (fpos : Bool) (st : Sharing) (body : V) (h : UInt
           · exact .inr rfl
           · exact .inl (hI _ p hp)
         · exact .inl (hI _ p hp)
-      · exact Den_def defs reg (hd (_, body) (by simp))
+      · exact Den_def defs reg
+          (hd (formName (hashV body) (st.named.getD (hashV body) []).length, body) (by simp))
   · exact ⟨hI, ⟨[], by simp⟩, fun _ _ _ => rfl⟩
 
 theorem prefix_trans {a b c : List (String × V)} (h : ∃ l, b = a ++ l) (h' : ∃ l, c = b ++ l) : ∃ l, c = a ++ l := by
@@ -89,12 +90,37 @@ theorem prefix_trans {a b c : List (String × V)} (h : ∃ l, b = a ++ l) (h' : 
   obtain ⟨l', rfl⟩ := h'
   exact ⟨l ++ l', by simp⟩
 
+theorem shareV_form {xs : List V} (h : isForm xs = true) (fpos : Bool) (st : Sharing) :
+    shareV fpos st (.q ⟨xs⟩) = nameV fpos (shareL st xs).1 (.q ⟨(shareL st xs).2⟩) := by
+  rw [shareV, ite_eq_left h]
+
+theorem shareV_other {xs : List V} (h : ¬isForm xs = true) (fpos : Bool) (st : Sharing) :
+    shareV fpos st (.q ⟨xs⟩) = nameV fpos st (.q ⟨xs⟩) := by
+  rw [shareV, ite_eq_right h]
+
+theorem shareL_small {st : Sharing} {x : V} (h : (st.cut != 0 && restV st.cut x != 0) = true) (xs : List V) :
+    shareL st (x :: xs) = ((shareL st xs).1, x :: (shareL st xs).2) := by
+  rw [shareL, ite_eq_left h]
+
+theorem shareL_cons {st : Sharing} {x : V} (h : ¬(st.cut != 0 && restV st.cut x != 0) = true) (xs : List V) :
+    shareL st (x :: xs) =
+      ((shareL (shareV true st x).1 xs).1, (shareV true st x).2 :: (shareL (shareV true st x).1 xs).2) := by
+  rw [shareL, ite_eq_right h]
+
+/-- The first member of a form, its name, is handed on. -/
+theorem shareL_head (st : Sharing) (h : String) (as : List V) : ∃ bs, (shareL st (.s h :: as)).2 = .s h :: bs := by
+  by_cases hc : (st.cut != 0 && restV st.cut (.s h) != 0) = true
+  · rw [shareL_small hc]; exact ⟨_, rfl⟩
+  · rw [shareL_cons hc, shareV]
+    · exact ⟨_, rfl⟩
+    · exact nofun
+
 mutual
 /-- THE NAMED FORM MEANS THE FORM: under every table that holds the definitions the writer has written by then. -/
-theorem shareV_means (th : Nat) : ∀ (v : V) (fpos : Bool) (st : Sharing), st.Inv →
-    (shareV th fpos st v).1.Inv ∧ (∃ l, (shareV th fpos st v).1.defs.toList = st.defs.toList ++ l) ∧
-    ∀ (defs : Defs) (reg : Reg), Plain defs → HoldsAll defs (shareV th fpos st v).1.defs.toList →
-      Den defs reg (shareV th fpos st v).2.1 = Den defs reg v
+theorem shareV_means : ∀ (v : V) (fpos : Bool) (st : Sharing), st.Inv →
+    (shareV fpos st v).1.Inv ∧ (∃ l, (shareV fpos st v).1.defs.toList = st.defs.toList ++ l) ∧
+    ∀ (defs : Defs) (reg : Reg), Plain defs → HoldsAll defs (shareV fpos st v).1.defs.toList →
+      Den defs reg (shareV fpos st v).2 = Den defs reg v
   | .s _, _, st, hI => by
     rw [shareV]
     · exact ⟨hI, ⟨[], by simp⟩, fun _ _ _ _ => rfl⟩
@@ -104,91 +130,85 @@ theorem shareV_means (th : Nat) : ∀ (v : V) (fpos : Bool) (st : Sharing), st.I
     · exact ⟨hI, ⟨[], by simp⟩, fun _ _ _ _ => rfl⟩
     · exact nofun
   | .q ⟨xs⟩, fpos, st, hI => by
-    rw [shareV]
-    split
-    · rename_i hq
-      obtain ⟨h1, h2, h3⟩ := shareL_means th xs st 17 1 1 hI
-      obtain ⟨g1, g2, g3⟩ := nameV_means th fpos (shareL th st xs 17 1 1).1 (.q ⟨(shareL th st xs 17 1 1).2.1⟩)
-        (shareL th st xs 17 1 1).2.2.1 (shareL th st xs 17 1 1).2.2.2.1 (shareL th st xs 17 1 1).2.2.2.2 h1
+    by_cases hq : isForm xs = true
+    · rw [shareV_form hq]
+      rw [isForm_eq] at hq
+      obtain ⟨h1, h2, h3⟩ := shareL_means xs st hI
+      obtain ⟨g1, g2, g3⟩ := nameV_means fpos (shareL st xs).1 (.q ⟨(shareL st xs).2⟩) h1
       refine ⟨g1, prefix_trans h2 g2, fun defs reg hp hd => ?_⟩
       rw [g3 defs reg hd]
       have hh := h3 defs reg hp (holds_of_prefix g2 hd)
       match xs, hq, hh with
       | .s h :: as, hq, hh =>
-        have hs : ∃ bs, (shareL th st (.s h :: as) 17 1 1).2.1 = .s h :: bs := by
-          rw [shareL, shareV]; exact ⟨_, rfl⟩
-          all_goals simp
-        obtain ⟨bs, hbs⟩ := hs
+        obtain ⟨bs, hbs⟩ := shareL_head st h as
         rw [hbs, List.map_cons, List.map_cons, List.cons.injEq] at hh
         rw [hbs]
         exact (Den_args defs reg hp.toBase hp.insert hp.while_ hq hh.2.symm).symm
       | [], hq, _ => simp [overForm] at hq
       | .n _ :: _, hq, _ => simp [overForm] at hq
       | .q _ :: _, hq, _ => simp [overForm] at hq
-    · obtain ⟨g1, g2, g3⟩ := nameV_means th fpos st (.q ⟨xs⟩) (hashV (.q ⟨xs⟩)).1 (hashV (.q ⟨xs⟩)).2
-        (hashV (.q ⟨xs⟩)).2 hI
+    · rw [shareV_other hq]
+      obtain ⟨g1, g2, g3⟩ := nameV_means fpos st (.q ⟨xs⟩) hI
       exact ⟨g1, g2, fun defs reg _ hd => g3 defs reg hd⟩
-theorem shareL_means (th : Nat) : ∀ (xs : List V) (st : Sharing) (h : UInt64) (n l : Nat), st.Inv →
-    (shareL th st xs h n l).1.Inv ∧ (∃ k, (shareL th st xs h n l).1.defs.toList = st.defs.toList ++ k) ∧
-    ∀ (defs : Defs) (reg : Reg), Plain defs → HoldsAll defs (shareL th st xs h n l).1.defs.toList →
-      (shareL th st xs h n l).2.1.map (Den defs reg) = xs.map (Den defs reg)
-  | [], st, _, _, _, hI => by rw [shareL]; exact ⟨hI, ⟨[], by simp⟩, fun _ _ _ _ => rfl⟩
-  | x :: xs, st, h, n, l, hI => by
-    rw [shareL]
-    obtain ⟨h1, h2, h3⟩ := shareV_means th x true st hI
-    obtain ⟨g1, g2, g3⟩ := shareL_means th xs (shareV th true st x).1 (mixHash h (shareV th true st x).2.2.1)
-      (n + (shareV th true st x).2.2.2.1) (l + (shareV th true st x).2.2.2.2) h1
-    refine ⟨g1, prefix_trans h2 g2, fun defs reg hp hd => ?_⟩
-    simp only [List.map_cons]
-    rw [g3 defs reg hp hd, h3 defs reg hp (holds_of_prefix g2 hd)]
+theorem shareL_means : ∀ (xs : List V) (st : Sharing), st.Inv →
+    (shareL st xs).1.Inv ∧ (∃ k, (shareL st xs).1.defs.toList = st.defs.toList ++ k) ∧
+    ∀ (defs : Defs) (reg : Reg), Plain defs → HoldsAll defs (shareL st xs).1.defs.toList →
+      (shareL st xs).2.map (Den defs reg) = xs.map (Den defs reg)
+  | [], st, hI => by rw [shareL]; exact ⟨hI, ⟨[], by simp⟩, fun _ _ _ _ => rfl⟩
+  | x :: xs, st, hI => by
+    by_cases hc : (st.cut != 0 && restV st.cut x != 0) = true
+    · rw [shareL_small hc]
+      obtain ⟨g1, g2, g3⟩ := shareL_means xs st hI
+      refine ⟨g1, g2, fun defs reg hp hd => ?_⟩
+      simp only [List.map_cons]
+      rw [g3 defs reg hp hd]
+    · rw [shareL_cons hc]
+      obtain ⟨h1, h2, h3⟩ := shareV_means x true st hI
+      obtain ⟨g1, g2, g3⟩ := shareL_means xs (shareV true st x).1 h1
+      refine ⟨g1, prefix_trans h2 g2, fun defs reg hp hd => ?_⟩
+      simp only [List.map_cons]
+      rw [g3 defs reg hp hd, h3 defs reg hp (holds_of_prefix g2 hd)]
 end
 
-/-- Each definition given to the writer means, by its name, the value given, under a table that holds what it writes. -/
-theorem rowsFrom_mean (th : Nat) : ∀ (ds : List (String × V)) (st : Sharing), st.Inv → ∀ (defs : Defs) (reg : Reg),
-    Plain defs → HoldsAll defs (st.defs.toList ++ rowsFrom th st ds) →
-      ∀ p ∈ ds, Den defs reg (.s p.1) = Den defs reg p.2
-  | [], _, _, _, _, _, _, p, hp => by simp at hp
-  | (name, v) :: ds, st, hI, defs, reg, hpl, hd, p, hp => by
-    rw [rowsFrom] at hd
-    obtain ⟨h1, ⟨l, hl⟩, h3⟩ := shareV_means th v false st hI
-    have hx : ((shareV th false st v).1.defs.extract st.defs.size (shareV th false st v).1.defs.size).toList = l := by
-      have hs : (shareV th false st v).1.defs.size = st.defs.size + l.length := by
-        simpa using congrArg List.length hl
-      rw [Array.toList_extract, hl, hs, List.extract_eq_drop_take]
-      simp
-    simp only [hx] at hd
-    have hall : HoldsAll defs (shareV th false st v).1.defs.toList := fun q hq => hd q (by
-      rw [hl] at hq
-      simp only [List.mem_append, List.mem_cons] at hq ⊢
-      rcases hq with hq | hq
-      · exact .inl hq
-      · exact .inr (.inl hq))
-    rcases List.mem_cons.mp hp with rfl | hp
-    · rw [Den_def defs reg (hd (name, (shareV th false st v).2.1) (by simp)), h3 defs reg hpl hall]
-    · refine rowsFrom_mean th ds (shareV th false st v).1 h1 defs reg hpl (fun q hq => hd q ?_) p hp
-      rw [hl] at hq
-      simp only [List.mem_append, List.mem_cons] at hq ⊢
-      rcases hq with (hq | hq) | hq
-      · exact .inl hq
-      · exact .inr (.inl hq)
-      · exact .inr (.inr (.inr hq))
+/-- A definition written after others means, by its name, the value given for it. -/
+theorem written_means (st : Sharing) (name : String) (v : V) (hI : st.Inv) :
+    (written st name v).Inv ∧ (∃ l, (written st name v).defs.toList = st.defs.toList ++ l) ∧
+    ∀ (defs : Defs) (reg : Reg), Plain defs → HoldsAll defs (written st name v).defs.toList →
+      Den defs reg (.s name) = Den defs reg v := by
+  obtain ⟨h1, h2, h3⟩ := shareV_means v false st hI
+  have e : written st name v =
+      { (shareV false st v).1 with defs := (shareV false st v).1.defs.push (name, (shareV false st v).2) } := rfl
+  rw [e]
+  refine ⟨fun h p hp => ?_, prefix_trans h2 ⟨[_], by simp; rfl⟩, fun defs reg hp hd => ?_⟩
+  · simp only [Array.toList_push, List.mem_append]
+    exact .inl (h1 h p hp)
+  · rw [Den_def defs reg (hd (name, (shareV false st v).2) (by simp))]
+    exact h3 defs reg hp fun q hq => hd q (by simp only [Array.toList_push, List.mem_append]; exact .inl hq)
 
-/-- THE DEFINITIONS WRITTEN MEAN THE DEFINITIONS SAID: under a table that holds each of them, whatever the sharing's
-thresholds are and however often two forms' hashes agree. -/
-theorem rows_mean (th cut : Nat) (said : List (String × V)) (defs : Defs) (reg : Reg) (hp : Plain defs)
-    (hd : HoldsAll defs (rows th cut said)) : ∀ p ∈ said, Den defs reg (.s p.1) = Den defs reg p.2 := by
+/-- THE DEFINITIONS WRITTEN MEAN THE DEFINITIONS SAID, whatever values a form is left with and however often two forms'
+hashes agree: each written after others, with the forms these named. -/
+theorem fold_means (u : V → V) : ∀ (said : List (String × (Unit → V))) (st : Sharing), st.Inv →
+    (∃ l, (said.foldl (fun st p => written st p.1 (u (p.2 ()))) st).defs.toList = st.defs.toList ++ l) ∧
+    ∀ (defs : Defs) (reg : Reg), Plain defs →
+      HoldsAll defs (said.foldl (fun st p => written st p.1 (u (p.2 ()))) st).defs.toList →
+        ∀ p ∈ said, Den defs reg (.s p.1) = Den defs reg (u (p.2 ()))
+  | [], _, _ => ⟨⟨[], by simp⟩, fun _ _ _ _ _ h => by simp at h⟩
+  | d :: said, st, hI => by
+    obtain ⟨h1, h2, h3⟩ := written_means st d.1 (u (d.2 ())) hI
+    obtain ⟨g2, g3⟩ := fold_means u said (written st d.1 (u (d.2 ()))) h1
+    refine ⟨prefix_trans h2 g2, fun defs reg hp hd p hm => ?_⟩
+    rcases List.mem_cons.mp hm with rfl | hm
+    · exact h3 defs reg hp (holds_of_prefix g2 hd)
+    · exact g3 defs reg hp hd p hm
+
+/-- Under a table that holds each definition written, each definition said, called by its name, means the value said. -/
+theorem rows_mean (cut : Nat) (said : List (String × (Unit → V))) (defs : Defs) (reg : Reg) (hp : Plain defs)
+    (hd : HoldsAll defs (rows cut said)) : ∀ p ∈ said, Den defs reg (.s p.1) = Den defs reg (p.2 ()) := by
   intro p hm
-  have he := Den_listed defs reg hp.toBase hp.insert hp.while_ hp.apndl 1000000 p.2
-  rw [rows, listedIn_all] at hd
-  generalize (listedIn th said).map (·.get.2) = counts at hd
-  revert he hd
-  generalize listed 1000000 = f
-  intro he hd
-  have none_ : (sharing cut counts).defs.toList = [] := rfl
-  have h := rowsFrom_mean th (said.map fun p => (p.1, f p.2)) (sharing cut counts)
-    (fun _ q hq => by simp [sharing] at hq) defs reg hp (by rw [none_, List.nil_append]; exact hd) (p.1, f p.2)
-    (List.mem_map.mpr ⟨p, hm, rfl⟩)
-  exact h.trans he
+  rw [(fold_means (fun v => (relisted 1000000 v).getD v) said { cut } (fun _ q hq => by simp at hq)).2 defs reg hp hd p hm]
+  show Den defs reg ((relisted 1000000 (p.2 ())).getD (p.2 ())) = _
+  rw [relisted_eq]
+  exact Den_listed defs reg hp.toBase hp.insert hp.while_ hp.apndl 1000000 (p.2 ())
 
 /-! ## The table a host reads -/
 
@@ -248,19 +268,18 @@ number in them is one of the mu's. -/
 def servable (ds : List (String × V)) : Bool :=
   distinct {} (ds.map (·.1)) && ds.all fun d => Text.fits d.2
 
-/-- What the census prints of an app's definitions, as one text. -/
-def appText (th cut : Nat) (said : List (String × V)) : String :=
-  String.join ((rows th cut said).map fun d => Text.line d.1 d.2)
+/-- What the census prints of the definitions written, as one text. -/
+def appText (ds : List (String × V)) : String := String.join (ds.map fun d => Text.line d.1 d.2)
 
 /-- THE PROGRAM SERVED IS THE PROGRAM SAID. Where the compile finds what it writes servable, the text it prints is read
 by lambda's grammar (Text.file) as definitions; and over the table a host so makes on lambda/base, where the mu's forms
 and lambda's are as lambda/base has them, each name the app is served under means the value the compile was given for
 it, which is the value the theorems are about. -/
-theorem served_means (th cut : Nat) (said : List (String × V)) (hs : servable (rows th cut said) = true) :
-    ∃ ss, Text.file (appText th cut said) = some ss ∧ ∀ (base : Defs) (reg : Reg), Plain (table base ss) →
-      ∀ p ∈ said, Den (table base ss) reg (.s p.1) = Den (table base ss) reg p.2 := by
+theorem served_means {cut : Nat} {said : List (String × (Unit → V))} (hs : servable (rows cut said) = true) :
+    ∃ ss, Text.file (appText (rows cut said)) = some ss ∧ ∀ (base : Defs) (reg : Reg), Plain (table base ss) →
+      ∀ p ∈ said, Den (table base ss) reg (.s p.1) = Den (table base ss) reg (p.2 ()) := by
   rw [servable, Bool.and_eq_true, List.all_eq_true] at hs
-  refine ⟨_, Text.read_written _ hs.2, fun base reg hp => rows_mean th cut said _ reg hp ?_⟩
+  refine ⟨_, Text.read_written _ hs.2, fun base reg hp => rows_mean cut said _ reg hp ?_⟩
   exact (table_get _ base (distinct_nodup _ _ hs.1)).1
 
 end Core
