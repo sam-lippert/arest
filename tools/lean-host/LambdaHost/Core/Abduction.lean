@@ -245,7 +245,9 @@ def pointsF (all ix : Obj) : Form :=
     (.comp (.iter depth (.cond (nil (.sel 2)) (.prim "id") go)) (listF [.sel 1, start, start])))))
 
 /-- ⟨⟨database, observed facts, those the store holds⟩, events⟩ to the point judged: ⟨events, whether they are
-consistent, the observed facts that follow, what else follows⟩, or its violations in the last place. The events are
+consistent, the observed facts that follow, what else follows, the inferences those observed facts rest on⟩, or its
+violations in the fourth place. An inference is ⟨facts, a rule's sentence, the fact the rule concludes from them⟩, all
+three asserted in the model the events leave (Change.whysF): "p, therefore q". The events are
 supposed of the store less the observed facts that can be entered (P); one that only follows is not there to be taken
 away. An observed fact follows where the change puts it, or where the store holds it and the change does not take it. -/
 def judgeF (P : List (String × Nat)) : Form :=
@@ -259,12 +261,14 @@ def judgeF (P : List (String × Nat)) : Form :=
     (bin "and" (bin "member" (.sel 1) (of 2 (.sel 2))) (neg (bin "member" (.sel 1) (of 3 (.sel 2)))))
   let follow := each (.sel 1) (keep holds (bin "distr" (of 2 ctx) (listF [puts, of 3 ctx, drops])))
   let consistent := bin "eq" (of 1 (.sel 2)) (tag "committed")
-  .comp (.cond consistent (listF [events, .const T, follow, minus (minus puts events) (of 2 ctx)])
-    (listF [events, .const F, none_, of 2 (.sel 2)])) (.pair (.prim "id") verdict)
+  -- the inferences are read from the model the events leave: the store, less what the change takes, with what it puts
+  let inferred := op "change:why" (.pair follow (listF [of 1 ctx, drops, puts]))
+  .comp (.cond consistent (listF [events, .const T, follow, minus (minus puts events) (of 2 ctx), inferred])
+    (listF [events, .const F, none_, of 2 (.sel 2), none_])) (.pair (.prim "id") verdict)
 
 /-- explain [observed facts] answers each set of events the observed facts follow from, as ⟨"explains", the events, the
-observed facts that follow, what else follows⟩, those from which every observed fact follows first, and then ⟨"nothing
-explains", the rest⟩. explain [observed facts, events] judges those events alone, and answers ⟨"is inconsistent", the
+observed facts that follow, what else follows, the inferences those facts rest on⟩, those from which every observed fact
+follows first, and then ⟨"nothing explains", the rest⟩. explain [observed facts, events] judges those events alone, and answers ⟨"is inconsistent", the
 events, the violations⟩ where a constraint refuses them. An observed fact is of any fact type, an event of one that is
 entered. Nothing is stored. -/
 def explainF (A : App) (steps : List Step) : Form :=
@@ -276,12 +280,12 @@ def explainF (A : App) (steps : List Step) : Form :=
   let held := keep (bin "member" (.sel 1) (.sel 2)) (bin "distr" (.sel 2) (op "app:roles" (.pair (.sel 1) probes)))
   -- ⟨database, observed facts, those the store holds⟩
   let ctx := Form.comp (listF [.sel 1, .sel 2, each (.sel 1) held]) (.pair dbF (op "dedup" given))
-  let explains := listF [tag "explains", .sel 1, .sel 3, .sel 4]
+  let explains := listF [tag "explains", .sel 1, .sel 3, .sel 4, .sel 5]
   let said := Form.cond (.sel 2) explains (listF [tag "is inconsistent", .sel 1, .sel 4])
   -- over ⟨ctx, what follows with nothing supposed, what is left to explain⟩
   let judged (ix : Obj) := keep (.cond (.sel 2) (neg (nil (.sel 3))) (.const F))
-    (each (.comp (listF [.sel 1, .sel 2, minus (.sel 3) (of 2 (.sel 5)), .sel 4])
-        (listF [of 1 (.sel 1), of 2 (.sel 1), of 3 (.sel 1), of 4 (.sel 1), .sel 2]))
+    (each (.comp (listF [.sel 1, .sel 2, minus (.sel 3) (of 2 (.sel 5)), .sel 4, .sel 6])
+        (listF [of 1 (.sel 1), of 2 (.sel 1), of 3 (.sel 1), of 4 (.sel 1), .sel 2, of 5 (.sel 1)]))
       (bin "distr" (each judge (bin "distl" (.sel 1) (.comp (pointsF all ix) (.pair (of 1 (.sel 1)) (.sel 3)))))
         (.prim "id")))
   let explained (points : Form) := op "concat" (each (.sel 3) points)
@@ -297,14 +301,17 @@ def explainF (A : App) (steps : List Step) : Form :=
   let left := minus rest (explained (.sel 2))
   let already := of 2 (.sel 1)
   let answer := op "concat" (listF [
-    .cond (nil already) none_ (listF [listF [tag "explains", none_, already, none_]]),
+    .cond (nil already) none_ (listF [listF [tag "explains", none_, already, none_, of 4 (.sel 1)]]),
     each explains ranked, .cond (nil left) none_ (listF [listF [tag "nothing explains", left]])])
   let search := Form.comp answer (.comp (.pair (.prim "id") found)
-    (.comp (listF [.sel 1, .sel 2, minus (of 2 (.sel 1)) (.sel 2)])
-      (.pair (.prim "id") (of 3 (.comp judge (.pair (.prim "id") none_))))))
+    (.comp (listF [.sel 1, of 3 (.sel 2), minus (of 2 (.sel 1)) (of 3 (.sel 2)), of 5 (.sel 2)])
+      (.pair (.prim "id") (.comp judge (.pair (.prim "id") none_)))))
   let alone := listF [.comp said (.comp judge (.pair ctx (argF 2)))]
   let known := A.fts.map fun (k, ns) => (k, ns.length)
-  let unfit := cat (keep (unfitTF known) given) (keep (unfitTF A.P) (op "concat" (op "tl" (.sel 3))))
+  -- a value is one thing: a fact given with a sequence where a value belongs fits no fact type
+  let listed := bin "member" (.const F) (each (.prim "atom") (op "tl" (.prim "id")))
+  let unfit := cat (keep (bin "or" (unfitTF known) listed) given)
+    (keep (bin "or" (unfitTF A.P) listed) (op "concat" (op "tl" (.sel 3))))
   .cond (nil unfit) (.cond (nil (op "tl" (.sel 3))) (.comp search ctx) alone)
     (listF [listF [tag "fits no fact type", unfit]])
 

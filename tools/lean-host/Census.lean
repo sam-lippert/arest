@@ -3173,7 +3173,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (if !armed then [] else [("app:calls", hooks), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)]) ++
       [("route:verbs", Core.Serve.anyAppF (served.map (·.1)))]
-    let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix served ++ ofHost ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
+    let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix served sourceRules ++ ofHost ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
     let cut := ((← IO.getEnv "CENSUS_SHARE").bind String.toNat?).getD formSize
     let h ← IO.FS.Handle.mk path .write
     let (nbytes, shared) ← writeDefs mk cut h.putStr stamp

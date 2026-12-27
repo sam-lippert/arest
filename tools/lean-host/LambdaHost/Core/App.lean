@@ -1691,7 +1691,11 @@ others, so every least set of facts it follows from is reached so (follows_iff_b
 one selected explains, costs no more than any candidate that explains, by the facts of the target it derives that were
 not observed, and once adopted makes the observations follow by deduction; none is selected exactly when none explains;
 and one that explains at no cost derives of the target exactly what was observed (select_sound, select_minimal,
-learned_follows, select_none, exact_of_cost_zero). -/
+learned_follows, select_none, exact_of_cost_zero). An inference is a rule's clause whose body's facts are in the model,
+so the body, the clause and the head are asserted together, "p, therefore q": what it concludes is in the model, every
+fact of the model is a base fact or what an inference concludes, and a clause alone asserts nothing, the model over base
+facts that lack a fact of its body being those facts (inference_concludes, base_or_inferred,
+implication_asserts_nothing). -/
 def Explanation (S : CSchema) : Prop :=
   S.aggs = [] → (∀ r ∈ S.rules, Join.Positive r) → ∀ U : List Fact,
     (∀ B O, Finiteness.Sub (cand S.rules (entered S.rules B)) U →
@@ -1712,7 +1716,7 @@ def Explanation (S : CSchema) : Prop :=
     (∀ B H (w : Fact), Finiteness.Sub (cand S.rules (B ++ H)) U →
       (w ∈ closeSpec S.rules (B ++ H) ↔ ∃ H', Finiteness.Sub H' H ∧
         Explain.Backward U (groundOn U S.rules) (Incremental.model U (groundOn U S.rules) B) w H')) ∧
-    ∀ B (target : Fact → Bool) O (cands : List (List (Incremental.Clause Fact))),
+    (∀ B (target : Fact → Bool) O (cands : List (List (Incremental.Clause Fact))),
       (∀ C, Explain.select U (validSpec S) (groundOn U S.rules) B target O cands = some C →
         C ∈ cands ∧ Explain.explainsR U (validSpec S) (groundOn U S.rules) B C O = true ∧
         (∀ C' ∈ cands, Explain.explainsR U (validSpec S) (groundOn U S.rules) B C' O = true →
@@ -1723,7 +1727,12 @@ def Explanation (S : CSchema) : Prop :=
       ∀ C, Explain.explainsR U (validSpec S) (groundOn U S.rules) B C O = true →
         Explain.cost U (groundOn U S.rules) B target O C = 0 →
         Finiteness.Sub O (Incremental.model U (groundOn U S.rules ++ C) B) ∧
-        ∀ x ∈ Incremental.model U (groundOn U S.rules ++ C) B, target x = true → x ∈ O
+        ∀ x ∈ Incremental.model U (groundOn U S.rules ++ C) B, target x = true → x ∈ O) ∧
+    ∀ B, Finiteness.Sub B U →
+      (∀ c, Explain.Inference U (groundOn U S.rules) B c → c.head ∈ Incremental.model U (groundOn U S.rules) B) ∧
+      (∀ x ∈ Incremental.model U (groundOn U S.rules) B,
+        x ∈ B ∨ ∃ c, Explain.Inference U (groundOn U S.rules) B c ∧ c.head = x) ∧
+      ∀ c : Incremental.Clause Fact, (∃ b ∈ c.body, b ∉ B) → Finiteness.Sub (Incremental.model U [c] B) B
 
 /-- CSDP: the app is designed as readings, and its design is facts. The conceptual schema design procedure writes an app
 as readings, each an elementary fact, and the metamodel runs it as the machine CSDP, which is not stated here; the
@@ -3530,7 +3539,9 @@ theorem explanation (S : CSchema) : Explanation S := fun ha hp U =>
     fun _ _ _ hU => Iff.trans ⟨fun h => (model_groundOn hp hU).2 _ h, fun h => (model_groundOn hp hU).1 _ h⟩
       (Explain.follows_iff_backward (Finiteness.Sub.trans (sub_cand _ _) hU)),
     fun _ _ _ _ => ⟨fun _ h => ⟨(Explain.select_sound h).1, (Explain.select_sound h).2, Explain.select_minimal h,
-      Explain.learned_follows h⟩, Explain.select_none, fun _ he h0 => Explain.exact_of_cost_zero he h0⟩⟩
+      Explain.learned_follows h⟩, Explain.select_none, fun _ he h0 => Explain.exact_of_cost_zero he h0⟩,
+    fun _ hB => ⟨fun _ h => Explain.inference_concludes hB h, fun _ h => Explain.base_or_inferred hB h,
+      fun _ h => Explain.implication_asserts_nothing hB h⟩⟩
 
 theorem designedByCSDP (reg : Reg) : DesignedByCSDP reg :=
   ⟨readingsCanonical, fun V => readingsCanonical (Verbalization.vocabulary V), schemaIsFacts, constraintFamilies,

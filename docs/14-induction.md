@@ -35,12 +35,17 @@ Say that the store knows of a cat, a venomous adder and a venomous spider. The g
 ```
 
 ```json
-[["explains", [["SpeciesKilledPerson", "adder", "guest"]], [["PersonDiedWithoutAWound", "guest"]], []]]
+[["explains", [["SpeciesKilledPerson", "adder", "guest"]], [["PersonDiedWithoutAWound", "guest"]], [],
+  [[[["SpeciesKilledPerson", "adder", "guest"], ["SpeciesIsVenomous", "adder"]],
+    "+ Person died without a wound if some Species killed that Person and that Species is venomous",
+    ["PersonDiedWithoutAWound", "guest"]]]]]
 ```
 
 The rule needs a venomous killer. The store knows two, so there are two events to judge. The subset constraint leaves the one that reaches the room. A new fact, such as a second opening, changes the answer the next time you ask.
 
-Each row holds the events, the observed facts that follow from them, and what else follows. The observed facts are left out while the events are judged, so none explains itself. Nothing is stored.
+Each row holds the events, the observed facts that follow from them, what else follows, and the inferences those facts rest on. The observed facts are left out while the events are judged, so none explains itself. Nothing is stored.
+
+An implication alone asserts neither what it reads nor what it concludes. An inference is the implication with both asserted: the facts hold, the rule holds, and so the fact it concludes from them holds, "p, therefore q". Each inference is a list of those three, and together they lead from an observed fact down to facts that were entered.
 
 ## What it looks for
 
@@ -49,5 +54,39 @@ Each row holds the events, the observed facts that follow from them, and what el
 It doesn't rank the explanations. If several remain, look for a fact that tells them apart.
 
 It also doesn't find new rules. The metamodel has a vocabulary for candidate rules ([metamodel/induction.md](../metamodel/induction.md)), but no verb searches for them.
+
+## Laws as rules
+
+A law of logic is written like any other rule, and `explain` tries every law that could conclude what was observed. Say what a proposition implies, what is given and what is rejected:
+
+```forml2
+Proposition implies Proposition.
+Proposition is given.
+Proposition is rejected.
+
+Proposition is asserted. *
+* Proposition is asserted if that Proposition is given.
+* Proposition2 is asserted if Proposition1 is asserted and Proposition1 implies Proposition2.
+
+Proposition is refuted. *
+* Proposition is refuted if that Proposition is rejected.
+* Proposition1 is refuted if Proposition1 implies Proposition2 and Proposition2 is refuted.
+
+It is impossible that some Proposition is asserted and that Proposition is refuted.
+```
+
+The second rule of `is asserted` is inference, the second rule of `is refuted` is transposition, and the constraint says that nothing is both. Say that `it rained` and `the sprinkler ran` each imply `the grass is wet`, which implies `the shoes are wet`, that `the sprinkler ran` implies `the tap was open`, and that `the tap was open` is rejected. Asked what explains that the shoes are wet, `explain` answers three events: that it rained, that the grass is wet, or that the shoes are wet is given. It leaves the sprinkler out, because giving it would assert what transposition refutes. The row for the rain names its chain, link by link:
+
+```json
+[[[["PropositionIsAsserted", "the grass is wet"], ["PropositionImpliesProposition", "the grass is wet", "the shoes are wet"]],
+  "* Proposition2 is asserted if Proposition1 is asserted and Proposition1 implies Proposition2",
+  ["PropositionIsAsserted", "the shoes are wet"]],
+ [[["PropositionIsAsserted", "it rained"], ["PropositionImpliesProposition", "it rained", "the grass is wet"]],
+  "* Proposition2 is asserted if Proposition1 is asserted and Proposition1 implies Proposition2",
+  ["PropositionIsAsserted", "the grass is wet"]],
+ [[["PropositionIsGiven", "it rained"]],
+  "* Proposition is asserted if that Proposition is given",
+  ["PropositionIsAsserted", "it rained"]]]
+```
 
 Back to [Derivation rules](05-derivation-rules.md)

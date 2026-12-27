@@ -108,6 +108,26 @@ def legsAsk (E : Setting) : List Nat → List Join.Leg → List (String × Optio
   | B, l :: ls => (if E.lits.contains l.ft then [] else [(l.ft, (roleOf E B l).map (· + 1))]) ++
       legsAsk E (JoinForm.nextB B l) ls
 
+/-- Over ⟨facts, state⟩: each inference of a rule that concludes one of the facts, as ⟨the facts its said legs read, the
+rule's sentence, the fact concluded⟩: the rule read from its own consequent (heldR), its legs from the state, as a write
+asks it again. A value its readings list is no fact of the store, and a denied leg reads none: both are left out. The
+three are asserted together, so each is an inference of Explain's (Explain.Inference), "p, therefore q". -/
+def whyF (E : Setting) (text : String) (r : Join.JRule) : Form :=
+  let q := heldR r
+  match q.legs with
+  | [] => nilF
+  | l :: ls =>
+    let B := JoinForm.nextB [] l
+    let Bs := JoinForm.legsB B ls
+    let fact := fun (k : String) (as : List Join.Arg) =>
+      (as.mapM (JoinForm.outF Bs)).map fun fs => Core.listF (.const (.a k) :: fs)
+    match fact r.head r.out, ((saidOf r).filter (!E.lits.contains ·.ft)).mapM (fun s => fact s.ft s.args) with
+    | some h, some ps =>
+      let first := Form.comp (.sel 1) (.comp (JoinForm.legForm [] l) (.pair (.const (.q [.q []])) (.sel 1)))
+      each (Core.listF [Core.listF ps, .const (.a text), h]) (.comp (JoinForm.passF Bs q.cmps)
+        (.comp (.sel 1) (.comp (legsAtF E B ls) (.pair first (.sel 2)))))
+    | _, _ => nilF
+
 /-- What a join reads of the store. -/
 def joinAsks (E : Setting) (q : Join.JRule) : List (String × Option Nat) :=
   match q.legs with
@@ -357,6 +377,8 @@ structure Source where
   types : List String := []
   given : List (String × Form) := []
   subjects : List (String × Nat) := []
+  /-- The rules a reading says, each with its sentence. -/
+  wording : List (Join.JRule × String) := []
 
 def Source.setting (E : Source) : Setting where
   single := .ofList (E.S.ucs.filterMap fun (k, span) => match span with | [i] => some (k, i) | _ => none)
@@ -444,6 +466,27 @@ def Source.asks (D : Source) : List (String × Option Nat) :=
     owed.map fun (k, j) => (k, some (j + 1))
   (Std.HashSet.ofList all).toList
 
+/-- The fact types that a rule with a sentence concludes. -/
+def Source.worded (D : Source) : List String := (D.wording.map (·.1.head)).eraseDups
+
+/-- The rounds in which the inferences that facts rest on are asked for, one for each link of a chain. -/
+def links : Nat := 64
+
+/-- Over ⟨facts, state⟩: the inferences that conclude the facts, and in turn those that conclude what these rest on, each
+once, down to facts that no rule with a sentence concludes: a round for each link, links at most. A round asks each rule
+that concludes one of its facts once, through the roles the fact binds. -/
+def whysF (apart : List String) (heads : List String) : Form :=
+  let concluded := fun xs => those (bin "member" (.sel 1) (.const (.q (heads.map .a)))) xs
+  -- over ⟨⟨asked, pending, found⟩, state, the round's inferences⟩
+  let asked := join (.comp (.sel 1) (.sel 1)) (.comp (.sel 2) (.sel 1))
+  let rest := concluded (uniq (op "concat" (each (.sel 1) (.sel 3))))
+  let next := Form.pair (Core.listF [asked, .cond (op "null" rest) nilF (minus rest asked),
+    join (.comp (.sel 3) (.sel 1)) (.sel 3)]) (.sel 2)
+  let round := Form.comp next (Core.listF [.sel 1, .sel 2,
+    .comp (callF apart "why ") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))])
+  uniq (.comp (.sel 3) (.comp (.sel 1) (.comp (.iter links (.cond (op "null" (.comp (.sel 2) (.sel 1))) (.prim "id") round))
+    (.pair (Core.listF [nilF, concluded (.sel 1), nilF]) (.sel 2)))))
+
 /-- Every definition of the schema's fact types. The stages 0 and 1 are those of the constraints that refuse, 2 and 3
 those of the ones that warn, and from 4 each level has one for its folds and one for its rules. -/
 def Source.definitions (D : Source) : List (String × (Unit → V)) := Id.run do
@@ -477,6 +520,12 @@ def Source.definitions (D : Source) : List (String × (Unit → V)) := Id.run do
   for r in D.S.rules do
     for c in cellsOf ix ⟨r.head, r.out, false⟩ do again := push again c (joinF E (heldR r))
   for (h, f) in D.given do again := push again h f
+  let worded := D.wording.foldl (fun (m : Std.HashMap String (List (Join.JRule × String))) x =>
+    m.insert x.1.head (x :: m.getD x.1.head [])) {}
+  let mut why : Std.HashMap String (Array Form) := {}
+  for r in D.S.rules do
+    if let some (_, text) := (worded.getD r.head []).find? (·.1 == r) then
+      for c in cellsOf ix ⟨r.head, r.out, false⟩ do why := push why c (whyF E text r)
   for (n, r, only) in D.staged do
     let kept := fun f => match only with | some o => Form.comp o f | none => f
     if Join.safeB { r with legs := saidOf r } then
@@ -501,6 +550,8 @@ def Source.definitions (D : Source) : List (String × (Unit → V)) := Id.run do
     out := out.push ("from " ++ c, fun _ => (stagesF s).toV)
     out := out.push ("against " ++ c, fun _ => (stagesF d).toV)
     out := out.push ("again " ++ c, fun _ => (Core.catF (again.getD c #[]).toList).toV)
+    if worded.contains k then
+      out := out.push ("why " ++ c, fun _ => (uniq (Core.catF (why.getD c #[]).toList)).toV)
     out := out.push ("wakes " ++ c, fun _ => (Form.const (.q (wakes.map .n))).toV)
     out := out.push ("own " ++ c, fun _ => (if heads.contains k then
       each (.pair (.const (.n (levelIn lv k))) (.prim "id")) (.sel 1) else nilF).toV)
@@ -513,6 +564,7 @@ def Source.definitions (D : Source) : List (String × (Unit → V)) := Id.run do
   let apart := D.apart.map (·.1)
   return out.toList ++ [("change:ask", fun _ => askF.toV), ("change:held", fun _ => heldF.toV), ("change:doubt", fun _ => whileNew (doubtF apart)), ("change:gain", fun _ => whileNew (gainF apart)),
     ("change:follow", fun _ => followV apart), ("change:breaks", fun _ => (breaksF apart 0).toV),
+    ("change:why", fun _ => (whysF apart D.worded).toV),
     ("change:warns", fun _ => (breaksF apart 2).toV)]
 
 end Core.Change

@@ -35,6 +35,11 @@ Proved.
     clause by clause, reaches some of those facts and no others, so working back finds every least set of them.
   exact_of_cost_zero: a candidate that explains at no cost derives of the target exactly what was observed.
   learned_follows: once the selected clauses are adopted, the observations follow from the background by deduction.
+  inference_concludes, base_or_inferred: an inference is a clause whose body's facts are in the model, so its three
+    statements are asserted together, the body, the clause and the head ("p, therefore q"); what it concludes is in
+    the model, and every fact of the model is a base fact or what an inference concludes.
+  implication_asserts_nothing: a clause alone asserts neither its body nor its head. Over base facts that lack a fact
+    of its body the model is the base facts.
   The exhibits, by decide: induction preferring the rule with no hidden fact, a consistency check striking the
   cheaper rule, and abduction positing the fact that makes an observation follow.
 -/
@@ -280,6 +285,42 @@ theorem learned_follows {C : List (Clause α)} (h : select U ok R B target O can
   have := (select_sound h).2
   simp only [explainsR, Bool.and_eq_true] at this
   exact this.1
+
+/-! ### Inference -/
+
+/-- An inference: a clause of the rules whose body's facts are all in the model. Its three statements are then asserted
+together: the facts of the body, the clause, and the head, "p, therefore q". -/
+def Inference (U : List α) (R : List (Clause α)) (B : List α) (c : Clause α) : Prop :=
+  c ∈ R ∧ c.head ∈ U ∧ ∀ b ∈ c.body, b ∈ model U R B
+
+/-- What an inference concludes is in the model. -/
+theorem inference_concludes {U B : List α} {R : List (Clause α)} (hB : Finiteness.Sub B U) {c : Clause α}
+    (h : Inference U R B c) : c.head ∈ model U R B :=
+  (model_isModel R hB).closed c h.1 h.2.1 h.2.2
+
+/-- Every fact of the model is a base fact or what an inference concludes. -/
+theorem base_or_inferred {U B : List α} {R : List (Clause α)} (hB : Finiteness.Sub B U) {x : α}
+    (h : x ∈ model U R B) : x ∈ B ∨ ∃ c, Inference U R B c ∧ c.head = x := by
+  classical
+  let Q := (model U R B).filter fun y => decide (y ∈ B ∨ ∃ c, Inference U R B c ∧ c.head = y)
+  have hQ : ∀ {y}, y ∈ Q ↔ y ∈ model U R B ∧ (y ∈ B ∨ ∃ c, Inference U R B c ∧ c.head = y) := by
+    intro y; simp [Q, List.mem_filter]
+  refine (hQ.mp ((model_isModel R hB).least Q ?_ ?_ x h)).2
+  · intro y hy
+    exact hQ.mpr ⟨(model_isModel R hB).base y hy, .inl hy⟩
+  · intro c hc hh hb
+    have hm : ∀ b ∈ c.body, b ∈ model U R B := fun b hb' => (hQ.mp (hb b hb')).1
+    exact hQ.mpr ⟨(model_isModel R hB).closed c hc hh hm, .inr ⟨c, ⟨hc, hh, hm⟩, rfl⟩⟩
+
+/-- A clause alone asserts neither its body nor its head: over base facts that lack a fact of its body, the model is the
+base facts. -/
+theorem implication_asserts_nothing {U B : List α} {c : Clause α} (hB : Finiteness.Sub B U)
+    (h : ∃ b ∈ c.body, b ∉ B) : Finiteness.Sub (model U [c] B) B := by
+  refine (model_isModel [c] hB).least B (fun _ hx => hx) ?_
+  intro c' hc' _ hb
+  obtain rfl := List.mem_singleton.mp hc'
+  obtain ⟨b, hbm, hbn⟩ := h
+  exact absurd (hb b hbm) hbn
 
 /-! ### Exhibits -/
 

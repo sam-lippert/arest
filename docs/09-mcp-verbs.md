@@ -164,16 +164,19 @@ There is no verb that writes a fact type, a constraint or a rule. Those are read
 An observation is what follows from events that are consistent, so `explain` works back through the rules that could have derived it, and judges each set of events as a write is judged. Nothing is stored.
 
 ```json
-{ "args": [[["PersonDiedUnexplained", "Julia Stoner"]]] }
+{ "args": [[["PersonDiedWithoutAWound", "guest"]]] }
 ```
 
 ```json
-[["explains", [["SpeciesKilledPerson", "a swamp adder", "Julia Stoner"]],
-              [["PersonDiedUnexplained", "Julia Stoner"]],
-              [["PersonSpokePhraseWhileDying", "Julia Stoner", "the speckled band"]]]]
+[["explains", [["SpeciesKilledPerson", "adder", "guest"]],
+              [["PersonDiedWithoutAWound", "guest"]],
+              [],
+              [[[["SpeciesKilledPerson", "adder", "guest"], ["SpeciesIsVenomous", "adder"]],
+                "+ Person died without a wound if some Species killed that Person and that Species is venomous",
+                ["PersonDiedWithoutAWound", "guest"]]]]]
 ```
 
-Each row is `"explains"`, the events, the observed facts that follow from them, and what else follows. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`. See [Abduction](14-induction.md) for how readings are written so that they can explain.
+Each row is `"explains"`, the events, the observed facts that follow from them, what else follows, and the inferences those facts rest on. An inference is three statements that all hold: the facts a rule reads, the rule, and the fact it concludes from them, "p, therefore q". The inferences lead from each observed fact down to facts that were entered. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`. See [Abduction](14-induction.md) for how readings are written so that they can explain.
 
 ## Outside the store
 

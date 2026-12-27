@@ -12,7 +12,7 @@ def distinct (xs : List String) : List String :=
   (xs.foldl (init := (({} : Std.HashSet String), (#[] : Array String))) fun (seen, out) x =>
     if seen.contains x then (seen, out) else (seen.insert x, out.push x)).2.toList
 
-def sourceOf (A : Serve.App) : Source :=
+def sourceOf (A : Serve.App) (wording : List (Join.JRule × String) := []) : Source :=
   let S := A.whole
   let D := A.duties
   let arity := Reach.widths A.arity
@@ -28,7 +28,8 @@ def sourceOf (A : Serve.App) : Source :=
     owing := owedOf ought (narrowed D) A.says.dns
     apart := A.apart.map fun k => (k, kinds)
     types := distinct (A.arity.map (·.1) ++ [A.kept])
-    subjects := Serve.triggers A }
+    subjects := Serve.triggers A
+    wording }
   let E := source.setting
   let below := A.up.foldl (init := ({} : Std.HashMap String (List String))) fun m (t, us) =>
     us.foldl (fun m u => m.insert u (t :: m.getD u [])) m
