@@ -395,6 +395,15 @@ Function 'pack crate' sends Fact Type 'Crate is followed under Crate Code' with 
 Function 'pack crate' fills JSON Path 'marks.Hold-On' with Body Template '<{care}>'.
 Function 'pack crate' fills JSON Path 'marks.top' with Body Template 'up {care}'.
 Function 'pack crate' fills JSON Path 'slip' with Body Template '{code}{?back}, {care}{/back}'.
+Crate is weighed.
+Fact Type 'Crate is weighed' is activated by Predicate 'weigh crate'.
+API 'CrateIsWeighed.weigh crate' accepts Object Type 'Crate' as parameter.
+Function 'weigh crate' is backed by Federation 'depot'.
+Function 'weigh crate' has callback URI '/halls/{hall}/{code}/weight'.
+Function 'weigh crate' is called with HTTP Method 'POST'.
+Function 'weigh crate' has Query Parameter 'hall' with Parameter Value 'north & east'.
+Function 'weigh crate' has Query Parameter 'unit' with Parameter Value 'kg'.
+Function 'weigh crate' sends Role 'CrateHasCrateCode.2' to Query Parameter 'code'.
 Crate 'seed-crate' has Trace Code 'T-0'.
 Crate 'seed-crate' is checked.
 
@@ -2306,6 +2315,16 @@ class Effects(unittest.TestCase):
         self.assertEqual([json.loads(body) for _, _, body in self.server.calls], [
             {"slip": "K-c1"}, {"slip": "K-c2", "marks": marks("c2")},
             {"slip": "K-c3, K-c3", "marks": marks("c3"), "trail": {"last": "K-c3"}}])
+
+    def test_subject_is_named_in_the_path(self):
+        # A pair of braces takes the query parameter of its name, as one segment of the path whatever the value holds.
+        self.mode("live")
+        said = [["CrateHasCrateCode", "c1", "K/1 ?+\u00e9"], ["CrateIsWeighed", "c1"]]
+        self.assertEqual(self.effect(self.call("assert", said))[:4], ["weigh crate", "c1", "sent", "201"])
+        self.assertEqual(self.server.calls[0][1], "/halls/north%20%26%20east/K%2F1%20%3F%2B%C3%A9/weight?unit=kg")
+        self.assertEqual(self.effect(self.call("assert", [["CrateIsWeighed", "c2"]]))[:4],
+                         ["weigh crate", "c2", "refused", "code"])
+        self.assertEqual(len(self.server.calls), 1)
 
     def test_read_again_until_it_yields(self):
         self.mode("live")

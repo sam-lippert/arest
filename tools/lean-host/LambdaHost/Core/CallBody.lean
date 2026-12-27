@@ -319,12 +319,26 @@ private def asForm (doc : String) : String :=
   "SELECT coalesce(group_concat(pair, '&'), '') FROM (SELECT " ++ encoded "n.name" ++ " || '=' || " ++
   encoded "t.atom" ++ " AS pair FROM nodes t JOIN names n ON t.id = n.id WHERE t.atom IS NOT NULL ORDER BY t.id))"
 
-private def pairs (src : List Source) (subject : String) (own : List (String × Nat)) (fixed : Bindings)
-    (roles : List (String × Nat × String)) : String × Holes :=
+/-- The names with their values, fixed or of the subject, and the holes among them. -/
+private def valued (src : List Source) (subject : String) (own : List (String × Nat)) (fixed : Bindings)
+    (roles : List (String × Nat × String)) : Bindings × Holes :=
   let sent := roles.map fun (k, i, n) => (n, scalar src k i subject (own.contains (k, i)))
-  let all := (fixed.map fun (n, v) => (n, lit v)) ++ sent
-  let vs := all.map fun (n, v) => s!"json_array({lit n}, {v})"
-  (s!"json_array({", ".intercalate vs})", sent.map fun (n, v) => (s!"{v} IS NULL", n))
+  ((fixed.map fun (n, v) => (n, lit v)) ++ sent, sent.map fun (n, v) => (s!"{v} IS NULL", n))
+
+private def pairs (vs : Bindings) : String :=
+  s!"json_array({", ".intercalate (vs.map fun (n, v) => s!"json_array({lit n}, {v})")})"
+
+/-- The address, each pair of braces filled with the query parameter that it names, and the parameters that it names,
+which the query does not repeat. The value is one segment of the path: no character of it ends the segment or begins a
+query. -/
+private def addressed (address : String) (params : Bindings) : Except String (String × List String) := do
+  let ps := Core.Fed.pieces address
+  let name := fun (t : String) => (t.splitOn "|").headD t
+  let parts ← ps.mapM fun (slot, t) => if !slot then return lit t else
+    match params.lookup (name t) with
+    | some v => return s!"replace({encoded v}, '+', '%20')"
+    | none => throw (name t)
+  return ("(" ++ " || ".intercalate parts ++ ")", ps.filterMap fun (slot, t) => if slot then some (name t) else none)
 
 private def compileRequest (m : Model) (s : Spec) : Except String String := do
   if let p :: _ := s.missing then throw p
@@ -352,8 +366,9 @@ private def compileRequest (m : Model) (s : Spec) : Except String String := do
     ctes := ctes ++ more
     fieldsOut := fieldsOut ++ [field]
     misses := misses ++ [bad]
-  let (params, paramHoles) := pairs src subject s.own s.base.params s.queryRoles
-  let (headers, headerHoles) := pairs src subject s.own s.base.headers s.headerRoles
+  let (params, paramHoles) := valued src subject s.own s.base.params s.queryRoles
+  let (address, named) ← addressed s.base.address params
+  let (headers, headerHoles) := valued src subject s.own s.base.headers s.headerRoles
   misses := misses ++ [missing (paramHoles ++ headerHoles)]
   let mut body := (s.base.body.map lit).getD "NULL"
   if !fieldsOut.isEmpty then
@@ -361,8 +376,8 @@ private def compileRequest (m : Model) (s : Spec) : Except String String := do
     let form := s.base.headers.any fun (h, v) =>
       h.toLower == "content-type" && v.toLower.startsWith "application/x-www-form-urlencoded"
     body := if form then asForm doc else s!"('' || {doc})"
-  let req := s!"json_object('method', {lit s.base.method}, 'address', {lit s.base.address}, " ++
-    s!"'params', {params}, 'headers', {headers}, 'body', {body})"
+  let req := s!"json_object('method', {lit s.base.method}, 'address', {address}, " ++
+    s!"'params', {pairs (params.filter (!named.contains ·.1))}, 'headers', {pairs headers}, 'body', {body})"
   return s!"WITH {", ".intercalate ctes} SELECT {req}, coalesce({", ".intercalate misses}), {subject} FROM {root.table}"
 
 /-- One row for the instance ?1. The registered fetcher's request, the unfilled path (NULL
