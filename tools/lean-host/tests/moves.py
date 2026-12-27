@@ -90,6 +90,17 @@ Clerk stamps Batch.
 Clerk opens Sealed Batch.
   Each Clerk, Sealed Batch combination occurs at most once in the population of Clerk opens Sealed Batch.
 Desk(.Name) is an entity type.
+Crew(.Name) is an entity type.
+Night Crew is a subtype of Crew.
+Rescue Crew is a subtype of Night Crew.
+Fact Type 'NightCrewIsASubtypeOfCrew' has Assimilation Absorption Choice 'Separate'.
+Fact Type 'RescueCrewIsASubtypeOfNightCrew' has Assimilation Absorption Choice 'Separate'.
+Crew has Motto.
+  Each Crew has at most one Motto.
+Rescue Crew has Radio Code.
+  Each Rescue Crew has at most one Radio Code.
+Motto is a value type.
+Radio Code is a value type.
 Ticket is urgent.
 Ticket waits at Desk. +
   Each Ticket waits at at most one Desk.
@@ -266,6 +277,10 @@ class Moves(unittest.TestCase):
         answer = dict(self.call("submit", *save["submit"][1:], given))
         self.assertEqual((answer["outcome"], answer["path"]), ("committed", ["Batch", "b5"]))
         self.assertEqual(page("Batch", "b5")[1], [whole, heavy])
+        # So is one whose type is further below, with a type between the two that has no table.
+        self.write("assert", ["RescueCrewHasRadioCode", "r1", "7"])
+        self.assertEqual(page("RescueCrew", "r1")[0], [["Crew", ["Crew", "r1"]]])
+        self.assertEqual(page("Crew", "r1")[0], [["RescueCrew", ["RescueCrew", "r1"]]])
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_first_fact_is_entered_in_its_list(self):

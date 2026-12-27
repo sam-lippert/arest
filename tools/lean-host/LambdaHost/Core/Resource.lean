@@ -13,10 +13,13 @@ namespace Resource
 private def literal (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
 
 /-- The link from an item to the other page of the same entity, where a type and
-a supertype have a table each and the entity is an instance of both. -/
+a supertype, right above it or higher, have a table each and the entity is an
+instance of both. -/
 def alike (m : Bootstrap.Mapping) (whole : String → String) : List (String × String) :=
   let paged := Bootstrap.items m.tables
-  let tables := m.kinds.map fun (a, b) => (String.join (m.top a), String.join (m.top b))
+  let kinds := m.kinds
+  let tables := (kinds.map Prod.fst).eraseDups.flatMap fun a =>
+    ((ancestors kinds a).drop 1).map fun b => (String.join (m.top a), String.join (m.top b))
   let pairs := tables.filter fun (s, t) => s != t && paged.contains s && paged.contains t
   let both := (pairs ++ pairs.map Prod.swap).eraseDups
   both.map fun (s, t) =>
