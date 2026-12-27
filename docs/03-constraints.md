@@ -44,7 +44,13 @@ Employee earned Salary in Year.
   For each Employee and Year, that Employee earned at most one Salary in that Year.
 Employee visited Customer in Year.
   Each Employee, Customer, Year combination occurs at most once in the population of Employee visited Customer in Year.
+Employee reports to Employee in Year.
+  Each Employee, Employee combination occurs at most once in the population of Employee reports to Employee in Year.
 ```
+
+A combination that names fewer roles than the fact type has names each of its nouns as often as the reading does, so
+the roles it means are all the roles of those nouns: `Employee, Employee` above is both Employee roles, and one
+`Employee` alone would not say which.
 
 A uniqueness can span two fact types:
 

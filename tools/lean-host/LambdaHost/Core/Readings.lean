@@ -43,7 +43,7 @@ contribute nothing to the app here:
     after "that": the fact type's role that role is (roleAt), whose noun is B (roleAt_nouns);
     `Each A, B combination occurs at most once in the population of` a binary reading whose nouns are A and B spans
     both, and over a reading of three roles or more spans all roles if its nouns are the reading's with multiplicity,
-    otherwise the roles its nouns name where each identifies one role (combOf);
+    otherwise all the roles of the nouns it names, each named as often as the reading has it (combOf);
     `For each A and B, that A p that B q at most one C`, over a reading of three roles or more, spans every role but
     the one it says with the quantifier (freeOf, butOne), Halpin's n - 1 roles; and
     `For each B and C, at most one A r that B and s that C`, Halpin and Curland's wording for an external uniqueness
@@ -300,14 +300,17 @@ its other role is the j-th, Halpin's n - 1 roles. -/
 def butOne (n j : Nat) : List Nat := (List.range n).filter (· != j)
 
 /-- A combination listing all the reading's nouns with their multiplicities spans every role, in any order.
-No individual occurrence of a repeated noun needs to be assigned to a position. For a proper subset each noun
-must identify a single role, and the roles must be distinct. Return the positions in the fact type's order. -/
+No individual occurrence of a repeated noun needs to be assigned to a position. A proper subset names each of its
+nouns as often as the reading has it, so it spans all the roles of those nouns, and no occurrence of a repeated noun
+needs assigning there either: `Each Mark, Mark combination` of `Mark precedes Mark in Sentence` is its two roles of
+Mark. Return the positions in the fact type's order. -/
 def combOf (ns : List Words) (r : BReading) (o : Option (String × Option (List Nat × List Nat))) :
     Option (String × List Nat) :=
   if 2 ≤ ns.length && ns.isPerm (Join.nounsOf r) then
     o.map fun kp => (kp.1, List.range ns.length)
-  else if ns.all fun n => (Join.nounsOf r).count n == 1 then
-    (ns.mapM fun n => roleAt o ((Join.nounsOf r).idxOf n)).bind fun kjs => o.bind fun kp =>
+  else if ns.all fun n => (Join.nounsOf r).count n == ns.count n then
+    (((List.range (Join.nounsOf r).length).filter fun i => ns.contains (nounAt r i)).mapM fun i =>
+      roleAt o i).bind fun kjs => o.bind fun kp =>
       let ks := (List.range (Join.nounsOf r).length).filter fun j => kjs.any (·.2 == j)
       if 2 ≤ ns.length && ks.length == ns.length then some (kp.1, ks) else none
   else none

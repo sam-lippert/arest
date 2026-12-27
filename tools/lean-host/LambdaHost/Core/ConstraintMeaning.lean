@@ -113,12 +113,12 @@ private def positions (r : BReading) (perm : Option (List Nat × List Nat)) :=
   (perm.map Prod.fst).getD (List.range (Join.nounsOf r).length)
 
 /-- An all-role combination counts repeated nouns with multiplicity.
-A partial list must uniquely select each named role. -/
+A partial list names each of its nouns as often as the reading has it, and selects all the roles of those nouns. -/
 private def combination (r : BReading) (ns : List Words) (ps : List Nat) : Option (List Nat) := do
   let nouns := Join.nounsOf r
   guard (2 ≤ ns.length)
   if !ns.isPerm nouns then
-    guard (ns.all fun n => nouns.count n == 1 && ns.count n == 1)
+    guard (ns.all fun n => nouns.count n == ns.count n)
   let picked := (nouns.zip ps).filterMap fun (n,i) => if ns.contains n then some i else none
   guard (picked.length == ns.length)
   return picked.mergeSort

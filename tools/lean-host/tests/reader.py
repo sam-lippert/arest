@@ -95,6 +95,8 @@ Mark has Place in Sentence / Sentence has Mark at Place.
 Each Sentence, Place combination occurs at most once in the population of Mark has Place in Sentence.
 Each Mark, Sentence combination occurs at most once in the population of Mark has Place in Sentence.
 Each Mark has some Place in some Sentence.
+Mark precedes Mark in Sentence.
+Each Mark, Mark combination occurs at most once in the population of Mark precedes Mark in Sentence.
 Mark is part of Sentence.
 In each population of Mark is part of Sentence, each Mark, Sentence combination occurs at most once.
 Membership objectifies "Mark is part of Sentence".
@@ -496,6 +498,8 @@ class Declared(unittest.TestCase):
     def test_keys(self):
         """A key spans the roles its sentence names, in either form, in an objectified fact type and on a ring."""
         self.assertEqual(self.keys("MarkHasPlaceInSentence"), (["13", "23"], ["1"]))
+        # two roles of one noun, both named: the combination is those two roles
+        self.assertEqual(self.keys("MarkPrecedesMarkInSentence"), (["12"], []))
         self.assertEqual(self.keys("Membership"), (["12"], []))  # an objectified fact type is named by its entity
         for verb, mandatory in [("Replaces", []), ("Amends", ["2"]), ("Extends", ["2"])]:
             keys = ["1"] if verb == "Extends" else ["1", "2"]
