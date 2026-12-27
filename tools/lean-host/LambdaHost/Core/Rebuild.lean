@@ -264,7 +264,7 @@ def Model.links (m : Model) : List (Words × Words) :=
 def mapOf (top : Words → Words) (own : String → String) (g : Grouping) (u : List (String × List Nat))
     (fts : List (String × List Words)) (independents extra : List Words) (links : List (Words × Words)) : Mapping where
   tables := Sql.tablesIn top own g u fts ++ referenceTables extra
-  ddl := Sql.ddlIn top own g u (storedTypes g fts) ++ membershipView top own g fts ++
+  ddl := Sql.sinceDDL :: Sql.ddlIn top own g u (storedTypes g fts) ++ membershipView top own g fts ++
     referenceDDL top own g fts independents extra links
   plans := planRows top own g fts
   group := g

@@ -732,8 +732,11 @@ class Defaults(unittest.TestCase):
 
     def test_compile_carries_what_was_entered(self):
         entered = [[AT, "p1", "north"], [AT, "p2", "north"], [BY, "p2", "blue"], [BEARS, "p2", "X"]]
-        self.write("assert", *entered)
-        self.assertCountEqual([f for f in self.call("facts") if f[0].startswith("Parcel")], entered)
+        self.write("assert", *entered, [BEARS, "p1", "X"], [AT, "p3", "south"])
+        self.write("retract", ["Parcel", "p1"], [BEARS, "X"])
+        self.write("retract", ["Parcel", "p3"])
+        # What was entered and still stands, and nothing that the readings say or a rule gives.
+        self.assertCountEqual(self.call("facts"), entered)
         # The store is changed in place, or built from the start where the last compile left no account of what it said.
         for answer in ("installed", len(entered)):
             self.stop_host()

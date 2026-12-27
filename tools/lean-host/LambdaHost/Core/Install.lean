@@ -455,10 +455,13 @@ def enteredF (p : Plan) : Form := if p.kept.isEmpty then nilF else readF p.kept
 private def among (p : Plan) (facts : Form) : Form := .comp (.filter (bin "member" (.sel 1) (names p.heads))) facts
 
 /-- A database to it with what was entered of the fact types derived anew, the tables changed, and the verdict on the
-facts said and withdrawn. -/
+facts said and withdrawn. What was entered of these is the readings' to say from now on, so it is no longer kept among
+the facts entered since the store was built. -/
 def saidF (say : List Fact → Form) (p : Plan) : Form :=
-  let tables := if p.steps.isEmpty then nilF else
-    bin "sqlite:program" (.sel 1) (.const (.q (p.steps.map fun s => .q [.a "exec", .a s])))
+  let theirs := p.adds ++ p.drops
+  let tables := if p.steps.isEmpty && theirs.isEmpty then nilF else
+    bin "sqlite:program" (.sel 1) (append (.const (.q (p.steps.map fun s => .q [.a "exec", .a s])))
+      (op "app:drop_steps" (.comp Sql.sinceF (.const (popObj theirs)))))
   let verdict := op change (listF [.sel 1, say p.adds, .const (popObj p.drops)])
   .comp (listF [.sel 1, .sel 2, verdict]) (.comp (listF [.sel 1, .sel 2, tables]) (.pair (.prim "id") (enteredF p)))
 
@@ -498,7 +501,7 @@ def definitions (A : App) (say : List Fact → Form) (p : Plan) : List (String �
   let player := fun k i => ((A.fts.lookup k).bind (·[i]?)).getD "object"
   (if p.read.isEmpty then [] else [(readName, fun _ => (Sql.loadF (Sql.keyed p.read)).toV)]) ++
   (if p.heads.isEmpty then [] else [(modelName, fun _ => closeStrataAV (strataA p.rules))]) ++
-  [(change, fun _ => (commitF A "app:weigh").toV),
+  [(change, fun _ => (commitF A "app:weigh" (since := false)).toV),
    ("app:install", fun _ => (installF A.ik player say p).toV)]
 
 /-! ## The statement -/

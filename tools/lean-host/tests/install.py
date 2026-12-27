@@ -155,6 +155,20 @@ Parcel is noticed. *
         self.assertEqual({p: (INSURED in f, "ParcelIsTracked" in f) for p, f in held.items()},
                          {"p1": (True, False), "p2": (False, False), "p8": (False, False), "p9": (True, False)})
 
+    def test_a_fact_that_the_readings_say_too(self):
+        # From the compile on that says it, the fact is the readings', and it goes with its sentence.
+        entered = [AT, "p1", "north"]
+        self.assertIn(entered, self.call("facts"))
+        self.stop_host()
+        self.install(defaults.MODEL + "\nParcel 'p1' is at Depot 'north'.\n")
+        listed = self.call("facts")
+        self.assertNotIn(entered, listed)
+        self.assertIn([AT, "p2", "south"], listed)
+        self.stop_host()
+        self.install(defaults.MODEL)
+        self.assertNotIn(AT, self.facts("p1"))
+        self.assertIn(BEARS, self.facts("p1"))
+
     def test_a_rule_over_what_it_derives(self):
         ring = """
 Depot feeds Depot. +

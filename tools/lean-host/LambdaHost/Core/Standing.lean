@@ -68,7 +68,7 @@ private theorem statement_stands {d : String × Form}
     (hd : d ∈ Sql.roleDefs Sql.oneAt (Sql.roleRows mapping.top mapping.own mapping.group
         (Bootstrap.withKept mapping.group fts)) ++
       Sql.roleDefs Sql.manyAt (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) ++
-      Sql.planDefs (mapping.statements fts)) : Reach.Stands defs reg d.1 d.2 :=
+      Sql.planDefs (mapping.statements fts ++ [Sql.sinceRow])) : Reach.Stands defs reg d.1 d.2 :=
   h (d.1, fun _ => d.2.toV) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
     (List.mem_map_of_mem (f := fun x : String × Form => (x.1, fun (_ : Unit) => x.2.toV)) hd))))
 
@@ -111,14 +111,16 @@ theorem stand_answered (hB : OnBase defs) (hix : ix = Sql.keyed (mapping.stateme
   fewAt := store.fewAt
   wide := store.wide
 
-/-- **The statements a write sends are the mapping's**, found by the names of its facts' types. -/
+/-- **The statements a write sends are the mapping's**, found by the names of its facts' types, and those that keep
+what was entered since the store was built. -/
 theorem stand_steps {T : List (String × Sql.Plan)} (plans : mapping.statements fts = T.map Sql.planO) :
-    Sql.Steps defs reg T := by
-  have row_ : ∀ k p, T.lookup k = some p → Sql.planO (k, p) ∈ mapping.statements fts := by
+    Sql.Steps defs reg (T ++ [(Sql.since, Sql.sincePlan)]) := by
+  have row_ : ∀ k p, (T ++ [(Sql.since, Sql.sincePlan)]).lookup k = some p →
+      Sql.planO (k, p) ∈ mapping.statements fts ++ [Sql.sinceRow] := by
     intro k p hp
-    rw [plans]
+    rw [plans, show [Sql.sinceRow] = [(Sql.since, Sql.sincePlan)].map Sql.planO from rfl, ← List.map_append]
     refine List.mem_map_of_mem ?_
-    have := (Sql.filter_lookup k T).1
+    have := (Sql.filter_lookup k (T ++ [(Sql.since, Sql.sincePlan)])).1
     rw [hp] at this
     exact (List.mem_filter.mp (List.mem_of_mem_head? this)).1
   exact ⟨fun k p hp => statement_stands h (d := (_, _)) (List.mem_append_right _

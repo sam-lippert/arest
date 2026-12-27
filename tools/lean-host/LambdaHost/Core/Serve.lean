@@ -604,19 +604,18 @@ private def standF (A : App) : Form :=
   col 1 (pick (bin "theta:has_key" (.comp (.sel 2) (.sel 1)) (.sel 2))
     (bin "distr" (rows A.cur (.sel 1)) (keyed (each (.pair (.prim "id") (.prim "id")) (.sel 2)))))
 
-/-- The passages among facts and the Status of each instance that has passed a Transition. A move states them, so they
-are entered facts, though no caller can enter one. -/
+/-- The Status, among facts, of each instance that has passed a Transition by them. A move states it, as it states the
+passage, so both are entered facts, though no caller can enter one. -/
 def standingF (A : App) : Form :=
-  if A.ms.isEmpty then nilF else
-    appendF (typeF A.passed) (.comp (standF A) (.pair (.prim "id") (col 2 (typeF A.passed))))
+  if A.ms.isEmpty then nilF else .comp (standF A) (.pair (.prim "id") (col 2 (typeF A.passed)))
 
-/-- ⟨facts, those of them that were entered⟩ to the second with the Status of each instance a trigger among them
+/-- ⟨database, facts⟩ to the facts with the Status in which each instance stands that a passage or a trigger among them
 names. An instance that stands where it started is told apart by it from one whose trigger has yet to arrive. -/
 def namedF (A : App) : Form :=
   if A.ms.isEmpty then .sel 2 else
-  let names := catF ((A.ms.flatMap fun m => m.steps.map fun s => (s.k, s.pos)).eraseDups.map fun (k, i) =>
-    col (i + 1) (rows k (.sel 2)))
-  uniq (appendF (.sel 2) (.comp (standF A) (.pair (.sel 1) names)))
+  let places := (A.passed, 1) :: (A.ms.flatMap fun m => m.steps.map fun s => (s.k, s.pos)).eraseDups
+  let names := uniq (catF (places.map fun (k, i) => col (i + 1) (rows k (.sel 2))))
+  appendF (.sel 2) (op "app:roleSets" (listF [.sel 1, .const (.q [.q [.a A.cur, .n 1]]), names]))
 
 end Motion
 
@@ -641,13 +640,19 @@ an independent type's instance needs no role. The table leaves those types out, 
 (filed_without). -/
 def inferredF (A : App) : Form := filedF A.kept A.independent
 
-/-- The facts a store holds (heldFactsF) to the ones entered: each with a place, less the filings its roles imply, with
-what the moves state (Motion.standingF), and of a derived fact type what is kept as entered of it. An independent object's identifier survives withdrawal of an optional role. A withdrawal of the
-reference itself still goes through changeF. -/
+/-- Facts to those of them that were entered, with the memberships stated: each other fact with a place, the
+Transitions passed, and of a derived fact type what is kept as entered of it. -/
+def enteredOfF (A : App) (stated : Form) : Form :=
+  let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
+  let own := catF [.filter (.comp (.prim "not") (.cond isRef (.const T) (unfitTF A.P))), stated, typeF A.passed]
+  if A.enters.isEmpty then own else appendF (.comp (othersF A.enters) own) (standF A.enters)
+
+/-- The facts a store holds (heldFactsF) to the ones entered (enteredOfF): the memberships are those that no role
+implies, and with the Transitions passed goes the Status they led to (Motion.standingF). An independent object's
+identifier survives withdrawal of an optional role. A withdrawal of the reference itself still goes through changeF. -/
 def enteredF (A : App) : Form :=
   let stated := Form.comp (Membership.renamedF A.kept A.ik) (minusF (typeF A.kept) (inferredF A))
-  let own := catF [.filter (.comp (.prim "not") (unfitTF A.P)), stated, Motion.standingF A]
-  if A.enters.isEmpty then own else appendF (.comp (othersF A.enters) own) (standF A.enters)
+  appendF (enteredOfF A stated) (Motion.standingF A)
 
 /-! ### Signed writes
 
@@ -1119,10 +1124,11 @@ def changeF (A : App) : Form :=
 
 /-- ⟨database, additions, withdrawals⟩ to the change made: it is supposed
 (app:suppose), and where nothing refuses it its delta is one database
-program, of the rows the store keeps. No program is run for a refused change. The answer to one made is ⟨"committed",
-the facts put, the facts dropped, what the store answered⟩, and ⟨"warnings", the violations of deontic constraints
-that the change adds⟩ after them where it adds any. -/
-def commitF (A : App) (suppose : String := "app:suppose") : Form :=
+program, of the rows the store keeps. The program keeps what was entered of them in a table of its own as well
+(Sql.since), but where the change is a compile's (since). No program is run for a refused change. The answer to one made
+is ⟨"committed", the facts put, the facts dropped, what the store answered⟩, and ⟨"warnings", the violations of deontic
+constraints that the change adds⟩ after them where it adds any. -/
+def commitF (A : App) (suppose : String := "app:suppose") (since : Bool := true) : Form :=
   -- Clear the optional columns before removing the reference. A
   -- compound scheme can declare its columns after instance-of.
   let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
@@ -1132,9 +1138,12 @@ def commitF (A : App) (suppose : String := "app:suppose") : Form :=
   let puts := Form.comp (.sel 2) (.sel 2)
   let gone := Form.comp (.sel 3) (.sel 2)
   let rows := fun i => Form.comp (.sel i) (.comp (.sel 4) (.sel 2))
+  let kept := fun (stated : Form) => if since then appendF (.prim "id") (.comp Sql.sinceF (enteredOfF A stated)) else .prim "id"
+  let putting := Form.comp (.prim "app:put_steps") (kept (minusF (typeF A.ik) (filedF A.ik A.independent)))
+  let dropping := Form.comp drops (kept (typeF A.ik))
   let warned := Form.comp (.sel 6) (.sel 2)
   let made := listF [.const (.a "committed"), puts, gone, .comp (.prim "sqlite:program") (.pair (.sel 1)
-    (.comp (.prim "concat") (.pair (.comp drops (rows 2)) (.comp (.prim "app:put_steps") (rows 1)))))]
+    (.comp (.prim "concat") (.pair (.comp dropping (rows 2)) (.comp putting (rows 1)))))]
   .comp (.cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 2)) (.const (.a "committed"))))
       (.cond (.comp (.prim "null") warned) made (.comp (.prim "concat")
         (listF [made, listF [listF [.const (.a "warnings"), warned]]])))
@@ -1491,18 +1500,17 @@ def placeF (A : App) : Option Form :=
       (listF (.sel 1 :: (List.range n).map fun i => if ps.contains i then .const (.a "⟦sealed⟧") else .sel (i + 2)))
       rest) (.prim "id"))
 
-/-- facts: the facts written to the store since it was built, its entered facts (enteredF) less those its readings say
-(app:told), each a fact type and one value for each of its roles; what a compile carries from a store into the store it builds (carryF). With them go the passages of the
-instances they moved and the Status of each instance a trigger among them names, which say that it has arrived. All
-others can be asserted. A fact with a sealed
-value is one the readings say where they say one in its place (placeF), so a secret the .env changes, or a key the host
-changes, is not carried. So no value is needed there, and app:told leaves each closed: the .env may have changed since
-it was read. -/
+/-- facts: the facts entered since the store was built, as each change kept them (Sql.since), each a fact type and one
+value for each of its roles; what a compile carries from a store into the store it builds (carryF). With them go the
+passages of the instances they moved and the Status of each instance a passage or a trigger among them names, which say
+that it has arrived. All others can be asserted. A fact with a sealed value is one the readings say where they say one
+in its place (placeF), so a secret that the .env has too is not carried: app:sealed holds those they say, each value
+closed. -/
 def factsVerbF (A : App) : Form :=
-  let told := Form.comp (storedF A) (.comp (saidF A) (.prim "app:told"))
-  let written : Form := .comp (match placeF A with | some p => diffByF p | none => diffF)
-    (.pair (.comp (enteredF A) (.sel 1)) (.sel 2))
-  .comp (Motion.namedF A) (.comp (.pair (.sel 1) written) (.pair (.comp (heldFactsF A) dbF) told))
+  let entered := match placeF A with
+    | some p => Form.comp (diffByF p) (.pair Sql.sinceFactsF (.prim "app:sealed"))
+    | none => Sql.sinceFactsF
+  .comp (Motion.namedF A) (.comp (.pair (.prim "id") entered) dbF)
 
 /-- cells: each fact type the store holds with the link to its rows, ⟨verb, arguments⟩. The store is its collections, and
 a collection's rows are asked for by its name (AREST, Corollary 3). -/

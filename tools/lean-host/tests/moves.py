@@ -350,6 +350,7 @@ class Moves(unittest.TestCase):
         self.stands("o1", "placed", "place")
         self.write("retract", order, [PLACED, "T"])
         self.stands("o1", "draft")
+        self.assertEqual(self.call("facts"), [[NOTE, "o1", "second"]])
         self.write("assert", [PLACED, "o1"], [REVIEWED, "o1"])
         # The trigger of an earlier step can go, and the order stays where it is.
         self.write("retract", order, [PLACED, "T"])

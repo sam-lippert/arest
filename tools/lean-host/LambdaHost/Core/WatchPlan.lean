@@ -125,8 +125,9 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Form :=
     (.comp (.alpha bind) (.comp (.prim "distl") (.pair (.prim "id") probes)))
 
 /-- app:watchWrites uses the same statement identities that the census
-indexes for app:put_steps and app:drop_steps. No statement is parsed. -/
-def writes (m : Bootstrap.Mapping) (_fts : NavPolicy.Types) : Form := .const (.q m.plans)
+indexes for app:put_steps and app:drop_steps. No statement is parsed. What a change keeps of the facts entered since is
+said by a name of its own, which no projection reads. -/
+def writes (m : Bootstrap.Mapping) (_fts : NavPolicy.Types) : Form := .const (.q (m.plans ++ [Sql.sinceRow]))
 
 theorem stable_key (k : String) (group : Option Nat) (i : Nat) (table id : String) (xs : List String)
     (h : xs[i-1]? = some id) : accepts [table,id] (k,xs) (player k group i) := by
@@ -168,7 +169,7 @@ structure Correct : Prop where
     evF (select (index m fts A)) (.q (.a table :: xs)) =
       some (.q (((Resource.routes (m.pages fts)).filter fun r =>
         r.table == table && r.fixed.length == xs.length).map (routeRow A (shared m fts A))))
-  statements : ∀ m fts x, evF (writes m fts) x = some (.q m.plans)
+  statements : ∀ m fts x, evF (writes m fts) x = some (.q (m.plans ++ [Sql.sinceRow]))
 
 theorem correct : Correct where
   roles := stable_key

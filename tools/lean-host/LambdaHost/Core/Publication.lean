@@ -185,7 +185,8 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
           (Core.Serve.toolsF ((served.map (·.1)).filter Core.Serve.checkedVerbs.contains)).toV)] ++
   (Sql.roleDefs Sql.oneAt (Sql.roleRows mapping.top mapping.own mapping.group asked) ++
     Sql.roleDefs Sql.manyAt (roleSetRows mapping asked) ++
-    Sql.planDefs (mapping.statements fts)).map (fun (x : String × Form) => (x.1, fun (_ : Unit) => x.2.toV)) ++
+    Sql.planDefs (mapping.statements fts ++ [Sql.sinceRow])).map
+      (fun (x : String × Form) => (x.1, fun (_ : Unit) => x.2.toV)) ++
   (Change.sourceOf A).definitions ++ Change.kindsOf A
 
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)

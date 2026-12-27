@@ -243,10 +243,13 @@ def planDefs (rows : List Obj) : List (String × Form) := rows.flatMap fun
     [("read " ++ k, .const (.a read)), ("put " ++ k, .const (.a put)), ("drop " ++ k, .const (.a drop))]
   | _ => []
 
-/-- Values as one text, a list in JSON, which a statement binds as one parameter. -/
-def listTextF (xs : Form) : Form :=
+/-- Texts in JSON as the text of their list. -/
+def arrayTextF (xs : Form) : Form :=
   let join := fun sep ys => Form.comp (.prim "implode") (.pair (.const (.a sep)) ys)
-  join "" (listF [.const (.a "["), join "," (.comp (.alpha (.prim "quote_str")) xs), .const (.a "]")])
+  join "" (listF [.const (.a "["), join "," xs, .const (.a "]")])
+
+/-- Values as one text, a list in JSON, which a statement binds as one parameter. -/
+def listTextF (xs : Form) : Form := arrayTextF (.comp (.alpha (.prim "quote_str")) xs)
 
 /-- A fact type's name to its plan row, by the plan table keyed (theta:keyed): the first row of that name. -/
 def planF (ix : Obj) : Form := .comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.prim "id") (.const ix)))
@@ -272,6 +275,38 @@ def typeFactsF : Form := .comp (.alpha (.sel 2)) (.prim "theta:at_key")
 /-- Facts to the steps putting each, and to those dropping each. -/
 def putStepsF : Form := .alpha (stepF "put ")
 def dropStepsF : Form := .alpha (stepF "drop ")
+
+/-! ### What was entered since the store was built
+
+The facts entered since a store was built are kept in a table beside the map's, each as its text in JSON. A change
+writes them there in the program that makes it (Serve.commitF), and the next compile reads them there and carries them
+(Serve.factsVerbF). So what it carries costs what was entered, whatever else the store holds. -/
+
+/-- The table's name, which has a dot, as no fact type's and no object type's has. -/
+def since : String := "entered.since"
+
+def sinceDDL : String := s!"CREATE TABLE IF NOT EXISTS {quote since} (fact TEXT NOT NULL PRIMARY KEY) WITHOUT ROWID"
+
+/-- Its statements. It is read as rows of a fact and one of its values, in role order, and several facts are put in or
+dropped at once, as a list in JSON. -/
+def sincePlan : Plan where
+  read := s!"SELECT f.fact, v.value FROM {quote since} f, json_each(f.fact) v ORDER BY f.fact, v.key"
+  put := s!"INSERT OR IGNORE INTO {quote since} SELECT value FROM json_each(?1)"
+  drop := s!"DELETE FROM {quote since} WHERE fact IN (SELECT value FROM json_each(?1))"
+
+def sinceRow : Obj := .q [.a since, .a sincePlan.read, .a sincePlan.put, .a sincePlan.drop]
+
+/-- Facts to what says them all to that table's statements, a fact of it as the other steps are made from, or to none. -/
+def sinceF : Form :=
+  .cond (.prim "null") (.const (.q []))
+    (listF [.pair (.const (.a since)) (arrayTextF (.alpha (listTextF (.prim "id"))))])
+
+/-- A database to the facts that table holds. -/
+def sinceFactsF : Form :=
+  let rows := Form.comp (.prim "sqlite:query") (listF [.prim "id", .const (.a sincePlan.read), .const (.q [])])
+  .comp (.alpha (.comp (.alpha (.sel 2)) (.prim "theta:at_key")))
+    (.comp (.comp (.prim "distr") (.pair (.comp (.prim "dedup") (.alpha (.sel 1)))
+      (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.prim "id"))))) rows)
 
 /-- The roles a fact type's own table is keyed by: its first uniqueness's, or all of them. -/
 def keyOf (objs : List Verbalization.Obj) (k : String) (n : Nat) : List Nat :=

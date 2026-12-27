@@ -3108,8 +3108,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         ("app:plain", fun _ => (constant (saidRead.filter fun f => !sealing f)).toV),
         ("app:said", fun _ => (Core.Form.comp (Core.Serve.saidF A)
           (sayBy envAt (fun _ => .prim "app:plain") saidRead)).toV),
-        ("app:told", fun _ => (Core.Form.comp (.prim "id")
-          (sayBy (fun o n => .const (.a s!"⟦env:{o}:{n}⟧")) (fun _ => .prim "app:plain") saidRead)).toV),
+        ("app:sealed", fun _ => (sayBy (fun o n => .const (.a s!"⟦env:{o}:{n}⟧")) constant sealedFs).toV),
         ("app:carry", fun _ => (Core.Serve.carryF A).toV),
         ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
         ("app:skills", fun _ => (Core.Form.const (Core.Serve.skillsOf saidRead)).toV),
