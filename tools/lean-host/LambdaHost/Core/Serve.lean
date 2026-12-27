@@ -1950,6 +1950,10 @@ def routeDefs : List (String × Form) :=
       w "and none of its facts are carried"]),
     -- how many facts were carried, and the write's answer
     ("route:carried", listF [listF [w "facts carried", .sel 1], .sel 2]),
+    -- ⟨database, the identity provider's address, what it answered⟩ while it vouches for no User by the server's login:
+    -- what the readings say of Function 'login', with the two
+    ("route:anonymous", listF [.comp (.sel 2) (.comp (.sel 1) (.comp (toolsF ["login"]) (.sel 1))),
+      listF [w "asked", .sel 2], listF [w "answered", .sel 3]]),
     ("route:none", .prim "null"),
     ("route:broken", listF [w "the readings' facts break their own constraints, so what was served is kept as it was",
       .sel 1]),

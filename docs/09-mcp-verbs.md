@@ -21,7 +21,7 @@ The answers below come from the example app in [tools/lean-host/examples/desk](.
 
 On Unix, separate the classpath with colons. Every verb then takes `app`, the name of the app to ask, beside its own `args`. To serve a single compiled app without the router, run `Host <store directory>` in its place, or one of the hosts in JavaScript, C# or Rust. A verb then takes only `args`.
 
-The caller is the login of the host, or the one `AREST_LOGIN` names. A call cannot name another.
+The caller is the login of the host, or the one `AREST_LOGIN` names. A call cannot name another. With a credential in `AREST_LOGIN`, the caller is the User that the identity provider at `AREST_LOGIN_URL` names for it. While it names none, each call is asked as an anonymous caller, and beside its answer stands a second text: what the readings say of `Function 'login'`, the address asked and what it answered.
 
 The router adds four tools of its own:
 

@@ -56,7 +56,8 @@ built in `tools/lean-host`), each by default where it stands beside these
 classes; AREST_LOGIN names the caller of every MCP call, whatever a call names
 (a credential where AREST_LOGIN_URL names the identity provider's endpoint that
 answers whose it is: the caller is then that user, asked again every ten
-minutes); AREST_APP_HEAP is each app's heap (4g); AREST_PYTHON names the Python
+minutes; while it names none, each call is anonymous and its answer has a second
+text that says so); AREST_APP_HEAP is each app's heap (4g); AREST_PYTHON names the Python
 that reads a mailbox (Fetcher 'mbox', `mbox_read.py`), by default the `python` of
 the path. The driver must be sqlite-jdbc
 3.46 or later: 3.45's parser stack overflows on the deepest views the map writes

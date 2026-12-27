@@ -475,6 +475,9 @@ class Depot(BaseHTTPRequestHandler):
             return self.answer(200, {} if len(self.server.calls) == 0 else {"trace": "T-9"})
         if url.path == "/bays/b1":
             return self.answer(200, {"id": "b1", "available": True})
+        if url.path == "/me":
+            person = getattr(self.server, "person", None)
+            return self.answer(200, {"user": {"id": person}}) if person else self.answer(503, {})
         if url.path != "/lockers":
             return self.answer(404, {})
         query = parse_qs(url.query)
@@ -2619,11 +2622,14 @@ class PackageKey(unittest.TestCase):
         env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
                    AREST_CENSUS=str(CENSUS.with_suffix(".exe") if os.name == "nt" else CENSUS),
                    AREST_REGISTRY="registry", AREST_REGISTRY_STORE="apps", AREST_LOGIN="miller")
-        self.host = subprocess.Popen([*JAVA, "Router"], cwd=self.root, env=env, stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
-        self.timeout = threading.Timer(300, self.host.kill)
-        self.timeout.start()
         self.addCleanup(self.stop_host)
+
+        def serve(*program):
+            self.host = subprocess.Popen([*JAVA, *program], cwd=self.root, env=env, stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+            self.timeout = threading.Timer(300, self.host.kill)
+            self.timeout.start()
+        serve("Router")
 
         def ask(tool, **arguments):
             result = self.rpc("tools/call", {"name": tool, "arguments": {"app": "mill", **arguments}})
@@ -2635,6 +2641,25 @@ class PackageKey(unittest.TestCase):
         self.assertEqual([call[:2] for call in server.calls], [("POST", "/weigh")])
         self.assertEqual(server.credentials, [token])
         self.assertNotIn(token, "".join(said))
+        self.stop_host()
+        # A login may be a credential that a provider vouches for. While it names no one, each answer of a verb has a
+        # second text that says so in the words of the readings, and none once the provider names a user.
+        address = f"http://127.0.0.1:{server.server_port}/me"
+        env.update(AREST_LOGIN="users API-Key k-7", AREST_LOGIN_URL=address)
+        for program in ("Router",), ("Host", self.root / "store"):
+            with self.subTest(program[0]):
+                server.person = None
+                serve(*program)
+                asked = {"name": "query", "arguments": {"app": "mill", "args": ["SackIsFilled"]}}
+                rows, why = self.rpc("tools/call", asked)["content"]
+                self.assertEqual(json.loads(rows["text"]), [["s1"]])
+                says, *where = json.loads(why["text"])
+                self.assertIn("anonymous caller", says)
+                self.assertEqual(where, [["asked", address], ["answered", "503"]])
+                server.person = "u-7"
+                self.assertEqual(len(self.rpc("tools/call", asked)["content"]), 1)
+                self.assertEqual(server.credentials[-1], "users API-Key k-7")
+                self.stop_host()
 
 
 if __name__ == "__main__":

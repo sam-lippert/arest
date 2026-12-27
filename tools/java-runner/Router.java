@@ -54,14 +54,15 @@ public class Router {
     // call is then anonymous, and the router says so without the credential. The provider is asked over https only,
     // or over http to this machine, so the credential is never sent in the clear. A login that is a name (no scheme
     // before it, no space in it) is not sent at all: it is the caller as it stands, whatever AREST_LOGIN_URL names.
-    static String loginOf(String raw, String url) {
+    // Answers <the login, what the provider answered where it vouches for no one>.
+    static String[] loginOf(String raw, String url) {
         // a credential has its scheme before it ("<scheme> <key>"); a login with no space in it is a name, and is itself
-        if (raw.isEmpty() || url.isEmpty() || raw.trim().indexOf(' ') < 0) return raw;
+        if (raw.isEmpty() || url.isEmpty() || raw.trim().indexOf(' ') < 0) return new String[] { raw, "" };
         int code = 0;
-        String lower = url.toLowerCase();
+        String lower = url.toLowerCase(), said = "";
         if (!lower.startsWith("https://") && !lower.startsWith("http://127.0.0.1") && !lower.startsWith("http://localhost")) {
             System.err.println("router: AREST_LOGIN_URL is not https, so AREST_LOGIN is not sent to it; calls are anonymous");
-            return "";
+            return new String[] { "", "not https" };
         }
         try {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
@@ -78,24 +79,41 @@ public class Router {
                 Object u = j instanceof Map ? ((Map<?, ?>) j).get("user") : null;
                 Object id = u instanceof Map ? ((Map<?, ?>) u).get("id") : null;
                 if ((id == null || String.valueOf(id).isEmpty()) && j instanceof Map) id = ((Map<?, ?>) j).get("id");
-                if (id != null && !String.valueOf(id).isEmpty()) return String.valueOf(id);
+                if (id != null && !String.valueOf(id).isEmpty()) return new String[] { String.valueOf(id), "" };
             }
-        } catch (Exception e) { }
-        System.err.println("router: " + url + " did not vouch for AREST_LOGIN (" + code + "); calls are anonymous");
-        return "";
+        } catch (Exception e) { said = e.getClass().getSimpleName(); } // its message may quote the credential
+        if (code > 0) said = String.valueOf(code);
+        System.err.println("router: " + url + " did not vouch for AREST_LOGIN (" + said + "); calls are anonymous");
+        return new String[] { "", said };
     }
 
     // THE LOGIN IS ASKED AGAIN. A credential's user is taken for ten minutes, then asked of the provider again, so a key
     // revoked there stops acting within that time; a provider that did not answer is asked again at the next call
     // instead of leaving the caller anonymous for the life of the process. A plain login is itself.
     static String loginRaw = "", loginUrl = "", loginId = "";
+    static volatile String loginSaid = "";
     static long loginAt;
     static synchronized String login() {
         if (loginUrl.isEmpty()) return loginRaw;
         if (!loginId.isEmpty() && System.currentTimeMillis() - loginAt < 600000L) return loginId;
-        loginId = loginOf(loginRaw, loginUrl);
+        String[] named = loginOf(loginRaw, loginUrl);
         loginAt = System.currentTimeMillis();
-        return loginId;
+        loginSaid = named[1];
+        return loginId = named[0];
+    }
+
+    // THE CALLER IS TOLD. While no one vouches for the login, each answer of a verb has a second text beside it: what the
+    // facts of `db` say of the login, with the provider's address and what it answered (route:anonymous). Its words are
+    // the readings'; DEFs compiled before they had them add nothing.
+    static Object[] told(Object[] answer, String db) {
+        String said = loginSaid;
+        if (said.isEmpty()) return answer;
+        String why;
+        try { why = say("route:anonymous", db, loginUrl, said); }
+        catch (RuntimeException e) { return answer; }
+        Object[] out = java.util.Arrays.copyOf(answer, answer.length + 1);
+        out[answer.length] = Host.obj("type", "text", "text", why);
+        return out;
     }
 
     // A FACT ONLY A PERSON MAY ADD IS ASKED OF THE PERSON (request_fact). The router asks the person at its client by
@@ -116,7 +134,7 @@ public class Router {
         // asked of the provider outside the router's own lock, so no other message waits on it
         synchronized (APPROVER) {
             if (!approverId.isEmpty() && System.currentTimeMillis() - approverAt < 600000L) return approverId;
-            String id = loginOf(raw, loginUrl);
+            String id = loginOf(raw, loginUrl)[0];
             approverAt = System.currentTimeMillis();
             approverId = id;
             return id;
@@ -366,7 +384,11 @@ public class Router {
             int size = 0;
             if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) size += String.valueOf(((Map<?, ?>) c).get("text")).length();
             if (size > MAX_ANSWER) return text(id, say("route:too_large", name, app, String.valueOf(size), String.valueOf(MAX_ANSWER)), true);
-            return Host.reply(id, result);
+            if (loginSaid.isEmpty() || !(result.get("content") instanceof Object[])) return Host.reply(id, result);
+            synchronized (CORE) {
+                try { return Host.reply(id, Host.obj("content", told((Object[]) result.get("content"), registryDb), "isError", result.get("isError"))); }
+                finally { Registrations.unwatch(registryDb); }
+            }
         }
         if (id == null) return null;
         return Host.fail(id, say("route:unknown_method", method));

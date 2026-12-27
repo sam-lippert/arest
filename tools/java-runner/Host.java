@@ -152,7 +152,7 @@ public class Host {
             Map<?, ?> a = p.get("arguments") instanceof Map ? (Map<?, ?>) p.get("arguments") : new LinkedHashMap<String, Object>();
             String caller = fromRouter && a.get("caller") != null ? String.valueOf(a.get("caller")) : Router.login();
             Object[] out = call(String.valueOf(p.get("name")), a, caller);
-            return reply(id, obj("content", new Object[] { obj("type", "text", "text", out[0]) }, "isError", out[1]));
+            return reply(id, obj("content", Router.told(new Object[] { obj("type", "text", "text", out[0]) }, db), "isError", out[1]));
         }
         if (id == null) return null;
         return fail(id, Router.say("route:unknown_method", method));

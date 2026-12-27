@@ -94,5 +94,9 @@ CIDR Block '::1/128' has Block Kind 'ipv6-loopback'.
 CIDR Block 'fe80::/10' has Block Kind 'ipv6-link-local'.
 CIDR Block 'fc00::/7' has Block Kind 'ipv6-unique-local'.
 
+<!-- Who a call is asked as. A server that no provider names a User for says this beside each answer, with the address it
+     asked and what that answered, since a caller who sees nothing would otherwise not know why. -->
+Function 'login' has Description 'Names the User that a call is asked as. Where the identity provider (AREST_LOGIN_URL) names none for the login the server was started with (AREST_LOGIN), the call is asked as an anonymous caller, who sees only what permits anonymous access. The provider is asked again at the next call.'.
+
 <!-- In the organizations vocabulary: Domain 'security' has Access 'public'. -->
 Domain 'security' has Description 'Who may see and do what, and the address blocks a federation should not reach.'.
