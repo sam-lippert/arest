@@ -47,16 +47,27 @@ def urlPath (v : String) : String :=
   s!"(CASE WHEN instr({v}, '://') > 0 THEN (CASE WHEN instr({h}, '/') > 0 THEN substr({h}, instr({h}, '/')) " ++
   s!"ELSE '/' END) ELSE {v} END)"
 
+/-- A time as the store writes one, in UTC to the second: of a whole number of seconds since 1970, and of a date and time
+that is in UTC already, parted by a T or a space, with a fraction of a second or none. Anything else is a hole, as a time
+at another offset and a day the calendar does not have. -/
+def isoTime (v : String) : String :=
+  let form := "'%Y-%m-%dT%H:%M:%SZ'"
+  let time := s!"substr({v}, 1, 19)"
+  let kept := s!"(replace({time}, ' ', 'T') || 'Z')"
+  let rest := s!"substr({v}, 20)"
+  let zone := s!"(CASE WHEN {rest} GLOB '.[0-9]*' THEN ltrim(substr({rest}, 2), '0123456789') ELSE {rest} END)"
+  s!"(CASE WHEN {v} GLOB '[0-9]*' AND NOT {v} GLOB '*[^0-9]*' THEN strftime({form}, CAST({v} AS INTEGER), 'unixepoch') " ++
+  s!"WHEN {zone} IN ('Z', '+00', '+0000', '+00:00') AND strftime({form}, {time}) = {kept} THEN {kept} END)"
+
 /-- The filter f over the value v read at path p of d, or none where f is no filter a read knows: lower and upper;
-iso, a whole number of seconds since 1970 as the UTC time it is, anything else a hole; present, T where the path
+iso, a time as the store writes one (isoTime); present, T where the path
 reaches a value and F where it reaches null or nothing; null, T where it reaches null; msgid and addr, what a mail
 service writes between angle brackets, addr in lower case; path, a URL's path; date and time, an ISO time's day and
 its hours and minutes. -/
 def filt (d p v : String) : String → Option String
   | "lower" => some s!"lower({v})"
   | "upper" => some s!"upper({v})"
-  | "iso" => some (s!"(CASE WHEN {v} GLOB '[0-9]*' AND NOT {v} GLOB '*[^0-9]*' THEN " ++
-      s!"strftime('%Y-%m-%dT%H:%M:%SZ', CAST({v} AS INTEGER), 'unixepoch') END)")
+  | "iso" => some (isoTime v)
   | "present" => some s!"(CASE WHEN coalesce(json_type({d}, {lit p}), 'null') = 'null' THEN 'F' ELSE 'T' END)"
   | "null" => some s!"(CASE WHEN json_type({d}, {lit p}) = 'null' THEN 'T' ELSE 'F' END)"
   | "msgid" => some (msgid v)

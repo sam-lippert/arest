@@ -193,6 +193,8 @@ Locker has Locker Tier.
 Locker has Locker Label.
   Each Locker has at most one Locker Label.
 Locker is active.
+Locker opened at Timestamp.
+  Each Locker opened at at most one Timestamp.
 Federation 'depot' speaks REST Dialect 'payload'.
 Object Type 'Locker' is backed by Federation 'depot'.
 Object Type 'Locker' has URI '/lockers'.
@@ -201,6 +203,7 @@ Fact Type 'Locker has Locker Tier' is federated at JSON Path 'tier|lower'.
 Fact Type 'Locker has Locker Tier' is written through Filter 'upper'.
 Fact Type 'Locker has Locker Label' is federated at JSON Path 'label|lower'.
 Fact Type 'Locker is active' is federated at JSON Path 'active'.
+Fact Type 'Locker opened at Timestamp' is federated at JSON Path 'opened|iso'.
 
 Bay is an entity type.
 Bay is available.
@@ -448,7 +451,7 @@ class Depot(BaseHTTPRequestHandler):
             return self.answer(404, {})
         query = parse_qs(url.query)
         if query.get("page") == ["2"]:
-            doc = {"id": "s2", "tier": "LOW", "label": "Door B", "active": False}
+            doc = {"id": "s2", "tier": "LOW", "label": "Door B", "active": False, "opened": 1798279200}
             more = False
         else:
             doc = self.server.first
@@ -2393,6 +2396,7 @@ class Effects(unittest.TestCase):
 
     def test_payload_read(self):
         self.mode("live")
+        self.server.first["opened"] = "2026-12-26 18:00:00.674981+00"
         result = self.call("sync", "Locker")
         self.assertEqual(len(self.server.calls), 2, result)
         self.assertEqual(self.server.calls[0], ("GET", "/lockers", ""))
@@ -2403,12 +2407,16 @@ class Effects(unittest.TestCase):
         self.assertEqual(first["LockerIsActive"], [["s1"]])
         self.assertEqual(second["LockerHasLockerTier"], [["s2", "low"]])
         self.assertNotIn("LockerIsActive", second)
-        self.server.first.update(tier="MIDDLE", active=False)
+        self.assertEqual(first["LockerOpenedAtTimestamp"], [["s1", "2026-12-26T18:00:00Z"]])
+        self.assertEqual(second["LockerOpenedAtTimestamp"], [["s2", "2026-12-26T10:00:00Z"]])
+        # A time at another offset is no time that the store can keep as it is.
+        self.server.first.update(tier="MIDDLE", active=False, opened="2026-12-26T18:00:00-06:00")
         refreshed = self.call("sync", ["Locker", {"id": "s1"}])
         self.assertEqual([c[0] for c in self.server.calls], ["GET"] * 3, refreshed)
         first = self.facts("s1")
         self.assertEqual(first["LockerHasLockerTier"], [["s1", "middle"]])
         self.assertNotIn("LockerIsActive", first)
+        self.assertNotIn("LockerOpenedAtTimestamp", first)
         self.assertEqual(self.facts("s2")["LockerHasLockerTier"], [["s2", "low"]])
 
     def test_payload_write(self):

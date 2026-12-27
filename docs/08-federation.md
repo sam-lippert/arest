@@ -75,7 +75,7 @@ Fact Type 'Client is active' is federated at JSON Path 'active'.
 
 The dialect says how the service names a document. With `payload`, the REST interface of Payload CMS, changing a federated fact here also updates the document there. With `path`, a document is at `/clients/<id>` and is only read, one at a time.
 
-A filter after the bar changes a value as it is read, such as `lower`, `upper`, `iso` or `date`. A field that is read through a filter is written only if the readings name the filter that undoes it: `Fact Type 'Client has Plan Name' is written through Filter 'upper'.`
+A filter after the bar changes a value as it is read, such as `lower`, `upper`, `iso` or `date`. `iso` reads a time, in seconds since 1970 or written in UTC, and gives no value for a time at another offset. A field that is read through a filter is written only if the readings name the filter that undoes it: `Fact Type 'Client has Plan Name' is written through Filter 'upper'.`
 
 ## A list that is read
 
