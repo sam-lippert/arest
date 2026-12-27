@@ -90,6 +90,10 @@ Clerk stamps Batch.
 Clerk opens Sealed Batch.
   Each Clerk, Sealed Batch combination occurs at most once in the population of Clerk opens Sealed Batch.
 Desk(.Name) is an entity type.
+Room is a value type.
+Desk is in Room.
+  Each Desk is in at most one Room.
+Room is locked.
 Crew(.Name) is an entity type.
 Night Crew is a subtype of Crew.
 Rescue Crew is a subtype of Night Crew.
@@ -277,11 +281,49 @@ class Moves(unittest.TestCase):
         answer = dict(self.call("submit", *save["submit"][1:], given))
         self.assertEqual((answer["outcome"], answer["path"]), ("committed", ["Batch", "b5"]))
         self.assertEqual(page("Batch", "b5")[1], [whole, heavy])
+        # An instance that only the facts of other tables name is one of its type: listed, and opened.
+        self.assertEqual(page("Desk")[0], [])
+        self.write("assert", ["TicketWaitsAtDesk", "t1", "side"], ["ClerkOpensSealedBatch", "ann", "b6"])
+        self.assertEqual(page("Desk")[0], [["side", ["Desk", "side"]]])
+        self.assertIn(["Desk · side", ["Desk", "side"]], page("Ticket", "t1")[1])
+        self.assertEqual(page("Desk", "side"), ([["TicketWaitsAtDesk.2", ["TicketWaitsAtDesk.2", "side"]]], [["Desk", ["Desk"]]]))
+        for name in "Batch", "SealedBatch":
+            self.assertIn(["b6", ["Batch", "b6"]], page(name)[0])
+        self.assertIn(["ClerkOpensSealedBatch.2", ["ClerkOpensSealedBatch.2", "b6"]], page("Batch", "b6")[0])
+        # A value is one of its type by the roles it plays.
+        self.write("assert", ["DeskIsInRoom", "side", "12"], ["RoomIsLocked", "9"])
+        self.assertEqual(page("Room")[0], [["9", ["Room", "9"]], ["12", ["Room", "12"]]])
+        self.assertEqual(page("Room", "12")[0], [["DeskIsInRoom.2", ["DeskIsInRoom.2", "12"]]])
+        # Once nothing names it, it is none.
+        self.write("retract", ["Desk", "side"], ["DeskIsInRoom", "12"])
+        self.write("retract", ["Ticket", "t1"], ["TicketWaitsAtDesk", "side"])
+        self.assertEqual((page("Desk")[0], page("Room")[0]), ([], [["9", ["Room", "9"]]]))
+        for path in ["Desk", "side"], ["Room", "12"]:
+            self.assertEqual(dict(self.call("resource", path))["status"], "404")
         # So is one whose type is further below, with a type between the two that has no table.
         self.write("assert", ["RescueCrewHasRadioCode", "r1", "7"])
         self.assertEqual(page("RescueCrew", "r1")[0], [["Crew", ["Crew", "r1"]]])
         self.assertEqual(page("Crew", "r1")[0], [["RescueCrew", ["RescueCrew", "r1"]]])
         self.assertEqual(self.call("verify"), "T")
+
+    def test_every_link_leads_to_a_page(self):
+        self.write("assert", ["TicketIsInBatch", "t1", "b1"], ["TicketWaitsAtDesk", "t1", "side"], ["ClerkStampsBatch", "ann", "b1"],
+                   ["DeskIsInRoom", "back", "12"])
+        # From what the app starts with, and from the metamodel's own list of functions.
+        seen, dead = {(), ("Function",)}, []
+        left = [(path, ()) for path in seen]
+        while left:
+            path, source = left.pop()
+            page = dict(self.call("resource", list(path)))
+            if page["status"] != "200":
+                dead.append((path, source))
+            for _, address in page["links"] + page.get("references", []):
+                if tuple(address) not in seen:
+                    seen.add(tuple(address))
+                    left.append((tuple(address), path))
+        kinds = {path[0]: (path, source) for path, source in dead}
+        self.assertEqual(kinds, {}, f"{len(dead)} of {len(seen)} addresses lead nowhere")
+        self.assertLessEqual({("Desk", "side"), ("Room", "12"), ("Predicate", "pTicketIsInBatch")}, seen)
 
     def test_a_first_fact_is_entered_in_its_list(self):
         self.write("assert", ["BatchIsHeavy", "b1"], ["BatchIsHeavy", "b3"],

@@ -147,6 +147,8 @@ structure Mapping where
   links : List (Words × Words) := []
   /-- The fact types with a table of their own that a person enters facts of. -/
   takes : List String := []
+  /-- The value types whose memberships are not kept. -/
+  values : List Words := []
 
 /-- The players of the instance-of fact type, where its facts have a table of their own. -/
 def keptPlayers (g : Grouping) (fts : List (String × List Words)) : Option (List Words) := do

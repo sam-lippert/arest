@@ -50,6 +50,7 @@ structure Shared where
   groups : Std.HashMap String (Option Nat)
   machines : List String
   turned : Std.HashMap String String
+  values : List String
 
 def shared (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Shared :=
   let owns := Sql.ownFts m.group fts
@@ -65,7 +66,11 @@ def shared (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Shared :=
     owners := owns.foldl (fun h (k, _) => pushAt h (m.own k) k) {}
     groups := fts.foldl (fun h (k, ns) => if h.contains k then h else h.insert k (m.group k ns)) {}
     machines := A.ms.filterMap fun sm => A.pl.tops.lookup sm.ty
-    turned := .ofList ((m.turned fts).map fun c => (c.name, c.fact)) }
+    turned := .ofList ((m.turned fts).map fun c => (c.name, c.fact))
+    values := m.values.map String.join }
+
+/-- What tells of an instance beside its own row (Mapping.wide): the memberships of the instance, or of any. -/
+private def known (A : App) (probe : Probe) : List Probe := if A.ik.isEmpty then [] else [probe]
 
 /-- Include the item's own row, all first-role links, and every reverse
 role that can prevent deletion. A machine can acquire another guard
@@ -80,7 +85,7 @@ private def item (A : App) (sh : Shared) (table : String) (grouped : List (Strin
       [Guard.attaches, Guard.references, Core.hasRole, Core.spans, Core.classified].map anyRow ++
       A.shown.map (fun k => probe k 1)
     else []
-  eraseDupsH (probe A.cur 1 :: own ++ links ++ blockers ++ decisions)
+  eraseDupsH (probe A.cur 1 :: known A (probe A.ik 1) ++ own ++ links ++ blockers ++ decisions)
 
 def dependencies (A : App) (sh : Shared) (route : Resource.Route) : List Probe :=
   let base := policy A
@@ -88,7 +93,8 @@ def dependencies (A : App) (sh : Shared) (route : Resource.Route) : List Probe :
   if route.kind == "item" then
     base ++ item A sh route.table rows
   else if route.itemCollection then
-    base ++ rows.map fun (k,_) => anyRow k
+    let played := if sh.values.contains route.table then (sh.plays.getD route.table #[]).toList else []
+    eraseDupsH (base ++ known A (anyRow A.ik) ++ (rows ++ played).map fun (k,_) => anyRow k)
   else
     let owners := (sh.owners.getD route.table #[]).toList
     -- a fact read from another role can go by a write that names it by its key alone

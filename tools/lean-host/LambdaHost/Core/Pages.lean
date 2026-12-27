@@ -66,12 +66,13 @@ def Mapping.turn (m : Mapping) (k : String) (ns : List Words) (p : Sql.Projectio
     witness := p.selectCols ["1"] (some (col i)) }
 
 /-- The memberships kept of an object type and its subtypes, ⟨the column of the instance, the rows⟩, by the supertypes
-that links gives each type. -/
+that links gives each type. Every one is of the type that every instance is of. -/
 def Mapping.keptOf (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links) (n : Words) :
     Option (String × String) := do
   let ns ← keptPlayers m.group fts
   let types := (Membership.below up (" ".intercalate n)).map fun s => "'" ++ s.replace "'" "''" ++ "'"
-  return (Sql.quote (Sql.ownCol ns 0), s!"{Sql.quote (m.own kept)} WHERE {Sql.quote (Sql.ownCol ns 1)} IN ({Sql.commas types})")
+  return (Sql.quote (Sql.ownCol ns 0), s!"{Sql.quote (m.own kept)} WHERE " ++
+    if n == Join.instanceNoun then "TRUE" else s!"{Sql.quote (Sql.ownCol ns 1)} IN ({Sql.commas types})")
 
 /-- The condition that some of these memberships is of the instance asked for. -/
 def isKept (rows : String × String) : String := s!"EXISTS (SELECT 1 FROM {rows.2} AND {rows.1} = ?1)"
@@ -79,15 +80,26 @@ def isKept (rows : String × String) : String := s!"EXISTS (SELECT 1 FROM {rows.
 /-- The declared subtype pairs but those below the type that every instance is of, which divide nothing. -/
 def Mapping.kinds (m : Mapping) : List (Words × Words) := m.links.filter (·.2 != Join.instanceNoun)
 
-/-- The tables of the types that have an instance whose only row is in the table of a subtype, each with a select that
-gives all instances of the type: those with a row in the table, and those kept as instances of it or of a subtype. -/
+/-- The values in the roles that a value type with the table t plays in facts that are not on the value's own row. -/
+def Mapping.playedIn (m : Mapping) (fts : List (String × List Words)) (t : String) : List String :=
+  fts.flatMap fun (k, ns) => (List.range ns.length).filterMap fun i => do
+    guard (m.player ns i == t && m.group k ns != some i)
+    let p ← Sql.projectionIn m.top m.own m.group k ns
+    return p.selectCols [← p.columns[i]?]
+
+/-- The object types with a table, each with a select that gives all its instances. An instance has a row in the table
+where a fact is stored on it, or where the type is independent. One known only from the facts of other tables, or whose
+row is in the table of a subtype, is kept as an instance of its type; one of a value type, which is not kept, is found
+in the roles it plays. -/
 def Mapping.wide (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links) : List (String × String) :=
-  (m.kinds.map Prod.snd).eraseDups.filterMap fun n => do
+  let paged := items m.tables
+  let types := eraseDupsH ((m.links.map Prod.snd ++ fts.flatMap Prod.snd).filter fun n => paged.contains (String.join n))
+  types.filterMap fun n => do
     let t := String.join n
-    let below := Membership.below up (" ".intercalate n)
-    guard (m.kinds.any fun (a, _) => below.contains (" ".intercalate a) && String.join (m.top a) != t)
-    let (one, rows) ← m.keptOf fts up n
-    return (t, s!"(SELECT {Sql.quote t} FROM {Sql.quote t} UNION SELECT {one} FROM {rows})")
+    let known := if m.values.contains n then m.playedIn fts t else
+      (m.keptOf fts up n).toList.map fun (one, rows) => s!"SELECT {one} FROM {rows}"
+    guard (!known.isEmpty)
+    return (t, s!"(SELECT {Sql.quote t} FROM {Sql.quote t} UNION {" UNION ".intercalate known})")
 
 /-- The lists that are another's held to some of its entries: the instances a unary fact type holds of, where a column of
 their table says it, and those of an object type that the map files in a supertype's table and that has none of its own,

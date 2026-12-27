@@ -134,14 +134,14 @@ def pageOf (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Sha
     let turned := sh.turned[n]?
     let whole := if kind == "fact" then (turned.map (·.inOrder)).getD cs else cs
     let part := turned.filter (·.columns.isEmpty)
-    let list := fun (t : String) (among : String) =>
+    let list := fun (source t among : String) =>
       let col := Sql.quote t
-      s!"SELECT {col} FROM {col}{among} ORDER BY {Sql.commas (itemOrder col)}"
+      s!"SELECT {col} FROM {source}{among} ORDER BY {Sql.commas (itemOrder col)}"
     let sql := if kind == "item" then itemSql m sh n cs.tail
-      else if items then
-        s!"SELECT {Sql.quote n} FROM {sh.whole n} ORDER BY {Sql.commas (itemOrder (Sql.quote n))}"
+      else if items then list (sh.whole n) n ""
       else match part with
-        | some c => list c.player (" WHERE " ++ c.source)
+        | some c => list (if c.fact == Bootstrap.instances then sh.whole c.player else Sql.quote c.player) c.player
+            (" WHERE " ++ c.source)
         | none => linksSql ((turned.map (·.source)).getD (Sql.quote n)) cs fixed whole
             (if fixed.length == 1 then sh.empty[n]? else none)
     let own := if kind == "collection" then (part.map (·.player)).getD n else sh.own.getD n n

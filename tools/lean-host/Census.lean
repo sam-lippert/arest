@@ -3085,7 +3085,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       out.putStrLn (← programText b (design ++ publication))
       return 0
     -- the lists that a person enters facts in are led to while they are empty too
-    let mapping := { mapping with takes := Core.Publication.taken mapping fts A publication }
+    let mapping := { mapping with
+      takes := Core.Publication.taken mapping fts A publication
+      values := valueTypes.filter (!independent.contains ·) }
     let edits := Core.Publication.editPlan mapping fts A publication
     if timed then stamp "edits" (withPtrAddr edits (fun _ => 0) (fun _ _ => rfl))
     let rules ← if boot.isSome then IO.ofExcept (Core.Publication.notes index publication)
