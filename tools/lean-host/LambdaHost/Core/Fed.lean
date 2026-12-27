@@ -328,11 +328,14 @@ def triedF (fetcher fn : String) (declared : List String) (db request cred safe 
 credential ⟨header, encoding, the connection's Secret Reference as the store holds it, sealed⟩, which only the Fetcher
 opens, and asked again as Core.Retry decides; its answer ⟨status, text, address⟩ recorded as a Response; a status
 outside 2xx stops the read with
-the text's first characters, and a page in hand is the next step's. -/
+the text's first characters, and a page in hand is the next step's. A request over HTTP carries the reference in the
+header that the Federation authenticates with, or not at all. Another Fetcher is handed it with no header too, as one
+that reads a mailbox, whose file the reference names. -/
 def fetchF (r : Read) (declared : List String) : Form :=
   let s := r.spec
-  let cred := if s.cred.isEmpty then .const (.q []) else listF ((s.cred.map fun c => .const (.a c)) ++
-    [.comp (heldF declared "DomainConnectsToFederationCarriesSecretReference" s.conn) (.sel 1)])
+  let secret := Form.comp (heldF declared "DomainConnectsToFederationCarriesSecretReference" s.conn) (.sel 1)
+  let carried := if s.cred.isEmpty && s.fetcher != "fetch" then ["#", "#"] else s.cred
+  let cred := if carried.isEmpty then .const (.q []) else listF ((carried.map fun c => .const (.a c)) ++ [secret])
   -- ⟨state, ⟨status, text, address⟩⟩
   let db := .comp (.sel 1) (.sel 1)
   let got := .comp (listF [.comp (.sel 1) (.sel 1), .sel 2]) (.comp (.sel 1) (.pair (.prim "id") (recordF s.fn declared db)))
@@ -348,7 +351,6 @@ def fetchF (r : Read) (declared : List String) : Form :=
     .comp (.sel 6) (.sel 1), .const T, url]
   let send := .comp (.cond ok paged (stopF (listF [.const (.a "failed"), status, url, cut]))) (.comp got tried)
   if s.cred.isEmpty then send else
-    let secret := .comp (heldF declared "DomainConnectsToFederationCarriesSecretReference" s.conn) (.sel 1)
     .cond (.comp (.prim "member") (.pair secret (.const (.q [.a "#", .a ""]))))
       (stopF (listF [.const (.a "refused"), .const (.a "missing Secret Reference")])) send
 

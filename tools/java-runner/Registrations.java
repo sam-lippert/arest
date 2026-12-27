@@ -169,6 +169,11 @@ public final class Registrations {
         // request, "not reached: " where no connection was made, else it may have arrived. Nothing answered quotes the
         // credential.
         Arest.register("fetch", Registrations::fetch);
+        // <request, credential, wait> -> <status, text, address>, as fetch: the mail in a folder of a mail store on this
+        // machine, as the JSON that mbox_read.py prints of it. The reference, opened here alone, names the store's INBOX
+        // file; the path of the address names a folder beside it, /INBOX that file; and the parameters from, to and id
+        // choose the mail. The folder is only read, and nothing answered says the file.
+        Arest.register("mbox", Registrations::mbox);
         // type-and-value-and-store -> text: lambda's hook:write under the key
         Arest.register("hook:seal", x -> {
             String key = masterKey();
@@ -861,28 +866,13 @@ public final class Registrations {
             if (!(parsed instanceof Map)) return new Object[] { "0", "not sent: the request is not a JSON object", url };
             Map<?, ?> req = (Map<?, ?>) parsed;
             String method = req.get("method") == null ? "GET" : String.valueOf(req.get("method"));
-            String address = String.valueOf(req.get("address"));
-            StringBuilder qs = new StringBuilder();
-            for (Object[] nv : rowsOf(req.get("params"))) {
-                if (nv.length < 2 || nv[1] == null) continue;
-                if (qs.length() > 0) qs.append('&');
-                qs.append(java.net.URLEncoder.encode(String.valueOf(nv[0]), StandardCharsets.UTF_8)).append('=')
-                  .append(java.net.URLEncoder.encode(String.valueOf(nv[1]), StandardCharsets.UTF_8));
-            }
-            url = address + (qs.length() == 0 ? "" : (address.indexOf('?') >= 0 ? "&" : "?") + qs);
+            url = addressed(req);
             List<String[]> headers = new ArrayList<String[]>();
             for (Object[] hv : rowsOf(req.get("headers")))
                 headers.add(new String[] { String.valueOf(hv[0]), hv.length > 1 && hv[1] != null ? String.valueOf(hv[1]) : "" });
             Object[] cred = Arest.seq(Arest.at(x, 1));
             if (cred.length >= 3 && present(text(cred[2])) && !"#".equals(text(cred[2]))) {
-                String key = masterKey(), plain;
-                if (!present(key))
-                    return new Object[] { "0", "not sent: this host holds no " + KEY + " to open the connection's Secret Reference", url };
-                try { plain = String.valueOf(decrypt(new Object[] { key, text(cred[2]) })); }
-                catch (RuntimeException e) {
-                    return new Object[] { "0", "not sent: the connection's Secret Reference does not open under this host's " + KEY, url };
-                }
-                String encoding = text(cred[1]), secret = plain;
+                String plain = opened(text(cred[2])), encoding = text(cred[1]), secret = plain;
                 if ("base64".equals(encoding)) plain = Base64.getEncoder().encodeToString(plain.getBytes(StandardCharsets.UTF_8));
                 else if (present(encoding) && !"#".equals(encoding))
                     return new Object[] { "0", "not sent: the credential encoding the connection declares, " + encoding + ", is not one written", url };
@@ -914,6 +904,8 @@ public final class Registrations {
             String said = reply.body();
             for (String o : opened) if (present(o)) said = said.replace(o, held);
             return new Object[] { String.valueOf(reply.statusCode()), said, url };
+        } catch (Unsent e) {
+            return new Object[] { "0", "not sent: " + e.getMessage(), url };
         } catch (IllegalArgumentException e) {
             // Header validation exceptions can contain a credential.
             return new Object[] { "0", "not sent: invalid HTTP request", url };
@@ -925,6 +917,100 @@ public final class Registrations {
         } catch (Exception e) {
             return new Object[] { "0", e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()), url };
         }
+    }
+
+    // why this host cannot send a request as things stand
+    private static final class Unsent extends RuntimeException {
+        Unsent(String why) { super(why, null, false, false); }
+    }
+
+    // a request's address with each query parameter that has a value
+    static String addressed(Map<?, ?> req) {
+        String address = String.valueOf(req.get("address"));
+        StringBuilder qs = new StringBuilder();
+        for (Object[] nv : rowsOf(req.get("params"))) {
+            if (nv.length < 2 || nv[1] == null) continue;
+            if (qs.length() > 0) qs.append('&');
+            qs.append(java.net.URLEncoder.encode(String.valueOf(nv[0]), StandardCharsets.UTF_8)).append('=')
+              .append(java.net.URLEncoder.encode(String.valueOf(nv[1]), StandardCharsets.UTF_8));
+        }
+        return address + (qs.length() == 0 ? "" : (address.indexOf('?') >= 0 ? "&" : "?") + qs);
+    }
+
+    // what a connection's Secret Reference holds, opened under this host's key
+    static String opened(String sealed) {
+        String key = masterKey();
+        if (!present(key)) throw new Unsent("this host holds no " + KEY + " to open the connection's Secret Reference");
+        try { return String.valueOf(decrypt(new Object[] { key, sealed })); }
+        catch (RuntimeException e) { throw new Unsent("the connection's Secret Reference does not open under this host's " + KEY); }
+    }
+
+    // ---- mbox ---------------------------------------------------------------
+
+    static Object mbox(Object x) {
+        String url = "";
+        try {
+            Object parsed = Gui.Json.parse(text(Arest.at(x, 0)));
+            if (!(parsed instanceof Map)) throw new Unsent("the request is not a JSON object");
+            Map<?, ?> req = (Map<?, ?>) parsed;
+            url = addressed(req);
+            if (!"GET".equals(String.valueOf(req.get("method")))) throw new Unsent("a mailbox is only read");
+            Object[] cred = Arest.seq(Arest.at(x, 1));
+            if (cred.length < 3 || !present(text(cred[2])) || "#".equals(text(cred[2])))
+                throw new Unsent("the connection carries no Secret Reference that names a mailbox");
+            java.io.File folder = folder(new java.io.File(opened(text(cred[2]))), String.valueOf(req.get("address")));
+            String python = System.getenv("AREST_PYTHON");
+            ProcessBuilder pb = new ProcessBuilder(present(python) ? python : "python", "-I", Compile.here() + "/mbox_read.py");
+            Map<String, String> env = pb.environment();
+            env.put("ARE_MBOX", folder.getPath());
+            for (String k : new String[] { "from", "to", "id" }) {
+                env.remove("ARE_" + k.toUpperCase());
+                for (Object[] nv : rowsOf(req.get("params")))
+                    if (nv.length > 1 && nv[1] != null && k.equals(nv[0])) env.put("ARE_" + k.toUpperCase(), String.valueOf(nv[1]));
+            }
+            Process p;
+            try { p = pb.start(); }
+            catch (java.io.IOException e) { throw new Unsent("this host has no Python to read a mailbox with"); }
+            p.getOutputStream().close();
+            java.util.concurrent.Future<String> mail = said(p.getInputStream()), why = said(p.getErrorStream());
+            if (!p.waitFor(500, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                throw new Unsent("the mailbox was not read in 500 seconds");
+            }
+            if (p.exitValue() == 0) return new Object[] { "200", mail.get(), url };
+            // What Python raised may quote a mail, so only its name is said.
+            java.util.regex.Matcher name = Pattern.compile("(?m)^([A-Za-z_][A-Za-z0-9_.]*)(?::.*)?\\s*\\z").matcher(why.get());
+            throw new Unsent("the mailbox was not read" + (name.find() ? ": " + name.group(1) : ""));
+        } catch (Unsent e) {
+            return new Object[] { "0", "not sent: " + e.getMessage(), url };
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new Object[] { "0", "interrupted", url };
+        } catch (Exception e) {
+            return new Object[] { "0", "not sent: " + e.getClass().getSimpleName(), url };
+        }
+    }
+
+    // the folder that the path of an address names in the mail store of an INBOX file
+    static java.io.File folder(java.io.File inbox, String address) throws java.io.IOException {
+        if (!inbox.isFile()) throw new Unsent("the mailbox that the connection's Secret Reference names is not on this machine");
+        int host = address.indexOf("://"), path = address.indexOf('/', host < 0 ? 0 : host + 3);
+        String name = path < 0 ? "" : address.substring(path + 1).split("[?#]", 2)[0];
+        name = java.net.URLDecoder.decode(name.replace("+", "%2B"), StandardCharsets.UTF_8);
+        if (name.isEmpty() || "INBOX".equals(name)) return inbox;
+        java.io.File store = inbox.getCanonicalFile().getParentFile(), folder = new java.io.File(store, name).getCanonicalFile();
+        if (!folder.toPath().startsWith(store.toPath()) || !folder.isFile()) throw new Unsent("the mail store has no folder " + name);
+        return folder;
+    }
+
+    // what a stream says to its end, read beside what goes on
+    static java.util.concurrent.Future<String> said(java.io.InputStream in) {
+        java.util.concurrent.FutureTask<String> all =
+            new java.util.concurrent.FutureTask<String>(() -> new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        Thread t = new Thread(all);
+        t.setDaemon(true);
+        t.start();
+        return all;
     }
 
     // a JSON array of arrays as its rows; anything else as none

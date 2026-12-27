@@ -7,6 +7,7 @@ durable), built as hosts.py says. The app is compiled with the Java host.
 """
 
 import json
+import mailbox
 import os
 import random
 import shutil
@@ -17,6 +18,7 @@ import threading
 import unittest
 from contextlib import closing
 from http.client import HTTPConnection
+from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
@@ -159,6 +161,32 @@ Function 'read releases' is backed by Federation 'inbox'.
 Function 'read releases' has callback URI '/releases'.
 Function 'read releases' is called with HTTP Method 'GET'.
 Function 'read releases' yields Fact Type 'Dispatch is released' with Role 'DispatchIsReleased.1' from JSON Path 'id'.
+
+Letter is an entity type.
+Letter Text is a value type.
+Letter Mark is a value type.
+Letter says Letter Text.
+  Each Letter says at most one Letter Text.
+Letter answers Letter Mark.
+Letter was sent at Timestamp.
+  Each Letter was sent at at most one Timestamp.
+Domain 'trial' connects to Federation 'post'.
+Federation 'post' has URL 'https://post.example'.
+Source 'letters' has URL 'https://post.example'.
+Source 'letters' uses Connector 'read letters'.
+Connector 'read letters' fetches with Fetcher 'mbox'.
+Connector 'read letters' translates with Translator 'json'.
+Function 'read letters' is backed by Federation 'post'.
+Function 'read letters' has callback URI '/{folder}'.
+Function 'read letters' is called with HTTP Method 'GET'.
+Function 'read letters' has Query Parameter 'from' with Parameter Value '{sender}'.
+Function 'read letters' reads rows at JSON Path '$.messages'.
+Function 'read letters' yields Fact Type 'Letter says Letter Text' with Role 'LetterSaysLetterText.1' from JSON Path 'message_id'.
+Function 'read letters' yields Fact Type 'Letter says Letter Text' with Role 'LetterSaysLetterText.2' from JSON Path 'own_text'.
+Function 'read letters' yields Fact Type 'Letter answers Letter Mark' with Role 'LetterAnswersLetterMark.1' from JSON Path 'message_id'.
+Function 'read letters' yields Fact Type 'Letter answers Letter Mark' with Role 'LetterAnswersLetterMark.2' from JSON Path 'in_reply_to'.
+Function 'read letters' yields Fact Type 'Letter was sent at Timestamp' with Role 'LetterWasSentAtTimestamp.1' from JSON Path 'message_id'.
+Function 'read letters' yields Fact Type 'Letter was sent at Timestamp' with Role 'LetterWasSentAtTimestamp.2' from JSON Path 'date|iso'.
 
 Piece is an entity type.
 Piece Rank is a value type.
@@ -2393,6 +2421,52 @@ class Effects(unittest.TestCase):
         self.assertEqual(heading, "Parts")
         self.assertCountEqual(lines, sentences)
         self.assertEqual(manifest, {"lines": [{"text": "first"}, {"text": "last"}]})
+
+    @unittest.skipUnless(HOST == "java", "The Java host reads a mailbox.")
+    def test_mailbox_is_read(self):
+        # The Secret Reference names the INBOX file of a mail store, and the address a folder of the store.
+        post = self.store / "post"
+        (post / "All.sbd").mkdir(parents=True)
+
+        def put(folder, key, sender, text, answers=None):
+            letter = EmailMessage()
+            letter["From"], letter["To"], letter["Message-ID"] = sender, "depot@example.com", f"<{key}>"
+            letter["Date"] = "Sat, 26 Dec 2026 12:00:00 -0600"
+            if answers:
+                letter["In-Reply-To"] = f"<{answers}>"
+            letter.set_content(text)
+            box = mailbox.mbox(post / folder)
+            box.add(letter)
+            box.close()
+
+        def read(folder, sender="ada@example.com"):
+            [[_, _, answer, *_]], _ = self.call("sync", ["letters", {"folder": folder, "sender": sender}])
+            return answer
+
+        def refused(folder):
+            [[kind, status, address, why]], _ = self.call("sync", ["letters", {"folder": folder, "sender": "ada@example.com"}])
+            self.assertEqual((kind, status), ("failed", "0"))
+            self.assertTrue(address.startswith("https://post.example/"), address)
+            self.assertNotIn(post.name, why)
+            return why
+
+        put("Inbox file", "l1@example.com", "Ada <Ada@example.com>", "The crate came open.\n\nOn Friday you wrote:\n> It left.\n",
+            "l0@example.com")
+        put("Inbox file", "l2@example.com", "bo@example.com", "Not asked for.")
+        put("All.sbd/Sent Mail", "l3@example.com", "ada@example.com", "It left on Friday.")
+        self.mode("live", "trial.post")
+        self.assertEqual(refused("INBOX"), "not sent: the connection carries no Secret Reference that names a mailbox")
+        said = self.call("assert", [["DomainConnectsToFederationCarriesSecretReference", "trial.post", str(post / "Inbox file")]])
+        self.assertEqual(said[0], "committed", said)
+        self.assertEqual(read("INBOX")[0], "committed")
+        self.assertEqual(self.call("query", "LetterSaysLetterText"), [["l1@example.com", "The crate came open."]])
+        self.assertEqual(self.call("query", "LetterAnswersLetterMark"), [["l1@example.com", "l0@example.com"]])
+        self.assertEqual(self.call("query", "LetterWasSentAtTimestamp"), [["l1@example.com", "2026-12-26T18:00:00Z"]])
+        self.assertEqual(read("All.sbd/Sent Mail")[0], "committed")
+        self.assertIn(["l3@example.com", "It left on Friday."], self.call("query", "LetterSaysLetterText"))
+        self.assertEqual(refused("Drafts"), "not sent: the mail store has no folder Drafts")
+        self.assertEqual(refused("../store.db"), "not sent: the mail store has no folder ../store.db")
+        self.assertEqual(self.server.calls, [])
 
     def test_payload_read(self):
         self.mode("live")

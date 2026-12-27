@@ -68,9 +68,9 @@ def whole (ss : List Text.Stmt) : Bool := ss.all fun
   | .part _ => false
   | _ => true
 
-/-- The registered functions an app asks of its host: its store, the network and the time. A definition of one would
-answer in the host's place, since the mu resolves a definition first. -/
-def asksHost : List String := ["sqlite:query", "sqlite:program", "fetch", "clock"]
+/-- The registered functions an app asks of its host: its store, the network, a mailbox and the time. A definition of one
+would answer in the host's place, since the mu resolves a definition first. -/
+def asksHost : List String := ["sqlite:query", "sqlite:program", "fetch", "mbox", "clock"]
 
 /-- The definitions an app is to be served as, over lambda/base's text: refused where that text is not of lambda's
 grammar, where a name would be written twice or a number is past the mu's, and where the table both make does not extend

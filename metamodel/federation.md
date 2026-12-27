@@ -245,6 +245,12 @@ Federation speaks REST Dialect.
      name is, not that a host performs it. -->
 Fetcher 'fetch' has Definition Origin 'registered'.
 
+<!-- A MAILBOX IS READ BY A REGISTERED FUNCTION TOO, which takes and answers what 'fetch' does. The connection's Secret
+     Reference names the INBOX file of a mail store, the path of the address a folder beside it, and the query parameters
+     from, to and id choose the mail. It only reads. A host performs it where it runs on the machine that keeps the mail:
+     the Java host does. -->
+Fetcher 'mbox' has Definition Origin 'registered'.
+
 <!-- THE REFLECTION IS A FEDERATION POINTED AT LAMBDA: its schema arms are fetched from lambda
      when the schema changes, and its instance arms are derivations over the store. The schema arms -- the roles, readings,
      primary readings, players and uses, the five constraint arms, the local names, the Domains

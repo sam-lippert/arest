@@ -104,6 +104,8 @@ Function 'read payments' pages from JSON Path '$.data[-1].id'.
 
 Each answer is recorded as a `Response` with its URL, status code and time. The body isn't kept.
 
+With `Fetcher 'mbox'` the Java host reads a mailbox on its own machine, and needs Python for it. The connection's secret reference is the path of the `INBOX` file. The callback URI names a folder beside it, as `/Sent` does, and `/INBOX` is the file itself. The query parameters `from`, `to` and `id` choose the mail. A row holds the paths `message_id`, `from`, `to` or `cc`, `date`, `subject`, `body`, `own_text` (the body without what it quotes) and `in_reply_to`. A mail to several addresses has a row for each.
+
 ## Calling a service
 
 A [predicate performed during a transition](04-state-machines.md#doing-something-on-a-transition) is a call when the readings say how to make it:
