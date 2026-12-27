@@ -108,7 +108,7 @@ those stored separately. What the app says of itself, where it is not
 given, is the obligations of the model, each named by its roles. -/
 def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Option Says := none)
     (D : List Dflt := entersIn m s) (mapping : Bootstrap.Mapping := shownMap m s D)
-    (whole : Bootstrap.Mapping := storedMap m s D) : App :=
+    (whole : Bootstrap.Mapping := storedMap m s D) (reads : List (String × Nat) := []) : App :=
   let fts := m.fts
   let places := inputPlaces m s
   let key := keyOf m
@@ -128,9 +128,9 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Op
   let cur := key ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
   let passed := key ⟨Join.instanceNoun, [(["has", "passed"], [], ["Transition"])], []⟩
   let A : App := {
-    S := s, P := places, names, ms, ik, pl, cur, passed
+    S := s, P := places, reads, names, ms, ik, pl, cur, passed
     ns := vnames s player, tabs := mapping.tables, pages := mapping.pages fts
-    fl := inputFiling m places ik
+    fl := inputFiling m (places ++ reads) ik
     up := Membership.linksOf m.links
     references := refs.map (" ".intercalate ·)
     independent := m.independentTypes.map (" ".intercalate ·)
@@ -152,7 +152,7 @@ def reverseRoles (A : App) : List (String × Nat) :=
   let items := A.tabs.filterMap fun (t, cs, ks) =>
     if cs.head? == some t && ks == [t] then some t else none
   let blockers := A.pl.roles.filterMap fun (t, k, i) =>
-    if items.contains t && (A.P.lookup k).isSome then some (k, i) else none
+    if items.contains t && (A.places.lookup k).isSome then some (k, i) else none
   (filed ++ blockers).eraseDups
 
 /-- Supplemental paths for fresh and reconstructed stores. The roles

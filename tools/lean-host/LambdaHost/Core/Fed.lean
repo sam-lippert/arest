@@ -201,12 +201,14 @@ by taking the cursor's value where there is one, and one the readings do not dec
 a brace no binding fills, and the service refuses it by its own words. A row is each member of the array at the rows'
 path, or the object there; it is read where every condition holds, and a role it gives no value leaves a hole, so the
 row yields no fact of that type. More follow where the path saying so reads T, true or 1, or, where none is declared,
-where the cursor has a value; and none follow where no parameter carries the cursor. -/
+where the cursor has a value; and none follow where no parameter carries the cursor. The Source binds its own name, as
+source, so what is read can say where: no caller gives it, and one that does changes nothing. -/
 def compile (s : Spec) : Read := Id.run do
   let rowBinds := s.yields.flatMap fun y => y.2.flatMap fun p => bindsOf true (pieces p)
   let reqBinds := (s.address :: s.params.map (·.2)).flatMap fun t => bindsOf false (pieces t)
-  let slots := (reqBinds ++ rowBinds ++ s.conds.flatMap fun c => bindsOf true (pieces c.1)).eraseDups
-  let ix (n : String) : String := match slots.idxOf? n with
+  let binds := (reqBinds ++ rowBinds ++ s.conds.flatMap fun c => bindsOf true (pieces c.1)).eraseDups
+  let slots := binds.filter (· != "source")
+  let ix (n : String) : String := if n == "source" then lit s.src else match slots.idxOf? n with
     | some i => s!"nullif(?{i + 2}, '#')"
     | none => "NULL"
   let cursor := "nullif(?1, '#')"
@@ -403,6 +405,68 @@ def pageF (r : Read) : Form :=
   let entry := listF [.const (.a "page"), .comp (.sel 8) (.sel 1), .cond committed summary (.sel 2), more, next]
   .comp (listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .cond goOn next cursor, .const (.a ""), .const F,
     .comp (.prim "concat") (listF [.comp (.sel 6) (.sel 1), listF [entry]]), goOn, .const (.a "")]) w
+
+/-! ### What a page replaces
+
+The mark of a fact type that another system gives says how its facts are kept (metamodel/federation.md). One marked * or
+** has them from there alone: a page replaces what it reads again, by the keys of the fact type, and keeps the rest,
+which other facts may cite. One marked + or ++ is entered too, and what is entered stands over what is read, so the
+fact held under a key stays and the page's is left out. One with no mark is entered as any fact is. -/
+
+/-- A key of a fact type that pages give facts of: the positions of its roles from 0, the name the facts entered of the
+fact type are held under, and whether one held gives way to the page's. -/
+structure Refresh where
+  ft : String
+  key : List Nat
+  heldAs : String
+  gives : Bool
+deriving Repr, DecidableEq
+
+/-- The keys of those of these fact types whose mark says that one of two facts under a key stays. -/
+def refreshes (A : Serve.App) (modes : List (String × String)) (types : List String) : List Refresh :=
+  types.flatMap fun k =>
+    let gives := A.reads.any (·.1 == k)
+    let heldAs := ((A.enters.find? (·.ft == k)).map (·.mark)).getD k
+    if !(gives || (modes.lookup k).any (["semi-derived", "semi-derived-and-stored"].contains ·)) then [] else
+    if !A.names.contains heldAs then [] else
+      let n := (A.places.lookup k).getD 0
+      (A.S.ucs.filter fun u => u.1 == k && !u.2.isEmpty && u.2.length < n).map fun u =>
+        { ft := k, key := u.2, heldAs, gives }
+
+/-- ⟨database, caller, ⟨facts⟩⟩, the facts a page gives, to the change they make: with them goes what gives way to
+them, and those that something entered stands over are left out. The store is asked for what it holds under the keys of
+these facts, and for nothing else. -/
+def refreshF (ks : List Refresh) : Form :=
+  -- each fact beside the rows a table holds for its fact type
+  let beside := fun (table : List Obj) (each facts : Form) => Form.comp (.prim "concat") (.comp (.alpha
+    (.comp (.alpha each) (.comp (.prim "distl") (.pair (.prim "id")
+      (.comp (.prim "theta:at_key") (.pair (.sel 1) (.const (keyedIx table)))))))) facts)
+  -- on ⟨database, facts⟩, for the fact types with this key: ⟨what gives way, the facts left out⟩
+  let under := fun (key : List Nat) =>
+    let own := ks.filter (·.key == key)
+    let table := own.map fun r => Obj.q [.a r.ft, .a r.heldAs]
+    let named := fun (gives : Bool) => beside
+      ((own.filter (·.gives == gives)).map fun r => .q [.a r.heldAs, .a r.ft])
+      (.comp (.prim "apndl") (.pair (.comp (.sel 2) (.sel 2)) (.comp (.prim "tl") (.sel 1))))
+    let first := key.headD 0
+    let probes := Form.comp (.prim "dedup") (beside table (.pair
+      (.pair (.comp (.sel 2) (.sel 2)) (.const (.n (first + 1)))) (.comp (.sel (first + 2)) (.sel 1))) (.sel 2))
+    -- ⟨the page's facts of these fact types, those held that give way, those held that stay⟩
+    let found := Form.comp (listF [.sel 1, named true (.sel 2), named false (.sel 2)])
+      (listF [beside table (.sel 1) (.sel 2), .comp (.prim "app:roles") (.pair (.sel 1) probes)])
+    let at_ := listF (.sel 1 :: key.map fun i => .sel (i + 2))
+    let sharing := fun (xs ys : Form) => Form.comp (.alpha (.sel 1)) (.comp
+      (.filter (.comp (.prim "member") (.pair (.comp at_ (.sel 1)) (.sel 2))))
+      (.comp (.prim "distr") (.pair xs (.comp (.alpha at_) ys))))
+    Form.comp (listF [if key.length == 1 then .sel 2 else sharing (.sel 2) (.sel 1),
+      sharing (.sel 1) (.comp diffF (.pair (.sel 3) (.sel 1)))]) found
+  let facts := Form.comp (.sel 2) (.sel 1)
+  let every := fun (i : Nat) => Form.comp (.prim "concat") (.comp (.alpha (.sel i)) (.sel 2))
+  let page := listF [.sel 1, .comp (.sel 1) (.sel 3)]
+  if ks.isEmpty then .comp (.prim "app:change") (.comp (listF [.sel 1, .sel 2, .const (.q [])]) page) else
+    .comp (.prim "app:change") (.comp (listF [.comp (.sel 1) (.sel 1), .comp diffF (.pair facts (every 2)),
+      .comp diffF (.pair (.comp (.prim "dedup") (every 1)) facts)])
+      (.comp (.pair (.prim "id") (listF ((ks.map (·.key)).eraseDups.map under))) page))
 
 /-- One step of a read: none once it stops; a page in hand written, else the next request made. -/
 def stepF (r : Read) (declared : List String) : Form :=

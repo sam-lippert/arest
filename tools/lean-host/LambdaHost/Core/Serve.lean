@@ -421,6 +421,8 @@ tables (each with its columns and its key's), and each fact type with the names 
 structure App where
   S : CSchema
   P : List (String × Nat)
+  /-- The places that only what another system answers fills, and no caller (readPlaces). -/
+  reads : List (String × Nat) := []
   ns : List String
   names : List String
   pl : Plays
@@ -459,6 +461,9 @@ structure App where
 /-- The calls that are to be made and those that were made (instances.md). -/
 def owed := "PredicateIsOwedForObjectTypeInstance"
 def performed := "PredicateIsPerformedForObjectTypeInstance"
+
+/-- Every place of a fact the store is given, by a caller or by another system. -/
+def App.places (A : App) : List (String × Nat) := A.P ++ A.reads
 
 /-- The schema with what is entered of a derived fact type as a fact type of its own (EnteredKept). -/
 def App.whole (A : App) : CSchema := marked A.S A.enters
@@ -644,7 +649,7 @@ def inferredF (A : App) : Form := filedF A.kept A.independent
 Transitions passed, and of a derived fact type what is kept as entered of it. -/
 def enteredOfF (A : App) (stated : Form) : Form :=
   let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
-  let own := catF [.filter (.comp (.prim "not") (.cond isRef (.const T) (unfitTF A.P))), stated, typeF A.passed]
+  let own := catF [.filter (.comp (.prim "not") (.cond isRef (.const T) (unfitTF A.places))), stated, typeF A.passed]
   if A.enters.isEmpty then own else appendF (.comp (othersF A.enters) own) (standF A.enters)
 
 /-- The facts a store holds (heldFactsF) to the ones entered (enteredOfF): the memberships are those that no role
@@ -1110,7 +1115,7 @@ def throughF (rows : List Fact) : Form :=
 /-- What a user, a call or a page supposes: a change of facts that can be entered, weighed (weighF). It is refused
 where a membership it withdraws would still follow, each with the facts or the subtype it follows from (standsF). -/
 def changeF (A : App) : Form :=
-  let unfit := .comp (.filter (unfitTF A.P)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
+  let unfit := .comp (.filter (unfitTF A.places)) (.comp (.prim "concat") (.pair (.sel 2) (.sel 3)))
   let stands := .cond (.comp (.prim "eq") (.pair (.sel 1) (.const (.a "committed"))))
     (.comp (.prim "not") (.comp (.prim "null") (.sel 5))) (.const F)
   -- a call that the change says was made is owed no more
@@ -1150,19 +1155,19 @@ def commitF (A : App) (suppose : String := "app:suppose") (since : Bool := true)
       (.sel 2))
     (.pair (.sel 1) (.prim suppose))
 
-/-- Facts to enter, written in one judged step (app:change) where each fits a fact type with a place. -/
-def writeF (A : App) : Form :=
-  let unfit := Form.comp (.filter (unfitTF A.P)) (.sel 2)
+/-- Facts to enter, written in one judged step (app:change) where each fits one of these places, a caller's. -/
+def writeF (A : App) (places : List (String × Nat) := A.P) : Form :=
+  let unfit := Form.comp (.filter (unfitTF places)) (.sel 2)
   .cond (.comp (.prim "null") unfit) (.comp (.prim "app:change") (listF [.sel 1, .sel 2, .const (.q [])]))
     (.comp (.prim "app:unplaced") unfit)
 
 /-- Facts entered for the store and no caller, as what a call answers is. -/
-def enterF (A : App) : Form := .comp (writeF A) (.pair dbF (argF 1))
+def enterF (A : App) : Form := .comp (writeF A A.places) (.pair dbF (argF 1))
 
 /-- Facts carried from the store a compile replaces, written in one judged step (factsVerbF). They say the Status of
 the instances their triggers moved there, so none is moved again (Motion.model). -/
 def carryF (A : App) : Form :=
-  let unfit := Form.comp (.filter (unfitTF (A.P ++ ([A.cur, A.passed].filter (· != "")).map (·, 2)))) (.sel 2)
+  let unfit := Form.comp (.filter (unfitTF (A.places ++ ([A.cur, A.passed].filter (· != "")).map (·, 2)))) (.sel 2)
   .comp (.cond (.comp (.prim "null") unfit) (.comp (commitF A "app:weigh") (listF [.sel 1, bothF A (.sel 2), .sel 3]))
     (.comp (.prim "app:unplaced") unfit))
     (listF [dbF, argF 1, .const (.q [])])
@@ -1170,7 +1175,7 @@ def carryF (A : App) : Form :=
 /-- assert [facts]: each fact a fact type's name and its values in role order, written in one judged step. As create,
 replace and retract, it is refused where one of the facts it names holds another than the caller in a role that only
 the writer fills (Actor.signedF). -/
-def assertF (A : App) : Form := Actor.signedF A.signed (.sel 2) (argF 1) (enterF A)
+def assertF (A : App) : Form := Actor.signedF A.signed (.sel 2) (argF 1) (.comp (writeF A) (.pair dbF (argF 1)))
 
 /-- A write asked for as a row, behind the check of the facts the row names. -/
 private def signedRowF (A : App) (write : Form) : Form :=
@@ -1875,6 +1880,10 @@ def toolsF (served : List String) : Form :=
 take, and submit commits an offer made to that caller. Every other verb takes its caller for the store's own, so a host
 that answers over a network lists and applies these alone (app:checked). -/
 def checkedVerbs : List String := ["resource", "navigate", "panes", "actions", "submit"]
+
+/-- A database to the tools a router lists for the apps it serves: the verbs every app serves, and those that one serves
+only where its readings call for them, so a client can name each verb of the app a call is for. -/
+def anyAppF (served : List String) : Form := toolsF (served ++ ["sync"]).eraseDups
 
 /-! ## The router's words
 

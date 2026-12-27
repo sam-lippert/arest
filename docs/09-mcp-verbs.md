@@ -180,7 +180,7 @@ Each row is `"explains"`, the events, the observed facts that follow from them, 
 | Verb | `args` | Effect |
 | --- | --- | --- |
 | `drive` | `[{"operation": name, "subject": id}]` | Answers the question that a model or a person is asked about the subject. The same with `facts` and the completion asserts the answer. |
-| `sync` | `[source]` or `[[source, {key: value}]]` | Reads a Source through its Connector and asserts what each page yields. Listed only where the app's readings declare a Source to read. |
+| `sync` | `[source]` or `[[source, {key: value}]]` | Reads a Source through its Connector and asserts what each page yields. A host lists it only where the app's readings declare a Source to read, and the router always. |
 
 What a commit owes to the outside, such as a message to send, is sent by the host after the commit, through the connector the readings name. See [Federation](08-federation.md).
 

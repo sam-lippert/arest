@@ -32,7 +32,7 @@ structure Side where
   /-- The statements that make its tables, indexes and triggers. -/
   ddl : List String
   fts : List (String × List String)
-  /-- The fact types that can be entered. -/
+  /-- The fact types that can be entered, by a caller or by what another system answers. -/
   P : List (String × Nat)
   fl : Filing
   /-- Each type with the supertypes above it. -/
@@ -55,13 +55,14 @@ fact type is a fact type of its own to it, so what the store of the compile befo
 def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List String) : Side :=
   let D := entersIn m S
   let walked := walkedOf m
+  let places := inputPlaces m S ++ readPlaces m S said
   { ddl, walked
     S := marked S D
-    P := keptPlaces D (inputPlaces m S)
+    P := keptPlaces D places
     said := said ++ (said.map (mark D)).filter fun f => isMark D f.1
     mapping := storedMap m S
     fts := (keptTypes D m.fts).map fun (k, ns) => (k, ns.map (" ".intercalate ·))
-    fl := inputFiling m (inputPlaces m S) (walked.headD "")
+    fl := inputFiling m places (walked.headD "")
     up := Membership.linksOf m.links
     ms := (inputMachines { m with controls := said } S).1
     types := pairsOf m.controls Bootstrap.objectKind

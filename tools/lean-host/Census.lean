@@ -1536,8 +1536,8 @@ private def inputBindings (m : Core.Bootstrap.Model) (mapping : Core.Bootstrap.M
   let machine := fun (ms : Core.Serve.Machine) => Lean.Json.mkObj [
     ("objectType", .str ms.ty), ("initial", .str ms.start), ("steps", .arr (ms.steps.toArray.map step))]
   Lean.Json.mkObj [
-    ("places", Lean.toJson A.P),
-    ("filing", Lean.toJson (Core.Serve.inputFiling m A.P A.ik)),
+    ("places", Lean.toJson A.places),
+    ("filing", Lean.toJson (Core.Serve.inputFiling m A.places A.ik)),
     ("independent", Lean.toJson (m.independentTypes.map (" ".intercalate ·))),
     ("machines", .arr (A.ms.toArray.map machine)),
     ("unresolvedTransitions", Lean.toJson unresolved)]
@@ -2018,8 +2018,11 @@ def nounsSaid (nounSet : Std.HashSet Words) (longest : Nat) (s : String) : List 
   return out.reverse.eraseDups
 
 /-- The fact types the design states from outside an input: those of an actor's role, those a function's answer or a
-transition's event states, and the events a predicate creates. -/
-def reservedOf (rowsOf : String → List (List String)) : List String :=
+transition's event states, and the events a predicate creates. A fact type marked as entered or derived is an input
+whoever else gives its facts, so only an actor's role or an event reserves it. -/
+def reservedOf (modes : List (String × String)) (rowsOf : String → List (List String)) : List String :=
+  let entered := Std.HashSet.ofList (modes.filterMap fun (k, mode) =>
+    if mode.startsWith "semi-derived" then some k else none)
   let actorKeys := (rowsOf Core.classified).filterMap fun row =>
     if row[1]? == some "AW" then row.head? else none
   let actorRoles := (rowsOf Core.spans).filterMap fun row => do
@@ -2028,10 +2031,9 @@ def reservedOf (rowsOf : String → List (List String)) : List String :=
   let actorFacts := (rowsOf Core.hasRole).filterMap fun row => do
     guard (actorRoles.contains (← row[1]?))
     row.head?
-  let generated := (["FunctionAssertsFactTypeOnSuccess", "FunctionYieldsFactTypeWithRoleFromJSONPath",
-    "TransitionIsTriggeredByEventType"].flatMap rowsOf).filterMap (·[1]?) ++
-    (rowsOf "EventTypeCanBeCreatedByPredicate").filterMap List.head?
-  actorFacts ++ generated
+  let answered := (["FunctionAssertsFactTypeOnSuccess", "FunctionYieldsFactTypeWithRoleFromJSONPath"].flatMap
+    rowsOf).filterMap (·[1]?) ++ (rowsOf "EventTypeCanBeCreatedByPredicate").filterMap List.head?
+  actorFacts ++ (rowsOf "TransitionIsTriggeredByEventType").filterMap (·[1]?) ++ answered.filter (!entered.contains ·)
 
 /-- What each Source reads through its Connector and what its answer yields, as the facts said of them state it, with the
 number of yields of a fact type the store does not hold. -/
@@ -2976,7 +2978,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       let k ← Core.ftKeyIn nm r
       return (Core.Publication.objectifies, [" ".intercalate n, k])
     let A : Core.Serve.App := if let some b := boot then
-      { Core.Serve.replayApp { b.model with controls := b.model.controls ++ nestedFacts } sch ms (some says) enters mapping whole with
+      { Core.Serve.replayApp { b.model with controls := b.model.controls ++ nestedFacts } sch ms (some says) enters mapping whole
+          (Core.Serve.readPlaces b.model sch said00) with
         ns, sealed := sealedNs }
       else
       { S := sch, P := P, ns := ns, names := held,
@@ -3001,6 +3004,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let rowsOf (k : String) : List (List String) := saidOf.getD k []
     let connOf (fn fed : String) := (Core.Calls.connection rowsOf fn fed).getD ""
     let (specs, unresolved) := fetchSpecs rowsOf callModel fts
+    -- what rules alone give is not read, and the rest of a page is
+    let placed := Std.HashSet.ofList A.places
+    let ruled := specs.flatMap fun s => (s.yields.filter fun y => !placed.contains (y.1, y.2.length)).map fun y =>
+      s!"{s.src}: {y.1}, which takes no input"
+    let specs := specs.map fun s => { s with yields := s.yields.filter fun y => placed.contains (y.1, y.2.length) }
     let calls := Core.Calls.plans callModel rowsOf A
     let views := Core.Rest.compile rowsOf fts callModel connOf
     let reads := specs.map Core.Fed.compile ++ Core.Rest.reads views held
@@ -3011,9 +3019,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     IO.println s!"what breaks the metamodel's constraints over schemas: {design.map fun (s, ks) => (ks.length, s)}"
     if timed then stamp "effects" (calls.length + reads.length)
     IO.println s!"effects: {calls.length} connected Functions, {views.length} federated object types"
-    let notRead := reads.flatMap fun r => r.unread.map (r.spec.src ++ ": " ++ ·)
+    let notRead := ruled ++ reads.flatMap fun r => r.unread.map (r.spec.src ++ ": " ++ ·)
     IO.println (s!"sync: {reads.length} Sources, {(reads.filter (·.spec.registered)).length} read through a " ++
-      s!"registered Fetcher; {unresolved} yields of a fact type the store does not hold; not read: {notRead}")
+      s!"registered Fetcher; {unresolved} yields of a fact type the store does not hold; {A.reads.length} fact types " ++
+      s!"are given by what is read alone; not read: {notRead}")
     -- A local command performs its calls and updates. A page may owe a call but cannot echo the
     -- documents just fetched as remote updates. Recording a response or receipt never re-enters either.
     let hooks := Core.Calls.effectsF callModel calls held (Core.Calls.request callModel)
@@ -3040,7 +3049,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       guard (appSentences.contains s && !coreSentences.contains s)
       let .entityType n _ := o | none
       return " ".intercalate n
-    let reserved := declaredBy coreSentences ++ reservedOf rowsOf
+    let reserved := declaredBy coreSentences ++ reservedOf (boot.toList.flatMap (·.model.modes)) rowsOf
     let types : List Core.Fact := said.toList.filterMap fun (_,o) => do
       let .dataType n t := o | none
       return ("ObjectTypeHasConceptualDataType", [" ".intercalate n, t])
@@ -3097,7 +3106,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       unless Core.Serve.speakable b.model do throw (IO.userError "a reading does not visit its roles, so no store is made")
     let spoken := boot.toList.flatMap fun b =>
       [("say", Core.Serve.sayF b.model), ("consequences", Core.Serve.consequencesF b.model)]
-    let impact := Core.impactOf A.whole (A.ik :: A.cur :: A.passed :: A.P.map Prod.fst)
+    let impact := Core.impactOf A.whole (A.ik :: A.cur :: A.passed :: A.places.map Prod.fst)
     let backward : Core.Serve.Abduction.Over := { m := mapping, fts, A, impact }
     let steps := backward.steps
     IO.println (s!"explain: {steps.length} ways back from the {(steps.map (·.head)).eraseDups.length} fact types " ++
@@ -3153,12 +3162,15 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         ("app:broken", fun _ => (Core.Serve.brokenF A).toV),
         ("app:unmet", fun _ => (Core.Form.comp (.prim "cat")
           (.pair (.const (designV design)) (Core.Serve.unmetF A))).toV)]
-    let ingest := if calls.isEmpty then Core.Form.prim "app:assert"
-      else Core.Calls.afterF (.prim "app:assert") (.prim "app:calls")
+    let refreshed := Core.Fed.refreshes A ((boot.map (·.model.modes)).getD [])
+      (reads.flatMap (·.spec.yields.map (·.1))).eraseDups
+    let page := Core.Fed.refreshF refreshed
+    let ingest := if calls.isEmpty then page else Core.Calls.afterF page (.prim "app:calls")
     let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits ++
       (if !armed && reads.isEmpty then [] else [("app:assert", Core.Serve.enterF A)]) ++
       (if !armed then [] else [("app:calls", hooks), ("app:effects", effects)]) ++
-      (if reads.isEmpty then [] else [("app:ingest", ingest)])
+      (if reads.isEmpty then [] else [("app:ingest", ingest)]) ++
+      [("route:verbs", Core.Serve.anyAppF (served.map (·.1)))]
     let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix served ++ ofHost ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
     let cut := ((← IO.getEnv "CENSUS_SHARE").bind String.toNat?).getD formSize
     let h ← IO.FS.Handle.mk path .write

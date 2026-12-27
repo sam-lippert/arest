@@ -22,6 +22,31 @@ theorem inputPlace_mode {m : Bootstrap.Model} {s : CSchema} {k : String} {n : Na
     cases he
     exact Bool.eq_false_iff.mpr hm
 
+/-! ### What another system gives
+
+A fact that another system answers enters the population as any other does (AREST, Subscription representation). A fact
+type is marked derived where the Function that reads it is what gives its facts, and no caller has a place for one. -/
+
+/-- Where the readings say which fact types another system gives: by a yield, by what a call that succeeds asserts, and
+by a field of a document. -/
+def answeredBy : List (String × Nat) :=
+  [("FunctionYieldsFactTypeWithRoleFromJSONPath", 1), ("FunctionAssertsFactTypeOnSuccess", 1),
+    ("FactTypeIsFederatedAtJSONPath", 0)]
+
+/-- The fact types so given, each named there by one of its readings. -/
+def givenTypes (m : Bootstrap.Model) (said : List Fact) : List String :=
+  let named := (answeredBy.flatMap fun (k, i) => (ofType said k).filterMap (·[i]?)).eraseDups
+  named.filterMap (resolveEvent (m.fts.map Prod.fst) m.aliases)
+
+/-- The places that another system alone fills: those of the fact types it gives that are marked derived in full and
+that no rule gives. -/
+def readPlaces (m : Bootstrap.Model) (s : CSchema) (said : List Fact) : List (String × Nat) :=
+  let given := (givenTypes m said).filter fun k =>
+    (m.modes.lookup k).any (["fully-derived", "derived-and-stored"].contains ·) && !s.rules.any (·.head == k) &&
+      !s.aggs.any (·.head == k)
+  if given.isEmpty then [] else fitPlaces s (m.fts.filterMap fun (k, ns) =>
+    if given.contains k then some (k, ns.length) else none)
+
 /-- All declared supertypes participate in membership. Only the preferred
 identification path determines physical grouping in the relational map. -/
 def inputFiling (m : Bootstrap.Model) (places : List (String × Nat)) (ik : String) : Filing :=

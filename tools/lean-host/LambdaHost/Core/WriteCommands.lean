@@ -279,7 +279,7 @@ theorem assertF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplac
     (I : List Fact) (more : List Obj) :
     Den defs reg (assertF A).toV (Obj.q [db, .a who, .q (popObj I :: more)]).toV =
       signedWrite A who I (write defs reg A db I) := by
-  rw [assertF, signedF_run (who := who) (I := I) hd rfl rfl rfl rfl, enterF,
+  rw [assertF, signedF_run (who := who) (I := I) hd rfl rfl rfl rfl,
     Den_after hd (u := .q [db, popObj I]) (.pure hd rfl rfl), writeF_run hd un]
   rfl
 

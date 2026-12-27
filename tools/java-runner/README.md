@@ -45,7 +45,9 @@ how each stands, `apps_check` runs the census over an app's package and writes
 nothing, `apps_compile` compiles it (`Compile`) with the app's server stopped,
 and `request_fact` asks the person at the client for a fact by MCP elicitation
 and asserts it as the user AREST_APPROVER names only if they accept. Then come
-the verbs the registry's store describes (`app:tools`). Every sentence the
+the verbs an app can serve, as the registry's store describes them
+(`route:verbs`): `sync` is among them, which only an app with a Source answers.
+Every sentence the
 router answers is the core's (`route:*`): an atom is written as its text, and
 any other answer as its JSON. A change to the registry's readings is compiled as
 any package is, `Compile ~/.arest/residents ~/.arest/stores/registry`, and a

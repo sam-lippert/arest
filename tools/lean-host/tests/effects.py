@@ -187,6 +187,30 @@ Function 'read letters' yields Fact Type 'Letter answers Letter Mark' with Role 
 Function 'read letters' yields Fact Type 'Letter answers Letter Mark' with Role 'LetterAnswersLetterMark.2' from JSON Path 'in_reply_to'.
 Function 'read letters' yields Fact Type 'Letter was sent at Timestamp' with Role 'LetterWasSentAtTimestamp.1' from JSON Path 'message_id'.
 Function 'read letters' yields Fact Type 'Letter was sent at Timestamp' with Role 'LetterWasSentAtTimestamp.2' from JSON Path 'date|iso'.
+Tray is an entity type.
+Shelf Mark is a value type.
+Keeper Name is a value type.
+Tray stands at Shelf Mark. **
+  Each Tray stands at at most one Shelf Mark.
+Tray was seen by Source. **
+  Each Tray, Source combination occurs at most once in the population of Tray was seen by Source.
+Tray has Keeper Name. ++
+  Each Tray has at most one Keeper Name.
+Tray is astray. *
+* Tray is astray if that Tray stands at Shelf Mark 'floor' and that Tray was seen by Source 'shelf list'.
+Source 'shelf list' has URL 'SERVER/trays'.
+Source 'shelf list' uses Connector 'read trays'.
+Connector 'read trays' translates with Translator 'json'.
+Function 'read trays' belongs to Domain 'trial'.
+Function 'read trays' is backed by Federation 'inbox'.
+Function 'read trays' has callback URI '/trays'.
+Function 'read trays' is called with HTTP Method 'GET'.
+Function 'read trays' yields Fact Type 'Tray stands at Shelf Mark' with Role 'TrayStandsAtShelfMark.1' from JSON Path 'id'.
+Function 'read trays' yields Fact Type 'Tray stands at Shelf Mark' with Role 'TrayStandsAtShelfMark.2' from JSON Path 'at'.
+Function 'read trays' yields Fact Type 'Tray was seen by Source' with Role 'TrayWasSeenBySource.1' from JSON Path 'id'.
+Function 'read trays' yields Fact Type 'Tray was seen by Source' with Role 'TrayWasSeenBySource.2' from JSON Path '{@source}'.
+Function 'read trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.1' from JSON Path 'id'.
+Function 'read trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.2' from JSON Path 'keeper'.
 
 Piece is an entity type.
 Piece Rank is a value type.
@@ -471,6 +495,8 @@ class Depot(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/releases":
             return self.answer(200, [{"id": "d1"}])
+        if url.path == "/trays":
+            return self.answer(200, self.server.trays)
         if url.path == "/trace":
             return self.answer(200, {} if len(self.server.calls) == 0 else {"trace": "T-9"})
         if url.path == "/bays/b1":
@@ -2425,6 +2451,45 @@ class Effects(unittest.TestCase):
         self.assertCountEqual(lines, sentences)
         self.assertEqual(manifest, {"lines": [{"text": "first"}, {"text": "last"}]})
 
+    def test_what_a_read_alone_gives(self):
+        # A mark says how the facts another system gives are kept: ** come from there alone and give way to what is
+        # read again, and what is entered of a fact type marked ++ stands over what is read.
+        def read(*trays, **bindings):
+            self.server.trays = [dict(zip(("id", "at", "keeper"), tray)) for tray in trays]
+            [[_, _, answer, *_]], _ = self.call("sync", ["shelf list", bindings] if bindings else "shelf list")
+            self.assertEqual(answer[0], "committed", answer)
+
+        def held(name):
+            return sorted(self.call("query", name))
+
+        self.mode("live", "trial.inbox")
+        moved = ["TrayStandsAtShelfMark", "t1", "A9"]
+        self.assertEqual(self.call("assert", [moved]), ["refused", [["is derived, and not entered", [moved]]]])
+        entered = self.call("assert", [["TrayHasKeeperName", "t2", "Eve"]])
+        self.assertEqual(entered[0], "committed", entered)
+        read(("t1", "A1", "Ann"), ("t2", "A2", "Bob"))
+        self.assertEqual(held("TrayStandsAtShelfMark"), [["t1", "A1"], ["t2", "A2"]])
+        self.assertEqual(held("TrayWasSeenBySource"), [["t1", "shelf list"], ["t2", "shelf list"]])
+        self.assertEqual(held("TrayHasKeeperName"), [["t1", "Ann"], ["t2", "Eve"]])
+        self.assertEqual(held("TrayIsAstray"), [])
+        self.assertEqual(self.call("assert", [moved])[0], "refused")
+        # What is read again gives way, what follows from it follows, and the rest stays. The Source names itself.
+        read(("t1", "floor", "Cy"), source="another list")
+        self.assertEqual(held("TrayStandsAtShelfMark"), [["t1", "floor"], ["t2", "A2"]])
+        self.assertEqual(held("TrayWasSeenBySource"), [["t1", "shelf list"], ["t2", "shelf list"]])
+        self.assertEqual(held("TrayHasKeeperName"), [["t1", "Ann"], ["t2", "Eve"]])
+        self.assertEqual(held("TrayIsAstray"), [["t1"]])
+        kept = self.call("facts")
+        self.assertIn(["TrayStandsAtShelfMark", "t1", "floor"], kept)
+        self.assertNotIn(["TrayStandsAtShelfMark", "t1", "A1"], kept)
+        # The form offers what may be entered, with the value held, and what is entered there stands too.
+        form = self.menu("Tray", "t1")["update"]
+        self.assertEqual([(k, held) for k, _, held, _ in form["fields"]], [("TrayHasKeeperName", "Ann")])
+        self.assertEqual(self.submit_form(form, {"TrayHasKeeperName": "Dee"})["status"], "200")
+        read(("t1", "A3", "Cy"))
+        self.assertEqual(held("TrayHasKeeperName"), [["t1", "Dee"], ["t2", "Eve"]])
+        self.assertEqual(held("TrayStandsAtShelfMark"), [["t1", "A3"], ["t2", "A2"]])
+
     @unittest.skipUnless(HOST == "java", "The Java host reads a mailbox.")
     def test_mailbox_is_read(self):
         # The Secret Reference names the INBOX file of a mail store, and the address a folder of the store.
@@ -2630,6 +2695,9 @@ class PackageKey(unittest.TestCase):
             self.timeout = threading.Timer(300, self.host.kill)
             self.timeout.start()
         serve("Router")
+        # What a router lists is what any app it serves can answer: a client can only call a tool that is listed, and the
+        # registry itself reads no Source.
+        self.assertIn("sync", [tool["name"] for tool in self.rpc("tools/list", {})["tools"]])
 
         def ask(tool, **arguments):
             result = self.rpc("tools/call", {"name": tool, "arguments": {"app": "mill", **arguments}})

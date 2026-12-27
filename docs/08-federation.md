@@ -102,6 +102,21 @@ Function 'read payments' pages from JSON Path '$.data[-1].id'.
 
 `Source 'payments' is read while Fact Type 'Order awaits payment' holds.` keeps it from being read when nothing needs it.
 
+The mark of a fact type says who gives its facts and how they are kept. Without a mark, what is read is added like any other fact, and anyone may enter one too. A fact type that a function yields and no rule derives can carry a mark:
+
+| Mark | What a read does |
+| --- | --- |
+| `*`, `**` | The facts come from the read alone, and nobody enters them. A page replaces the fact it reads again, by the fact type's uniqueness constraint, and leaves the rest. |
+| `+`, `++` | The same, but anyone may enter a fact, on a form too. An entered fact stands, and what is read doesn't replace it. |
+
+```forml2
+Order was found in Source. **
+Function 'read payments' yields Fact Type 'Order was found in Source' with Role 'OrderWasFoundInSource.1' from JSON Path '$.order'.
+Function 'read payments' yields Fact Type 'Order was found in Source' with Role 'OrderWasFoundInSource.2' from JSON Path '{@source}'.
+```
+
+In a path, `{@source}` is the name of the source that is read.
+
 Each answer is recorded as a `Response` with its URL, status code and time. The body isn't kept.
 
 With `Fetcher 'mbox'` the Java host reads a mailbox on its own machine, and needs Python for it. The connection's secret reference is the path of the `INBOX` file. The callback URI names a folder beside it, as `/Sent` does, and `/INBOX` is the file itself. The query parameters `from`, `to` and `id` choose the mail. A row holds the paths `message_id`, `from`, `to` or `cc`, `date`, `subject`, `body`, `own_text` (the body without what it quotes) and `in_reply_to`. A mail to several addresses has a row for each.

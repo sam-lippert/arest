@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 // compiled into its store directory (AREST_REGISTRY_STORE, by default ~/.arest/stores/registry) as an app's package is
 // (Compile), where it has not been. Its App facts say which apps there are, where each package is and where each store
 // is, and the core reads them (route:apps), as it reads any store. The tools listed are the router's own four
-// (route:tools) and the registry's verbs (app:tools), every one but apps taking `app`. Every sentence the router
+// (route:tools) and the verbs an app can serve (route:verbs), every one but apps taking `app`. Every sentence the router
 // answers is the core's (route:*), written as its text where it is an atom and as its JSON otherwise; this file
 // starts, stops and speaks to the app servers, and runs the census and the compiles.
 //
@@ -346,7 +346,7 @@ public class Router {
             synchronized (CORE) {
                 try {
                     own = (Object[]) Arest.Ev("route:tools", new Object[] { registryDb });
-                    verbs = (Object[]) Arest.Ev("app:tools", registryDb);
+                    verbs = (Object[]) Arest.Ev("route:verbs", registryDb);
                 } finally { Registrations.unwatch(registryDb); }
             }
             List<Object> tools = new ArrayList<Object>();
