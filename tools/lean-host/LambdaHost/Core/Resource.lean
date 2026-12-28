@@ -12,17 +12,20 @@ namespace Resource
 
 private def literal (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
 
-/-- The link from an item to the other page of the same entity, where a type and
-a supertype, right above it or higher, have a table each and the entity is an
-instance of both. -/
-def alike (m : Bootstrap.Mapping) (whole : String → String) : List (String × String) :=
+/-- The tables that can hold one entity each, a type's and a supertype's, right
+above it or higher, each beside the other. -/
+def kin (m : Bootstrap.Mapping) : List (String × String) :=
   let paged := Bootstrap.items m.tables
   let kinds := m.kinds
   let tables := (kinds.map Prod.fst).eraseDups.flatMap fun a =>
     ((ancestors kinds a).drop 1).map fun b => (String.join (m.top a), String.join (m.top b))
   let pairs := tables.filter fun (s, t) => s != t && paged.contains s && paged.contains t
-  let both := (pairs ++ pairs.map Prod.swap).eraseDups
-  both.map fun (s, t) =>
+  (pairs ++ pairs.map Prod.swap).eraseDups
+
+/-- The link from an item to the other page of the same entity, where the entity
+is an instance of both types (kin). -/
+def alike (m : Bootstrap.Mapping) (whole : String → String) : List (String × String) :=
+  (kin m).map fun (s, t) =>
     (s, s!"SELECT '', '3', {literal t}, ?1 WHERE EXISTS (SELECT 1 FROM {whole t} WHERE {Sql.quote t} = ?1)")
 
 /-- What the routes' SQL shares, computed once for the whole map: each fact

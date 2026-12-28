@@ -1,5 +1,4 @@
-import LambdaHost.Core.Serve
-import LambdaHost.Core.Pages
+import LambdaHost.Core.Resource
 import Lean.Data.Json
 
 /- A route selects a finite set of possible permission targets. The bound
@@ -128,13 +127,16 @@ def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × S
   let own := (Sql.ownFts m.group fts).map fun (k, ns) => (m.own k, ns)
   let objects := m.tables.filterMap fun (t,cols,ks) =>
     if ks == [t] && cols.head? == some t then some t else none
+  -- an entity's page links to its pages as a supertype or a subtype (Resource.alike)
+  let kin := Resource.kin m
   let views := m.tables.map fun (table, cs, ks) =>
     let fields := if cs.head? == some table && ks == [table] then cs.tail else []
     let links := (related.filter (·.1 == table)).map Prod.snd
     let roles := (own.lookup table).getD [] ++ fields.flatMap fun k => (fts.lookup k).getD []
     let refs := (roles.map fun n => String.join (m.top n)).eraseDups.filter objects.contains
     let across := (turned.filter (·.player == table)).flatMap granted
-    entry "resource" table (fields ++ (table :: links ++ refs).eraseDups.flatMap tableNames ++ across ++ parts table)
+    let others := (kin.filter (·.1 == table)).map Prod.snd
+    entry "resource" table (fields ++ (table :: links ++ refs ++ others).eraseDups.flatMap tableNames ++ across ++ parts table)
       (fields ++ tableNames table)
   let across := turned.map fun c =>
     let refs := (((fts.lookup c.fact).getD []).map fun n => String.join (m.top n)).eraseDups.filter objects.contains

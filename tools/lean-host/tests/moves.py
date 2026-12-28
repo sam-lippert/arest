@@ -306,6 +306,23 @@ class Moves(unittest.TestCase):
         self.assertEqual(page("Crew", "r1")[0], [["RescueCrew", ["RescueCrew", "r1"]]])
         self.assertEqual(self.call("verify"), "T")
 
+    def test_the_pages_of_one_entity_are_led_to_by_their_grants(self):
+        # A subtype with a table of its own and its supertype have a page each for one entity. Each leads to the other
+        # for a caller who may read it, and not for one who may not.
+        grant = "UserIsAuthorizedForPermissionOnFunction"
+        self.write("assert", ["ForeignBatchHasCustomsCode", "b4", "7208"], ["UserIsAuthenticated", "Ada"],
+                   [grant, "Ada", "read", "Foreign Batch"])
+        self.stop_host()
+        self.env = dict(self.env, AREST_LOGIN="Ada")
+
+        def leads(*path):
+            page = dict(self.call("resource", list(path)))
+            return page["status"], [address for _, address in page["links"]]
+        foreign, batch = ["ForeignBatch", "b4"], ["Batch", "b4"]
+        self.assertEqual((leads(*foreign), leads(*batch)), (("200", []), ("403", [])))
+        self.write("assert", [grant, "Ada", "read", "Batch"])
+        self.assertEqual((leads(*foreign), leads(*batch)), (("200", [batch]), ("200", [foreign])))
+
     def test_every_link_leads_to_a_page(self):
         self.write("assert", ["TicketIsInBatch", "t1", "b1"], ["TicketWaitsAtDesk", "t1", "side"], ["ClerkStampsBatch", "ann", "b1"],
                    ["DeskIsInRoom", "back", "12"])
