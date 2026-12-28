@@ -19,7 +19,7 @@ flowchart LR
 
 ## Read
 
-The census reads the package's sentences, those of the packages its `package.json` depends on, and the metamodel. Every app contains the metamodel, so it can describe itself. The parser is proved: a sentence it accepts has one meaning.
+The census reads the package's sentences, those of the packages its `package.json` depends on, and the metamodel. Every app contains the metamodel, so it can describe itself. Over a store that holds designs in the status `applied`, it also reads their notes ([Changing an app](10-self-modification.md#the-design-procedure-as-facts)). The parser is proved: a sentence it accepts has one meaning.
 
 To run the census alone, without a store:
 

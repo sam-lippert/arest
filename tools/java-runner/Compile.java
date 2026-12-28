@@ -18,6 +18,12 @@ import java.nio.file.StandardCopyOption;
 // it (app.lam.prev, store.db.prev), and there is a store at every moment, so a compile cut short loses none; a store
 // with no DEFs beside it was not built by the core, and is kept as store.db.lambda with none of its facts carried.
 //
+// A DESIGN THE STORE HOLDS AS APPLIED IS READ WITH THE PACKAGE. A Schema Design is walked through the design procedure
+// in the store, as facts (metamodel/csdp.md), and its Design Note says its sentences. Where the store served holds
+// designs in the status applied, their notes are written to designs.md beside it, and the census reads that file with
+// the package: what a design says is read, checked and mapped as what the package says is. A design that has not
+// reached applied adds nothing, and a store with none has no such file.
+//
 //   java Compile <package directory> <store directory>
 //
 // AREST_BASE names lambda/base and AREST_CENSUS the census, each by default where it stands beside these classes. The
@@ -35,7 +41,7 @@ public class Compile {
         Router.loginRaw = Reader.path("AREST_LOGIN", "");
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         // the census writes the DEFs beside those served
-        int code = census(pkg, blam, ours ? lam : null, null).waitFor();
+        int code = census(pkg, ours ? designs(dir) : null, blam, ours ? lam : null, null).waitFor();
         // nothing that is read changed: what is served is what this compile would write
         if (code == 3 && ours) return;
         if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
@@ -179,10 +185,68 @@ public class Compile {
         if (new File(from).exists()) Files.move(Paths.get(from), Paths.get(to), StandardCopyOption.REPLACE_EXISTING);
     }
 
-    // the census over a package: with emit, it writes the DEFs there, and the change from the compile before, where one is
-    // named; without, it reads and writes nothing. What it says goes to the log, or with none to this process's own output.
+    // The sentences of each Schema Design the store served holds in the status applied, in designs.md beside the store,
+    // the designs in the order of their names; with no such design there is no file. The store is asked as a caller
+    // asks it, so where a design's facts are kept is the store's own matter.
+    static String designs(String dir) throws Exception {
+        java.nio.file.Path file = Paths.get(dir + "/designs.md");
+        java.util.TreeMap<String, String> noted = new java.util.TreeMap<String, String>();
+        java.util.List<Object[]> rows = asked(dir, "[\"SchemaDesignHasDesignNote\"]",
+            "[[\"sel\",\"ObjectTypeInstanceIsCurrentlyInStatus\",2,\"applied\"]]");
+        java.util.Set<String> applied = new java.util.HashSet<String>();
+        for (Object r : rows.get(1)) if (pair(r)) applied.add(String.valueOf(((Object[]) r)[0]));
+        for (Object r : rows.get(0)) {
+            if (!pair(r)) continue;
+            String design = String.valueOf(((Object[]) r)[0]);
+            if (applied.contains(design)) noted.put(design, String.valueOf(((Object[]) r)[1]));
+        }
+        if (noted.isEmpty()) { Files.deleteIfExists(file); return null; }
+        StringBuilder text = new StringBuilder();
+        for (String note : noted.values()) text.append(note.trim()).append("\n\n");
+        // a file that says the same already is left as it is
+        if (!Files.exists(file) || !Files.readString(file).contentEquals(text)) Files.writeString(file, text);
+        return full(file.toString());
+    }
+
+    static boolean pair(Object row) { return row instanceof Object[] && ((Object[]) row).length >= 2; }
+
+    // What a store answers each query with, put to one host as a caller's messages are: its rows, and none where the
+    // store's readings do not declare what is asked.
+    static java.util.List<Object[]> asked(String dir, String... queries) throws Exception {
+        ProcessBuilder pb = host(dir);
+        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        Process h = pb.start();
+        String call = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"query\",";
+        try (java.io.Writer to = new java.io.OutputStreamWriter(h.getOutputStream(), StandardCharsets.UTF_8)) {
+            for (String q : queries) to.write(call + "\"arguments\":{\"args\":" + q + "}}}\n");
+        }
+        String said = new String(h.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+        String[] lines = said.split("\\R");
+        if (h.waitFor() != 0 || lines.length != queries.length) refuse(said);
+        java.util.List<Object[]> out = new java.util.ArrayList<Object[]>();
+        for (String line : lines) {
+            Object result = ((java.util.Map<?, ?>) Gui.Json.parse(line)).get("result");
+            if (!(result instanceof java.util.Map)) refuse(line);
+            java.util.Map<?, ?> answer = (java.util.Map<?, ?>) result;
+            String text = String.valueOf(((java.util.Map<?, ?>) ((Object[]) answer.get("content"))[0]).get("text"));
+            boolean failed = Boolean.TRUE.equals(answer.get("isError"));
+            if (failed && !text.contains("does not answer these arguments")) refuse(text);
+            Object rows = failed ? null : Gui.Json.parse(text);
+            out.add(rows instanceof Object[] ? (Object[]) rows : new Object[0]);
+        }
+        return out;
+    }
+
+    // the census over a package, and over the file of the store's applied designs where there is one: with emit, it
+    // writes the DEFs there, and the change from the compile before, where one is named; without, it reads and writes
+    // nothing. What it says goes to the log, or with none to this process's own output.
     static Process census(String pkg, String emit, String before, File log) throws Exception {
-        ProcessBuilder pb = new ProcessBuilder(censusPath(), pkg);
+        return census(pkg, null, emit, before, log);
+    }
+    static Process census(String pkg, String noted, String emit, String before, File log) throws Exception {
+        java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(censusPath(), pkg));
+        if (noted != null) cmd.add(noted);
+        ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.environment().put("AREST_BASE", basePath());
         if (emit != null) pb.environment().put("CENSUS_EMIT", emit);
         if (before != null) pb.environment().put("CENSUS_BEFORE", before);

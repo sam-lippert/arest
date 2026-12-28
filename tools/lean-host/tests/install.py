@@ -393,6 +393,46 @@ Courier rides for Depot.
         self.assertEqual((self.store / "app.lam").read_bytes(), files["app.lam"][1])
         self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
 
+    def test_a_design_the_store_holds_as_applied(self):
+        # A Schema Design is facts of the store, walked through the design procedure by its transitions. Once it is
+        # applied, the compile reads the sentences its note says with the package's: its fact type is mapped, its
+        # constraint judges and the fact it says is held. A design short of applied adds nothing.
+        note = "\n".join(["Parcel is rerouted to Depot.", "Each Parcel is rerouted to at most one Depot.",
+                          "Parcel 'p1' is rerouted to Depot 'south'."])
+        for design, text in (("d1", note), ("d2", "Parcel is misplaced.")):
+            self.write("assert", ["SchemaDesignHasDesignNote", design, text],
+                       ["SchemaDesignTargetsDomain", design, "parcels"],
+                       ["SchemaDesignProposesFunction", design, design + " as noted"],
+                       ["SchemaDesignNotesElementaryFacts", design])
+        status = lambda design: self.call("query", ["sel", "ObjectTypeInstanceIsCurrentlyInStatus", 1, design])
+        self.assertEqual(status("d2"), [["d2", "step2-populate"]])
+        for step in ("advance-to-step3", "advance-to-step4", "advance-to-step5", "advance-to-step6"):
+            self.call("submit", "SchemaDesign", "d1", step, [])
+        self.write("assert", ["SchemaDesignIsEvaluated", "d1"])
+        for step in ("prove-design", "complete-design", "apply-design"):
+            self.call("submit", "SchemaDesign", "d1", step, [])
+        self.assertEqual(status("d1"), [["d1", "applied"]])
+        self.stop_host()
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertEqual((self.store / "designs.md").read_text(encoding="utf-8"), note + "\n\n")
+        columns = tables(self.store)[0]["Parcel"][0]
+        self.assertIn("ParcelIsReroutedToDepot", columns)
+        self.assertNotIn("ParcelIsMisplaced", columns)
+        self.assertEqual(self.facts("p1")["ParcelIsReroutedToDepot"], [["p1", "south"]])
+        self.write("assert", ["ParcelIsReroutedToDepot", "p2", "north"])
+        refused = self.call("assert", [["ParcelIsReroutedToDepot", "p2", "south"]])
+        self.assertEqual(refused[0], "refused", refused)
+        self.assertEqual(refused[1][0][0], "Each Parcel is rerouted to at most one Depot.")
+        self.assertEqual(status("d1"), [["d1", "applied"]])
+        # What the store holds as applied is what was read, so a compile over it has nothing to do.
+        self.stop_host()
+        files = {f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in self.store.iterdir()}
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn("nothing that is read changed since the compile before, so its store is served as it is", said)
+        self.assertEqual({f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in self.store.iterdir()}, files)
+
     @unittest.skipUnless(os.name == "nt", "a file held open is replaced elsewhere")
     def test_a_store_held_open(self):
         self.stop_host()

@@ -2,7 +2,7 @@
 
 An app changes by its readings. Edit them, check them, and compile. The compile changes the store that is there, so the app keeps its data.
 
-There is no verb that adds a fact type, a constraint or a rule to a running app. `propose` only answers the fact types there are.
+The readings are those of the package, and those of each design the store holds as applied ([below](#the-design-procedure-as-facts)). No verb changes the schema of a running app in the write itself: a change takes effect at a compile. `propose` only answers the fact types there are.
 
 ## The steps
 
@@ -30,6 +30,12 @@ The paper shows (Corollary *Closure under admitted extension*) that adding admit
 
 ## The design procedure as facts
 
-The metamodel also describes the design of a schema: Halpin's seven steps as a state machine about `Schema Design` ([metamodel/csdp.md](../metamodel/csdp.md)). An app can keep such designs as facts, with who approved them. Recording a design there changes no schema. Only a compile does.
+The metamodel also describes the design of a schema: Halpin's seven steps as a state machine about `Schema Design` ([metamodel/csdp.md](../metamodel/csdp.md)). Every app holds that machine, since every app contains the metamodel. A design is an entity of the store. It is entered with its `Design Note`, the Domain it targets and what it proposes, and its links offer its next step and nothing else.
+
+Step 1 turns familiar examples into elementary facts. That takes a judgment, so the store asks for it. `drive` with the operation `csdp:elementarize` answers the question and the text it is asked about, and writes nothing. The same call with `facts` asserts the answer: a design whose note says the simple sentences. A model or a person answers, and the answer is judged as any write is.
+
+A design that has reached the status `applied` is read at the next compile. `Compile` writes the notes of the applied designs to `designs.md` beside the store, and the census reads that file with the package. So what a design says is read, checked and mapped as what the package says is: a fact type gets its table or its column, a constraint judges the facts there are, and a fact the note says is held. A design short of `applied` adds nothing. A sentence of a note that is no FORML 2 sentence is named in the compile's report as not read.
+
+The steps do not check a design yet. Each step's event is a fact that a caller asserts, and so is `Schema Design is evaluated`, which the guards of step 6 read. The compile is the check. Applying a design changes no table in the write that applies it. Only the compile does.
 
 Next: [Hosts](11-portability.md)
