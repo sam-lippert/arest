@@ -1,5 +1,5 @@
 import {
-  createResourceClient, fieldControl, inputValue, fieldIssue, fieldReturn, linkPage
+  createResourceClient, fieldControl, inputValue, fieldIssue, fieldReturn, linkPage, listEntries, dateText
 } from "../java-runner/resource-client.mjs";
 
 // Supply the application's own React (18+). No bundler, router, JSX transform,
@@ -90,7 +90,8 @@ export function createArestReact(React) {
   }
 
   function Links({ rows, title, link, selection }) {
-    const [options, setOptions] = useState({ query: "", order: "", size: 25, page: 0 });
+    const dated = rows.some(row => row[2]?.DateText);
+    const [options, setOptions] = useState({ query: "", order: dated ? "new" : "", size: 25, page: 0 });
     const result = linkPage(rows, options);
     const update = change => setOptions({ ...options, page: 0, ...change });
     return h("section", null, h("h2", null, title + " (" + result.total + ")"),
@@ -99,15 +100,18 @@ export function createArestReact(React) {
       h("select", { value: options.order, "aria-label": "Sort " + title,
         onChange: event => update({ order: event.target.value }) },
         h("option", { value: "" }, "Server order"), h("option", { value: "asc" }, "A to Z"),
-        h("option", { value: "desc" }, "Z to A")),
+        h("option", { value: "desc" }, "Z to A"),
+        dated && h("option", { value: "new" }, "Newest first"), dated && h("option", { value: "old" }, "Oldest first")),
       selection && h(Selection, selection),
-      result.total ? h("ul", null, result.rows.map(([label, target]) =>
+      result.total ? h("ul", null, result.rows.map(([label, target, item]) =>
         h("li", { key: JSON.stringify([label, target]) },
           selection && target.length > 0 && selection.client.address(target) && h("input", {
-            type: "checkbox", "aria-label": "Select " + label, disabled: selection.disabled,
+            type: "checkbox", "aria-label": "Select " + (item?.Text ?? label), disabled: selection.disabled,
             checked: selection.selected.includes(selection.client.address(target)),
             onChange: () => selection.client.selectEntry(target)
-          }), target.length ? link(label, target) : label)))
+          }), target.length ? link(item?.Text ?? label, target) : label,
+          item?.DateText && h("time", null, " ", dateText(item.DateText)),
+          [item?.Subtext, item?.MessageText].filter(Boolean).map((text, i) => h("div", { key: i }, text)))))
         : h("p", null, rows.length ? "No values match your search." : "No values here yet."),
       result.total > 25 && h("nav", { "aria-label": title + " pages" },
         h("select", { value: options.size, "aria-label": title + " per page",
@@ -159,7 +163,7 @@ export function createArestReact(React) {
           disabled: busy || !!feedback?.reload }))),
         section("Transition forecast", forecast.map(a => h("p", { key: a.transition }, a.transition + " → " + a.to))),
         state && !actions.length && h("p", null, "No transitions available."),
-        links.length || deletion ? h(Links, { key: client.address(path), rows: links, link,
+        links.length || deletion ? h(Links, { key: client.address(path), rows: listEntries(resource), link,
           selection: (kind === "collection" || kind === "prefix") &&
             { client, selected, deletion, confirm, disabled: busy || !!feedback?.reload },
           title: kind === "root" ? "Directory" : kind === "item" ? "Related facts" : "Values" })

@@ -201,6 +201,68 @@ public class Gui {
         return b;
     }
 
+    /** A date or a moment in the reader's own words. Any other value is shown as it is. */
+    static String dateText(String v) {
+        try {
+            if (v.length() == 10) return java.time.LocalDate.parse(v).format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM));
+            return java.time.OffsetDateTime.parse(v.replace(' ', 'T')).atZoneSameInstant(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT));
+        } catch (java.time.DateTimeException e) { return v; }
+    }
+
+    /** An IButton with what an iFactr item shows: a DateText beside its Title, and a Subtext and a MessageText under it. */
+    static final class ItemButton extends JButton {
+        final String date;
+        final List<String> under = new ArrayList<String>();
+
+        ItemButton(Map<String, Object> p) {
+            putClientProperty("html.disable", true);
+            setText(text(p.get("Title")));
+            date = dateText(text(p.get("DateText")));
+            for (String k : new String[] { "Subtext", "MessageText" }) if (!text(p.get(k)).isEmpty()) under.add(text(p.get(k)));
+            getAccessibleContext().setAccessibleDescription(String.join(", ", under) + (date.isEmpty() ? "" : ", " + date));
+        }
+        static boolean shown(Map<String, Object> p) {
+            return p.containsKey("Subtext") || p.containsKey("DateText") || p.containsKey("MessageText");
+        }
+        Font small() { return getFont().deriveFont(Font.PLAIN, getFont().getSize2D() - 2f); }
+        int line(Font f) { return getFontMetrics(f).getHeight() + 2; }
+
+        @Override public Dimension getPreferredSize() {
+            java.awt.Insets in = getInsets();
+            return new Dimension(super.getPreferredSize().width, in.top + in.bottom + 14 + line(getFont()) + under.size() * line(small()));
+        }
+        @Override protected void paintComponent(Graphics g) {
+            java.awt.Graphics2D d = (java.awt.Graphics2D) g.create();
+            d.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
+            d.setColor(getBackground());
+            d.fillRect(0, 0, getWidth(), getHeight());
+            java.awt.Insets in = getInsets();
+            Font small = small();
+            Color quiet = new Color(0x5B6B78);
+            int width = getWidth() - in.left - in.right, y = in.top + 7 + getFontMetrics(getFont()).getAscent();
+            int beside = date.isEmpty() ? 0 : getFontMetrics(small).stringWidth(date);
+            draw(d, date, small, quiet, in.left + width - beside, y, beside + 1);
+            draw(d, getText(), getFont(), getForeground(), in.left, y, width - (beside == 0 ? 0 : beside + 14));
+            y += getFontMetrics(getFont()).getDescent() + 2;
+            for (String text : under) {
+                draw(d, text, small, quiet, in.left, y + getFontMetrics(small).getAscent(), width);
+                y += line(small);
+            }
+            if (isFocusOwner()) {
+                d.setColor(getForeground());
+                d.drawRect(1, 1, getWidth() - 3, getHeight() - 4);
+            }
+            d.dispose();
+        }
+        void draw(java.awt.Graphics2D d, String text, Font f, Color c, int x, int y, int width) {
+            d.setFont(f);
+            d.setColor(c);
+            d.drawString(javax.swing.SwingUtilities.layoutCompoundLabel(this, d.getFontMetrics(), text, null, CENTER, LEFT, CENTER, RIGHT,
+                new java.awt.Rectangle(0, 0, Math.max(0, width), 1000), new java.awt.Rectangle(), new java.awt.Rectangle(), 0), x, y);
+        }
+    }
+
     static Color color(Object v) {
         String s = text(v);
         if (s.isEmpty()) return null;
@@ -575,7 +637,8 @@ public class Gui {
             String query = search.getText().trim().toLowerCase(java.util.Locale.ROOT);
             List<JButton> matches = new ArrayList<>();
             for (JButton b : links)
-                if (b.getText().toLowerCase(java.util.Locale.ROOT).contains(query)) matches.add(b);
+                if ((b.getText() + (b instanceof ItemButton ? "\n" + String.join("\n", ((ItemButton) b).under) : ""))
+                        .toLowerCase(java.util.Locale.ROOT).contains(query)) matches.add(b);
             start = Math.max(0, Math.min(offset, (matches.size() - 1) / SIZE * SIZE));
             int end = Math.min(start + SIZE, matches.size());
             java.util.Set<JButton> page = new java.util.HashSet<>(matches.subList(start, end));
@@ -900,8 +963,8 @@ public class Gui {
     /** IButton: its Title, following its NavigationLink. */
     static JComponent button(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        JButton b = plainButton(text(p.get("Title")));
         boolean submit = "Submit".equals(p.get("Action"));
+        JButton b = !submit && ItemButton.shown(p) ? new ItemButton(p) : plainButton(text(p.get("Title")));
         boolean selected = !submit && flag(p.get("Selected"));
         boolean delete = submit && "delete".equals(p.get("Operation"));
         b.setEnabled(enabled(p) && nonEmpty(p.get("NavigationLink")));

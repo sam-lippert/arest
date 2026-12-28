@@ -147,15 +147,25 @@ def transitionRows (action : Form) : Form :=
     (.cond hasState (listF [content (text "No transitions available.")]) empty)
     (groupRows "Available transitions" (.comp (.prim "concat") (.comp (.alpha action) (value 7))))
 
+/-- What follows the menu of changes in a resource: its references, its derivation rules and the items of its list. -/
+private def after (i : Nat) : Form := Form.cond (binary "gt" (.prim "length") (num 10))
+  (.comp (.cond (binary "gt" (.prim "length") (num (i - 1))) (value i) empty) (.comp (.prim "theta:drop") (.pair (.prim "id")
+    (.cond (binary "eq" (atF 1 (.sel 10)) (text "commands")) (num 10) (num 9))))) empty
+
+/-- The entries of a list, ⟨name, address⟩, each with what its item shows beside the name, where it shows more. -/
+private def entries : Form :=
+  let index := Form.comp (.prim "theta:keyed") (.pair (num 1) (.sel 2))
+  let found := Form.pair (.sel 1) (binary "theta:at_key" (atF 1 (.sel 1)) (.sel 2))
+  let filled := Form.cond (isEmpty (.sel 2)) (.sel 1) (binary "apndr" (.sel 1) (atF 2 (atF 1 (.sel 2))))
+  .comp (.cond (isEmpty (.sel 2)) (.sel 1)
+    (.comp (.alpha (.comp filled found)) (binary "distr" (.sel 1) index))) (.pair (value 4) (after 3))
+
 /-- The first input is a resource and the second its navigation rows. A list
 shows its entries before the lists it is in or is divided into.
 Only an explicit Submit button collects input. -/
 private def body (action : Form) (current : Bool := true) : Form :=
-  let tail := fun i => Form.cond (binary "gt" (.prim "length") (num 10))
-    (atF 2 (atF i (.comp (.prim "theta:drop") (.pair (.prim "id")
-      (.cond (binary "eq" (atF 1 (.sel 10)) (text "commands")) (num 10) (num 9)))))) empty
-  let references := groupRows "References" (.comp (.alpha (readButton (.sel 1))) (tail 1))
-  let explanations := groupRows "Derivation rules" (.comp (.alpha (content (.sel 2))) (tail 2))
+  let references := groupRows "References" (.comp (.alpha (readButton (.sel 1))) (after 1))
+  let explanations := groupRows "Derivation rules" (.comp (.alpha (content (.sel 2))) (after 2))
   let state := Form.cond hasState
     (listF [content (join "  " (listF [text "Current status", value 9]))]) empty
   let listing := binary "eq" (.comp (value 2) (.sel 1)) (text "collection")
@@ -171,17 +181,30 @@ private def body (action : Form) (current : Bool := true) : Form :=
     .comp (groupRows "Columns" columns) (.sel 1)])
   .comp (.cond (.prim "null") (listF [content (text "No entries")]) (.prim "id")) rows
 
+/-- An entry's Text is its caption, and its name is where it has none. -/
+private def titled : Form := .cond (binary "gt" (.prim "length") (num 2))
+  (binary "eq" (atF 1 (atF 1 (.sel 3))) (text "Text")) (.const F)
+
+/-- The button of an entry with the rest of what its item shows. -/
+private def dressed (button : Form) : Form :=
+  let rest := Form.cond titled (.comp (.prim "tl") (.sel 3)) (.sel 3)
+  .cond (binary "gt" (.prim "length") (num 2))
+    (.pair (atF 1 button) (binary "cat" (atF 2 button) rest)) button
+
 def controlsFor (button action : Form) : Form :=
-  let entry := Form.cond (isEmpty (.sel 2)) (content (.sel 1)) button
-  .comp (body action) (.pair (.prim "id") (.comp (.alpha entry) (value 4)))
+  let entry := Form.cond (isEmpty (.sel 2)) (content (.sel 1)) (dressed button)
+  .comp (body action) (.pair (.prim "id") (.comp (.alpha entry) entries))
 
 -- A disclosure indicator is a platform decoration. Keep the label verbatim.
-private def caption := Form.sel 1
+private def caption := Form.cond titled (atF 2 (atF 1 (.sel 3))) (.sel 1)
 def controls : Form := controlsFor (readButton caption) actionRows
 
 private def parentControls : Form :=
-  let targets := binary "distr" (.comp (value 4) (.sel 4)) (.comp (value 3) (.sel 1))
-  let entry := Form.cond (isEmpty (atF 2 (.sel 1))) (content (atF 1 (.sel 1))) (currentButton caption)
+  let targets := binary "distr" (.comp entries (.sel 4)) (.comp (value 3) (.sel 1))
+  let chosen := Form.comp (.cond (binary "gt" (.comp (.prim "length") (.sel 1)) (num 2))
+    (.pair (atF 1 (.sel 2)) (binary "cat" (atF 2 (.sel 2)) (.comp (.cond titled (.comp (.prim "tl") (.sel 3)) (.sel 3)) (.sel 1))))
+    (.sel 2)) (.pair (.sel 1) (currentButton caption))
+  let entry := Form.cond (isEmpty (atF 2 (.sel 1))) (content (atF 1 (.sel 1))) chosen
   .comp (body actionRows false) (.pair (.sel 4) (.comp (.alpha entry) targets))
 
 /-- The uniform list is one specialization of the shared flow. The

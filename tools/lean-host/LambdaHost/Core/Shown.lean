@@ -196,16 +196,16 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
     {say : String} {spoke : String → List String → Obj}
     (says : ∀ k vs, Ans defs reg (.prim say) (.q [.q [], .q [], .q [.a k, row vs]]) (spoke k vs))
     (small : ∀ e, (Subject.rowsAt role e (cur, 1)).length < 2 ^ 62)
-    (binary : ∀ e, ∀ f ∈ Subject.rowsAt role e (cur, 1), 1 < f.2.length) {edits refs notes : Obj} :
+    (binary : ∀ e, ∀ f ∈ Subject.rowsAt role e (cur, 1), 1 < f.2.length) {edits refs notes items : Obj} {hidden : List String} :
     let v := answer m.tables (m.pages fts) (m.turned fts) (topsOf m fts) true s path (opened m fts rows menu path)
     let readings := ("readings", Obj.q (v.facts.map fun f => spoke f.1 (f.2.headD [])))
     let W := Obj.q [db, s.obj, v.with [readings]]
     (v.kind ≠ "error" → Ans defs reg (.prim "app:menu") W edits ∧
       Ans defs reg (referred m fts (topsOf m fts) captions) W refs ∧
-      Ans defs reg (ruleNotes rules) W notes) →
-    Ans defs reg (resourceWith say m fts ms true true cur rules captions) (.q [db, .a who, .q (atoms path :: more)])
+      Ans defs reg (ruleNotes rules) W notes ∧ Ans defs reg (ListItem.itemsF m fts hidden) W items) →
+    Ans defs reg (resourceWith say m fts ms true true cur rules captions hidden) (.q [db, .a who, .q (atoms path :: more)])
       (if v.kind = "error" then v.with [readings] else v.with [readings, ("state", .a (v.state m fts ms role cur)),
-        ("commands", edits), ("references", refs), ("explanations", notes)]) := by
+        ("commands", edits), ("references", refs), ("explanations", notes), ("items", items)]) := by
   intro v readings W rest
   obtain ⟨few, fit, asked⟩ := views_fit ready
   have full : ∀ f ∈ v.facts, f.2 ≠ [] := answer_rows (opened_rows path)
@@ -223,7 +223,7 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
   · rw [if_pos (of_decide_eq_true he)]
     exact .pure hd rfl rfl
   rw [if_neg (of_decide_eq_false he)]
-  obtain ⟨hm, hr, hn⟩ := rest (of_decide_eq_false he)
+  obtain ⟨hm, hr, hn, hi⟩ := rest (of_decide_eq_false he)
   let Y := Obj.q [db, v.with [readings]]
   have path_ : evF (.comp (.sel 2) (.comp (.sel 3) (.sel 2))) Y = some (atoms v.path) := rfl
   have pages_ : v.kind = "item" → ∃ t e, v.path = [t, e] := fun hk => by
@@ -287,14 +287,15 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
   have tail_ : Ans defs reg (listF [.pair (.const (.a "state")) (.comp _ (.pair (.sel 1) (.sel 3))),
       .pair (.const (.a "commands")) (.prim "app:menu"),
       .pair (.const (.a "references")) (referred m fts (topsOf m fts) captions),
-      .pair (.const (.a "explanations")) (ruleNotes rules)]) W (.q [.q [.a "state", .a (v.state m fts ms role cur)],
-        .q [.a "commands", edits], .q [.a "references", refs], .q [.a "explanations", notes]]) :=
+      .pair (.const (.a "explanations")) (ruleNotes rules), .pair (.const (.a "items")) (ListItem.itemsF m fts hidden)]) W (.q [.q [.a "state", .a (v.state m fts ms role cur)],
+        .q [.a "commands", edits], .q [.a "references", refs], .q [.a "explanations", notes], .q [.a "items", items]]) :=
     .cons hd (.pair hd (.const hd) (.comp hd (.pure (v := Y) hd rfl rfl) state)) (.cons hd (.pair hd (.const hd) hm)
-      (.cons hd (.pair hd (.const hd) hr) (.cons hd (.pair hd (.const hd) hn) (.nil hd))))
+      (.cons hd (.pair hd (.const hd) hr) (.cons hd (.pair hd (.const hd) hn)
+        (.cons hd (.pair hd (.const hd) hi) (.nil hd)))))
   refine .comp hd (.pair hd (.pure (v := v.with [readings]) hd rfl rfl) tail_) ?_
   have := Ans.cat (reg := reg) hq (v.fields ++ [.q [.a "readings", readings.2]]) [.q [.a "state",
     .a (v.state m fts ms role cur)], .q [.a "commands", edits], .q [.a "references", refs],
-        .q [.a "explanations", notes]]
+        .q [.a "explanations", notes], .q [.a "items", items]]
   rw [List.append_assoc] at this
   exact this
 

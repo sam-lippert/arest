@@ -126,6 +126,42 @@ Status 'closed' is terminal in State Machine Definition 'ticket'.
     ("take", "received", "taken", "Clerk takes Ticket", "open ticket"),
     ("merge", "taken", "merged", "Clerk merges Ticket", "open ticket")])
 
+# Values whose names say what an entry of a list shows.
+LETTERS = """
+Domain 'letters' has Description 'Letters and the replies among them.'.
+
+Letter(.Letter Id) is an entity type.
+Reply is a subtype of Letter.
+Fact Type 'ReplyIsASubtypeOfLetter' has Assimilation Absorption Choice 'Separate'.
+Tray(.Name) is an entity type.
+Subject is a value type.
+Address is a value type.
+Letter Body is a value type.
+  The data type of Letter Body is largeText.
+Timestamp is a value type.
+File Name is a value type.
+Due Date is a value type.
+Letter has Subject.
+  Each Letter has at most one Subject.
+Letter has from Address.
+  Each Letter has at most one from Address.
+Letter has to Address.
+  Each Letter has at most one to Address.
+Letter has Letter Body.
+  Each Letter has at most one Letter Body.
+Letter has Timestamp.
+  Each Letter has at most one Timestamp.
+Letter has first- Due Date.
+  Each Letter has at most one first- Due Date.
+Reply has File Name.
+  Each Reply has at most one File Name.
+Label is a value type.
+Tray has Label.
+  Each Tray has at most one Label.
+Letter lies in Tray.
+  Each Letter, Tray combination occurs at most once in the population of Letter lies in Tray.
+"""
+
 # An app with users: a clerk has an account, and an event names who does it by the clerk or by the user.
 CASES = """
 Domain 'cases' has Description 'Cases that a caller works.'.
@@ -192,7 +228,7 @@ class Moves(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        compiled(cls, "moves", orders=MODEL, tickets=TICKETS)
+        compiled(cls, "moves", orders=MODEL, tickets=TICKETS, letters=LETTERS)
 
     def stands(self, order, status, *passed):
         facts = self.facts(order)
@@ -305,6 +341,57 @@ class Moves(unittest.TestCase):
         self.assertEqual(page("RescueCrew", "r1")[0], [["Crew", ["Crew", "r1"]]])
         self.assertEqual(page("Crew", "r1")[0], [["RescueCrew", ["RescueCrew", "r1"]]])
         self.assertEqual(self.call("verify"), "T")
+
+    def test_an_entry_of_a_list_shows_what_its_values_are_named_for(self):
+        def said(letter, **values):
+            return [["LetterHas" + k, letter, v] for k, v in values.items()]
+        body = "The pump is loud.\nIt began on Monday. " + "x" * 200
+        self.write("assert", *said("l1", Subject="Pump", FromAddress="ada", ToAddress="ben", LetterBody=body,
+                                   Timestamp="2026-03-02T09:30:00Z", FirstDueDate="2026-04-01"),
+                   *said("r1", ToAddress="ada", Timestamp="2026-03-03T08:00:00Z"), ["ReplyHasFileName", "r1", "fan.txt"],
+                   *said("r2", Subject="Fan"), ["ReplyHasFileName", "r2", "old.txt"], *said("l2", FirstDueDate="2026-05-01"),
+                   ["LetterLiesInTray", "l1", "in"], ["LetterLiesInTray", "l2", "in"], ["LetterLiesInTray", "r2", "in"],
+                   ["TrayHasLabel", "in", "Incoming"])
+
+        def items(*path):
+            page = dict(self.call("resource", list(path)))
+            self.assertEqual(page["status"], "200")
+            return {name: dict(shown) for name, shown in page["items"]}
+        # The first line of the body, no further than an entry has room for. A date that is named for more than the date
+        # stands for none, so l2 shows no more than its name.
+        pump = {"Text": "Pump", "Subtext": "ada \u2192 ben", "DateText": "2026-03-02T09:30:00Z",
+                "MessageText": (body.replace("\n", " "))[:159] + "\u2026"}
+        fan = {"Text": "Fan"}
+        reply = {"Text": "fan.txt", "Subtext": "ada", "DateText": "2026-03-03T08:00:00Z"}
+        self.assertEqual(items("Letter"), {"l1": pump, "r1": {k: v for k, v in reply.items() if k != "Text"}, "r2": fan})
+        # A reply shows what is said of the letter that it is, before what is named less well for it.
+        self.assertEqual(items("Reply"), {"r1": reply, "r2": fan})
+        # It is so in each list of letters, and a page that lists none has no items.
+        tray = dict(self.call("resource", ["Tray", "in"]))
+        self.assertEqual([items(*path) for _, path in tray["links"]], [{"l1": pump, "r2": fan}], tray)
+        for path in ["Tray"], ["LetterLiesInTray", "l1"]:
+            self.assertEqual(items(*path), {"in": {"Text": "Incoming"}})
+        for path in [], ["Tray", "in"], ["Letter", "l1"]:
+            self.assertEqual(items(*path), {})
+
+        # The rows of a screen have the same.
+        def rows(*path, widths=("master",)):
+            panes = dict(self.call("navigate", [], list(path), [[w, 400] for w in widths], ["render:button"], [], [])[2])
+            return [{k: v for k, v in dict(row[-1]).items() if k in ("Title", "Subtext", "DateText", "MessageText", "Selected")}
+                    for row in panes["master"] if row[0] == "button"]
+        shown = lambda item, name: {"Title": item.get("Text", name), **{k: v for k, v in item.items() if k != "Text"}}
+        self.assertEqual([r for r in rows("Reply") if r["Title"] in ("fan.txt", "Fan")], [shown(reply, "r1"), shown(fan, "r2")])
+        beside = rows("Reply", "r1", widths=("master", "detail"))
+        self.assertIn({**shown(reply, "r1"), "Selected": "true"}, beside)
+
+        # A caller sees of an entry what they may read on its page.
+        grant = "UserIsAuthorizedForPermissionOnFunction"
+        self.write("assert", ["UserIsAuthenticated", "Ada"], [grant, "Ada", "read", "Reply"])
+        self.stop_host()
+        self.env = dict(self.env, AREST_LOGIN="Ada")
+        self.assertEqual(items("Reply"), {"r1": {"Text": "fan.txt"}, "r2": {"Text": "old.txt"}})
+        self.write("assert", [grant, "Ada", "read", "Letter"], [grant, "Ben", "read", "LetterHasToAddress"])
+        self.assertEqual(items("Reply"), {"r1": {k: v for k, v in reply.items() if k != "Subtext"}, "r2": fan})
 
     def test_the_pages_of_one_entity_are_led_to_by_their_grants(self):
         # A subtype with a table of its own and its supertype have a page each for one entity. Each leads to the other

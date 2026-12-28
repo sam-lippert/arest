@@ -1,7 +1,7 @@
 // node --test tools/js-runner-tests/resource-client.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createResourceClient, fieldControl, fieldIssue, fieldReturn, linkPage } from "../java-runner/resource-client.mjs";
+import { createResourceClient, fieldControl, fieldIssue, fieldReturn, linkPage, listEntries, dateText } from "../java-runner/resource-client.mjs";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const reply = (doc, status = 200) => Response.json(doc, { status });
@@ -253,6 +253,24 @@ test("Ordered labels are searched and paged locally without reconstructing a wit
   assert.deepEqual(last.rows, [["Row 10", []]]);
   assert.equal(linkPage(rows).rows[0][0], "Row 10");
   assert.deepEqual(linkPage(rows, { query: "unknown" }).rows, []);
+});
+
+test("An entry shows what its item says, and is found and ordered by it", () => {
+  const doc = { links: [["n1", ["Note", "n1"]], ["n2", ["Note", "n2"]], ["n3", ["Note", "n3"]]], items: [
+    ["n1", [["Text", "Pump"], ["Subtext", "ada \u2192 ben"], ["DateText", "2026-03-02T09:30:00Z"]]],
+    ["n3", [["Text", "Fan"], ["DateText", "2026-04-01"], ["MessageText", "It hums."]]]] };
+  const rows = listEntries(doc);
+  assert.deepEqual(rows[1], ["n2", ["Note", "n2"]]);
+  assert.equal(rows[0][2].Subtext, "ada \u2192 ben");
+  const names = options => linkPage(rows, options).rows.map(([name]) => name);
+  assert.deepEqual(names({ query: "HUMS" }), ["n3"]);
+  assert.deepEqual(names({ order: "new" }), ["n3", "n1", "n2"]);
+  assert.deepEqual(names({ order: "old" }), ["n1", "n3", "n2"]);
+  assert.deepEqual(names({ order: "asc" }), ["n3", "n2", "n1"]);
+  assert.deepEqual(listEntries({ links: [["n1", []]] }), [["n1", []]]);
+  assert.equal(dateText("soon"), "soon");
+  assert.equal(dateText("2026-02-01"), new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(2026, 1, 1)));
+  assert.match(dateText("2026-03-02T09:30:00Z"), /2026/);
 });
 
 test("Order-independent keyed descriptors validate choices and preserve signed or padded lexical values", async () => {

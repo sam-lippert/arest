@@ -6,15 +6,41 @@ export function resourceAddress(base, path) {
   return base + path.map(encodeURIComponent).join("/");
 }
 
+// The entries of a list, [name, path, item]. The item is what the server says
+// that an entry shows beside its name: a Text, Subtext, DateText and MessageText,
+// each where the caller may read a value that fills it.
+export function listEntries(doc) {
+  const items = new Map((doc?.items || []).map(([name, shown]) => [name, Object.fromEntries(shown)]));
+  return (doc?.links || []).map(([name, path]) => items.has(name) ? [name, path, items.get(name)] : [name, path]);
+}
+
+// A date or a moment in the reader's own words. Any other value is shown as it is.
+export function dateText(value) {
+  const [, , , , time, zone] = /^(\d{4})-(\d\d)-(\d\d)([T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.exec(value) || [,,,, null];
+  if (time === null) return value;
+  const date = new Date(time ? value.replace(" ", "T") : value + "T00:00:00");
+  return Number.isNaN(date.getTime()) ? value :
+    new Intl.DateTimeFormat(undefined, { dateStyle: "medium", ...(time && zone && { timeStyle: "short" }) }).format(date);
+}
+
 // The server has already selected and ordered these rows. Local search,
 // ordering and page boundaries never generate addresses or widen that set.
 export function linkPage(rows, { query = "", order = "", page = 0, size = 25 } = {}) {
   const term = query.trim().toLocaleLowerCase();
-  const matches = term ? rows.filter(([label]) => String(label).toLocaleLowerCase().includes(term)) : rows;
+  const matches = term ? rows.filter(([label, , item]) => [label, ...Object.values(item || {})]
+    .some(text => String(text).toLocaleLowerCase().includes(term))) : rows;
   let sorted = matches;
   if (order === "asc" || order === "desc") {
     const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).compare;
-    sorted = matches.slice().sort(([a], [b]) => order === "asc" ? compare(a, b) : compare(b, a));
+    const name = ([label, , item]) => item?.Text ?? label;
+    sorted = matches.slice().sort((a, b) => order === "asc" ? compare(name(a), name(b)) : compare(name(b), name(a)));
+  } else if (order === "new" || order === "old") {
+    // Written with the year first, dates sort as text. An entry without one is last.
+    const date = row => row[2]?.DateText ?? "";
+    sorted = matches.slice().sort((a, b) => {
+      const [x, y] = [date(a), date(b)];
+      return !x || !y ? !x - !y : (x < y ? -1 : x > y ? 1 : 0) * (order === "old" ? 1 : -1);
+    });
   }
   const total = matches.length;
   const pages = Math.max(1, Math.ceil(total / size));

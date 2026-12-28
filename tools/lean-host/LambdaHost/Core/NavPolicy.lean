@@ -1,4 +1,4 @@
-import LambdaHost.Core.Resource
+import LambdaHost.Core.ListItem
 import Lean.Data.Json
 
 /- A route selects a finite set of possible permission targets. The bound
@@ -129,6 +129,8 @@ def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × S
     if ks == [t] && cols.head? == some t then some t else none
   -- an entity's page links to its pages as a supertype or a subtype (Resource.alike)
   let kin := Resource.kin m
+  -- an entry of a list shows what its own page shows (ListItem)
+  let shows := ListItem.shows m fts
   let views := m.tables.map fun (table, cs, ks) =>
     let fields := if cs.head? == some table && ks == [table] then cs.tail else []
     let links := (related.filter (·.1 == table)).map Prod.snd
@@ -136,12 +138,12 @@ def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × S
     let refs := (roles.map fun n => String.join (m.top n)).eraseDups.filter objects.contains
     let across := (turned.filter (·.player == table)).flatMap granted
     let others := (kin.filter (·.1 == table)).map Prod.snd
-    entry "resource" table (fields ++ (table :: links ++ refs ++ others).eraseDups.flatMap tableNames ++ across ++ parts table)
+    entry "resource" table (fields ++ (table :: links ++ refs ++ others).eraseDups.flatMap tableNames ++ across ++ parts table ++ shows.getD table [])
       (fields ++ tableNames table)
   let across := turned.map fun c =>
     let refs := (((fts.lookup c.fact).getD []).map fun n => String.join (m.top n)).eraseDups.filter objects.contains
     -- a fact is entered in an entity's list by the grants of its fact type
-    entry "resource" c.name (granted c ++ refs.flatMap tableNames ++ parts c.name)
+    entry "resource" c.name (granted c ++ refs.flatMap tableNames ++ parts c.name ++ shows.getD c.name [])
       (if c.holder.isNone then [c.own, c.fact].eraseDups else [])
   -- what an App lists can be an object type that a supertype's table holds
   let under := (turned.filter fun c => c.columns.isEmpty && c.fact == Bootstrap.instances).map (·.own)

@@ -110,6 +110,11 @@ a.card:hover { border-color: #91c6bf; background: #f8fcfb; box-shadow: 0 2px 6px
 .card > svg:last-child, .entry svg { margin-left: auto; color: #6e888e; width: 16px }
 .card:hover > svg, .entry:hover svg { color: var(--accent) }
 .entry { padding: 13px 18px; font-weight: 500 }
+.item { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; align-items: baseline }
+.item > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.item strong { font-weight: 600 }
+.item time { font-size: 13px; font-weight: 400; color: var(--muted) }
+.item .under { grid-column: 1 / -1; font-size: 14px; font-weight: 400; color: var(--muted) }
 .pick { display: flex; align-items: center; gap: 6px; padding: 0 14px }
 .pick + .pick { border-top: 1px solid var(--line) }
 .pick input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer }
@@ -391,10 +396,17 @@ function selectionPanel() {
   }
   content.append(box);
 }
+function item(name, { Text = name, Subtext, DateText, MessageText }) {
+  const shown = el("div", "item", el("strong", "", Text), el("time", "", DateText ? dateText(DateText) : ""));
+  shown.title = Text === name ? name : Text + "\n" + name;
+  for (const text of [Subtext, MessageText]) if (text) shown.append(el("span", "under", text));
+  return shown;
+}
 function children(rows, title, family = "links") {
   const grid = family === "directory";
   const multi = family === "links" && ["collection", "prefix"].includes(resource.kind);
-  const options = view.lists[family] ??= { query: "", page: 0, order: "", size: 25 };
+  const dated = rows.some(row => row[2]?.DateText);
+  const options = view.lists[family] ??= { query: "", page: 0, order: dated ? "new" : "", size: 25 };
   const group = section(title, rows.length);
   const input = el("input");
   input.type = "search";
@@ -406,6 +418,10 @@ function children(rows, title, family = "links") {
   order.dataset.focus = family + "-order";
   order.setAttribute("aria-label", "Sort " + title);
   order.add(new Option("Server order", ""));
+  if (dated) {
+    order.add(new Option("Newest first", "new"));
+    order.add(new Option("Oldest first", "old"));
+  }
   order.add(new Option("A to Z", "asc"));
   order.add(new Option("Z to A", "desc"));
   order.value = options.order;
@@ -430,21 +446,21 @@ function children(rows, title, family = "links") {
     group.querySelector(".count").textContent = result.total.toLocaleString();
     panel.replaceChildren();
     panel.className = grid ? "directory" : result.total ? "panel" : "";
-    for (const [name, path] of result.rows) {
+    for (const [name, path, shown] of result.rows) {
       // A list grant can expose a value without offering a read address.
       if (!path.length) panel.append(el("span", grid ? "card" : "entry", name));
       else if (grid) {
         const body = el("div", "", el("strong", "", identifier(name)), route(address(path) || path.join("/")));
         panel.append(link(path, "card", icon("table"), body, icon("next")));
       } else {
-        const row = link(path, "entry", el("span", "", name), icon("next"));
+        const row = link(path, "entry", shown ? item(name, shown) : el("span", "", name), icon("next"));
         if (multi && address(path)) {
           const check = el("input");
           check.type = "checkbox";
           check.disabled = client.getSnapshot().busy || !!feedback?.reload;
           check.checked = client.getSnapshot().selected.includes(address(path));
           check.dataset.focus = "select-" + address(path);
-          check.setAttribute("aria-label", "Select " + name);
+          check.setAttribute("aria-label", "Select " + (shown?.Text ?? name));
           check.onchange = () => client.selectEntry(path);
           panel.append(el("div", "pick", check, row));
         } else panel.append(row);
@@ -694,7 +710,7 @@ function render() {
   }
   if (edits.length) commands(edits);
   if (kind === "collection" || kind === "prefix") {
-    children(links, columns[path.length - 1] || "Values");
+    children(listEntries(resource), columns[path.length - 1] || "Values");
   }
   if (facts.length) showFacts(facts, readings, explanations);
   else if (kind === "item" && !links.length) content.append(notice("No facts for this item."));

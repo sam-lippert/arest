@@ -3117,7 +3117,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "ways back" steps.length
     let explain := Core.Serve.Abduction.explainF A steps
     let resource := Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
-      (Core.Publication.captions A.says.rd)
+      (Core.Publication.captions A.says.rd) A.sealed
     if timed then stamp "resource" (withPtrAddr resource (fun _ => 0) (fun _ _ => rfl))
     let navigate := Core.Serve.navigateWith (Core.SurfacePlan.resolve said0)
     if timed then stamp "navigate" (withPtrAddr navigate (fun _ => 0) (fun _ _ => rfl))

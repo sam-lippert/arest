@@ -237,7 +237,7 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let edits := editPlan mapping fts A p
   let users := !p.contains (anonymous, ["submit"])
   let rules ← notes (explainable m A) p
-  let resource := Commands.resourceWith "app:say" mapping fts ms true true A.cur rules (captions A.says.rd)
+  let resource := Commands.resourceWith "app:say" mapping fts ms true true A.cur rules (captions A.says.rd) A.sealed
   let served : List (String × Form) := [("resource", Commands.rooted mapping fts resource),
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
     ("panes", PaneProgram.verb), ("actions", Commands.actionsFor A),

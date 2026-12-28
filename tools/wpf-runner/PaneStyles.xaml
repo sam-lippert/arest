@@ -46,6 +46,47 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <!-- An iFactr item: a date beside the caption, and two lines under it. -->
+  <ControlTemplate x:Key="Item" TargetType="Button">
+    <Grid SnapsToDevicePixels="True">
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3"/>
+      <Border x:Name="hover" CornerRadius="3"/>
+      <DockPanel Margin="12,7" LastChildFill="False">
+        <DockPanel DockPanel.Dock="Top">
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Date, RelativeSource={RelativeSource TemplatedParent}}"
+                     Margin="14,0,0,0" FontSize="13" FontWeight="Normal" Foreground="#5B6B78" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <TextBlock x:Name="subtext" DockPanel.Dock="Top" Text="{Binding Subtext, RelativeSource={RelativeSource TemplatedParent}}"
+                   Margin="0,2,0,0" FontSize="13" FontWeight="Normal" Foreground="#5B6B78" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="message" DockPanel.Dock="Top" Text="{Binding MessageText, RelativeSource={RelativeSource TemplatedParent}}"
+                   Margin="0,2,0,0" FontSize="13" FontWeight="Normal" Foreground="#5B6B78" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+      <Border x:Name="focus" BorderThickness="2" CornerRadius="3" IsHitTestVisible="False"
+              BorderBrush="{TemplateBinding Foreground}" Opacity="0"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger SourceName="subtext" Property="Text" Value="">
+        <Setter TargetName="subtext" Property="Visibility" Value="Collapsed"/>
+      </Trigger>
+      <Trigger SourceName="message" Property="Text" Value="">
+        <Setter TargetName="message" Property="Visibility" Value="Collapsed"/>
+      </Trigger>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="hover" Property="Background" Value="#10002C58"/>
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="hover" Property="Background" Value="#24002C58"/>
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter TargetName="focus" Property="Opacity" Value="1"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.6"/>
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
   <Style x:Key="Current" TargetType="Button" BasedOn="{StaticResource Navigation}">
     <Setter Property="Background" Value="#DFEEFC"/>
     <Setter Property="Foreground" Value="#103D6D"/>

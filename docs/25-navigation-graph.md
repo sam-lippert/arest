@@ -27,6 +27,17 @@ A unary fact type divides a collection: some orders are paid, and the others are
 
 A subtype can also be stored in a table of its own, beside its supertype's. An entity of it then has a page for each, and the two link to each other.
 
+An entry of a list shows more than its name. `items` holds what each entry has: a `Text`, a `Subtext`, a `DateText` and a `MessageText`, the properties of an iFactr list item. No reading asks for them. They are filled by the names of the values on the entity's own row and its supertypes':
+
+| Property | Filled by a value whose name is, or ends with |
+| --- | --- |
+| `Text` | Title, Subject, Name, Label, Text |
+| `Subtext` | Subtext, Subtitle; otherwise whom it is from and to, as in *Letter has from Address* |
+| `DateText` | Timestamp, Date |
+| `MessageText` | Body, Description, Summary |
+
+A name that is just the word comes first, so *Letter has Subject* wins over *Letter has File Name*. If the first has no value for an entity, the next one fills in. A longer date name, such as *Due Date*, counts only if it's the only date. Longer texts are cut to one line.
+
 The answers leave out what the caller isn't authorized to see or do. An entity whose facts have been taken back offers nothing.
 
 ## The hierarchy of the object types

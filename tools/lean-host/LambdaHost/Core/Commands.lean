@@ -262,7 +262,7 @@ def referred (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (tops : List 
 /-- Carry the current status even at a terminal item. -/
 def resourceWith (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)
-    (rules : List (String × String) := []) (captions : List (String × String) := []) : Form :=
+    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := []) : Form :=
   let tops := topsOf mapping fts
   let governed := (ms.filterMap fun m => tops.lookup m.ty).eraseDups
   let base := authorized mapping fts tops (Resource.speakWith sayName spoken) writable (enumerateCollections := true)
@@ -276,7 +276,8 @@ def resourceWith (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (S
     Form.cond item (.cond machine state (text "")) (text "")
   let tail := [prop "state" (.comp current (.pair (.sel 1) (.sel 3)))] ++
     (if writable then [prop "commands" (.prim "app:menu")] else []) ++
-    [prop "references" (referred mapping fts tops captions), prop "explanations" (ruleNotes rules)]
+    [prop "references" (referred mapping fts tops captions), prop "explanations" (ruleNotes rules),
+      prop "items" (ListItem.itemsF mapping fts hidden)]
   .comp (.cond (eqF (val 2 (.sel 3)) (text "error")) (.sel 3) (cat (.sel 3) (listF tail))) base
 
 /-! ### Where an App starts
@@ -324,8 +325,8 @@ def rooted (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (read : Form) :
 
 def resource (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)
-    (rules : List (String × String) := []) (captions : List (String × String) := []) : Form :=
-  rooted mapping fts (resourceWith "verb:say" mapping fts ms spoken writable cur rules captions)
+    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := []) : Form :=
+  rooted mapping fts (resourceWith "verb:say" mapping fts ms spoken writable cur rules captions hidden)
 
 /-- Direct actions[id] has no table hint. An item supplies its collection,
 so even the candidate guard probes are limited to that collection. The

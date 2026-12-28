@@ -53,7 +53,7 @@ namespace Arest.Wpf
         void Show(int start, bool scroll = true)
         {
             var query = Search.Text.Trim();
-            var matches = Links.Where(b => ((string)b.Content).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+            var matches = Links.Where(b => ItemButton.Shown(b).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
             Start = Math.Clamp(start, 0, Math.Max(0, matches.Count - 1) / Size * Size);
             var page = matches.Skip(Start).Take(Size).ToHashSet();
             foreach (var b in Links) b.Visibility = page.Contains(b) ? Visibility.Visible : Visibility.Collapsed;

@@ -631,11 +631,17 @@ namespace Arest.Wpf
             bool submit = "Submit".Equals(p.GetValueOrDefault("Action"));
             bool current = !submit && Selected(p);
             var text = Rows.Text(p.GetValueOrDefault("Title"));
-            var b = new WpfButton { Content = text, ToolTip = text,
-                IsEnabled = Rows.Enabled(p) && Rows.NonEmpty(p.GetValueOrDefault("NavigationLink")),
-                Style = (Style)PaneStyles[submit ? p.GetValueOrDefault("Operation") is "delete" ? "Delete" : "Submit"
-                                                 : current ? "Current" : "Navigation"] };
+            bool item = !submit && (p.ContainsKey("Subtext") || p.ContainsKey("DateText") || p.ContainsKey("MessageText"));
+            var b = item ? new ItemButton { Date = ItemButton.DateText(Rows.Text(p.GetValueOrDefault("DateText"))),
+                Subtext = Rows.Text(p.GetValueOrDefault("Subtext")), MessageText = Rows.Text(p.GetValueOrDefault("MessageText")),
+                Template = (ControlTemplate)PaneStyles["Item"] } : new WpfButton();
+            (b.Content, b.ToolTip) = (text, text);
+            (b.IsEnabled, b.Style) = (Rows.Enabled(p) && Rows.NonEmpty(p.GetValueOrDefault("NavigationLink")),
+                (Style)PaneStyles[submit ? p.GetValueOrDefault("Operation") is "delete" ? "Delete" : "Submit"
+                                         : current ? "Current" : "Navigation"]);
             AutomationProperties.SetName(b, text);
+            if (b is ItemButton shown) AutomationProperties.SetHelpText(b, string.Join(", ",
+                new[] { shown.Subtext, shown.MessageText, shown.Date }.Where(t => t != "")));
             if (submit) pane?.Actions.Add((p.GetValueOrDefault("SubmitGroup"), Rows.Text(p.GetValueOrDefault("Operation")), b,
                 p.GetValueOrDefault("NavigationLink")));
             else if (pane?.Flow is true && Rows.NonEmpty(p.GetValueOrDefault("NavigationLink"))) pane.ReadLinks.Add(b);
@@ -723,6 +729,23 @@ namespace Arest.Wpf
             return new Border { Child = t, Padding = new Thickness(16, 12, 16, 12), Background = BrushOf(background),
                 BorderThickness = new Thickness(4, 0, 0, 0), BorderBrush = t.Foreground };
         }
+    }
+
+    /// <summary>An IButton with what an iFactr item shows: a DateText beside its Title, and a Subtext and a MessageText under it.</summary>
+    internal sealed class ItemButton : WpfButton
+    {
+        public string Date { get; init; }
+        public string Subtext { get; init; }
+        public string MessageText { get; init; }
+
+        /// <summary>The words a row is found by.</summary>
+        internal static string Shown(WpfButton b) =>
+            b is ItemButton item ? $"{b.Content}\n{item.Subtext}\n{item.MessageText}" : (string)b.Content;
+
+        /// <summary>A date or a moment in the reader's own words. Any other value is shown as it is.</summary>
+        internal static string DateText(string v) =>
+            DateTime.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day.ToString("d") :
+            v.Length > 10 && DateTimeOffset.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at.LocalDateTime.ToString("g") : v;
     }
 
     /// <summary>A placed row as lambda answers it: kind, x, y, w, h, properties; or kind, properties.</summary>
