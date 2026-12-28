@@ -23,6 +23,7 @@ def sub := "ObjectTypeIsSubtypeOfObjectType"
 def absorption := "FactTypeHasAssimilationAbsorptionChoice"
 def preferred := "SubtypeFactProvidesPreferredIdentifier"
 def refMode := "EntityTypeHasReferenceMode"
+def identifiedBy := "EntityTypeIsIdentifiedByValueType"
 def independent := "ObjectTypeIsIndependent"
 def objectKind := "ObjectTypeIsOfObjectKind"
 def instances := "ObjectTypeInstanceIsInstanceOfObjectType"
@@ -38,8 +39,8 @@ def machineRelations := ["StateMachineDefinitionIsForObjectType", "StatusIsIniti
   "TransitionIsTriggeredByEventType", "StatusIsDefinedInStateMachineDefinition",
   "StatusHasSubMachineStateMachineDefinition", "GuardGuardsTransition", "GuardReferencesFactType"]
 
-def relations := vocabulary ++ [ftOrder, cOrder, textOf, uses, sub, preferred, absorption, refMode, independent,
-  objectKind, impliesMandatory] ++
+def relations := vocabulary ++ [ftOrder, cOrder, textOf, uses, sub, preferred, absorption, refMode, identifiedBy,
+  independent, objectKind, impliesMandatory] ++
   comparisonRelations ++ machineRelations
 
 def leRow (a b : Fact) : Bool := decide (a.1 :: a.2 ≤ b.1 :: b.2)

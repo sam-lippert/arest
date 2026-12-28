@@ -125,8 +125,24 @@ def kindFacts (objs : List Verbalization.Obj) : List Fact :=
     let value := (upsOf sups sups.length n).any values.contains
     (objectKind, [" ".intercalate n, if value then "value" else "entity"])
 
+/-- What RMAP unpacks into an entity type's key: the value type a reference mode of one part names, where the
+readings declare that value type. The identifying fact type is erased before the mapping and its value unpacked into
+the key (Halpin's Rmap steps 0 and 4), so it is no fact type of the map and the value type plays no role of one: this
+row is where the design uses it. A rule reads the same fact as an identity (InFull.identifiedBy). -/
+def identityFacts (objs : List Verbalization.Obj) : List Fact :=
+  let values := objs.filterMap fun
+    | .valueType n => some n
+    | _ => none
+  (objs.filterMap fun
+    | .entityType n m =>
+      let v := (((m.splitOn " ").filter (!·.isEmpty)).map undot).filter (!·.isEmpty)
+      if (refParts m).isEmpty && values.contains v then
+        some (identifiedBy, [" ".intercalate n, " ".intercalate v])
+      else none
+    | _ => none).eraseDups
+
 private def typeFacts (objs : List Verbalization.Obj) : List Fact :=
-  pathsOf objs ++ kindFacts objs ++
+  pathsOf objs ++ kindFacts objs ++ identityFacts objs ++
     (Verbalization.independentOf objs).map fun n => (independent, [" ".intercalate n])
 
 /-- The mandatory checks over typed instances complement those over

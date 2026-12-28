@@ -1607,10 +1607,11 @@ def fromFacts (server : Bool) (writable : Bool := false) : IO UInt32 := do
   let cells : List (String × List (List String)) ← IO.ofExcept (Lean.fromJson? json)
   let extensions := Core.Publication.extra.filter fun k =>
     !Core.Bootstrap.exported.contains k && cells.any (·.1 == k)
-  -- Older snapshots predate the optional choice, whose absence is the structural default, and the operator of a value
-  -- comparison constraint, which none of them holds.
+  -- Older snapshots predate the optional choice, whose absence is the structural default, the operator of a value
+  -- comparison constraint, which none of them holds, and the value type that identifies an entity type.
   let expected := Core.Bootstrap.exported.filter fun k =>
-    ![Core.Bootstrap.absorption, Core.Bootstrap.comparesBy].contains k || cells.any (·.1 == k)
+    ![Core.Bootstrap.absorption, Core.Bootstrap.comparesBy, Core.Bootstrap.identifiedBy].contains k ||
+      cells.any (·.1 == k)
   if !(cells.map Prod.fst).isPerm (expected ++ extensions) then
     IO.eprintln "expected one cell for each structural relation"
     return 1

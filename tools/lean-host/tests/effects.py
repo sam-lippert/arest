@@ -631,8 +631,8 @@ class Effects(unittest.TestCase):
         [[warnings, unmet]] = self.call("validate")
         self.assertEqual(warnings, "warnings")
         self.assertEqual([name for name, _ in unmet], [
-            "It is obligatory that each Object Type plays some Role.",
             "It is obligatory that each Connector fetches with some Fetcher.",
+            "It is obligatory that each Object Type is used.",
             "It is obligatory that if some State Machine Definition is for some Object Type then some Status is terminal"
             " in that State Machine Definition.",
             "It is forbidden that some Federation reaches into some CIDR Block."])

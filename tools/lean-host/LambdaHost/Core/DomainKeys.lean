@@ -46,6 +46,7 @@ def structureKeys : List Entry :=
    (Bootstrap.absorption, ["Fact Type", "Assimilation Absorption Choice"], "Fact Type has Assimilation Absorption Choice"),
    (Bootstrap.preferred, ["Subtype Fact"], "Subtype Fact provides preferred identifier"),
    (Bootstrap.refMode, ["Entity Type", "Reference Mode"], "Entity Type has Reference Mode"),
+   (Bootstrap.identifiedBy, ["Entity Type", "Value Type"], "Entity Type is identified by Value Type"),
    (Bootstrap.independent, ["Object Type"], "Object Type is independent"),
    (Bootstrap.objectKind, ["Object Type", "Object Kind"], "Object Type is of Object Kind"),
    ("ObjectTypeIsDeclaredOpenWorld", ["Object Type"], "Object Type is declared open-world"),
@@ -290,7 +291,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 155
+#guard required.length == 156
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

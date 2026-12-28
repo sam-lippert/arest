@@ -469,6 +469,12 @@ Object Type has Permission.
   Each Object Type, Permission combination occurs at most once in the population of Object Type has Permission.
 Entity Type has Reference Mode.
   Each Entity Type has at most one Reference Mode.
+Entity Type is identified by Value Type / Value Type identifies Entity Type.
+  Each Entity Type is identified by at most one Value Type.
+  <!-- The value type a reference mode of one part names, where the readings declare that value type. The
+       identifying fact type is no fact type of the map: Rmap erases it before mapping and unpacks its value into
+       the entity's key (Halpin's steps 0 and 4), and a rule reads it as the identity an instance has with its
+       reference value. The oracle writes this from the model it built. -->
 Reference Mode is of Reference Mode Type.
   Each Reference Mode is of at most one Reference Mode Type.
   <!-- NORMA's ReferenceModeType: a popular mode (.id, .Code, .Nr) names a
@@ -604,9 +610,15 @@ Object Type is of schema:Thing.
   Each Object Type is of at most one schema:Thing.
   It is possible that more than one Object Type is of the same schema:Thing.
 Object Type plays Role.
-  It is obligatory that each Object Type plays some Role.
   For each Role, exactly one Object Type plays that Role.
   It is possible that some Object Type plays more than one Role.
+<!-- AN OBJECT TYPE IS USED where it plays a role of a fact type, and a value type also where it identifies an
+     entity type: unpacking the identifier into the key is part of Rmap, so the value type a reference mode names is
+     used there though it plays no role of a fact type the map keeps. -->
+Object Type is used. *
+* Object Type is used if that Object Type plays some Role.
+* Value Type is used if that Value Type identifies some Entity Type.
+It is obligatory that each Object Type is used.
 
 ### Reading
 Reading has Text.

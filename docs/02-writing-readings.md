@@ -31,6 +31,8 @@ Customer(.Name) is an entity type.
 Product(.SKU) is an entity type.
 ```
 
+The identifying value needs no declaration of its own. Where the readings also declare it as a value type, such as `Order Id is a value type.` to give it a data type or its possible values, identifying the entity is that value type's use: the identifier is unpacked into the entity's key, so the value type is not reported as unused though no fact type of its own names it.
+
 Leave the parentheses out where an instance simply has an identifier:
 
 ```forml2

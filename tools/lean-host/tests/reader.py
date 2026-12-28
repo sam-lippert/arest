@@ -574,12 +574,17 @@ class Worded(unittest.TestCase):
 
     def test_reference_modes(self):
         """A reference mode is said in parentheses after its object type: a popular one after a dot, a unit before a
-        colon, and any other by itself. Each is a mode of the type, and no part of its name."""
+        colon, and any other by itself. Each is a mode of the type, and no part of its name. A mode that names a value
+        type the readings declare says which value type identifies the entity type: Rmap unpacks it into the key."""
         rows = defaultdict(list)
         for name, row in population("Parcel(.nr) is an entity type.\nParcel Weight(kg:) is an entity type.\n"
                                     "Gust(knots:) is an entity type.\nSite(URL) is an entity type.\n"
-                                    "Parcel has Parcel Weight.\nSite has Gust.\nParcel is shown at Site."):
+                                    "Badge Nr is a value type.\nGuard(.Badge Nr) is an entity type.\n"
+                                    "Parcel has Parcel Weight.\nSite has Gust.\nParcel is shown at Site.\n"
+                                    "Guard watches Site."):
             rows[name].append(row)
+        self.assertEqual([list(row) for row in rows["EntityTypeIsIdentifiedByValueType"]],
+                         [["Site", "URL"], ["Guard", "Badge Nr"]])
         modes = dict(rows["EntityTypeHasReferenceMode"])
         self.assertEqual([modes[n] for n in ("Parcel", "Parcel Weight", "Gust", "Site")], ["nr", "kg", "knots", "URL"])
         kinds = dict(rows["ReferenceModeIsOfReferenceModeType"])
