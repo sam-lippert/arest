@@ -120,25 +120,62 @@ public class Router {
     // person at the browser acts as themselves beside an agent whose calls are the server's login. A request without
     // the cookie, or with one the provider vouches for no one by, is asked as the server's login, as before.
     static final ConcurrentHashMap<String, Object[]> SESSIONS = new ConcurrentHashMap<String, Object[]>();
-    static String callerOf(String cookies) {
+    //
+    // AND A CLIENT SIGNS IN BY ITS OWN CREDENTIAL. A request that carries an Authorization header is asked as the user
+    // the provider names for it, and as no one where it names none: a credential shown and not vouched for never
+    // becomes the server's login. On a shared server (AREST_HTTP_HOST) no request is the server's login at all.
+    // Answers <the caller, "1" where the request signed in by itself>.
+    static String[] caller(String cookies, String authorization) {
+        boolean shared = !Reader.path("AREST_HTTP_HOST", "").isEmpty();
         String name = Reader.path("AREST_LOGIN_COOKIE", "");
-        if (name.isEmpty() || loginUrl.isEmpty() || cookies == null) return login();
+        if (!loginUrl.isEmpty() && authorization != null && !authorization.trim().isEmpty())
+            return new String[] { session("Authorization", authorization.trim()), "1" };
         StringBuilder mine = new StringBuilder();
-        for (String part : cookies.split(";")) {
+        if (!name.isEmpty() && !loginUrl.isEmpty() && cookies != null) for (String part : cookies.split(";")) {
             String c = part.trim();
             int eq = c.indexOf('=');
             String k = eq < 0 ? "" : c.substring(0, eq);
             if (k.equals(name) || k.startsWith(name + ".")) mine.append(mine.length() == 0 ? "" : "; ").append(c);
         }
-        if (mine.length() == 0) return login();
-        String key = mine.toString();
+        String id = mine.length() == 0 ? "" : session("Cookie", mine.toString());
+        if (!id.isEmpty()) return new String[] { id, "1" };
+        return shared ? new String[] { "", "1" } : new String[] { login(), "" };
+    }
+    static String session(String header, String raw) {
+        String key = header + "\n" + raw;
         Object[] held = SESSIONS.get(key);
         if (held != null && System.currentTimeMillis() - (Long) held[1] < 600000L) return (String) held[0];
-        String id = vouched("Cookie", key, loginUrl)[0];
-        if (id.isEmpty()) { SESSIONS.remove(key); return login(); }
+        String id = vouched(header, raw, loginUrl)[0];
+        if (id.isEmpty()) { SESSIONS.remove(key); return ""; }
         if (SESSIONS.size() > 256) SESSIONS.clear();
         SESSIONS.put(key, new Object[] { id, System.currentTimeMillis() });
         return id;
+    }
+
+    // WHO CALLS A VERB OVER HTTP MUST BE AUTHENTICATED BY THE APP'S OWN READINGS. A verb reads and writes facts directly,
+    // and the provider vouches for every account it has, a customer's too. So a call that signed in by itself is passed
+    // on only where the app's facts hold that User as authenticated (the fact type the core's grants ask first), asked
+    // again each minute; an app that has no such fact type answers no such caller.
+    static final ConcurrentHashMap<String, Long> KNOWN = new ConcurrentHashMap<String, Long>();
+    static boolean authenticated(App x, String who) {
+        String key = x.name + "\n" + who;
+        Long at = KNOWN.get(key);
+        if (at != null && System.currentTimeMillis() - at < 60000L) return true;
+        try {
+            Map<String, Object> a = new LinkedHashMap<String, Object>();
+            a.put("args", new Object[] { "UserIsAuthenticated" });
+            a.put("caller", who);
+            Map<?, ?> r = x.request("tools/call", Host.obj("name", "query", "arguments", a));
+            Map<?, ?> result = (Map<?, ?>) r.get("result");
+            if (result == null || Boolean.TRUE.equals(result.get("isError"))) return false;
+            Object rows = Gui.Json.parse(String.valueOf(((Map<?, ?>) ((Object[]) result.get("content"))[0]).get("text")));
+            for (Object row : (Object[]) rows) if (((Object[]) row).length == 1 && who.equals(String.valueOf(((Object[]) row)[0]))) {
+                if (KNOWN.size() > 1024) KNOWN.clear();
+                KNOWN.put(key, System.currentTimeMillis());
+                return true;
+            }
+        } catch (Exception e) { }
+        return false;
     }
 
     // THE LOGIN IS ASKED AGAIN. A credential's user is taken for ten minutes, then asked of the provider again, so a key
@@ -296,11 +333,13 @@ public class Router {
                 } catch (Throwable e) { }
                 // a call that throws (an app busy with its compile, an app not compiled) is answered under its own id, or
                 // the client, which matches an answer to its call by id, waits on it until its own timeout
-                try { Map<?, ?> m = (Map<?, ?>) Gui.Json.parse(l); id = m.get("id"); reply = handle(m); }
+                try { Map<?, ?> m = (Map<?, ?>) Gui.Json.parse(l); id = m.get("id"); reply = handle(m, null, false); }
                 catch (Throwable e) { reply = id == null ? null : Host.fail(id, String.valueOf(e.getMessage())); }
                 if (reply != null) synchronized (OUT) { OUT.println(Gui.Json.write(reply)); }
             });
         }
+        // a shared server has no client of its own: it serves its listener until it is stopped
+        if (!port.isEmpty() && !Reader.path("AREST_HTTP_HOST", "").isEmpty()) new java.util.concurrent.CountDownLatch(1).await();
         // the client has gone: no one is left to answer a question, so each open one ends with nothing written
         for (CompletableFuture<Map<?, ?>> f : ASKED.values()) f.completeExceptionally(new java.io.EOFException("the client has gone"));
         ASKED.clear();
@@ -352,7 +391,9 @@ public class Router {
         }
     }
 
-    static Object handle(Map<?, ?> msg) throws Exception {
+    // `who` is the caller of a message that came over HTTP (null on the client's own connection, whose caller is the
+    // login), and `signed` whether that request signed in by itself.
+    static Object handle(Map<?, ?> msg, String who, boolean signed) throws Exception {
         refresh(true);
         Object id = msg.get("id");
         String method = String.valueOf(msg.get("method"));
@@ -363,7 +404,7 @@ public class Router {
             String asked = String.valueOf(p.get("protocolVersion"));
             String version = java.util.Arrays.asList("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25").contains(asked) ? asked : "2024-11-05";
             Object caps = p.get("capabilities");
-            canElicit = version.compareTo("2025-06-18") >= 0 && caps instanceof Map && ((Map<?, ?>) caps).containsKey("elicitation");
+            if (who == null) canElicit = version.compareTo("2025-06-18") >= 0 && caps instanceof Map && ((Map<?, ?>) caps).containsKey("elicitation");
             return Host.reply(id, Host.obj("protocolVersion", version,
                 "capabilities", Host.obj("tools", Host.obj("listChanged", true), "prompts", Host.obj(), "resources", Host.obj()),
                 "serverInfo", Host.obj("name", "arest", "version", "1.0.0"),
@@ -415,12 +456,15 @@ public class Router {
             if (p.get("arguments") instanceof Map) for (Map.Entry<?, ?> e : ((Map<?, ?>) p.get("arguments")).entrySet()) a.put(String.valueOf(e.getKey()), e.getValue());
             if ("apps".equals(name)) {
                 List<Object> out = new ArrayList<Object>();
-                for (App x : APPS.values()) out.add(new Object[] { x.name, x.status(), x.dir });
+                for (App x : APPS.values()) out.add(who == null ? new Object[] { x.name, x.status(), x.dir } : new Object[] { x.name, x.status() });
                 return text(id, Gui.Json.write(out.toArray()), false);
             }
             String app = a.get("app") == null ? "" : String.valueOf(a.remove("app"));
             App x = APPS.get(app);
             if (x == null) return text(id, say("route:no_app", app, names()), true);
+            // a person is asked, and an app is compiled, only at the server's own connection
+            if (who != null && java.util.Arrays.asList("request_fact", "apps_check", "apps_compile").contains(name))
+                return text(id, name + " is answered only at the server's own connection", true);
             if ("request_fact".equals(name)) {
                 Object[] r = askFact(x, a);
                 return text(id, (String) r[0], (Boolean) r[1]);
@@ -432,15 +476,18 @@ public class Router {
                 return text(id, (String) r[0], (Boolean) r[1]);
             }
             // the caller is this router's login and no client's word: a call that names another caller is asked as this one
-            a.put("caller", login());
-            introduce(x, login());
+            String caller = who == null ? login() : who;
+            a.put("caller", caller);
+            introduce(x, caller);
+            if (signed && !authenticated(x, caller))
+                return text(id, "the facts of " + app + " hold no authenticated User for this caller, so it answers none of its verbs", true);
             Map<?, ?> r = x.request("tools/call", Host.obj("name", name, "arguments", a));
             if (r.get("error") != null) return text(id, String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true);
             Map<?, ?> result = (Map<?, ?>) r.get("result");
             int size = 0;
             if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) size += String.valueOf(((Map<?, ?>) c).get("text")).length();
             if (size > MAX_ANSWER) return text(id, say("route:too_large", name, app, String.valueOf(size), String.valueOf(MAX_ANSWER)), true);
-            if (loginSaid.isEmpty() || !(result.get("content") instanceof Object[])) return Host.reply(id, result);
+            if (who != null || loginSaid.isEmpty() || !(result.get("content") instanceof Object[])) return Host.reply(id, result);
             synchronized (CORE) {
                 try { return Host.reply(id, Host.obj("content", told((Object[]) result.get("content"), registryDb), "isError", result.get("isError"))); }
                 finally { Registrations.unwatch(registryDb); }
@@ -474,6 +521,15 @@ public class Router {
     static void http(int port) throws Exception {
         HttpTransport.listen("router", port, POOL, params -> {
             String rest = (String) params.get("resource");
+            // MCP OVER HTTP: one JSON-RPC message a POST to /mcp, answered in the response. The caller is the request's.
+            if ("mcp".equals(rest)) {
+                boolean signed = "1".equals(params.get("signed"));
+                if (!"POST".equals(params.get("method"))) return HttpTransport.error(405);
+                if (signed && String.valueOf(params.get("caller")).isEmpty()) return HttpTransport.error(401);
+                if (!(params.get("body") instanceof Map)) return HttpTransport.error(400);
+                Object reply = handle((Map<?, ?>) params.get("body"), String.valueOf(params.get("caller")), signed);
+                return reply == null ? Host.obj("status", 202L, "contentType", HttpTransport.JSON, "body", "") : HttpTransport.json(200, reply);
+            }
             int i = rest.indexOf('/');
             String name = rest.isEmpty() ? "" : HttpTransport.segment(i < 0 ? rest : rest.substring(0, i));
             refresh(true);

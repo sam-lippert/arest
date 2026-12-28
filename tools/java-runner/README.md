@@ -147,7 +147,22 @@ another user, with one exception: where AREST_LOGIN_COOKIE names the cookie
 the identity provider keeps a browser's session in, a request that carries
 that cookie is asked as the user the provider at AREST_LOGIN_URL names for
 it. Only that cookie is sent to the provider. So a person at the browser acts
-as themselves beside an agent whose calls are the server's login. The router's optional `AREST_HTTP_PORT` listener uses the
+as themselves beside an agent whose calls are the server's login. A request
+with an `Authorization` header is asked as the user the provider names for
+that credential, and as no one where it names none.
+
+The router's listener also takes MCP: one JSON-RPC message a `POST` to `/mcp`,
+answered in the response, so a client connects to it by URL with its own
+credential in the `Authorization` header. A verb called by a request that
+signed in by itself is passed on only where the app's facts hold that User as
+authenticated; `request_fact`, `apps_check` and `apps_compile` are answered
+only at the server's own connection.
+
+To serve several people from one machine, set AREST_HTTP_HOST to the host the
+listener is published under, behind a proxy that ends TLS, and AREST_HTTP_BIND
+to the address the proxy reaches. The listener then answers that host alone,
+and no request is the server's login: each signs in by its cookie or its
+credential, and one that does not is no one. The router's optional `AREST_HTTP_PORT` listener uses the
 same interface at `/<app>/` for each rebuilt app it serves. Keep this
 listener private. Any local process with access can act as that login.
 

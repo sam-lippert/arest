@@ -2750,6 +2750,32 @@ class PackageKey(unittest.TestCase):
         self.assertEqual((page("other=1; sid=abc; more=2"), server.cookies), (200, ["sid=abc"]))
         self.assertEqual((page("sid=abc"), server.cookies), (200, ["sid=abc"]))
         self.stop_host()
+        # A shared server is reached by the host it is published under, and there no request is the server's login. A
+        # client speaks MCP to it by POST, signed in by its own credential; a verb is passed on only for a caller the
+        # app's facts hold as authenticated, and compiling stays at the server's own connection.
+        env.update(AREST_HTTP_HOST="mill.example")
+        serve("Router")
+        self.rpc("tools/call", asked)
+
+        def post(message, host="mill.example", **headers):
+            client = HTTPConnection("127.0.0.1", port, timeout=120)
+            self.addCleanup(client.close)
+            client.request("POST", "/mcp", json.dumps({"jsonrpc": "2.0", **message}),
+                           {"Host": host, "Content-Type": "application/json", **headers})
+            answer = client.getresponse()
+            return answer.status, answer.read().decode("utf-8")
+        key = {"Authorization": "users API-Key k-7"}
+        call = {"id": 1, "method": "tools/call", "params": asked}
+        self.assertEqual([post(call)[0], post(call, host=f"127.0.0.1:{port}", **key)[0]], [401, 403])
+        self.assertEqual(post({"method": "notifications/initialized"}, **key), (202, ""))
+        status, told = post({"id": 2, "method": "tools/list"}, **key)
+        self.assertEqual(status, 200)
+        self.assertIn("query", [tool["name"] for tool in json.loads(told)["result"]["tools"]])
+        for name in "query", "apps_compile":
+            status, told = post({"id": 3, "method": "tools/call", "params": {**asked, "name": name}}, **key)
+            self.assertEqual((status, json.loads(told)["result"]["isError"]), (200, True), told)
+            self.assertNotIn("s1", told)
+        self.stop_host()
 
 
 if __name__ == "__main__":

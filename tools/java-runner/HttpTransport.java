@@ -36,7 +36,8 @@ final class HttpTransport {
     }
 
     static void listen(String name, int port, Executor executor, Endpoint endpoint) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        // AREST_HTTP_BIND names the address listened on where a proxy on another machine brings the requests (below)
+        HttpServer server = HttpServer.create(new InetSocketAddress(Reader.path("AREST_HTTP_BIND", "127.0.0.1"), port), 0);
         Semaphore streams = new Semaphore(MAX_STREAMS);
         if (executor != null) server.setExecutor(executor);
         server.createContext("/", ex -> {
@@ -63,19 +64,23 @@ final class HttpTransport {
             } finally { if (!transferred) ex.close(); }
         });
         server.start();
-        System.err.println(name + ": HTTP on 127.0.0.1:" + server.getAddress().getPort());
+        System.err.println(name + ": HTTP on " + server.getAddress().getHostString() + ":" + server.getAddress().getPort());
     }
 
     // A loopback binding alone allows a browser to send requests on behalf of an unrelated site.
+    // A SHARED SERVER IS REACHED BY ITS NAME. Where AREST_HTTP_HOST names the host this listener is published under (a
+    // proxy ends TLS before it), a request is answered for that host and for no other, and no request is asked as the
+    // server's login: each signs in by itself (Router.caller).
     static boolean local(HttpExchange ex) {
         Headers h = ex.getRequestHeaders();
-        String host = h.getFirst("Host");
-        if (host == null || h.get("Host").size() != 1 ||
-            !host.matches("(?i)(localhost|127\\.0\\.0\\.1|\\[::1\\])(:" + ex.getLocalAddress().getPort() + ")?")) return false;
+        String host = h.getFirst("Host"), shared = Reader.path("AREST_HTTP_HOST", "");
+        if (host == null || h.get("Host").size() != 1) return false;
+        if (shared.isEmpty() ? !host.matches("(?i)(localhost|127\\.0\\.0\\.1|\\[::1\\])(:" + ex.getLocalAddress().getPort() + ")?")
+                             : !host.equalsIgnoreCase(shared)) return false;
         String site = h.getFirst("Sec-Fetch-Site");
         if (site != null && !site.equals("same-origin") && !site.equals("none")) return false;
         String origin = h.getFirst("Origin"), ref = h.getFirst("Referer");
-        String here = "http://" + host;
+        String here = (shared.isEmpty() ? "http://" : "https://") + host;
         return (origin == null || (h.get("Origin").size() == 1 && here.equalsIgnoreCase(origin))) &&
             (ref == null || ref.regionMatches(true, 0, here + "/", 0, here.length() + 1));
     }
@@ -94,9 +99,10 @@ final class HttpTransport {
         String type = ex.getRequestHeaders().getFirst("Content-Type");
         // A local session has the same principal as the host's MCP calls.
         // A header chosen by a client cannot establish a different identity.
-        // but for a browser whose session cookie the identity provider vouches for (Router.callerOf)
+        // but for a request that signs in by itself, by a cookie or a credential the provider vouches for (Router.caller)
+        String[] who = Router.caller(ex.getRequestHeaders().getFirst("Cookie"), ex.getRequestHeaders().getFirst("Authorization"));
         Map<String, Object> params = Host.obj("method", method, "resource", path.substring(1),
-            "caller", Router.callerOf(ex.getRequestHeaders().getFirst("Cookie")),
+            "caller", who[0], "signed", who[1],
             "contentType", type == null ? "" : type.split(";", 2)[0].trim(),
             "accept", ex.getRequestHeaders().getFirst("Accept"), "body", body);
         if ("GET".equals(method) && EVENTS.equalsIgnoreCase(String.valueOf(params.get("accept"))))
@@ -152,7 +158,8 @@ final class HttpTransport {
         long heartbeat = System.nanoTime() + 2_000_000_000L;
         for (;;) {
             ChangeFeed.await((String) params.get("watch"), heartbeat - System.nanoTime());
-            if (!Router.callerOf(ex.getRequestHeaders().getFirst("Cookie")).equals(params.get("caller"))) {
+            if (!Router.caller(ex.getRequestHeaders().getFirst("Cookie"), ex.getRequestHeaders().getFirst("Authorization"))[0]
+                    .equals(params.get("caller"))) {
                 event(ex, "invalidate");
                 return;
             }
