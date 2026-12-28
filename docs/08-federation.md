@@ -30,6 +30,8 @@ DomainConnectsToFederation 'orders.crm' has Send Mode 'dry'.
 
 Begin with `dry`, look at the requests, and then change it.
 
+Where several domains connect to one federation, a call uses the connection of the domain its Function belongs to. Where only one domain connects to it, every call to that federation uses that connection, also the read of an object type that a library's readings declare.
+
 ## Credentials
 
 A credential never stands in the readings. Put its sentence in a `.env` file in the package, which stays out of the repository:

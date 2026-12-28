@@ -157,8 +157,9 @@ def activations (rows : Rows) (A : Serve.App) : List (String × Nat × String) :
         if (t :: (A.up.lookup t).getD []).any takes.contains then some (k, i, p) else none
     | _ => []
 
-/-- The connection belongs to the Function's domain. An unqualified Function can use the
-only connection to a Federation. Never choose one of several by enumeration order. -/
+/-- The connection belongs to the Function's domain. A Function of no domain, or of one that does not connect to the
+Federation, can use the only connection to it: a library's readings declare an object type in a domain of their own,
+and the store that reads them connects in its own. Never choose one of several by enumeration order. -/
 def connection (rows : Rows) (fn fed : String) : Option String := do
   let ds := (rows "FunctionBelongsToDomain").filterMap fun r =>
     if r.head? == some fn then r[1]? else none
@@ -167,9 +168,22 @@ def connection (rows : Rows) (fn fed : String) : Option String := do
     | _ => none
   let ids := (rows "DomainConnectsToFederationHasSendMode" ++
     rows "DomainConnectsToFederationCarriesSecretReference").filterMap (·.head?)
-  let candidates := if !cs.isEmpty then cs else ids.filter (·.endsWith ("." ++ fed))
-  let [c] := candidates.eraseDups.filter (fun c => ds.isEmpty || ds.any (fun d => c == d ++ "." ++ fed)) | none
+  let candidates := (if !cs.isEmpty then cs else ids.filter (·.endsWith ("." ++ fed))).eraseDups
+  let own := candidates.filter fun c => ds.any fun d => c == d ++ "." ++ fed
+  let [c] := (if own.isEmpty then candidates else own) | none
   return c
+
+/-- Two domains connect to inbox and one to depot: a Function takes its own domain's connection, and the only one to a
+Federation where its domain has none or it has no domain. -/
+private def connectionRows : Rows := fun k => match k with
+  | "FunctionBelongsToDomain" => [["read a", "trial"], ["read b", "library"]]
+  | "DomainConnectsToFederation" => [["trial", "inbox"], ["standby", "inbox"], ["trial", "depot"]]
+  | _ => []
+#guard connection connectionRows "read a" "inbox" == some "trial.inbox"
+#guard connection connectionRows "read b" "inbox" == none
+#guard connection connectionRows "read c" "inbox" == none
+#guard connection connectionRows "read b" "depot" == some "trial.depot"
+#guard connection connectionRows "read c" "depot" == some "trial.depot"
 
 /-- The object types that a Function is called about: those whose machine has a Transition that performs it, and those
 that an API of its takes as a parameter. -/
