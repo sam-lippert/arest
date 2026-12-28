@@ -130,6 +130,45 @@ test("Read-only forecasts never yield submits. Executable triggers bind only the
   assert.deepEqual(calls.at(-1), ["/my%20app/submit", [...path, "Advance", [["3", "ok"]]]]);
 });
 
+test("Where a person can sign in, the page offers nothing until they have, and then shows who acts", async () => {
+  const approve = ["submit", path, "approve"];
+  let person = { signIn: true, provider: "id.example", user: "", name: "" };
+  const doc = { kind: "item", path, state: "Asked", commands: [remove], actions: [Object.entries({ transition: "approve",
+    to: "Approved", submit: [...approve, []], fields: [["1", "User", "", "T"], ["2", "Reason", "", "F"]] })] };
+  const sent = [];
+  const client = createResourceClient({ base: "/my%20app/", EventSource: undefined, session: "/session",
+    async fetch(url, options) {
+      if (url !== "/session") {
+        const mine = structuredClone(doc);
+        Object.fromEntries(mine.actions[0]).fields[0][2] = person.user || "server";
+        return reply(mine);
+      }
+      if (options.method !== "POST") return reply(person);
+      const { key } = JSON.parse(options.body);
+      sent.push(key);
+      if (key === "wrong") return reply({}, 401);
+      person = { ...person, user: key && "u-7", name: key && "Ann" };
+      return reply(person);
+    } });
+  await client.open(path);
+  assert.deepEqual([client.getSnapshot().person.provider, client.getSnapshot().forms], ["id.example", []]);
+  assert.equal(await client.sign("wrong"), 401);
+  assert.deepEqual([client.getSnapshot().person.user, client.getSnapshot().forms], ["", []]);
+  assert.equal(await client.sign("k-7"), 0);
+  await tick();
+  const form = client.getSnapshot().forms.find(f => !f.command);
+  assert.deepEqual(form.fields.map(f => [f.value, !!f.own]), [["u-7", true], ["", false]]);
+  assert.equal(fieldControl(form.fields[0]).props.readOnly, true);
+  assert.equal(client.getSnapshot().forms.length, 2);
+  // The session ended elsewhere: the next read says so, and the page offers nothing again.
+  person = { ...person, user: "", name: "" };
+  await client.refresh();
+  assert.deepEqual(client.getSnapshot().forms, []);
+  await client.sign("");
+  assert.deepEqual(sent, ["wrong", "k-7", ""]);
+  client.close();
+});
+
 test("Invalidations during a write collapse into one read. Ignore events from a previous address", async () => {
   const { client, state, calls, streams, apparent } = fixture();
   await client.open(path);

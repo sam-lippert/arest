@@ -2677,7 +2677,7 @@ class PackageKey(unittest.TestCase):
             "App has Store Directory.\n  Each App has exactly one Store Directory.\n\n"
             "App 'mill' has Package Directory 'package'.\nApp 'mill' has Store Directory 'store'.\n", encoding="utf-8")
         (package / "mill.md").write_text(
-            "Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nSack is filled.\n"
+            "Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nSack is filled.\nSack is stacked.\n"
             "State Machine Definition 'sack' is for Object Type 'Sack'.\n"
             "Status 'empty' is initial in State Machine Definition 'sack'.\n"
             "Transition 'fill' is defined in State Machine Definition 'sack'.\n"
@@ -2757,6 +2757,39 @@ class PackageKey(unittest.TestCase):
         self.assertEqual((page(None), page("other=1"), server.cookies), (200, 200, []))
         self.assertEqual((page("other=1; sid=abc; more=2"), server.cookies), (200, ["sid=abc"]))
         self.assertEqual((page("sid=abc"), server.cookies), (200, ["sid=abc"]))
+        # A person signs in on the page with a key of their own, which the provider is asked about once. A request that
+        # did not sign in is asked as the server's login, so it reads and does not write.
+        def visit(method, path, body=None, **headers):
+            browser = HTTPConnection("127.0.0.1", port, timeout=120)
+            self.addCleanup(browser.close)
+            browser.request(method, path, None if body is None else json.dumps(body),
+                            {"Accept": "application/json", "Content-Type": "application/json", **headers})
+            answer = browser.getresponse()
+            return answer.status, json.loads(answer.read()), answer.getheader("Set-Cookie") or ""
+        stack = {"name": "assert", "arguments": {"app": "mill", "args": [[["SackIsStacked", "s2"]]]}}
+        self.assertFalse(self.rpc("tools/call", stack)["isError"])
+        [fill] = map(dict, visit("GET", "/mill/Sack/s2")[1]["actions"])
+        write = [*fill["submit"][1:], []]
+        self.assertEqual(visit("POST", "/mill/submit", write)[0], 401)
+        self.assertEqual(visit("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[0], 401)
+        self.assertEqual({k: visit("GET", "/session")[1][k] for k in ("signIn", "user")}, {"signIn": True, "user": ""})
+        mine = {"key": "k-8"}
+        self.assertEqual(visit("POST", "/session", mine, Origin="https://other.example")[0], 403)
+        self.assertEqual(visit("POST", "/session", mine, **{"Content-Type": "text/plain"})[0], 415)
+        server.person = None
+        self.assertEqual(visit("POST", "/session", mine)[::2], (401, ""))
+        server.person = "u-8"
+        status, who, cookie = visit("POST", "/session", mine)
+        self.assertEqual((status, who["user"], server.credentials[-1]), (200, "u-8", "users API-Key k-8"))
+        self.assertTrue(cookie.endswith("; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800"), cookie)
+        signed, asks = {"Cookie": cookie.split(";")[0]}, server.credentials.count("users API-Key k-8")
+        self.assertEqual(visit("GET", "/session", **signed)[1]["user"], "u-8")
+        self.assertEqual(visit("GET", "/session", **signed, Origin="https://other.example")[0], 403)
+        self.assertEqual(visit("POST", "/mill/submit", write, **signed)[1]["outcome"], "committed")
+        self.assertEqual(server.credentials.count("users API-Key k-8"), asks)
+        self.assertIn("Max-Age=0", visit("POST", "/session", {"key": ""}, **signed)[2])
+        self.assertEqual(visit("GET", "/session", **signed)[1]["user"], "")
+        self.assertEqual(visit("POST", "/mill/submit", write, **signed)[0], 401)
         self.stop_host()
         # A shared server is reached by the host it is published under, and there no request is the server's login. A
         # client speaks MCP to it by POST, signed in by its own credential; a verb is passed on only for a caller the
@@ -2772,6 +2805,9 @@ class PackageKey(unittest.TestCase):
                            {"Host": host, "Content-Type": "application/json", **headers})
             answer = client.getresponse()
             return answer.status, answer.read().decode("utf-8")
+        # The cookie of a published host is that host's alone, and goes over TLS only.
+        cookie = visit("POST", "/session", mine, Host="mill.example")[2]
+        self.assertTrue(cookie.startswith("__Host-arest-session=") and cookie.endswith("; Secure"), cookie)
         key = {"Authorization": "users API-Key k-7"}
         call = {"id": 1, "method": "tools/call", "params": asked}
         self.assertEqual([post(call)[0], post(call, host=f"127.0.0.1:{port}", **key)[0]], [401, 403])

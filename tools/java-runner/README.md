@@ -156,6 +156,26 @@ as themselves beside an agent whose calls are the server's login. A request
 with an `Authorization` header is asked as the user the provider names for
 that credential, and as no one where it names none.
 
+On the router's listener a person signs in on the page. Where AREST_LOGIN_URL
+is set, **Sign in** takes a key of their own. The provider is asked once whom
+the key is for, and the key is not kept. The browser gets a random token in a
+cookie that scripts can't read and other sites' requests don't carry. It lasts
+eight hours at most, and ends at **Sign out** or when the router stops. Until
+someone signs in, the listener reads as the server's login and refuses every
+write with 401, so a write from a page always has the name of who made it. The
+page then shows that name in the field of who acts, and the app refuses
+another. An agent's calls over MCP stay the server's login.
+
+| Request to `/session` | Answer |
+| --- | --- |
+| `GET` | `signIn` (whether a person can sign in here), `provider`, `user` and `name` |
+| `POST` with `{"key": "…"}` | the same for who signed in, and the cookie; 401 where the provider vouches for no one |
+| `POST` with `{"key": ""}` | signs out |
+
+The Swing and WPF clients don't sign in yet, so where AREST_LOGIN_URL is set
+they read through the router and can't write. `Host --http` serves one app as
+its own login, as before.
+
 The router's listener also takes MCP: one JSON-RPC message a `POST` to `/mcp`,
 answered in the response, so a client connects to it by URL with its own
 credential in the `Authorization` header. A verb called by a request that
@@ -167,9 +187,10 @@ To serve several people from one machine, set AREST_HTTP_HOST to the host the
 listener is published under, behind a proxy that ends TLS, and AREST_HTTP_BIND
 to the address the proxy reaches. The listener then answers that host alone,
 and no request is the server's login: each signs in by its cookie or its
-credential, and one that does not is no one. The router's optional `AREST_HTTP_PORT` listener uses the
-same interface at `/<app>/` for each rebuilt app it serves. Keep this
-listener private. Any local process with access can act as that login.
+credential, or on the page, and one that does not is no one. The router's
+optional `AREST_HTTP_PORT` listener uses the same interface at `/<app>/` for
+each rebuilt app it serves. Keep this listener private. Any local process with
+access can read as that login, and write as it where no AREST_LOGIN_URL is set.
 
 * GET with `Accept: application/json` returns the resource. A browser
   requesting HTML gets a viewer that reads the same JSON. A link is a

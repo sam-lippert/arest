@@ -58,14 +58,15 @@ public class Router {
     static String[] loginOf(String raw, String url) {
         // a credential has its scheme before it ("<scheme> <key>"); a login with no space in it is a name, and is itself
         if (raw.isEmpty() || url.isEmpty() || raw.trim().indexOf(' ') < 0) return new String[] { raw, "" };
-        return vouched("Authorization", raw, url);
+        String[] named = vouched("Authorization", raw, url);
+        if (named[0].isEmpty()) System.err.println("router: " + url + " did not vouch for the server's login or approver (" + named[1] + ")");
+        return named;
     }
     // the user the provider at `url` names for a credential sent to it as the header `header`
     static String[] vouched(String header, String raw, String url) {
         int code = 0;
         String lower = url.toLowerCase(), said = "";
         if (!lower.startsWith("https://") && !lower.startsWith("http://127.0.0.1") && !lower.startsWith("http://localhost")) {
-            System.err.println("router: AREST_LOGIN_URL is not https, so AREST_LOGIN is not sent to it; calls are anonymous");
             return new String[] { "", "not https" };
         }
         try {
@@ -90,7 +91,6 @@ public class Router {
             }
         } catch (Exception e) { said = e.getClass().getSimpleName(); } // its message may quote the credential
         if (code > 0) said = String.valueOf(code);
-        System.err.println("router: " + url + " did not vouch for AREST_LOGIN (" + said + "); calls are anonymous");
         return new String[] { "", said };
     }
 
@@ -163,12 +163,79 @@ public class Router {
     // AND A CLIENT SIGNS IN BY ITS OWN CREDENTIAL. A request that carries an Authorization header is asked as the user
     // the provider names for it, and as no one where it names none: a credential shown and not vouched for never
     // becomes the server's login. On a shared server (AREST_HTTP_HOST) no request is the server's login at all.
+    //
+    // AND A PERSON SIGNS IN ON THE PAGE. The provider's cookie reaches only the hosts it is set for, which this machine's
+    // listener is not. So a person gives the page their own credential once (POST /session): the provider is asked whom
+    // it is for, and the browser is given a random token in a cookie that no script reads and no other site's request
+    // carries. The credential is not kept, so the token lasts eight hours at most, and ends when they sign out or the
+    // server stops. It is never the server's login: an agent's calls beside it stay the server's.
     // Answers <the caller, "1" where the request signed in by itself>.
+    static final long SIGNED_MS = 8 * 3600000L;
+    static final ConcurrentHashMap<String, Object[]> SIGNED = new ConcurrentHashMap<String, Object[]>();
+    static boolean shared() { return !Reader.path("AREST_HTTP_HOST", "").isEmpty(); }
+    // Cookies of one host are shared by its ports, so the name says the port; a published host has the name to itself.
+    static String cookie() { return shared() ? "__Host-arest-session" : "arest-session-" + HttpTransport.port; }
+    static String token(String cookies) {
+        String name = cookie() + "=";
+        if (cookies != null) for (String part : cookies.split(";")) if (part.trim().startsWith(name)) return part.trim().substring(name.length());
+        return "";
+    }
+    static String signedIn(String cookies) {
+        String token = token(cookies);
+        Object[] held = token.isEmpty() ? null : SIGNED.get(token);
+        if (held == null) return "";
+        if (System.currentTimeMillis() < (Long) held[1]) return (String) held[0];
+        SIGNED.remove(token);
+        return "";
+    }
+    /** GET /session says who this browser is signed in as; POST with a key signs in, and with an empty one signs out. */
+    static Map<String, Object> session(Map<String, Object> p) {
+        String who = "1".equals(p.get("signed")) ? String.valueOf(p.get("caller")) : "";
+        if ("GET".equals(p.get("method"))) return HttpTransport.json(200, signedAs(who));
+        if (!"application/json".equalsIgnoreCase(String.valueOf(p.get("contentType")))) return HttpTransport.error(415);
+        if (!(p.get("body") instanceof Map) || !(((Map<?, ?>) p.get("body")).get("key") instanceof String)) return HttpTransport.error(400);
+        String key = ((String) ((Map<?, ?>) p.get("body")).get("key")).trim(), old = token((String) p.get("cookies"));
+        if (key.length() > 4096 || key.chars().anyMatch(c -> c < 32 || c > 126)) return HttpTransport.error(400);
+        if (!key.isEmpty()) {
+            if (loginUrl.isEmpty()) return HttpTransport.error(404);
+            // A key alone is written as the server's own login writes its key: in the scheme before the last space.
+            int scheme = loginRaw.trim().lastIndexOf(' ');
+            who = vouched("Authorization", key.indexOf(' ') < 0 && scheme > 0 ? loginRaw.trim().substring(0, scheme + 1) + key : key, loginUrl)[0];
+            if (who.isEmpty()) return HttpTransport.error(401);
+        }
+        if (!old.isEmpty()) SIGNED.remove(old);
+        String token = "";
+        if (!key.isEmpty()) {
+            long now = System.currentTimeMillis();
+            SIGNED.values().removeIf(s -> now >= (Long) s[1]);
+            if (SIGNED.size() > 256) SIGNED.clear();
+            byte[] random = new byte[32];
+            new java.security.SecureRandom().nextBytes(random);
+            token = java.util.HexFormat.of().formatHex(random);
+            SIGNED.put(token, new Object[] { who, now + SIGNED_MS });
+        }
+        Map<String, Object> answer = HttpTransport.json(200, signedAs(key.isEmpty() ? "" : who));
+        answer.put("cookie", cookie() + "=" + token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
+            (token.isEmpty() ? 0 : SIGNED_MS / 1000) + (shared() ? "; Secure" : ""));
+        return answer;
+    }
+    static Map<String, Object> signedAs(String who) {
+        String provider = "", name = who;
+        try { provider = String.valueOf(java.net.URI.create(loginUrl).getHost()); } catch (RuntimeException e) { }
+        try {
+            Object doc = who.isEmpty() || !DOCS.containsKey(who) ? null : Gui.Json.parse(DOCS.get(who));
+            Object email = doc instanceof Map ? ((Map<?, ?>) doc).get("email") : null;
+            if (email instanceof String && !((String) email).isEmpty()) name = (String) email;
+        } catch (RuntimeException e) { }
+        return Host.obj("signIn", !loginUrl.isEmpty(), "provider", loginUrl.isEmpty() ? "" : provider, "user", who, "name", name);
+    }
     static String[] caller(String cookies, String authorization) {
-        boolean shared = !Reader.path("AREST_HTTP_HOST", "").isEmpty();
+        boolean shared = shared();
         String name = Reader.path("AREST_LOGIN_COOKIE", "");
         if (!loginUrl.isEmpty() && authorization != null && !authorization.trim().isEmpty())
             return new String[] { session("Authorization", authorization.trim()), "1" };
+        String person = signedIn(cookies);
+        if (!person.isEmpty()) return new String[] { person, "1" };
         StringBuilder mine = new StringBuilder();
         if (!name.isEmpty() && !loginUrl.isEmpty() && cookies != null) for (String part : cookies.split(";")) {
             String c = part.trim();
@@ -648,11 +715,19 @@ public class Router {
     static void http(int port) throws Exception {
         HttpTransport.listen("router", port, POOL, params -> {
             String rest = (String) params.get("resource");
+            if ("session".equals(rest)) return session(params);
+            // WHERE SOMEONE CAN SIGN IN, ONLY WHO HAS SIGNED IN WRITES. A request that did not is asked as the server's
+            // login and reads what it may, but the login is an agent's or a service's: what a browser or another
+            // program on this machine sends is not its word. With no provider to sign in at, the listener is the
+            // trusted local session it was.
+            boolean readOnly = !loginUrl.isEmpty() && !"1".equals(params.get("signed"));
+            params.remove("cookies");
+            params.put("readOnly", readOnly);
             // MCP OVER HTTP: one JSON-RPC message a POST to /mcp, answered in the response. The caller is the request's.
             if ("mcp".equals(rest)) {
                 boolean signed = "1".equals(params.get("signed"));
                 if (!"POST".equals(params.get("method"))) return HttpTransport.error(405);
-                if (signed && String.valueOf(params.get("caller")).isEmpty()) return HttpTransport.error(401);
+                if (readOnly || signed && String.valueOf(params.get("caller")).isEmpty()) return HttpTransport.error(401);
                 if (!(params.get("body") instanceof Map)) return HttpTransport.error(400);
                 Object reply = handle((Map<?, ?>) params.get("body"), String.valueOf(params.get("caller")), signed);
                 return reply == null ? Host.obj("status", 202L, "contentType", HttpTransport.JSON, "body", "") : HttpTransport.json(200, reply);

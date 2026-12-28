@@ -35,9 +35,13 @@ final class HttpTransport {
         Map<?, ?> answer(Map<String, Object> params) throws Exception;
     }
 
+    /** The port this process listens on, 0 while it does not. */
+    static volatile int port;
+
     static void listen(String name, int port, Executor executor, Endpoint endpoint) throws IOException {
         // AREST_HTTP_BIND names the address listened on where a proxy on another machine brings the requests (below)
         HttpServer server = HttpServer.create(new InetSocketAddress(Reader.path("AREST_HTTP_BIND", "127.0.0.1"), port), 0);
+        HttpTransport.port = server.getAddress().getPort();
         Semaphore streams = new Semaphore(MAX_STREAMS);
         if (executor != null) server.setExecutor(executor);
         server.createContext("/", ex -> {
@@ -58,6 +62,7 @@ final class HttpTransport {
                 int status = (int) status(result.get("status"));
                 byte[] bytes = String.valueOf(result.get("body")).getBytes(StandardCharsets.UTF_8);
                 h.set("Content-Type", HTML.equals(result.get("contentType")) ? HTML : JSON);
+                if (result.get("cookie") instanceof String) h.set("Set-Cookie", (String) result.get("cookie"));
                 if (status == 405) h.set("Allow", ex.getRequestURI().getRawPath().matches(".*/(navigate|submit|panes)") ? "GET, POST" : "GET");
                 ex.sendResponseHeaders(status, bytes.length == 0 || "HEAD".equals(ex.getRequestMethod()) ? -1 : bytes.length);
                 if (!"HEAD".equals(ex.getRequestMethod())) ex.getResponseBody().write(bytes);
@@ -105,6 +110,8 @@ final class HttpTransport {
             "caller", who[0], "signed", who[1],
             "contentType", type == null ? "" : type.split(";", 2)[0].trim(),
             "accept", ex.getRequestHeaders().getFirst("Accept"), "body", body);
+        // what signing in and out reads (Router.session); no other request carries its cookies further
+        if ("/session".equals(path)) params.put("cookies", ex.getRequestHeaders().getFirst("Cookie"));
         if ("GET".equals(method) && EVENTS.equalsIgnoreCase(String.valueOf(params.get("accept"))))
             return subscribe(ex, endpoint, streams, params);
         return endpoint.answer(params);
@@ -310,6 +317,8 @@ final class HttpTransport {
 
     static Map<String, Object> submit(Map<?, ?> p, String caller, Object args, Object[] nativeFrame) {
         if (!Arest.DEFS.containsKey("verb:submit")) return error(405);
+        // the router says which request may only read: one that did not sign in where it could (Router.http)
+        if (Boolean.TRUE.equals(p.get("readOnly"))) return error(401);
         if (!"application/json".equalsIgnoreCase(String.valueOf(p.get("contentType")))) return error(415);
         if (!submission(args)) return error(400);
         Map<String, Object> result = resource("verb:submit", caller, (Object[]) args);

@@ -34,6 +34,7 @@ export function fieldIssue(field, value = field.value) {
 export function fieldControl(field) {
   const { role, required, value, design: d } = field;
   const props = { name: role, required };
+  if (field.own) return { tag: "input", props: { ...props, type: "text", readOnly: true, value } };
   if (d.Control === "switch") {
     return { tag: "input", props: { ...props, type: "checkbox", role: "switch", checked: value === "T" } };
   }
@@ -137,8 +138,21 @@ function receipt(form, before, after) {
   return verb + " “" + target + "”." + (after.state ? " Current status · " + after.state : "");
 }
 
+// Where a person can sign in and has not, the page is read as the server's own login. What it offers is that
+// login's to do and not theirs, so it yields no form. A transition's field that already names who is signed in
+// is who acts, so it is shown and not typed.
+const nobody = { signIn: false, provider: "", user: "", name: "" };
+const who = ({ signIn, provider = "", user = "", name = "" }) =>
+  signIn === true ? { signIn, provider, user, name } : nobody;
+function personal(forms, person) {
+  if (!person.signIn) return forms;
+  if (!person.user) return [];
+  return forms.map(form => form.command ? form : { ...form,
+    fields: form.fields.map(f => f.initial === person.user ? { ...f, own: true, value: f.initial } : f) });
+}
+
 export function createResourceClient({
-  base = "/", fetch = globalThis.fetch, EventSource = globalThis.EventSource
+  base = "/", fetch = globalThis.fetch, EventSource = globalThis.EventSource, session = ""
 } = {}) {
   if (!/^\/(?:[^/?#\\]+\/)*$/.test(base) || new URL(base, "http://localhost").pathname !== base)
     throw new TypeError("Use an encoded same-origin app path ending in /.");
@@ -146,7 +160,7 @@ export function createResourceClient({
   const options = { mode: "same-origin", redirect: "error", cache: "no-store" };
   const listeners = new Set();
   const unselected = { selected: [], deletion: null };
-  let snapshot = { path: [], resource: null, forms: [], busy: false, feedback: null, live: "off", ...unselected };
+  let snapshot = { path: [], resource: null, forms: [], busy: false, feedback: null, live: "off", person: nobody, ...unselected };
   let stream, reading, writing, outstanding, dirty = false;
   let reviewed;
   function publish(changes) {
@@ -166,6 +180,22 @@ export function createResourceClient({
     if (!response.ok || !doc?.kind || address(doc.path) !== url) throw new Error("Invalid resource.");
     return doc;
   }
+  // Who this browser is signed in as, at the address that says so. A host that has none serves one caller.
+  async function whoami(signal) {
+    if (!session) return nobody;
+    const response = await fetch(session, { ...options, headers: { Accept: "application/json" }, signal });
+    return response.ok ? who(await response.json()) : nobody;
+  }
+  // A key signs in and an empty one signs out. The key goes to that address once and is not kept here.
+  async function sign(key) {
+    const response = await fetch(session, { ...options, method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+    if (!response.ok) return response.status;
+    publish({ person: who(await response.json()), forms: [] });
+    refresh();
+    return 0;
+  }
+  const offers = (doc, previous) => personal(offeredForms(doc, previous), snapshot.person);
   function post(form) {
     const [verb, ...bound] = form.submit;
     return fetch(address([verb]), { ...options, method: "POST",
@@ -201,9 +231,9 @@ export function createResourceClient({
   async function inspect(entry) {
     const doc = await read(entry.path);
     if (doc.kind === "error") return { message: doc.status === 404 ? "No longer available" : "Access denied" };
-    const offers = offeredForms(doc).filter(f => f.command && f.source.operation === "delete");
-    const form = offers[0], submit = form?.submit;
-    if (offers.length !== 1 || form.fields.length ||
+    const deletes = offers(doc).filter(f => f.command && f.source.operation === "delete");
+    const form = deletes[0], submit = form?.submit;
+    if (deletes.length !== 1 || form.fields.length ||
         (form.source.design !== undefined && (!Array.isArray(form.source.design) || form.source.design.length)) ||
         address(submit[1]) !== address(entry.path) || submit[2] !== "delete" || !Array.isArray(submit[3]) ||
         !submit[3].every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(v => typeof v === "string")))
@@ -366,14 +396,16 @@ export function createResourceClient({
     try {
       if (outstanding) await outstanding;
       if (signal.aborted) return;
-      const doc = await read(snapshot.path, signal);
+      const [doc, person] = await Promise.all([read(snapshot.path, signal), whoami(signal)]);
       if (signal.aborted) return;
-      const same = background && JSON.stringify(snapshot.resource) === JSON.stringify(doc);
+      const moved = JSON.stringify(person) !== JSON.stringify(snapshot.person);
+      if (moved) publish({ person });
+      const same = background && !moved && JSON.stringify(snapshot.resource) === JSON.stringify(doc);
       const feedback = background && doc.kind !== "error" ? snapshot.feedback : null;
       if (!same || feedback !== snapshot.feedback) {
         const links = snapshot.selected.length ? listed(doc) : null;
         reviewed = null;
-        publish({ resource: doc, forms: offeredForms(doc, snapshot.forms), feedback,
+        publish({ resource: doc, forms: offers(doc, snapshot.forms), feedback,
           selected: snapshot.selected.filter(url => links.has(url)),
           deletion: doc.kind !== "error" && snapshot.deletion?.phase === "complete" ? snapshot.deletion : null });
       }
@@ -427,7 +459,7 @@ export function createResourceClient({
       if (response.ok && updated && next.outcome === "committed") {
         const moved = updated !== address(snapshot.path);
         const message = receipt(form, snapshot.path, next);
-        publish({ path: next.path, resource: next, forms: offeredForms(next, snapshot.forms.filter(f => f.key !== key)),
+        publish({ path: next.path, resource: next, forms: offers(next, snapshot.forms.filter(f => f.key !== key)),
           feedback: { message, problem: false, details: [] } });
         if (moved) watch(next.path);
       } else if (response.status === 422 || response.status === 409) {
@@ -435,7 +467,7 @@ export function createResourceClient({
         const message = response.status === 422 ? "The server refused this change. Check the requirements." :
           "This action is out of date. Review the resource before trying again.";
         publish({ feedback: issue(message, next.details, !same),
-          ...(same && { resource: next, forms: offeredForms(next, snapshot.forms) }) });
+          ...(same && { resource: next, forms: offers(next, snapshot.forms) }) });
       } else throw new Error("Unconfirmed result.");
     }).catch(() => {
       if (writing === request)
@@ -452,7 +484,7 @@ export function createResourceClient({
     return request;
   }
   const hasDraft = () => snapshot.forms.some(form => form.fields.some(f => f.value !== f.initial));
-  return { address, read, open, close, refresh: () => refresh(), edit, review, submit, subscribe, hasDraft,
+  return { address, read, open, close, sign, refresh: () => refresh(), edit, review, submit, subscribe, hasDraft,
     selectEntry, clearSelection, reviewDeletes: () => visitSelection(false),
     deleteReviewed: confirm => visitSelection(true, confirm),
     getSnapshot: () => snapshot };

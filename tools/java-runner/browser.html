@@ -70,6 +70,18 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .crumbs svg { width: 14px }
 .tools { gap: 8px }
 .tools button, #menu { height: 36px }
+#signed { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--muted) }
+#signed:empty, .tools button[hidden] { display: none }
+dialog { margin: auto; width: min(92vw, 430px); border: 1px solid var(--line); border-radius: 14px; padding: 26px; color: var(--ink) }
+dialog::backdrop { background: #142d384d }
+dialog form { display: grid; gap: 14px }
+dialog label { display: grid; gap: 6px; font-size: 14px; font-weight: 600 }
+dialog input { padding: 9px 11px; border: 1px solid #cfdbde; border-radius: 9px; font-weight: 400 }
+dialog p { font-size: 14px; color: var(--muted) }
+dialog p[role="alert"] { color: #803d12 }
+dialog p:empty { display: none }
+dialog .choices { display: flex; justify-content: end; gap: 10px }
+.primary { background: var(--accent); color: white; border-color: transparent }
 #refresh, #menu { padding: 8px }
 [aria-busy="true"] #refresh svg { animation: spin 1.2s linear infinite }
 @keyframes spin { to { transform: rotate(360deg) } }
@@ -132,6 +144,7 @@ dt { font-size: 14px; color: var(--muted); font-weight: 550 }
 .transition label { display: grid; flex: 1 1 165px; min-width: 0; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600 }
 .transition :is(input, select, textarea) { width: 100%; min-width: 0; border: 1px solid #a9babc; border-radius: 8px; padding: 8px 11px; color: var(--ink); font-size: 16px; font-weight: 400; background: white; accent-color: var(--accent) }
 .transition textarea { min-height: 90px; resize: vertical }
+.transition input:read-only { background: var(--paper); border-color: transparent }
 .transition input[type=checkbox] { width: 22px; height: 22px; margin: 6px 0 }
 .transition label:has([role=switch]) { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; cursor: pointer }
 .transition :user-invalid { border-color: #9d3428 }
@@ -230,6 +243,8 @@ pre { margin-top: 28px; background: var(--paper); padding: 20px; white-space: pr
     </button>
     <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
     <div class="tools">
+      <span id="signed"></span>
+      <button id="sign" hidden></button>
       <button id="refresh" title="Refresh" aria-label="Refresh resource"><svg aria-hidden="true"><use href="#reload"/></svg></button>
       <button id="json" aria-pressed="false" title="Toggle JSON view">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3H7Q5 3 5 6v3q0 3-3 3 3 0 3 3v3q0 3 2 3h2M15 3h2q2 0 2 3v3q0 3 3 3-3 0-3 3v3q0 3-2 3h-2"/></svg>JSON
@@ -241,6 +256,16 @@ pre { margin-top: 28px; background: var(--paper); padding: 20px; white-space: pr
     <noscript>Enable JavaScript to browse these resources.</noscript>
   </main>
 </div>
+<dialog id="entry" aria-labelledby="entry-title">
+  <form>
+    <h2 id="entry-title">Sign in</h2>
+    <label><span>Your key for <span id="provider"></span></span>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" required></label>
+    <p>It is checked there once and is not kept. This browser stays signed in for up to eight hours.</p>
+    <p id="refused" role="alert"></p>
+    <div class="choices"><button type="button" id="cancel">Cancel</button><button class="primary" id="enter">Sign in</button></div>
+  </form>
+</dialog>
 <script type="module">
 /* AREST_RESOURCE_CLIENT */
 const byId = id => document.getElementById(id);
@@ -248,7 +273,7 @@ const rail = byId("rail"), content = byId("content"), detail = byId("detail"), f
 const base = new URL(document.querySelector('meta[name="arest-base"]').content, location.origin);
 const mobile = matchMedia("(max-width: 800px)");
 const counts = new Map();
-const client = createResourceClient({ base: base.pathname });
+const client = createResourceClient({ base: base.pathname, session: "/session" });
 const { address } = client;
 let resource, root, feedback, directoryRequest, raw = false;
 let view = {};
@@ -619,6 +644,12 @@ function transitions(actions, forms) {
     if (offer) panel.append(editor(offer, summary));
     else panel.append(el("div", "transition", summary, el("span", "count", "Read only")));
   }
+  const { person } = client.getSnapshot();
+  if (person.signIn && !person.user) {
+    const enter = el("button", "primary", "Sign in");
+    enter.onclick = signIn;
+    panel.append(el("div", "transition", el("p", "", "Sign in to act on this."), enter));
+  }
   const title = !forms.length ? "Transition forecast" : forms.length === actions.length ? "Available transitions" : "Transitions";
   content.append(section(title, actions.length), panel);
 }
@@ -718,7 +749,8 @@ client.subscribe(() => {
     live.dataset.state = next.live;
     live.textContent = statuses[next.live];
   }
-  if (changed || feedback !== next.feedback || next.selected !== previous.selected || next.deletion !== previous.deletion) {
+  if (next.person !== previous.person) signed(next.person);
+  if (changed || next.person !== previous.person || feedback !== next.feedback || next.selected !== previous.selected || next.deletion !== previous.deletion) {
     resource = next.resource;
     feedback = next.feedback;
     if (resource && view.url !== address(next.path)) {
@@ -743,6 +775,35 @@ client.subscribe(() => {
   } else if (next.busy !== previous.busy) busy(next.busy);
   previous = next;
 });
+const entry = byId("entry"), key = byId("key");
+function signed({ signIn, user, name }) {
+  byId("signed").textContent = user ? name : "";
+  byId("signed").title = user;
+  byId("sign").hidden = !signIn;
+  byId("sign").textContent = user ? "Sign out" : "Sign in";
+}
+function signIn() {
+  byId("provider").textContent = client.getSnapshot().person.provider;
+  byId("refused").textContent = key.value = "";
+  entry.showModal();
+}
+byId("sign").onclick = () => {
+  if (!client.getSnapshot().person.user) return signIn();
+  if (!client.hasDraft() || window.confirm("Discard unsaved changes and sign out?")) client.sign("");
+};
+byId("cancel").onclick = () => entry.close();
+entry.onclose = () => { key.value = ""; };
+entry.querySelector("form").onsubmit = async event => {
+  event.preventDefault();
+  byId("enter").disabled = true;
+  let status = 0;
+  try { status = await client.sign(key.value); } catch { status = -1; }
+  byId("enter").disabled = false;
+  key.value = "";
+  if (!status) return entry.close();
+  byId("refused").textContent = status === 401 ? "That key was not accepted." : "Couldn’t sign in. Try again.";
+  key.focus();
+};
 async function load(focus = false) {
   const suffix = location.pathname.slice(base.pathname.length);
   let path;
