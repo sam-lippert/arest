@@ -903,6 +903,18 @@ public final class Registrations {
                 java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             String said = reply.body();
             for (String o : opened) if (present(o)) said = said.replace(o, held);
+            // A REFUSED CALL SAYS WHY IN THE HOST'S LOG. The store keeps a Response's status and never its body
+            // (federation.md: a body can carry what the read never declared to take), so what a provider says of a
+            // request it refused, which only its text says, would be lost. A status from 400 up is written here: the
+            // method, the address without its query, and the start of the reply on one line, the credential said by
+            // its reference as everywhere.
+            if (reply.statusCode() >= 400) {
+                String where = url.indexOf('?') < 0 ? url : url.substring(0, url.indexOf('?'));
+                for (String o : opened) if (present(o)) where = where.replace(o, held);
+                String line = said.replaceAll("\\s+", " ").trim();
+                System.err.println("fetch: " + method + " " + where + " answered " + reply.statusCode() + ": "
+                    + (line.length() > 800 ? line.substring(0, 800) + " ..." : line));
+            }
             return new Object[] { String.valueOf(reply.statusCode()), said, url };
         } catch (Unsent e) {
             return new Object[] { "0", "not sent: " + e.getMessage(), url };
