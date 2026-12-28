@@ -1569,6 +1569,13 @@ Function fills JSON Path with Body Number.
        type decimal is JSON's number. The numeral is written as JSON writes one, without an exponent and without
        a leading zero. Another text at the path is a hole that refuses the call naming it, as does a path that is
        filled twice. -->
+Body Truth Value is a value type.
+  The data type of Body Truth Value is boolean.
+  The possible values of Body Truth Value are 'true', 'false'.
+Function fills JSON Path with Body Truth Value.
+  Each Function, JSON Path combination occurs at most once in the population of Function fills JSON Path with Body Truth Value.
+  <!-- A FIELD THAT IS TRUE OR FALSE, said by a sentence of its own as a number is, since a service that takes one
+       refuses the string. The word at the path is written as it stands. -->
 
 Object Type has URI.
   Each Object Type has at most one URI.

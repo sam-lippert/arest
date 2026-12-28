@@ -453,6 +453,9 @@ Function 'pack crate' fills JSON Path 'slip' with Body Template '{code}{?back}, 
 Function 'pack crate' fills JSON Path 'hall' with Body Template '12'.
 Function 'pack crate' fills JSON Path 'size.width' with Body Number '12'.
 Function 'pack crate' fills JSON Path 'size.slack' with Body Number '-0.50'.
+Function 'pack crate' fills JSON Path 'size.exact' with Body Truth Value 'true'.
+Function 'pack crate' fills JSON Path 'stacked' with Body Truth Value 'false'.
+Function 'pack crate' fills JSON Path 'sealed' with Body Template 'true'.
 Crate is weighed.
 Fact Type 'Crate is weighed' is activated by Predicate 'weigh crate'.
 API 'CrateIsWeighed.weigh crate' accepts Object Type 'Crate' as parameter.
@@ -2378,8 +2381,8 @@ class Effects(unittest.TestCase):
         # A role that the subject of the call plays is sent as the subject.
         self.assertEqual(self.server.keys, ["c1", "c2", "c3"])
         marks = lambda crate: {"Hold-On": f"<K-{crate}>", "top": f"up K-{crate}"}
-        # A field said to be a number goes out as one, and a text that is all digits stays a text.
-        said = {"hall": "12", "size": {"width": 12, "slack": -0.5}}
+        # A field said to be a number goes out as one, one said to be true or false as that, and a template's words as text.
+        said = {"hall": "12", "size": {"width": 12, "slack": -0.5, "exact": True}, "stacked": False, "sealed": "true"}
         self.assertEqual([json.loads(body) for _, _, body in self.server.calls], [
             {"slip": "K-c1", **said}, {"slip": "K-c2", "marks": marks("c2"), **said},
             {"slip": "K-c3, K-c3", "marks": marks("c3"), "trail": {"last": "K-c3"}, **said}])

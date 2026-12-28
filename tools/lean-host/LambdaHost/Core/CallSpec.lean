@@ -27,6 +27,8 @@ structure Spec where
   fills : List (String × String) := []
   /-- The fields that are a number: the path and its numeral. -/
   numbers : List (String × String) := []
+  /-- The fields that are true or false: the path and the word. -/
+  truths : List (String × String) := []
   /-- The roles that the subject of the call plays itself. The value sent for such a role is the subject. -/
   own : List (String × Nat) := []
   success : List (String × Nat) := []

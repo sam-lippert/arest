@@ -291,11 +291,12 @@ private def fields (m : Model) (src : List Source) (s : Spec) (ts : Templates)
       fs := fs.push (parts, if array then v else s!"json_quote({v})",
         if spared then some s!"({" OR ".intercalate gone})" else none)
       hs := hs ++ holes.toArray ++ (if spared then #[] else (gone.map (·, path)).toArray)
-  -- a number is written as its numeral, and every other value as a string
-  for (path, n) in s.numbers do
+  -- a number is written as its numeral, true and false as the words, and every other value as a string
+  for (path, v, written) in s.numbers.map (fun (p, n) => (p, n, numeral n)) ++
+      s.truths.map (fun (p, t) => (p, t, t == "true" || t == "false")) do
     if let some parts := within scope path then
-      if !numeral n then throw path
-      fs := fs.push (parts, lit n, none)
+      if !written then throw path
+      fs := fs.push (parts, lit v, none)
   return (fs.toList, hs.toList)
 
 /-- In the absence of an ordering declaration preserve population order. Otherwise sort by
@@ -362,7 +363,7 @@ private def compileRequest (m : Model) (s : Spec) : Except String String := do
   let ts ← s.fills.mapM fun (p, text) => do
     let some ps := lex text | throw p
     return (p, ps)
-  for p in s.sends.map (·.2.2) ++ s.fills.map Prod.fst ++ s.numbers.map Prod.fst do
+  for p in s.sends.map (·.2.2) ++ s.fills.map Prod.fst ++ (s.numbers ++ s.truths).map Prod.fst do
     if (steps p).contains "*" && !s.lists.any (fun l => (within (some l.2) p).isSome) then throw p
   let slots := ts.flatMap fun (_, ps) => ps.filterMap fun (slot, t) => if slot then some (slotName t) else none
   let src := sources m s slots
