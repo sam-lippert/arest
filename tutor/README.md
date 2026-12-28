@@ -141,4 +141,4 @@ If you introduce cycles in your derivation rules or contradictions in your const
 
 ## License
 
-MIT
+AGPL-3.0-or-later, as everything in this repository. See `LICENSE` at its root.
