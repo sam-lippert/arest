@@ -416,6 +416,7 @@ Courier rides for Depot.
         said, compiled = self.compile(defaults.MODEL)
         self.assertTrue(compiled, said[-1500:])
         self.assertEqual((self.store / "designs.md").read_text(encoding="utf-8"), note + "\n\n")
+        self.assertRegex(said, r"designs: 1 applied in the store, read with the package from .*designs\.md: d1\n")
         columns = tables(self.store)[0]["Parcel"][0]
         self.assertIn("ParcelIsReroutedToDepot", columns)
         self.assertNotIn("ParcelIsMisplaced", columns)

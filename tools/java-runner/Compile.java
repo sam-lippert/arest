@@ -22,7 +22,7 @@ import java.nio.file.StandardCopyOption;
 // in the store, as facts (metamodel/csdp.md), and its Design Note says its sentences. Where the store served holds
 // designs in the status applied, their notes are written to designs.md beside it, and the census reads that file with
 // the package: what a design says is read, checked and mapped as what the package says is. A design that has not
-// reached applied adds nothing, and a store with none has no such file.
+// reached applied adds nothing, and a store with none has no such file. The compile names the designs it reads.
 //
 //   java Compile <package directory> <store directory>
 //
@@ -205,6 +205,8 @@ public class Compile {
         for (String note : noted.values()) text.append(note.trim()).append("\n\n");
         // a file that says the same already is left as it is
         if (!Files.exists(file) || !Files.readString(file).contentEquals(text)) Files.writeString(file, text);
+        Host.OUT.println("designs: " + noted.size() + " applied in the store, read with the package from " + file + ": "
+            + String.join(", ", noted.keySet()));
         return full(file.toString());
     }
 
