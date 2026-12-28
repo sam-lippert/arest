@@ -94,7 +94,9 @@ final class HttpTransport {
         String type = ex.getRequestHeaders().getFirst("Content-Type");
         // A local session has the same principal as the host's MCP calls.
         // A header chosen by a client cannot establish a different identity.
-        Map<String, Object> params = Host.obj("method", method, "resource", path.substring(1), "caller", Router.login(),
+        // but for a browser whose session cookie the identity provider vouches for (Router.callerOf)
+        Map<String, Object> params = Host.obj("method", method, "resource", path.substring(1),
+            "caller", Router.callerOf(ex.getRequestHeaders().getFirst("Cookie")),
             "contentType", type == null ? "" : type.split(";", 2)[0].trim(),
             "accept", ex.getRequestHeaders().getFirst("Accept"), "body", body);
         if ("GET".equals(method) && EVENTS.equalsIgnoreCase(String.valueOf(params.get("accept"))))
@@ -150,7 +152,10 @@ final class HttpTransport {
         long heartbeat = System.nanoTime() + 2_000_000_000L;
         for (;;) {
             ChangeFeed.await((String) params.get("watch"), heartbeat - System.nanoTime());
-            if (!Router.login().equals(params.get("caller"))) { event(ex, "invalidate"); return; }
+            if (!Router.callerOf(ex.getRequestHeaders().getFirst("Cookie")).equals(params.get("caller"))) {
+                event(ex, "invalidate");
+                return;
+            }
             Map<?, ?> next = endpoint.answer(new LinkedHashMap<>(params));
             long status = status(next.get("status"));
             if (status != 304) {

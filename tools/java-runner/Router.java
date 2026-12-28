@@ -58,6 +58,10 @@ public class Router {
     static String[] loginOf(String raw, String url) {
         // a credential has its scheme before it ("<scheme> <key>"); a login with no space in it is a name, and is itself
         if (raw.isEmpty() || url.isEmpty() || raw.trim().indexOf(' ') < 0) return new String[] { raw, "" };
+        return vouched("Authorization", raw, url);
+    }
+    // the user the provider at `url` names for a credential sent to it as the header `header`
+    static String[] vouched(String header, String raw, String url) {
         int code = 0;
         String lower = url.toLowerCase(), said = "";
         if (!lower.startsWith("https://") && !lower.startsWith("http://127.0.0.1") && !lower.startsWith("http://localhost")) {
@@ -69,7 +73,7 @@ public class Router {
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
-            c.setRequestProperty("Authorization", raw);
+            c.setRequestProperty(header, raw);
             c.setRequestProperty("Accept", "application/json");
             code = c.getResponseCode();
             if (code >= 200 && code < 300) {
@@ -79,12 +83,62 @@ public class Router {
                 Object u = j instanceof Map ? ((Map<?, ?>) j).get("user") : null;
                 Object id = u instanceof Map ? ((Map<?, ?>) u).get("id") : null;
                 if ((id == null || String.valueOf(id).isEmpty()) && j instanceof Map) id = ((Map<?, ?>) j).get("id");
-                if (id != null && !String.valueOf(id).isEmpty()) return new String[] { String.valueOf(id), "" };
+                if (id != null && !String.valueOf(id).isEmpty()) {
+                    DOCS.put(String.valueOf(id), Gui.Json.write(u instanceof Map ? u : j));
+                    return new String[] { String.valueOf(id), "" };
+                }
             }
         } catch (Exception e) { said = e.getClass().getSimpleName(); } // its message may quote the credential
         if (code > 0) said = String.valueOf(code);
         System.err.println("router: " + url + " did not vouch for AREST_LOGIN (" + said + "); calls are anonymous");
         return new String[] { "", said };
+    }
+
+    // WHAT THE PROVIDER SAYS OF A USER IT VOUCHES FOR IS THAT USER'S DOCUMENT. An app whose readings make User a federated
+    // view reads a user's facts, its role among them, from the provider's documents. The one the provider answered at
+    // sign-in is handed to the app as a page of that view (sync, with the page a driver would pass), before the first
+    // call asked as that user and again when the provider answers another, so who signs in is known to the app by
+    // their own document and no list of users is read for it. An app with no such view refuses the page, and nothing
+    // more is asked of it.
+    static final ConcurrentHashMap<String, String> DOCS = new ConcurrentHashMap<String, String>();
+    static final ConcurrentHashMap<String, String> TOLD = new ConcurrentHashMap<String, String>();
+    static Object[] page(String doc) { return new Object[] { "User", new Object[0], new Object[0], "{\"docs\":[" + doc + "]}" }; }
+    static void introduce(App x, String who) {
+        String doc = who.isEmpty() ? null : DOCS.get(who), key = x.name + "\n" + who;
+        if (doc == null || doc.equals(TOLD.get(key))) return;
+        Map<String, Object> a = new LinkedHashMap<String, Object>();
+        a.put("args", page(doc));
+        a.put("caller", who);
+        try { x.request("tools/call", Host.obj("name", "sync", "arguments", a)); TOLD.put(key, doc); }
+        catch (Exception e) { }
+    }
+
+    // A BROWSER SIGNS IN BY ITS OWN SESSION. Where AREST_LOGIN_COOKIE names the cookie the identity provider keeps a
+    // browser's session in, a request to the HTTP listener that carries it is asked as the user the provider names for
+    // it: the cookie of that name (and its numbered parts, "<name>.0", ...) is sent to AREST_LOGIN_URL as the request's
+    // Cookie header and nothing else of the request is, and the answer is taken for ten minutes, as a login's is. So a
+    // person at the browser acts as themselves beside an agent whose calls are the server's login. A request without
+    // the cookie, or with one the provider vouches for no one by, is asked as the server's login, as before.
+    static final ConcurrentHashMap<String, Object[]> SESSIONS = new ConcurrentHashMap<String, Object[]>();
+    static String callerOf(String cookies) {
+        String name = Reader.path("AREST_LOGIN_COOKIE", "");
+        if (name.isEmpty() || loginUrl.isEmpty() || cookies == null) return login();
+        StringBuilder mine = new StringBuilder();
+        for (String part : cookies.split(";")) {
+            String c = part.trim();
+            int eq = c.indexOf('=');
+            String k = eq < 0 ? "" : c.substring(0, eq);
+            if (k.equals(name) || k.startsWith(name + ".")) mine.append(mine.length() == 0 ? "" : "; ").append(c);
+        }
+        if (mine.length() == 0) return login();
+        String key = mine.toString();
+        Object[] held = SESSIONS.get(key);
+        if (held != null && System.currentTimeMillis() - (Long) held[1] < 600000L) return (String) held[0];
+        String id = vouched("Cookie", key, loginUrl)[0];
+        if (id.isEmpty()) { SESSIONS.remove(key); return login(); }
+        if (SESSIONS.size() > 256) SESSIONS.clear();
+        SESSIONS.put(key, new Object[] { id, System.currentTimeMillis() });
+        return id;
     }
 
     // THE LOGIN IS ASKED AGAIN. A credential's user is taken for ten minutes, then asked of the provider again, so a key
@@ -177,6 +231,7 @@ public class Router {
         Map<String, Object> args = new LinkedHashMap<String, Object>();
         args.put("args", new Object[] { new Object[] { fact } });
         args.put("caller", who);
+        introduce(x, who);
         Map<?, ?> r = x.request("tools/call", Host.obj("name", "assert", "arguments", args));
         if (r.get("error") != null) return new Object[] { String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true };
         Map<?, ?> result = (Map<?, ?>) r.get("result");
@@ -378,6 +433,7 @@ public class Router {
             }
             // the caller is this router's login and no client's word: a call that names another caller is asked as this one
             a.put("caller", login());
+            introduce(x, login());
             Map<?, ?> r = x.request("tools/call", Host.obj("name", name, "arguments", a));
             if (r.get("error") != null) return text(id, String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true);
             Map<?, ?> result = (Map<?, ?>) r.get("result");
@@ -425,6 +481,7 @@ public class Router {
             if (x == null) return HttpTransport.json(HttpTransport.status(word("route:not_found")), word("route:no_app", name, names()));
             params.put("app", name);
             params.put("resource", i < 0 ? "" : rest.substring(i + 1));
+            introduce(x, String.valueOf(params.get("caller")));
             Map<?, ?> r = x.request("http/request", params);
             return r.get("result") instanceof Map ? (Map<?, ?>) r.get("result") : HttpTransport.error(500);
         });
@@ -548,6 +605,7 @@ public class Router {
             if ("apps_compile".equals(busy)) throw new RuntimeException(say("route:start_busy", name, busy));
             if (proc != null && proc.isAlive()) { System.err.println("router: " + name + "'s code changed; it starts over it"); stop(); }
             error = null;
+            TOLD.keySet().removeIf(k -> k.startsWith(name + "\n"));
             if (!new File(dir, "app.lam").isFile()) throw new RuntimeException(say("route:no_store", name, dir));
             ProcessBuilder pb = new ProcessBuilder(Compile.jvm(), "-Xmx" + Compile.heap(), "-Xss512m",
                 "-cp", System.getProperty("java.class.path"), "Host", dir, "--from-router");

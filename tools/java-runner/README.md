@@ -58,7 +58,9 @@ built in `tools/lean-host`), each by default where it stands beside these
 classes; AREST_LOGIN names the caller of every MCP call, whatever a call names
 (a credential where AREST_LOGIN_URL names the identity provider's endpoint that
 answers whose it is: the caller is then that user, asked again every ten
-minutes; while it names none, each call is anonymous and its answer has a second
+minutes, and what the provider answered of the user is handed to each app as
+a page of its User view, where its readings make User a federated view, so
+whoever signs in is known to the app by their own document; while it names none, each call is anonymous and its answer has a second
 text that says so); AREST_APP_HEAP is each app's heap (4g); AREST_PYTHON names the Python
 that reads a mailbox (Fetcher 'mbox', `mbox_read.py`), by default the `python` of
 the path. The driver must be sqlite-jdbc
@@ -140,8 +142,12 @@ case fills the second role. Reloading shows the saved fact and the closed
 status. Use a fresh demo store to repeat the sequence.
 
 The HTTP listener is a **trusted local session**. It binds to 127.0.0.1.
-Every client shares the host's MCP login. A request header cannot select
-another user. The router's optional `AREST_HTTP_PORT` listener uses the
+Every client shares the host's MCP login, and a request header cannot select
+another user, with one exception: where AREST_LOGIN_COOKIE names the cookie
+the identity provider keeps a browser's session in, a request that carries
+that cookie is asked as the user the provider at AREST_LOGIN_URL names for
+it. Only that cookie is sent to the provider. So a person at the browser acts
+as themselves beside an agent whose calls are the server's login. The router's optional `AREST_HTTP_PORT` listener uses the
 same interface at `/<app>/` for each rebuilt app it serves. Keep this
 listener private. Any local process with access can act as that login.
 

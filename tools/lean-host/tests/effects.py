@@ -502,7 +502,10 @@ class Depot(BaseHTTPRequestHandler):
         if url.path == "/bays/b1":
             return self.answer(200, {"id": "b1", "available": True})
         if url.path == "/me":
-            person = getattr(self.server, "person", None)
+            person, cookie = getattr(self.server, "person", None), self.headers.get("Cookie")
+            if cookie is not None:
+                self.server.cookies.append(cookie)
+                person = self.server.sessions.get(cookie)
             return self.answer(200, {"user": {"id": person}}) if person else self.answer(503, {})
         if url.path != "/lockers":
             return self.answer(404, {})
@@ -2728,6 +2731,25 @@ class PackageKey(unittest.TestCase):
                 self.assertEqual(len(self.rpc("tools/call", asked)["content"]), 1)
                 self.assertEqual(server.credentials[-1], "users API-Key k-7")
                 self.stop_host()
+        # A browser signs in by the session the provider keeps for it: the HTTP listener sends the cookie of the name
+        # it is given to the provider, and no other cookie, and a request without that cookie is asked of no one.
+        with closing(socket.socket()) as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        env.update(AREST_HTTP_PORT=str(port), AREST_LOGIN_COOKIE="sid")
+        server.sessions, server.cookies = {"sid=abc": "u-9"}, []
+        serve("Router")
+        self.rpc("tools/call", asked)
+
+        def page(cookie):
+            browser = HTTPConnection("127.0.0.1", port, timeout=120)
+            self.addCleanup(browser.close)
+            browser.request("GET", "/mill/", headers={"Accept": "application/json", **({"Cookie": cookie} if cookie else {})})
+            return browser.getresponse().status
+        self.assertEqual((page(None), page("other=1"), server.cookies), (200, 200, []))
+        self.assertEqual((page("other=1; sid=abc; more=2"), server.cookies), (200, ["sid=abc"]))
+        self.assertEqual((page("sid=abc"), server.cookies), (200, ["sid=abc"]))
+        self.stop_host()
 
 
 if __name__ == "__main__":
