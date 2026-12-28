@@ -450,6 +450,9 @@ Function 'pack crate' sends Fact Type 'Crate is followed under Crate Code' with 
 Function 'pack crate' fills JSON Path 'marks.Hold-On' with Body Template '<{care}>'.
 Function 'pack crate' fills JSON Path 'marks.top' with Body Template 'up {care}'.
 Function 'pack crate' fills JSON Path 'slip' with Body Template '{code}{?back}, {care}{/back}'.
+Function 'pack crate' fills JSON Path 'hall' with Body Template '12'.
+Function 'pack crate' fills JSON Path 'size.width' with Body Number '12'.
+Function 'pack crate' fills JSON Path 'size.slack' with Body Number '-0.50'.
 Crate is weighed.
 Fact Type 'Crate is weighed' is activated by Predicate 'weigh crate'.
 API 'CrateIsWeighed.weigh crate' accepts Object Type 'Crate' as parameter.
@@ -2375,9 +2378,11 @@ class Effects(unittest.TestCase):
         # A role that the subject of the call plays is sent as the subject.
         self.assertEqual(self.server.keys, ["c1", "c2", "c3"])
         marks = lambda crate: {"Hold-On": f"<K-{crate}>", "top": f"up K-{crate}"}
+        # A field said to be a number goes out as one, and a text that is all digits stays a text.
+        said = {"hall": "12", "size": {"width": 12, "slack": -0.5}}
         self.assertEqual([json.loads(body) for _, _, body in self.server.calls], [
-            {"slip": "K-c1"}, {"slip": "K-c2", "marks": marks("c2")},
-            {"slip": "K-c3, K-c3", "marks": marks("c3"), "trail": {"last": "K-c3"}}])
+            {"slip": "K-c1", **said}, {"slip": "K-c2", "marks": marks("c2"), **said},
+            {"slip": "K-c3, K-c3", "marks": marks("c3"), "trail": {"last": "K-c3"}, **said}])
 
     def test_subject_is_named_in_the_path(self):
         # A pair of braces takes the query parameter of its name, as one segment of the path whatever the value holds.

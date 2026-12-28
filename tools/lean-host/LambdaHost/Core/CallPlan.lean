@@ -137,6 +137,7 @@ def plan (m : Model) (rows : Rows) (U : List (String Ã— List Nat)) (own : Spec â
     base, federation := fed, via, sends := sends.toList, queryRoles := queryRoles.toList,
     headerRoles := headerRoles.toList, lists := lists.toList, orders := orders.toList,
     fills := pairs "FunctionFillsJSONPathWithBodyTemplate" fn,
+    numbers := pairs "FunctionFillsJSONPathWithBodyNumber" fn,
     success := success.toList, reread := !(fields "FunctionIsReadAgainUntilItsAnswerYields").isEmpty, missing := missing.toList }
   return { spec with own := own spec }
 

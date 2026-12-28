@@ -248,6 +248,18 @@ private def scopeFor (m : Model) (src : List Source) (s : Spec) (scope : Option 
   let closed := (sends.zip (vals.map Prod.snd)).filterMap fun ((k, _), v) => if m.closed k then some v else none
   ⟨table, s!"{table} AS MATERIALIZED (SELECT u.*{String.join cols} FROM ({rows}) AS u)", vals ++ localVals, closed⟩
 
+/-- Whether a text is a number as JSON writes one without an exponent. -/
+private def numeral (s : String) : Bool :=
+  let digits := fun (t : String) => !t.isEmpty && t.all Char.isDigit
+  let whole := fun (t : String) => digits t && (t == "0" || !t.startsWith "0")
+  match (if s.startsWith "-" then tail1 s else s).splitOn "." with
+  | [n] => whole n
+  | [n, f] => whole n && digits f
+  | _ => false
+
+#guard ["0", "8192", "-3", "0.70", "-0.5"].all numeral
+#guard !["", "-", "08", "1.", ".5", "1e3", "1.2.3", "+1", " 1", "one"].any numeral
+
 private def fields (m : Model) (src : List Source) (s : Spec) (ts : Templates)
     (scope : Option String) (b : Scope) (globals : Bindings := []) (decided : List String := []) :
     Except String (List Field × Holes) := do
@@ -279,6 +291,11 @@ private def fields (m : Model) (src : List Source) (s : Spec) (ts : Templates)
       fs := fs.push (parts, if array then v else s!"json_quote({v})",
         if spared then some s!"({" OR ".intercalate gone})" else none)
       hs := hs ++ holes.toArray ++ (if spared then #[] else (gone.map (·, path)).toArray)
+  -- a number is written as its numeral, and every other value as a string
+  for (path, n) in s.numbers do
+    if let some parts := within scope path then
+      if !numeral n then throw path
+      fs := fs.push (parts, lit n, none)
   return (fs.toList, hs.toList)
 
 /-- In the absence of an ordering declaration preserve population order. Otherwise sort by
@@ -345,7 +362,7 @@ private def compileRequest (m : Model) (s : Spec) : Except String String := do
   let ts ← s.fills.mapM fun (p, text) => do
     let some ps := lex text | throw p
     return (p, ps)
-  for p in s.sends.map (·.2.2) ++ s.fills.map Prod.fst do
+  for p in s.sends.map (·.2.2) ++ s.fills.map Prod.fst ++ s.numbers.map Prod.fst do
     if (steps p).contains "*" && !s.lists.any (fun l => (within (some l.2) p).isSome) then throw p
   let slots := ts.flatMap fun (_, ps) => ps.filterMap fun (slot, t) => if slot then some (slotName t) else none
   let src := sources m s slots

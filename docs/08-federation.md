@@ -140,6 +140,12 @@ Event Type 'Order is acknowledged' can be created by Predicate 'send receipt'.
 
 The last sentence is a permission: without it, the answer of a call can't add that fact.
 
+Every value goes out as JSON text, even one that is all digits. Where the service takes a number, say so:
+
+```forml2
+Function 'send receipt' fills JSON Path 'copies' with Body Number '2'.
+```
+
 A call that lacks a value isn't sent, and its answer names the JSON path. Only a value that rules alone conclude may be absent: where a derived fact type (`*` or `**`) holds nothing for the order, the field is left out.
 
 A callback URI can name a query parameter in braces, as `/orders/{id}` does. The value then stands in the path, and the query doesn't repeat it.

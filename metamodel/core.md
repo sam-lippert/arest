@@ -1559,6 +1559,16 @@ Function fills JSON Path with Body Template.
        So a path sent from such a fact type is left out of the body there, and so is a path
        whose template takes its values from such fact types alone. A template that also takes
        a value that is entered is refused where it lacks one that it must have. -->
+Body Number is a value type.
+  The data type of Body Number is decimal.
+Function fills JSON Path with Body Number.
+  Each Function, JSON Path combination occurs at most once in the population of Function fills JSON Path with Body Number.
+  <!-- A FIELD THAT IS A NUMBER. A value sent from a fact and a field a template fills go out as JSON strings,
+       whatever their characters, so a text that is all digits stays a text. A service that takes a number at a
+       path (a limit, a count) refuses a string there, so a number is said by a sentence of its own: the data
+       type decimal is JSON's number. The numeral is written as JSON writes one, without an exponent and without
+       a leading zero. Another text at the path is a hole that refuses the call naming it, as does a path that is
+       filled twice. -->
 
 Object Type has URI.
   Each Object Type has at most one URI.

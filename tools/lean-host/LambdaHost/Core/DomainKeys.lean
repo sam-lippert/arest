@@ -219,6 +219,8 @@ def callKeys : List Entry :=
     "Function orders JSON Path by Fact Type"),
    ("FunctionFillsJSONPathWithBodyTemplate", ["Function", "JSON Path", "Body Template"],
     "Function fills JSON Path with Body Template"),
+   ("FunctionFillsJSONPathWithBodyNumber", ["Function", "JSON Path", "Body Number"],
+    "Function fills JSON Path with Body Number"),
    ("FunctionAssertsFactTypeOnSuccess", ["Function", "Fact Type"], "Function asserts Fact Type on success"),
    ("FunctionSendsRoleToHeader", ["Function", "Role", "Header"], "Function sends Role to Header"),
    ("FunctionSendsRoleToQueryParameter", ["Function", "Role", "Query Parameter"],
@@ -291,7 +293,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 156
+#guard required.length == 157
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 
