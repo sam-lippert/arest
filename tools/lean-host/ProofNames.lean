@@ -237,4 +237,18 @@ private def syntaxRoundTrip (stx : Syntax) : Bool :=
 #guard (readRaw (.arr #[.str "abc", toJson (-1 : Int), toJson 3])).toOption.isNone
 end
 
+/-- The modules a caller names, each after a `--module` that opens the arguments, and what follows them. A library
+of another project is read so, where its compiled modules are on `LEAN_PATH`. -/
+def modulesNamed : List String → List Name × List String
+  | "--module" :: m :: rest =>
+    let (modules, args) := modulesNamed rest
+    (m.toName :: modules, args)
+  | args => ([], args)
+
+/-- A declaration of a module the environment was opened for, or of a module below one of them. -/
+def declaredInRead (env : Environment) (n : Name) : Bool := Id.run do
+  let some i := env.getModuleIdxFor? n | return false
+  let declaredIn := env.header.moduleNames[i.toNat]!
+  return env.header.imports.any (·.module.isPrefixOf declaredIn)
+
 end ProofNames

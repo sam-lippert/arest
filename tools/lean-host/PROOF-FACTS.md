@@ -38,6 +38,30 @@ for inspection. Higher-order applications with a variable head do not
 name a constant. This inventory distinguishes successful reconstruction
 from coverage by domain readings. The proof archive has its own checks.
 
+### A library of another project
+
+The commands above read this project's `LambdaHost` modules. To read
+another library, name its module with `--module` before the other
+arguments, once per module. A declaration of a named module, or of a
+module below it, counts as the library's own. The library has to be
+compiled by this project's Lean version, and its compiled modules have
+to be on `LEAN_PATH` beside this project's when the built program runs:
+
+```text
+proof-readings --module Lending.Loans --english Lending.within_limit loan.md
+proof-readings --module Lending.Loans --check loan.md
+proof-readings --module Lending --audit
+proof-sources --module Lending definitions.json
+```
+
+`proof-sources` leaves the source text of a declaration empty where the
+module's file is not below the current directory.
+
+When `--check` or `--synthesize` refuses a document, the message says why
+in sentences. Where the statement and the proof disagree, it gives what
+the proof proves and what the statement says, each as the statement's
+sentence. Where the kernel does not know a name, it names it.
+
 Ordinary list membership has a direct reading. For example,
 “number 2 is a member of list variable 'xs' with element type 'Nat'”
 specifies the member, collection and type. The reader reconstructs the

@@ -222,12 +222,21 @@ def readDocument (s : String) : Result (Array Entry) := do
   if !remaining.isEmpty then throw s!"missing declaration {remaining.head!}"
   return rows
 
+/-- A statement as its sentence, for a message; where it has none, why not. -/
+def spoken (e : Expr) : String :=
+  match StatementReading.render e with
+  | .ok s => s
+  | .error why => s!"(a statement with no sentence: {why})"
+
 /-- Lean's usual Expr BEq ignores binder annotations. Demand structural
-equality of both roots and every other field of the declaration. -/
+equality of both roots and every other field of the declaration. `t` is the
+theorem and `r` what the facts rebuild; where their statements differ, the
+message says both. -/
 def compareTheorem (t r : TheoremVal) : Result Unit := do
   if t.name != r.name || t.levelParams != r.levelParams || t.all != r.all then
     throw "declaration differs"
-  if !Expr.equal t.type r.type then throw "statement differs"
+  if !Expr.equal t.type r.type then
+    throw s!"statement differs. The facts say: {spoken r.type} The theorem says: {spoken t.type}"
   if !Expr.equal t.value r.value then throw "proof differs"
 
 def englishDocument (statement proof : String) : String :=
@@ -262,12 +271,24 @@ def roundTrip (t : TheoremVal) (save : Bool) (standalone : Bool := false) :
   let doc := if save then String.intercalate "\n" (declarations ++ [""] ++ lines.toList) ++ "\n" else ""
   return (rows.size, if save && standalone then englishDocument s doc else doc, t')
 
+/-- Why the kernel refuses, where a sentence can say it: a name that no module read declares, an application whose
+argument is of another type than its function takes, or the kernel's own words. -/
+def kernelReason : Kernel.Exception → String
+  | .unknownConstant _ c => s!": it names '{name c}', which no module read declares"
+  | .appTypeMismatch _ _ _ funType argType =>
+    let term (e : Expr) := (StatementReading.renderTerm e).toOption.getD "a term with no reading"
+    s!": an argument is of another type than its function takes. The function is of type {term funType}, " ++
+      s!"the argument of type {term argType}"
+  | .other msg => ": " ++ msg
+  | _ => ""
+
 /-- Infer from the proof alone. The expected statement is deliberately
 absent from the arguments of this function. -/
 def inferProof (env : Environment) (n : Name) (p : Expr) : Result Expr := do
   if p.getUsedConstants.contains n then throw "a theorem may not cite itself"
-  let .ok ty := Kernel.check env {} p | throw s!"kernel rejected the reconstructed proof of {n}"
-  return ty
+  match Kernel.check env {} p with
+  | .ok ty => return ty
+  | .error why => throw s!"kernel rejected the reconstructed proof of {n}{kernelReason why}"
 
 /-- Ask the kernel to check a fresh declaration in a disposable environment.
 The old theorem is never used as the new proof. -/
@@ -275,20 +296,20 @@ def synthesize (env : Environment) (t : TheoremVal) : Result Unit := do
   let inferred ← inferProof env t.name t.value
   if t.type.getUsedConstants.contains t.name then throw "a theorem may not cite itself"
   if !Kernel.isDefEqGuarded env {} inferred t.type then
-    throw s!"kernel rejected statement of {t.name}: the proof implies a different type"
+    throw (s!"kernel rejected statement of {t.name}: the proof implies a different type. " ++
+      s!"The proof proves: {spoken inferred} The statement says: {spoken t.type}")
   let fresh := Name.str t.name "_fromReadings"
   let decl := Declaration.thmDecl { t with name := fresh, all := [fresh] }
   match env.addDeclCore 0 0 decl none with
   | .ok _ => return ()
-  | .error _ => throw s!"kernel rejected the reconstructed proof of {t.name}"
+  | .error why => throw s!"kernel rejected the reconstructed proof of {t.name}{kernelReason why}"
 
-def hostDeclaration (env : Environment) (n : Name) : Bool := Id.run do
-  let some i := env.getModuleIdxFor? n | return false
-  return (`LambdaHost).isPrefixOf env.header.moduleNames[i.toNat]!
+/-- A declaration of the modules read: this project's `LambdaHost`, or the modules a caller names. -/
+def hostDeclaration (env : Environment) (n : Name) : Bool := ProofNames.declaredInRead env n
 
 def lookupTheorem (env : Environment) (n : Name) : Result TheoremVal := do
   let some (.thmInfo t) := env.find? n | throw s!"unknown theorem {n}"
-  if !hostDeclaration env n then throw s!"not declared in LambdaHost {n}"
+  if !hostDeclaration env n then throw s!"not declared in the modules read {n}"
   return t
 
 /-- Accept the reversible spelling in index.tsv as well as ordinary
@@ -418,7 +439,9 @@ end ProofFacts
 open ProofFacts in
 unsafe def main (args : List String) : IO UInt32 := do
   Lean.initSearchPath (← Lean.findSysroot)
-  let env ← Lean.importModules #[{module := `LambdaHost}] {} (loadExts := false)
+  let (modules, args) := ProofNames.modulesNamed args
+  let modules := if modules.isEmpty then [`LambdaHost] else modules
+  let env ← Lean.importModules (modules.map fun m => ({module := m} : Lean.Import)).toArray {} (loadExts := false)
   match args with
   | ["--audit-statements"] => auditStatements env none
   | ["--audit-statements", path] => auditStatements env (some path)
@@ -457,5 +480,5 @@ unsafe def main (args : List String) : IO UInt32 := do
     IO.println s!"{n} recovered from {m} facts"
     return 0
   | _ =>
-    IO.eprintln "proof-readings --audit-statements [FILE] | --audit | --audit-written | --archive DIR | --archive-english DIR [THEOREM ...] | --archive-generated DIR | --export THEOREM FILE | --english THEOREM FILE | --infer FILE | --check FILE | --synthesize FILE | --test THEOREM"
+    IO.eprintln "proof-readings [--module MODULE]... --audit-statements [FILE] | --audit | --audit-written | --archive DIR | --archive-english DIR [THEOREM ...] | --archive-generated DIR | --export THEOREM FILE | --english THEOREM FILE | --infer FILE | --check FILE | --synthesize FILE | --test THEOREM"
     return 1

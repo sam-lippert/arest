@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import random
+import shutil
 import subprocess
 import sys
 import unittest
@@ -16,10 +17,10 @@ BIN = HOST / ".lake/build/bin"
 ENV = dict(os.environ, LEAN_PATH=str(HOST / ".lake/build/lib/lean"))
 
 
-def run_tool(tool, *args, ok=True):
+def run_tool(tool, *args, ok=True, env=None):
     path = BIN / (tool + (".exe" if os.name == "nt" else ""))
     proc = subprocess.run(
-        [path, *args], env=ENV, cwd=HOST, text=True, encoding="utf-8",
+        [path, *args], env=env or ENV, cwd=HOST, text=True, encoding="utf-8",
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600,
     )
     if (proc.returncode == 0) != ok:
@@ -258,6 +259,67 @@ class EnglishProofs(unittest.TestCase):
         self.assertIn("syntax:", text)
         self.assertIn("recovered exactly", run_tool("proof-readings", "--check", self.path))
         self.run_content("--check", text.replace("syntax:", "syntax:invalid", 1), ok=False)
+
+
+class AnotherProjectsModule(unittest.TestCase):
+    """A theorem of a module that is not this project's, named with --module."""
+
+    SOURCE = """namespace Lending
+
+structure Loan where
+  days : Nat
+  limit : Nat
+
+def Loan.late (l : Loan) : Bool := decide (l.limit < l.days)
+
+theorem within_limit (l : Loan) (h : l.days ≤ l.limit) : l.late = false := by
+  have : ¬ l.limit < l.days := by omega
+  simp [Loan.late, this]
+
+end Lending
+"""
+
+    def setUp(self):
+        self.dir = BIN.parent / ("module-" + uuid.uuid4().hex)
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        for part in ("src", "out"):
+            (self.dir / part / "Lending").mkdir(parents=True)
+        source = self.dir / "src/Lending/Loans.lean"
+        source.write_text(self.SOURCE, encoding="utf-8")
+        subprocess.run(["lake", "env", "lean", "-o", str(self.dir / "out/Lending/Loans.olean"), str(source)],
+                       cwd=HOST, check=True, timeout=600)
+        self.env = dict(ENV, LEAN_PATH=str(self.dir / "out") + os.pathsep + ENV["LEAN_PATH"])
+        self.path = self.dir / "within-limit.md"
+
+    def tool(self, *args, ok=True, module=True):
+        named = ("--module", "Lending.Loans") if module else ()
+        return run_tool("proof-readings", *named, *args, ok=ok, env=self.env)
+
+    def test_its_theorem_is_recovered(self):
+        self.assertIn("Lending.within_limit recovered exactly",
+                      self.tool("--english", "Lending.within_limit", self.path))
+        self.assertIn("for each 'l' of type 'Lending.Loan'", self.path.read_text(encoding="utf-8"))
+        self.assertIn("recovered exactly", self.tool("--check", self.path))
+        self.assertIn(" theorems, ", self.tool("--audit"))
+        self.assertIn(", 0 failures", self.tool("--audit"))
+
+    def test_a_changed_statement_is_said_beside_what_the_proof_proves(self):
+        self.tool("--english", "Lending.within_limit", self.path)
+        statement, proof = self.path.read_text(encoding="utf-8").split("\n\n## Proof\n\n")
+        self.assertIn("is at most", statement)
+        changed = statement.replace("is at most", "is less than", 1)
+        self.path.write_text(changed + "\n\n## Proof\n\n" + proof, encoding="utf-8")
+        said = self.tool("--check", self.path, ok=False)
+        self.assertIn("the proof implies a different type. The proof proves: It holds that", said)
+        proves, says = said.split("The statement says: ")
+        self.assertIn("is at most", proves)
+        self.assertNotIn("is less than", proves)
+        self.assertIn("is less than", says)
+
+    def test_a_module_that_is_not_read(self):
+        self.tool("--english", "Lending.within_limit", self.path)
+        self.assertIn("which no module read declares", self.tool("--check", self.path, ok=False, module=False))
+        self.assertIn("not declared in the modules read", self.tool("--test", "Nat.le_refl", ok=False))
 
 
 if __name__ == "__main__":

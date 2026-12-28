@@ -3,7 +3,8 @@ import StatementReading
 
 /-!
 Keep the definitions behind a theorem inspectable. Export authored
-LambdaHost declarations and every project symbol referenced directly
+declarations of the modules read (LambdaHost, or the modules named with
+`--module`) and every symbol of theirs referenced directly
 in a theorem, by their actual Lean category. Check the English
 type of each and the bodies of transparent definitions independently.
 Constructors, inductives and opaque constants have no invented equation.
@@ -47,14 +48,15 @@ private def obligations (env : Environment) (ci : ConstantInfo) : Except String 
   return fields
 
 unsafe def main (args : List String) : IO UInt32 := do
+  let (modules, args) := ProofNames.modulesNamed args
+  let modules := if modules.isEmpty then [`LambdaHost] else modules
   let dest :: selected := args | throw (IO.userError "Expected the destination JSON file")
   initSearchPath (← findSysroot)
-  let env ← importModules #[{module := `LambdaHost}] {} (loadExts := false)
+  let env ← importModules (modules.map fun m => ({module := m} : Import)).toArray {} (loadExts := false)
   let mut mentioned : NameSet := {}
   for (n,ci) in env.constants.toList do
     let .thmInfo t := ci | continue
-    let some idx := env.getModuleIdxFor? n | continue
-    unless (`LambdaHost).isPrefixOf env.header.moduleNames[idx.toNat]! do continue
+    unless ProofNames.declaredInRead env n do continue
     for key in t.type.getUsedConstants ++ t.value.getUsedConstants do
       mentioned := mentioned.insert key
   let mut files : Std.HashMap Name (Array String) := {}
@@ -65,7 +67,7 @@ unsafe def main (args : List String) : IO UInt32 := do
     if ci matches .thmInfo _ then continue
     let some idx := env.getModuleIdxFor? n | continue
     let mod := env.header.moduleNames[idx.toNat]!
-    unless (`LambdaHost).isPrefixOf mod do continue
+    unless ProofNames.declaredInRead env n do continue
     if !selected.isEmpty && !selected.contains (ProofNames.name n) then continue
     let range := (declRangeExt.find? env n).map (·.range)
     if range.isNone && !mentioned.contains n then continue
@@ -73,7 +75,8 @@ unsafe def main (args : List String) : IO UInt32 := do
     let lines ← match files[mod]? with
       | some ls => pure ls
       | none => do
-        let ls ← IO.FS.lines file
+        -- the source of a module read from another project is not below this directory
+        let ls ← if (← file.pathExists) then IO.FS.lines file else pure #[]
         files := files.insert mod ls
         pure ls
     let (kind,body) := description ci
