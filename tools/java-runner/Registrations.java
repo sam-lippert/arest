@@ -885,7 +885,8 @@ public final class Registrations {
                 opened = new String[] { plain, secret };
             }
             java.net.http.HttpRequest.Builder request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
-                .timeout(java.time.Duration.ofSeconds(120));
+                // as long as the services' own clients wait: an answer that is written as it is thought out takes minutes
+                .timeout(java.time.Duration.ofMinutes(10));
             boolean typed = false;
             for (String[] h : headers) {
                 request.setHeader(h[0], h[1]);
