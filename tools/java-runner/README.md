@@ -44,7 +44,10 @@ described in the registry's readings (`route:tools`): `apps` lists the apps and
 how each stands, `apps_check` runs the census over an app's package and writes
 nothing, `apps_compile` compiles it (`Compile`) with the app's server stopped,
 and `request_fact` asks the person at the client for a fact by MCP elicitation
-and asserts it as the user AREST_APPROVER names only if they accept. Then come
+and asserts it as the user AREST_APPROVER names only if they accept. That user
+is one the provider vouches for, never a bare name, and the person is asked
+only where the app took their document and holds them as authenticated and as
+granted the fact; otherwise nothing is asked and the answer says why. Then come
 the verbs an app can serve, as the registry's store describes them
 (`route:verbs`): `sync` is among them, which only an app with a Source answers.
 Every sentence the

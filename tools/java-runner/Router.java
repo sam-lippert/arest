@@ -98,19 +98,58 @@ public class Router {
     // view reads a user's facts, its role among them, from the provider's documents. The one the provider answered at
     // sign-in is handed to the app as a page of that view (sync, with the page a driver would pass), before the first
     // call asked as that user and again when the provider answers another, so who signs in is known to the app by
-    // their own document and no list of users is read for it. An app with no such view refuses the page, and nothing
-    // more is asked of it.
+    // their own document and no list of users is read for it. An app with no such view does not answer the page, and
+    // nothing more is asked of it.
+    //
+    // A DOCUMENT THE APP REFUSES IS SAID. A page is kept whole or not at all, so a document one of whose facts breaks a
+    // constraint of the app leaves the app holding nothing of that user, their role included, and no grant holds for
+    // them. That was passed over in silence, and the first sign of it was a person's approval refused after they had
+    // given it. So what the app refused the page for is kept, said beside each answer asked as that user, and asked
+    // of the app again after a minute, since a mended reading or store may take the same document.
     static final ConcurrentHashMap<String, String> DOCS = new ConcurrentHashMap<String, String>();
     static final ConcurrentHashMap<String, String> TOLD = new ConcurrentHashMap<String, String>();
+    static final ConcurrentHashMap<String, Object[]> REFUSED = new ConcurrentHashMap<String, Object[]>();
     static Object[] page(String doc) { return new Object[] { "User", new Object[0], new Object[0], "{\"docs\":[" + doc + "]}" }; }
-    static void introduce(App x, String who) {
+    /** Hands `who`'s document to the app, once while it stays the same, and answers what the app refused it for: ""
+     *  where the app kept it, where it has no such view, and where there is no document to hand over. */
+    static String introduce(App x, String who) {
         String doc = who.isEmpty() ? null : DOCS.get(who), key = x.name + "\n" + who;
-        if (doc == null || doc.equals(TOLD.get(key))) return;
+        if (doc == null || doc.equals(TOLD.get(key))) return "";
+        Object[] held = REFUSED.get(key);
+        if (held != null && doc.equals(held[0]) && System.currentTimeMillis() - (Long) held[2] < 60000L) return (String) held[1];
         Map<String, Object> a = new LinkedHashMap<String, Object>();
         a.put("args", page(doc));
         a.put("caller", who);
-        try { x.request("tools/call", Host.obj("name", "sync", "arguments", a)); TOLD.put(key, doc); }
-        catch (Exception e) { }
+        try {
+            String why = refusal(x.request("tools/call", Host.obj("name", "sync", "arguments", a)));
+            if (why.isEmpty()) { TOLD.put(key, doc); REFUSED.remove(key); return ""; }
+            if (REFUSED.size() > 1024) REFUSED.clear();
+            REFUSED.put(key, new Object[] { doc, why, System.currentTimeMillis() });
+            return why;
+        } catch (Exception e) { return ""; }
+    }
+    /** Why the app refused a page: a sync answers <its rows, its effects>, a row is <"page", cursor, outcome, ...>, and a
+     *  refused row's outcome is <"refused", the reasons>. The reasons as the app words them, "" where it refused none. */
+    static String refusal(Map<?, ?> r) {
+        try {
+            Map<?, ?> result = (Map<?, ?>) r.get("result");
+            Object all = Gui.Json.parse(String.valueOf(((Map<?, ?>) ((Object[]) result.get("content"))[0]).get("text")));
+            List<Object> why = new ArrayList<Object>();
+            if (all instanceof Object[] && ((Object[]) all).length > 0 && ((Object[]) all)[0] instanceof Object[])
+                for (Object row : (Object[]) ((Object[]) all)[0]) {
+                    if (!(row instanceof Object[]) || ((Object[]) row).length < 3 || !(((Object[]) row)[2] instanceof Object[])) continue;
+                    Object[] outcome = (Object[]) ((Object[]) row)[2];
+                    if (outcome.length > 1 && "refused".equals(outcome[0])) why.add(outcome[1]);
+                }
+            return why.isEmpty() ? "" : Gui.Json.write(why.size() == 1 ? why.get(0) : why.toArray());
+        } catch (Exception e) { return ""; }
+    }
+    /** What a caller reads where an app refused the document their provider answers for them. */
+    static Object notKept(String app, String who, String why) {
+        Object reasons;
+        try { reasons = Gui.Json.parse(why); } catch (Exception e) { reasons = why; }
+        return new Object[] { app + " refused the document the identity provider answers for", who,
+            "so it holds nothing that document says of them, their role included", reasons };
     }
 
     // A BROWSER SIGNS IN BY ITS OWN SESSION. Where AREST_LOGIN_COOKIE names the cookie the identity provider keeps a
@@ -178,6 +217,26 @@ public class Router {
         return false;
     }
 
+    /** The rows of one fact type as the app answers them to `who`: none where it has no such fact type or answers an error. */
+    static Object[] held(App x, String who, String factType) {
+        try {
+            Map<String, Object> a = new LinkedHashMap<String, Object>();
+            a.put("args", new Object[] { factType });
+            a.put("caller", who);
+            Map<?, ?> r = x.request("tools/call", Host.obj("name", "query", "arguments", a));
+            Map<?, ?> result = (Map<?, ?>) r.get("result");
+            if (result == null || Boolean.TRUE.equals(result.get("isError"))) return new Object[0];
+            Object rows = Gui.Json.parse(String.valueOf(((Map<?, ?>) ((Object[]) result.get("content"))[0]).get("text")));
+            List<Object> out = new ArrayList<Object>();
+            if (rows instanceof Object[]) for (Object row : (Object[]) rows) if (row instanceof Object[]) out.add(row);
+            return out.toArray();
+        } catch (Exception e) { return new Object[0]; }
+    }
+    static boolean has(Object[] rows, String who) {
+        for (Object row : rows) if (((Object[]) row).length == 1 && who.equals(String.valueOf(((Object[]) row)[0]))) return true;
+        return false;
+    }
+
     // THE LOGIN IS ASKED AGAIN. A credential's user is taken for ten minutes, then asked of the provider again, so a key
     // revoked there stops acting within that time; a provider that did not answer is asked again at the next call
     // instead of leaving the caller anonymous for the life of the process. A plain login is itself.
@@ -220,7 +279,9 @@ public class Router {
     static final Object APPROVER = new Object();
     static String approver() {
         String raw = Reader.path("AREST_APPROVER", "");
-        if (raw.isEmpty() || loginUrl.isEmpty()) return "";
+        // a person is asked for only where the provider vouches for them: a setting with no scheme before it is a bare
+        // name, which is no one's word, and it is never passed on as a caller, since it may be a key set without one
+        if (raw.isEmpty() || loginUrl.isEmpty() || raw.trim().indexOf(' ') < 0) return "";
         if (!approverId.isEmpty() && System.currentTimeMillis() - approverAt < 600000L) return approverId;
         // asked of the provider outside the router's own lock, so no other message waits on it
         synchronized (APPROVER) {
@@ -237,9 +298,25 @@ public class Router {
         if (!canElicit) return new Object[] { say("route:cannot_ask"), true };
         Object fact = a.get("fact");
         if (!(fact instanceof Object[]) || ((Object[]) fact).length < 2) return new Object[] { say("route:fact_shape"), true };
-        // the app the fact is written to starts while the person reads the question, so a yes is written at once rather
-        // than after the app's load
-        POOL.submit(() -> { try { x.last = System.currentTimeMillis(); x.start(); } catch (Exception e) { } });
+        // THE PERSON IS ASKED ONLY FOR WHAT THE APP WOULD TAKE FROM THEM. Their yes is written as them, so before they
+        // are asked the app is handed their document and is asked whether it holds them: as an authenticated User, where
+        // it holds any, and with the grant to create the fact's Function, where it grants that Function to anyone (User
+        // is authorized for Permission on Function, security.md). Where it does not, nothing is asked, and the answer
+        // says who the person asked is and what the app said. The app is started by these calls, so a yes is written
+        // at once.
+        String unkept = introduce(x, who);
+        if (!unkept.isEmpty()) return new Object[] { text(new Object[] { "nothing was asked", notKept(x.name, who, unkept) }), true };
+        String function = String.valueOf(((Object[]) fact)[0]);
+        Object[] known = held(x, who, "UserIsAuthenticated");
+        if (known.length > 0 && !has(known, who))
+            return new Object[] { text(new Object[] { "nothing was asked", x.name + " holds no authenticated User for the person asked", who }), true };
+        List<Object> grants = new ArrayList<Object>();
+        for (Object row : held(x, who, "UserIsAuthorizedForPermissionOnFunction"))
+            if (((Object[]) row).length == 3 && function.equals(String.valueOf(((Object[]) row)[2]))) grants.add(row);
+        boolean granted = grants.isEmpty();
+        for (Object row : grants) if (who.equals(String.valueOf(((Object[]) row)[0])) && "create".equals(String.valueOf(((Object[]) row)[1]))) granted = true;
+        if (!granted)
+            return new Object[] { text(new Object[] { "nothing was asked", x.name + " grants the person asked no create on " + function, who }), true };
         // why it is asked, one short line of it: a long message is cut by the client where it matters
         String why0 = a.get("why") == null ? "" : String.valueOf(a.get("why")).replace('\n', ' ').trim();
         String why = why0.length() > 200 ? why0.substring(0, 199) + "…" : why0;
@@ -268,7 +345,6 @@ public class Router {
         Map<String, Object> args = new LinkedHashMap<String, Object>();
         args.put("args", new Object[] { new Object[] { fact } });
         args.put("caller", who);
-        introduce(x, who);
         Map<?, ?> r = x.request("tools/call", Host.obj("name", "assert", "arguments", args));
         if (r.get("error") != null) return new Object[] { String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true };
         Map<?, ?> result = (Map<?, ?>) r.get("result");
@@ -276,6 +352,10 @@ public class Router {
         if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) said.append(String.valueOf(((Map<?, ?>) c).get("text")));
         Object answered;
         try { answered = Host.core(Gui.Json.parse(said.toString())); } catch (Exception e) { answered = said.toString(); }
+        // a yes the app refuses is no fact added: the answer says so, and who it was added as, since a fact that names
+        // another User than the person asked is refused by the app's own rules
+        if (answered instanceof Object[] && ((Object[]) answered).length > 0 && "refused".equals(((Object[]) answered)[0]))
+            return new Object[] { text(new Object[] { "the person agreed and " + x.name + " refused the fact, so nothing was written", "it was added as", who, answered }), true };
         return new Object[] { say("route:added", answered), Boolean.TRUE.equals(result.get("isError")) };
     }
 
@@ -478,7 +558,7 @@ public class Router {
             // the caller is this router's login and no client's word: a call that names another caller is asked as this one
             String caller = who == null ? login() : who;
             a.put("caller", caller);
-            introduce(x, caller);
+            String unkept = introduce(x, caller);
             if (signed && !authenticated(x, caller))
                 return text(id, "the facts of " + app + " hold no authenticated User for this caller, so it answers none of its verbs", true);
             Map<?, ?> r = x.request("tools/call", Host.obj("name", name, "arguments", a));
@@ -487,6 +567,12 @@ public class Router {
             int size = 0;
             if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) size += String.valueOf(((Map<?, ?>) c).get("text")).length();
             if (size > MAX_ANSWER) return text(id, say("route:too_large", name, app, String.valueOf(size), String.valueOf(MAX_ANSWER)), true);
+            if (!unkept.isEmpty() && result.get("content") instanceof Object[]) {
+                Object[] c = (Object[]) result.get("content");
+                Object[] out = java.util.Arrays.copyOf(c, c.length + 1);
+                out[c.length] = Host.obj("type", "text", "text", text(notKept(app, caller, unkept)));
+                result = Host.obj("content", out, "isError", result.get("isError"));
+            }
             if (who != null || loginSaid.isEmpty() || !(result.get("content") instanceof Object[])) return Host.reply(id, result);
             synchronized (CORE) {
                 try { return Host.reply(id, Host.obj("content", told((Object[]) result.get("content"), registryDb), "isError", result.get("isError"))); }
