@@ -232,6 +232,25 @@ public class Router {
             return out.toArray();
         } catch (Exception e) { return new Object[0]; }
     }
+    /** The links the app offers `who` on one entity (actions): none where it offers none or answers an error. */
+    static Object[] offered(App x, String who, String entity) {
+        try {
+            Map<String, Object> a = new LinkedHashMap<String, Object>();
+            a.put("args", new Object[] { entity });
+            a.put("caller", who);
+            Map<?, ?> r = x.request("tools/call", Host.obj("name", "actions", "arguments", a));
+            Map<?, ?> result = (Map<?, ?>) r.get("result");
+            if (result == null || Boolean.TRUE.equals(result.get("isError"))) return new Object[0];
+            Object links = Gui.Json.parse(String.valueOf(((Map<?, ?>) ((Object[]) result.get("content"))[0]).get("text")));
+            return links instanceof Object[] ? (Object[]) links : new Object[0];
+        } catch (Exception e) { return new Object[0]; }
+    }
+    /** The value a link's pair of this name has: null where it has no such pair. */
+    static Object part(Object link, String name) {
+        if (link instanceof Object[]) for (Object pair : (Object[]) link)
+            if (pair instanceof Object[] && ((Object[]) pair).length == 2 && name.equals(((Object[]) pair)[0])) return ((Object[]) pair)[1];
+        return null;
+    }
     static boolean has(Object[] rows, String who) {
         for (Object row : rows) if (((Object[]) row).length == 1 && who.equals(String.valueOf(((Object[]) row)[0]))) return true;
         return false;
@@ -317,6 +336,28 @@ public class Router {
         for (Object row : grants) if (who.equals(String.valueOf(((Object[]) row)[0])) && "create".equals(String.valueOf(((Object[]) row)[1]))) granted = true;
         if (!granted)
             return new Object[] { text(new Object[] { "nothing was asked", x.name + " grants the person asked no create on " + function, who }), true };
+        // AND WHERE THE FACT IS A LINK THE APP OFFERS THEM, IT IS THAT LINK. A fact that fires a transition is offered to a
+        // caller as a link of the entity it is about, with the role its actor plays filled in as the caller (actions; the
+        // links of an entity are its status's transitions, less those the caller is not authorized for). So the links
+        // the app offers the person asked on each thing the fact names are read, and where one is of this fact type and
+        // names them in a role, the fact must name them there: a fact that names another User in the actor's place is
+        // one the app refuses from them, so nothing is asked, and the answer says who the person asked is.
+        Object[] named = (Object[]) fact;
+        for (int i = 1; i < named.length; i++) {
+            for (Object link : offered(x, who, String.valueOf(named[i]))) {
+                Object type = part(link, "fact type"), fields = part(link, "fields");
+                if (!function.equals(String.valueOf(type)) || !(fields instanceof Object[])) continue;
+                for (Object field : (Object[]) fields) {
+                    if (!(field instanceof Object[]) || ((Object[]) field).length < 3) continue;
+                    int at;
+                    try { at = Integer.parseInt(String.valueOf(((Object[]) field)[0])); } catch (NumberFormatException e) { continue; }
+                    if (!who.equals(String.valueOf(((Object[]) field)[2])) || at < 1 || at >= named.length) continue;
+                    if (!who.equals(String.valueOf(named[at])))
+                        return new Object[] { text(new Object[] { "nothing was asked", "the fact names " + String.valueOf(named[at]) + " where " + x.name
+                            + " takes it only from the person asked, who is", who }), true };
+                }
+            }
+        }
         // why it is asked, one short line of it: a long message is cut by the client where it matters
         String why0 = a.get("why") == null ? "" : String.valueOf(a.get("why")).replace('\n', ' ').trim();
         String why = why0.length() > 200 ? why0.substring(0, 199) + "…" : why0;
@@ -748,6 +789,7 @@ public class Router {
             if (proc != null && proc.isAlive()) { System.err.println("router: " + name + "'s code changed; it starts over it"); stop(); }
             error = null;
             TOLD.keySet().removeIf(k -> k.startsWith(name + "\n"));
+            REFUSED.keySet().removeIf(k -> k.startsWith(name + "\n"));
             if (!new File(dir, "app.lam").isFile()) throw new RuntimeException(say("route:no_store", name, dir));
             ProcessBuilder pb = new ProcessBuilder(Compile.jvm(), "-Xmx" + Compile.heap(), "-Xss512m",
                 "-cp", System.getProperty("java.class.path"), "Host", dir, "--from-router");

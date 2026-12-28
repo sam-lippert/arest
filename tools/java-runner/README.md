@@ -47,7 +47,9 @@ and `request_fact` asks the person at the client for a fact by MCP elicitation
 and asserts it as the user AREST_APPROVER names only if they accept. That user
 is one the provider vouches for, never a bare name, and the person is asked
 only where the app took their document and holds them as authenticated and as
-granted the fact; otherwise nothing is asked and the answer says why. Then come
+granted the fact, and where the app offers them the fact as a link, only where
+the fact names them in the place the link fills in with its caller; otherwise
+nothing is asked and the answer says why and who the person is. Then come
 the verbs an app can serve, as the registry's store describes them
 (`route:verbs`): `sync` is among them, which only an app with a Source answers.
 Every sentence the
