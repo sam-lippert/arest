@@ -526,8 +526,16 @@ def writtenOf (st : Sharing) (p : String × (Unit → V)) : Sharing :=
   let v := p.2 ()
   written st p.1 ((relisted 1000000 v).getD v)
 
-/-- The definitions of one name: the forms that it is written with, each a definition of its own, and its own. -/
-def rowsOf (cut : Nat) (p : String × (Unit → V)) : List (String × V) := (writtenOf { cut } p).defs.toList
+/-- The definitions of some names: the forms that they are written with, each a definition of its own, and their own. -/
+def rowsOf (cut : Nat) (ps : List (String × (Unit → V))) : List (String × V) := (ps.foldl writtenOf { cut }).defs.toList
+
+/-- The definitions said, in their order, as those written together: the many small ones of a kind for each fact type,
+whose names say the kind and then the fact type, some hundreds at a time, and each other one alone. -/
+def together (said : List (String × (Unit → V))) : List (List (String × (Unit → V))) :=
+  let small := fun (p : String × (Unit → V)) => p.1.contains ' '
+  said.foldr (init := []) fun p gs => match gs with
+    | (q :: g) :: rest => if small p && small q && g.length < 255 then (p :: q :: g) :: rest else [p] :: gs
+    | _ => [p] :: gs
 
 /-- Definitions put together, each name's once and where it stands first, or none where a name has two bodies. -/
 def joined (seen : Std.HashMap String V) (out : Array (String × V)) : List (String × V) → Option (Array (String × V))
@@ -537,10 +545,11 @@ def joined (seen : Std.HashMap String V) (out : Array (String × V)) : List (Str
     | none => joined (seen.insert d.1 d.2) (out.push d) ds
 
 /-- The definitions an app is served as. A form's name is the hash of what it stands for, so a definition is written
-alike in every compile that says it so, and whatever is written beside it: each is written on its own, side by side with
-the others. Where two forms have one hash they are written one after the other, so that the second has another name. -/
+alike in every compile that says it so, and whatever is written beside it: some are written side by side with the
+others (together). Where two forms have one hash they are written one after the other, so that the second has another
+name. -/
 def rows (cut : Nat) (said : List (String × (Unit → V))) : List (String × V) :=
-  let parts := said.map fun p => Task.spawn fun _ => rowsOf cut p
+  let parts := (together said).map fun ps => Task.spawn fun _ => rowsOf cut ps
   match joined {} #[] (parts.flatMap Task.get) with
   | some ds => ds.toList
   | none => (said.foldl writtenOf { cut }).defs.toList

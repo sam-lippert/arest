@@ -246,6 +246,27 @@ theorem joined_mem : ∀ (ds : List (String × V)) (seen : Std.HashMap String V)
       · exact h1 _ (by simp)
       · exact h2 e hm
 
+/-- Those written together, one after the other, are the definitions said. -/
+theorem together_flatten : ∀ said, (together said).flatten = said
+  | [] => rfl
+  | d :: said => by
+    have ih := together_flatten said
+    simp only [together, List.foldr_cons] at ih ⊢
+    split
+    · rename_i he
+      rw [he] at ih
+      split
+      · simpa using ih
+      · rw [he]
+        simpa using ih
+    · simpa using ih
+
+/-- Each definition said is among some written together. -/
+theorem mem_together {p : String × (Unit → V)} {said : List (String × (Unit → V))} (h : p ∈ said) :
+    ∃ ps ∈ together said, p ∈ ps := by
+  rw [← together_flatten said] at h
+  exact List.mem_flatten.mp h
+
 /-- Under a table that holds each definition written, each definition said, called by its name, means the value said. -/
 theorem rows_mean (cut : Nat) (said : List (String × (Unit → V))) (defs : Defs) (reg : Reg) (hp : Plain defs)
     (hd : HoldsAll defs (rows cut said)) : ∀ p ∈ said, Den defs reg (.s p.1) = Den defs reg (p.2 ()) := by
@@ -254,9 +275,10 @@ theorem rows_mean (cut : Nat) (said : List (String × (Unit → V))) (defs : Def
   rw [rows] at hd
   split at hd
   · rename_i all hj
-    refine (writtenOf_means { cut } p none_named).2.2 defs reg hp fun d hm' => hd d ?_
+    obtain ⟨ps, hps, hm⟩ := mem_together hm
+    refine (fold_means ps { cut } none_named).2 defs reg hp (fun d hm' => hd d ?_) p hm
     refine (joined_mem _ {} #[] all (fun k v hk => by simp at hk) hj).2 d ?_
-    exact List.mem_flatMap.mpr ⟨_, List.mem_map.mpr ⟨p, hm, rfl⟩, hm'⟩
+    exact List.mem_flatMap.mpr ⟨_, List.mem_map.mpr ⟨ps, hps, rfl⟩, hm'⟩
   · exact (fold_means said { cut } none_named).2 defs reg hp hd p hm
 
 /-! ## The table a host reads -/

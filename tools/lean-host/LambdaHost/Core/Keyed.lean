@@ -33,6 +33,54 @@ theorem leE_trans (a b c : String × Obj) (h₁ : leE a b = true) (h₂ : leE b 
 theorem isort_sorted (l : List (String × Obj)) : Sorted (DS.isort leE l) :=
   DS.isort_sorted leE_tot leE_trans l
 
+/-! ## A table keyed as the compiler runs it
+
+The insertion sort asks each member of all before it, and a table of an app's pages has ten thousand rows. A stable
+merge sort answers the same list (mergeSort_isort), so the compiler keys by that (`@[csimp]` keyedP_eq_keyedPFast). -/
+
+theorem ins_between {β : Type} {le : β → β → Bool} {a : β} {r : List β} (h : ∀ y ∈ r, le a y = true) :
+    ∀ l : List β, (∀ b ∈ l, (!le a b) = true) → DS.ins le a (l ++ r) = l ++ a :: r
+  | [], _ => match r, h with
+    | [], _ => rfl
+    | y :: r, h => by simp [DS.ins, h y]
+  | b :: l, hl => by
+    have hb := hl b List.mem_cons_self
+    simp only [Bool.not_eq_true'] at hb
+    simp only [List.cons_append, DS.ins, hb, Bool.false_eq_true, ↓reduceIte]
+    rw [ins_between h l fun x hx => hl x (List.mem_cons_of_mem _ hx)]
+
+theorem mergeSort_isort {β : Type} {le : β → β → Bool} (tot : ∀ a b, le a b = false → le b a = true)
+    (trans : ∀ a b c, le a b = true → le b c = true → le a c = true) :
+    ∀ l : List β, l.mergeSort le = DS.isort le l
+  | [] => by simp [DS.isort]
+  | a :: l => by
+    have tot' : ∀ a b, (le a b || le b a) = true := fun a b => by
+      cases h : le a b
+      · simp [tot a b h]
+      · simp
+    obtain ⟨l₁, l₂, h, h', hb⟩ := List.mergeSort_cons trans tot' a l
+    have sorted := List.pairwise_mergeSort trans tot' (a :: l)
+    rw [h] at sorted
+    rw [h, DS.isort, ← mergeSort_isort tot trans l, h', ins_between _ l₁ hb]
+    exact (List.pairwise_cons.mp (List.pairwise_append.mp sorted).2.1).1
+
+/-- keyedP with its rows sorted by merging. -/
+def keyedPFast : Obj → Option Obj
+  | .q [.n 1, .q rows] =>
+    if rows.length < 2 ^ 62 then (rows.mapM keyEnt).map fun es => treeO (groupsL (es.mergeSort leE)) else none
+  | _ => none
+
+@[csimp] theorem keyedP_eq_keyedPFast : @keyedP = @keyedPFast := by
+  funext x
+  unfold keyedP keyedPFast
+  simp only [mergeSort_isort leE_tot leE_trans]
+  split
+  · rfl
+  · rename_i other
+    split
+    · exact (other _ rfl).elim
+    · rfl
+
 /-! ## A stable sort keeps the members of one class in their order -/
 
 theorem ins_filter {β : Type} (le : β → β → Bool) (P : β → Bool) (a : β)
