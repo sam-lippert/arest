@@ -3313,12 +3313,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let ofHost : Core.Publication.Definitions :=
       (if through.isEmpty then [] else [("hook:write", fun (_ : Unit) => (Core.Serve.throughF through).toV)]) ++
       (home.toList.map fun p => ("app:package", fun (_ : Unit) => (Core.Form.const (.a p)).toV))
-    let initDefs : Core.Publication.Definitions := [
+    let initDefs : Core.Publication.Definitions := Core.Serve.Install.serves A ++ ([
         ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
         ("app:plain", fun _ => (constant (saidRead.filter fun f => !sealing f)).toV),
         ("app:said", fun _ => (Core.Form.comp (Core.Serve.saidF A)
           (sayBy envAt (fun _ => .comp (.prim "concat") (.pair (.prim "app:plain") (.prim Core.Loose.name))) saidRead)).toV),
-        (Core.Serve.Install.change, fun _ => (Core.Serve.Install.changeF A).toV),
         ("app:sealed", fun _ => (sayBy (fun o n => .const (.a s!"⟦env:{o}:{n}⟧")) constant sealedFs).toV),
         ("app:carry", fun _ => (Core.Serve.carryF A).toV),
         ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
@@ -3326,7 +3325,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         ("app:init", fun _ => (Core.Serve.initF A (.prim "app:said")).toV),
         ("app:broken", fun _ => (Core.Serve.brokenF A).toV),
         ("app:unmet", fun _ => (Core.Form.comp (.prim "cat")
-          (.pair (.const (designV design)) (Core.Serve.unmetF A))).toV)]
+          (.pair (.const (designV design)) (Core.Serve.unmetF A))).toV)] : Core.Publication.Definitions)
     let refreshed := Core.Fed.refreshes A ((boot.map (·.model.modes)).getD [])
       (reads.flatMap (·.spec.yields.map (·.1))).eraseDups
     let page := Core.Fed.refreshF refreshed
@@ -3370,6 +3369,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           let h ← IO.FS.Handle.mk (path ++ ".install") .write
           let player := fun k i => ((A.fts.lookup k).bind (·[i]?)).getD "object"
           let defs := Core.Serve.Install.definitions A.ik player (say ∘ List.map open_) p
+            (Core.Serve.Install.awaiting A.S A.ns p.heads)
           let _ ← writeDefs defs 0 h.putStr
           h.flush
   if dump == some "heads" then

@@ -38,6 +38,7 @@ public class Compile {
 
     public static void main(String[] args) throws Exception {
         System.setOut(System.err);
+        if (args[0].equals("--withdraw")) System.exit(withdrawn(args[1], args[2], args[3]) ? 0 : 1);
         String pkg = full(args[0]), dir = full(args[1]);
         new File(dir).mkdirs();
         String lam = dir + "/app.lam", db = dir + "/store.db", blam = lam + ".build", bdb = db + ".build";
@@ -80,6 +81,7 @@ public class Compile {
         if (change) {
             copy(db, bdb);
             mark("compile: store copied");
+            if (Arest.DEFS.containsKey("app:install_first")) withdraw(lam, blam + ".install", bdb).waitFor();
             said = Arest.Ev("app:install", bdb);
             Registrations.unwatch(bdb);
             mark("compile: change installed");
@@ -286,6 +288,30 @@ public class Compile {
         pb.redirectErrorStream(true);
         pb.redirectOutput(log == null ? ProcessBuilder.Redirect.INHERIT : ProcessBuilder.Redirect.to(log));
         return pb.start();
+    }
+
+    // What the readings said and say no more of a fact type that goes, withdrawn from a copy of the store by the program
+    // that has the fact type, in a process of its own (app:install_withdraw). Where that program has no such step or it
+    // withdraws nothing, the facts are there still, and the change (app:install) says so.
+    static Process withdraw(String lam, String change, String db) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder(jvm(), "-Xmx" + heap(), "-Xss512m", "-cp", System.getProperty("java.class.path"),
+            "Compile", "--withdraw", lam, change, db);
+        pb.environment().put("AREST_BASE", basePath());
+        pb.redirectErrorStream(true);
+        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        return pb.start();
+    }
+    static boolean withdrawn(String lam, String change, String db) throws Exception {
+        String base = basePath();
+        Reader.load(base);
+        Reader.loadDefs(lam);
+        Reader.loadDefs(change);
+        if (!Arest.DEFS.containsKey("app:install_withdraw")) return false;
+        Registrations.register(base);
+        Object said = Arest.Ev("app:install_withdraw", db);
+        Registrations.unwatch(db);
+        mark("compile: withdrawn first");
+        return said instanceof Object[] && "committed".equals(((Object[]) said)[0]);
     }
 
     // a compile in a process of its own, what it says kept in the log

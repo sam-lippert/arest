@@ -1075,8 +1075,8 @@ its guarded delta: ⟨"committed", the facts to put, the facts to drop, the
 same two as the store takes them, what stands in the way of the withdrawn
 memberships, the violations of deontic constraints that the change adds⟩, or
 ⟨"refused", the violations⟩. It is only weighed: nothing is stored. A change can be of any fact type the store holds, as where its
-rules changed. -/
-def weighF (A : App) : Form :=
+rules changed. A compile weighs one of its own with nothing asked of it (judge). -/
+def weighF (A : App) (judge : Bool := true) : Form :=
   let loaded := listF [.sel 1, loadedF A, .sel 2, .sel 3]
   let moved := Form.comp (Motion.model A) loaded
   let marked := Form.comp (.prim "gt") (.pair (.comp (.prim "length") (.prim "id")) (.const (.n 3)))
@@ -1095,15 +1095,16 @@ def weighF (A : App) : Form :=
   -- ⟨that, the violations the change adds to each constraint that reads a changed fact, beside its name⟩
   let edit := listF [Change.stateF (.sel 1) (.const (.q [])) (.const (.q [])), Change.stateF (.sel 1) (.sel 4) (.sel 5),
     .sel 3, .sel 2]
-  let judged := .pair (.prim "id") (.comp (.prim "change:breaks") edit)
+  let asked := fun (f : Form) => if judge then f else .const (.q [])
+  let judged := .pair (.prim "id") (asked (.comp (.prim "change:breaks") edit))
   -- a deontic constraint warns and the change stands, so it is asked only where nothing refuses the change
-  let warned := Form.comp (.prim "change:warns") edit
+  let warned := asked (.comp (.prim "change:warns") edit)
   -- ⟨⟨the delta, the added violations by constraint⟩, ⟨the delta, the change⟩⟩
   let given := Form.comp (.sel 1) (.sel 1)
   .comp (.cond (.comp (.prim "null") (.comp (.sel 2) (.sel 1)))
       (listF [.const (.a "committed"), briefedF A (.comp (toldF A) (.comp (.sel 2) given)),
         briefedF A (.comp (toldF A) (.comp (.sel 3) given)),
-        .comp (.pair puts drops) given, .comp (standsF A) (.sel 2), .comp warned given])
+        .comp (.pair puts drops) given, asked (.comp (standsF A) (.sel 2)), .comp warned given])
       (listF [.const (.a "refused"), .comp (.sel 2) (.sel 1)]))
     (.comp (.pair (.comp judged (.sel 1)) (.prim "id")) (.pair (.comp delta model) (.prim "id")))
 

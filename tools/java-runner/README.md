@@ -96,7 +96,9 @@ facts (`Core.Loose`). Otherwise the store's tables gain and lose columns, the
 facts said now and not before are entered and those said before and not now
 withdrawn, each fact type whose
 rules changed is derived anew from the facts its rules read, and each new
-constraint is asked of the whole population (`Core.Serve.Install`). A
+constraint is asked of the whole population (`Core.Serve.Install`). What the
+readings said of a fact type or an object type that is gone is withdrawn before
+that, by the DEFs that have it (`app:install_withdraw`). A
 declaration keeps its Declaration Order, and a new one takes an ordinal between
 those of its neighbors, so a sentence in the middle of the readings changes no
 fact of the others.

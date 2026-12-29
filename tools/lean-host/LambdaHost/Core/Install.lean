@@ -21,7 +21,9 @@ so what reads a membership in one of these is derived anew, or asked again.
 
 A Transition that a machine gains or loses moves nobody whose store holds no fact that triggers it, and a machine of a
 new object type has nobody to start. So a changed machine asks for such facts, and none may be there. Nor may there be a
-fact of a fact type that files its players under other types than before, or that is entered no more, being derived now.
+fact of a fact type that files its players under other types than before, or that is entered no more, being derived now;
+nor a fact of a fact type, or an instance of an object type, that is no longer declared. What the readings said of these
+is withdrawn first by the program that has them (serves), so what is there still is what somebody entered.
 
 A declaration read another way is no extension, and the paper asks a migration of its own for it. There the plan says
 what changed, and the store is built from the start. So it is where a step is refused. -/
@@ -75,6 +77,9 @@ def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List S
 
 /-- What changes a store of one compile into a store of the next. -/
 structure Plan where
+  /-- What the readings said of a fact type or an object type that is no longer declared, or of a fact type that files
+  its players otherwise now. The program of the compile before withdraws it first: it knows what followed from it. -/
+  first : List Fact := []
   /-- For each fact type no longer said that could be entered, what its facts are and the statement that reads them. None
   may hold one. One that was only derived holds nothing entered and files nobody, so nothing is asked of it. -/
   gone : List (String × String) := []
@@ -231,7 +236,11 @@ def drafted (o n : Side) : Except String Plan := do
   let kinds := Std.HashMap.ofList o.types
   let now := Std.HashMap.ofList n.types
   for (t, k) in o.types do
-    was s!"what {t} is" (now.getD t (if k == "value" then k else "") == k) ()
+    was s!"what {t} is" (now.getD t k == k) ()
+  -- those no longer said that the store keeps the instances of: it may hold none, so the table of one is empty
+  let ceased := (o.types.filter fun x => !now.contains x.1 && x.2 != "value").map Prod.fst
+  let theirs := Std.HashSet.ofList (ceased.filterMap fun t =>
+    if o.mapping.top (t.splitOn " ") == t.splitOn " " then some (String.join (t.splitOn " ")) else none)
   for x in fresh Prod.fst o.marks n.marks do was s!"that {x.1} is {x.2}" (!kinds.contains x.1) ()
   for x in fresh Prod.fst n.marks o.marks do was s!"that {x.1} is {x.2}" (!now.contains x.1) ()
   -- the fact types, each kept where it was
@@ -261,7 +270,7 @@ def drafted (o n : Side) : Except String Plan := do
     let q := Sql.quote t
     match tabs[t]? with
     | none =>
-      was s!"the table {t}" (own.contains t && cs.head? != some t) ()
+      was s!"the table {t}" (if cs.head? == some t then theirs.contains t else own.contains t) ()
       steps := s!"DROP TABLE {q}" :: steps
     | some (cs', ks') =>
       let (less, more) := (cs.filter (!cs'.contains ·), cs'.filter (!cs.contains ·))
@@ -280,8 +289,13 @@ def drafted (o n : Side) : Except String Plan := do
     | _ => true
   -- the facts said
   let key := fun (f : Fact) => f.1 ++ "\t" ++ f.2.headD ""
-  let said := fresh key o.said n.said
-  let unsaid := fresh key n.said (o.said.filter (!left.contains ·.1))
+  let again := Std.HashSet.ofList restated
+  let ik := n.walked.headD ""
+  let (off, stays) := o.said.partition fun f => left.contains f.1 || again.contains f.1 ||
+    (f.1 == ik && (f.2[1]?).any ceased.contains)
+  let first := off.filter fun f => eo.contains f.1 && !masked f
+  let said := fresh key stays n.said
+  let unsaid := fresh key n.said stays
   for f in unsaid do was s!"a value of the .env in {f.1}" (!masked f) ()
   -- the rules
   let byHead (s : Side) : Std.HashMap String (List Join.JRule × List Agg.ARule) :=
@@ -291,7 +305,6 @@ def drafted (o n : Side) : Except String Plan := do
   -- what reads a membership in a type whose instances the links change
   let linked := Membership.relinked (fun t => kinds.contains t && now.contains t) o.up n.up
   let among := Std.HashSet.ofList linked
-  let ik := n.walked.headD ""
   let concluded := Std.HashSet.ofList (ruleHeads n.S.lv)
   for (t, how) in o.marks ++ n.marks do
     was s!"a supertype of an instance of {t}, which is {how}" (how != "independent" || !among.contains t) ()
@@ -318,6 +331,13 @@ def drafted (o n : Side) : Except String Plan := do
     pure [(s!"facts of {k} that {why}", p.selectCols p.columns ++ (if p.group.isSome then " AND " else " WHERE ") ++ so col)]
   let rowsOf := rowsWhere "the subtype links change"
   let mut clear := []
+  -- the kept rows of who is an instance of what: a player and its type
+  let members := fun (_ : Unit) => do
+    let some ps := Bootstrap.keptPlayers o.mapping.group (o.fts.map fun x => (x.1, words x.2)) | throw s!"how {ik} is read"
+    pure (Sql.quote (Sql.ownCol ps 0), Sql.quote (Sql.ownCol ps 1), Sql.quote (o.mapping.own Bootstrap.kept))
+  if !ceased.isEmpty then
+    let (x, y, rows) ← members ()
+    clear := [(s!"instances of {", ".intercalate ceased}, no longer declared", s!"SELECT {x}, {y} FROM {rows} WHERE {y}{oneOf ceased}")]
   -- a fact type that files its players under other types, or is entered no more: none of its facts is there
   for k in restated do
     clear := clear ++ (← rowsWhere "file their players under other types now, or are entered no more" k 0 (· ++ " IS NOT NULL"))
@@ -327,6 +347,7 @@ def drafted (o n : Side) : Except String Plan := do
     if toString (repr before) != toString (repr after) then
       match before, after with
       | [], _ => was "a state machine" (!kinds.contains t && (Membership.below n.up t).all (!kinds.contains ·)) ()
+      | _, [] => was "a state machine" (!now.contains t && (Membership.below o.up t).all (!now.contains ·)) ()
       | [a], [b] =>
         was "a state machine" (a.start == b.start && a.ends == b.ends &&
           a.steps.filter b.steps.contains == b.steps.filter a.steps.contains) ()
@@ -345,10 +366,8 @@ def drafted (o n : Side) : Except String Plan := do
           let losing := (o.up.map Prod.fst).filter fun s =>
             now.contains s && (Membership.above o.up s).contains t && !(Membership.above n.up s).contains t
           if !losing.isEmpty then
-            let some ps := Bootstrap.keptPlayers o.mapping.group (o.fts.map fun x => (x.1, words x.2))
-              | throw s!"how {ik} is read"
-            let (x, y) := (Sql.quote (Sql.ownCol ps 0), Sql.quote (Sql.ownCol ps 1))
-            let of := fun ts => s!"(SELECT {x} FROM {Sql.quote (o.mapping.own Bootstrap.kept)} WHERE {y}{oneOf ts})"
+            let (x, y, rows) ← members ()
+            let of := fun ts => s!"(SELECT {x} FROM {rows} WHERE {y}{oneOf ts})"
             clear := clear ++ (← rowsOf k (i - 1) fun c =>
               s!"{c} IN {of losing} AND {c} NOT IN {of (Membership.below n.up t)}")
   let every := ((o.S.rules ++ n.S.rules).map (·.head) ++ (o.S.aggs ++ n.S.aggs).map (·.head)).eraseDups
@@ -386,6 +405,7 @@ def drafted (o n : Side) : Except String Plan := do
   -- what is entered of a derived fact type is a fact type of its own, which goes with the last of its rules
   let whose := Std.HashMap.ofList (n.fts.map fun x => ("entered " ++ x.1, x.1))
   return {
+    first
     gone := (lost.filter (eo.contains ·.1)).map fun (k, read) => (match whose[k]? with
       | some k => s!"what was entered of {k}"
       | none => s!"facts of {k}, which is no longer declared", read)
@@ -466,6 +486,8 @@ private def nilF := Form.const (.q [])
 
 /-- A change weighed for what the store holds of any fact type (weighF), and made. -/
 def change : String := "app:install_change"
+def firstName : String := "app:install_first"
+def putName : String := "app:install_put"
 def modelName : String := "app:install_model"
 def readName : String := "app:install_read"
 
@@ -484,15 +506,28 @@ def enteredF (p : Plan) : Form := if p.kept.isEmpty then nilF else readF p.kept
 /-- The facts that are of the fact types derived anew. -/
 private def among (p : Plan) (facts : Form) : Form := .comp (.filter (bin "member" (.sel 1) (names p.heads))) facts
 
+/-- The constraints that read one of these fact types, the names they are told by first. A sentence can give several
+under one name, so each of that name is among them. -/
+def awaiting (S : CSchema) (names : List String) (heads : List String) : List String × CSchema :=
+  let H := Std.HashSet.ofList heads
+  let all := if heads.isEmpty then [] else (singles S).zip names
+  let told := Std.HashSet.ofList ((all.filter fun x => (checkReads x.1).any H.contains).map (·.2))
+  let those := (all.filter (told.contains ·.2)).map (·.1)
+  let of {α : Type} (part : CSchema → List α) : List α := those.flatMap part
+  (told.toList, { ucs := of (·.ucs), mcs := of (·.mcs), rules := [], tests := of (·.tests), xucs := of (·.xucs), subs := of (·.subs) })
+
+/-- The facts said and withdrawn, as a change of the store at 1. -/
+private def theirsF (say : List Fact → Form) (p : Plan) : Form := listF [.sel 1, say p.adds, .const (popObj p.drops)]
+
 /-- A database to it with what was entered of the fact types derived anew, the tables changed, and the verdict on the
 facts said and withdrawn. What was entered of these is the readings' to say from now on, so it is no longer kept among
 the facts entered since the store was built. -/
 def saidF (say : List Fact → Form) (p : Plan) : Form :=
-  let theirs := p.adds ++ p.drops
+  let theirs := p.adds ++ p.drops ++ p.first
   let tables := if p.steps.isEmpty && theirs.isEmpty then nilF else
     bin "sqlite:program" (.sel 1) (append (.const (.q (p.steps.map fun s => .q [.a "exec", .a s])))
       (op "app:drop_steps" (.comp Sql.sinceF (.const (popObj theirs)))))
-  let verdict := op change (listF [.sel 1, say p.adds, .const (popObj p.drops)])
+  let verdict := op change (theirsF say p)
   .comp (listF [.sel 1, .sel 2, verdict]) (.comp (listF [.sel 1, .sel 2, tables]) (.pair (.prim "id") (enteredF p)))
 
 /-- ⟨database, what was entered of them⟩ to the verdict on the fact types derived anew: the model of what their rules
@@ -511,30 +546,50 @@ def checkedF (ik : String) (player : String → Nat → String) (p : Plan) : For
   .comp (namedF (vnames p.checks player) (tellings p.checks)) (.comp (checkAllF p.checks ik) (.comp (heldF ik)
     (bin "app:load" (.prim "id") (names (checkReads p.checks)))))
 
-/-- A database of the compile before to ⟨"installed"⟩, where it is now one of this compile, or to ⟨"rebuild", why⟩. -/
-def installF (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan) : Form :=
+/-- A database of the compile before to ⟨"installed"⟩, where it is now one of this compile, or to ⟨"rebuild", why⟩.
+A constraint that reads a fact type derived anew can stand in the way of the facts said, as where a new instance has to
+have what only a rule gives it. Where nothing else does, they are put with nothing asked, and the constraints that await
+the derived facts are asked of the whole population after them. -/
+def installF (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan)
+    (await : List String × CSchema) : Form :=
   let held := fun (asked : List (String × String)) =>
     Form.comp (.filter (op "not" (op "null" (.sel 2)))) (listF (asked.map fun (what, sql) =>
       listF [.const (.a what), op "sqlite:query" (listF [.prim "id", .const (.a sql), nilF])]))
-  let check := if !p.asks then installed else
+  let check := fun (p : Plan) => if !p.asks then installed else
     Form.comp (.cond (.prim "null") installed (rebuild (.prim "id"))) (checkedF ik player p)
-  let derive := if p.heads.isEmpty then Form.comp check (.sel 1) else
-    Form.comp (.cond (committed (.sel 2)) (.comp check (.sel 1)) (rebuild (.comp (.sel 2) (.sel 2))))
+  let derive := fun (last : Form) => if p.heads.isEmpty then Form.comp last (.sel 1) else
+    Form.comp (.cond (committed (.sel 2)) (.comp last (.sel 1)) (rebuild (.comp (.sel 2) (.sel 2))))
       (.pair (.sel 1) (derivedF say p))
-  let go := Form.comp (.cond (committed (.sel 3)) derive (rebuild (.comp (.sel 2) (.sel 3)))) (saidF say p)
+  let refused := rebuild (Form.comp (.sel 2) (.sel 3))
+  let early := if await.1.isEmpty then refused else
+    let others := Form.comp (.filter (op "not" (bin "member" (.sel 1) (names await.1)))) (.comp (.sel 2) (.sel 3))
+    let C := await.2
+    let all := { p with checks := { p.checks with
+      ucs := p.checks.ucs ++ C.ucs, mcs := p.checks.mcs ++ C.mcs, tests := p.checks.tests ++ C.tests
+      xucs := p.checks.xucs ++ C.xucs, subs := p.checks.subs ++ C.subs } }
+    .cond (op "null" others) (.comp (.cond (committed (.sel 3)) (derive (check all)) refused)
+      (listF [.sel 1, .sel 2, op putName (theirsF say p)])) refused
+  let go := Form.comp (.cond (committed (.sel 3)) (derive (check p)) early) (saidF say p)
   let clearOf := fun (asked : List (String × String)) (go : Form) => if asked.isEmpty then go else
     .cond (op "null" (held asked)) go (rebuild (held asked))
   clearOf p.gone (clearOf p.clear go)
 
-/-- The change of facts that an install makes, which the program itself says. -/
-def changeF (A : App) : Form := commitF A "app:weigh" (since := false)
+/-- What a program says for an install: the change of facts that one of its own makes, the same with nothing asked, and
+the withdrawal that the next compile's asks of it first (Plan.first). No constraint is asked of that, as the next compile
+has others: the store it leaves is the one its own readings give without those facts. -/
+def serves (A : App) : List (String × (Unit → V)) :=
+  let withdraw := op putName (listF [.prim "id", nilF, .prim firstName])
+  [(change, fun _ => (commitF A "app:weigh" (since := false)).toV),
+   ("app:install_weigh", fun _ => (weighF A (judge := false)).toV),
+   (putName, fun _ => (commitF A "app:install_weigh" (since := false)).toV), ("app:install_withdraw", fun _ => withdraw.toV)]
 
 /-- The definitions an install is run by, beside those of the program it installs. -/
-def definitions (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan) :
-    List (String × (Unit → V)) :=
+def definitions (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan)
+    (await : List String × CSchema := ([], { ucs := [], mcs := [], rules := [] })) : List (String × (Unit → V)) :=
   (if p.read.isEmpty then [] else [(readName, fun _ => (Sql.loadF (Sql.keyed p.read)).toV)]) ++
   (if p.heads.isEmpty then [] else [(modelName, fun _ => closeStrataAV (strataA p.rules))]) ++
-  [("app:install", fun _ => (installF ik player say p).toV)]
+  (if p.first.isEmpty then [] else [(firstName, fun _ => (Form.const (popObj p.first)).toV)]) ++
+  [("app:install", fun _ => (installF ik player say p await).toV)]
 
 /-! ## The statement -/
 

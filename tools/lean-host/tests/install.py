@@ -330,12 +330,101 @@ API 'ParcelIsChecked.weigh parcel' accepts Object Type 'Parcel' as parameter.
         self.assertNotIn("rebuild", said, said[-1500:])
         self.assertIn("DepotIsNearDepot", self.facts("north"))
         self.stop_host()
-        said, compiled = self.compile(defaults.MODEL)
-        self.assertTrue(compiled, said[-1500:])
-        self.assertIn("rebuild", said)
-        self.assertIn("facts of DepotIsNearDepot, which is no longer declared", said)
+        # The facts are the readings' own, so they go with it, and with them who is there by no other fact.
+        self.install(defaults.MODEL)
         self.assertNotIn("DepotIsNearDepot", self.facts("north"))
         self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
+        self.stop_host()
+        # So they do where each depot has to have one, and where a rule read it, or the fact type has another name now.
+        ranked = """
+Rank is a value type.
+Depot has Rank.
+  Each Depot has exactly one Rank.
+Depot 'north' has Rank '1'.
+Depot 'south' has Rank '2'.
+Depot 'west' has Rank '2'.
+Depot 'far' has Rank '3'.
+Parcel ranks as Rank. *
+* Parcel ranks as Rank if that Parcel is at some Depot and that Depot has that Rank.
+"""
+        named = set(re.findall("Depot '([^']+)'", defaults.MODEL)) - {"north", "south", "west"}
+        ranked += "".join(f"Depot '{d}' has Rank '4'.\n" for d in sorted(named))
+        self.install(defaults.MODEL + ranked)
+        self.assertEqual(self.facts("p2")["ParcelRanksAsRank"], [["p2", "2"]])
+        self.stop_host()
+        # A new instance that has to have what only a rule gives, and the fact type is derived from now on.
+        tiers = """
+Tier(.Name) is an entity type.
+Tier has Rank.
+  Each Tier has exactly one Rank.
+Tier covers Depot.
+Tier 'low' covers Depot 'north'.
+"""
+        derived = tiers.replace("Tier has Rank.", "Tier has Rank. *") + """
+* Tier 'low' has Rank if Depot 'north' has that Rank.
+* Tier 'high' has Rank if Depot 'far' has that Rank.
+Tier 'high' covers Depot 'far'.
+"""
+        self.install(defaults.MODEL + ranked + tiers + "Tier 'low' has Rank '1'.\n")
+        self.assertEqual(self.facts("low")["TierHasRank"], [["low", "1"]])
+        self.stop_host()
+        self.install(defaults.MODEL + ranked + derived)
+        self.assertEqual(self.facts("high")["TierHasRank"], [["high", "3"]])
+        self.stop_host()
+        self.install(defaults.MODEL + ranked.replace("Depot has Rank", "Depot is of Rank").replace("has exactly one Rank", "is of exactly one Rank")
+                     .replace("' has Rank '", "' is of Rank '").replace("that Depot has that Rank", "that Depot is of that Rank"))
+        self.assertEqual(self.facts("p2")["ParcelRanksAsRank"], [["p2", "2"]])
+        self.stop_host()
+        self.install(defaults.MODEL)
+        # One that the readings said and a rule concludes from now on.
+        self.install(defaults.MODEL + "\nParcel is bulky.\nParcel 'p3' is bulky.\n")
+        self.assertIn("ParcelIsBulky", self.facts("p3"))
+        self.stop_host()
+        self.install(defaults.MODEL + "\nParcel is bulky. *\n* Parcel is bulky if that Parcel is insured.\n")
+        self.assertIn("ParcelIsBulky", self.facts("p2"))
+        self.assertNotIn("ParcelIsInsured", self.facts("p3"))
+        self.assertNotIn("ParcelIsBulky", self.facts("p3"))
+
+    def test_an_object_type_that_goes(self):
+        docks = """
+Dock(.Name) is an entity type.
+Dock is of Depot.
+  Each Dock is of exactly one Depot.
+Dock 'N1' is of Depot 'north'.
+Dock 'S1' is of Depot 'south'.
+Lamp(.Name) is an entity type.
+Lamp is independent.
+Lamp hangs in Depot.
+Lamp 'green'.
+Lamp 'amber'.
+Cold Dock is an entity type.
+Cold Dock is a subtype of Dock.
+Cold Dock 'S1'.
+Express Depot is an entity type.
+Express Depot is a subtype of Depot.
+Express Depot 'north'.
+Depot has Dock Count. *
+* Depot has Dock Count if Dock Count is the count of Dock where that Dock is of that Depot.
+Dock Count is a value type.
+  The data type of Dock Count is Numeric: Unsigned Integer.
+"""
+        self.install(defaults.MODEL + docks)
+        self.assertEqual(self.facts("south")["DepotHasDockCount"], [["south", "1"]])
+        self.stop_host()
+        self.install(defaults.MODEL)
+        self.assertEqual(self.facts("N1"), {})
+        self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
+        self.assertNotIn("DepotHasDockCount", self.facts("south"))
+        self.stop_host()
+        # An instance that somebody entered does not go with it: the compile names it and replaces nothing.
+        self.install(defaults.MODEL + docks)
+        self.write("assert", ["ObjectTypeInstanceIsInstanceOfObjectType", "blue", "Lamp"])
+        self.stop_host()
+        before = {n: (self.store / n).read_bytes() for n in ("app.lam", "app.lam.said", "store.db")}
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertFalse(compiled, said[-1500:])
+        self.assertIn("blue", said)
+        self.assertEqual({n: (self.store / n).read_bytes() for n in before}, before)
 
     def test_a_fact_type_that_holds_an_entered_fact(self):
         # What somebody entered does not go with its fact type: the compile names the fact and replaces nothing.
