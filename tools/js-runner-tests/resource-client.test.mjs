@@ -169,6 +169,30 @@ test("Where a person can sign in, the page offers nothing until they have, and t
   client.close();
 });
 
+test("A person the host knows is signed in where their own browser opens the page, and no key is sent", async () => {
+  let person = { signIn: true, provider: "id.example", user: "", name: "", open: true }, reads = 0, share = true, status = 200;
+  const sent = [];
+  const client = createResourceClient({ base: "/my%20app/", EventSource: undefined, session: "/session",
+    async fetch(url, options) {
+      if (url !== "/session") return reply(item());
+      if (options.method === "POST") { sent.push(JSON.parse(options.body)); return reply({ opened: true }, status); }
+      if (sent.length && share && ++reads === 2) person = { ...person, user: "u-7", name: "Ann", open: false };
+      return reply(person);
+    } });
+  await client.open(path);
+  assert.equal(client.getSnapshot().person.open, true);
+  status = 404;
+  assert.equal(await client.arrive("/my%20app/x", 3, 0), "refused");
+  status = 200; share = false;
+  assert.equal(await client.arrive("/my%20app/x", 3, 0), "opened");
+  assert.equal(client.getSnapshot().person.user, "");
+  share = true;
+  assert.equal(await client.arrive("/my%20app/x", 3, 0), "signed in");
+  assert.equal(client.getSnapshot().person.name, "Ann");
+  assert.deepEqual(sent, Array(3).fill({ open: "/my%20app/x" }));
+  client.close();
+});
+
 test("Invalidations during a write collapse into one read. Ignore events from a previous address", async () => {
   const { client, state, calls, streams, apparent } = fixture();
   await client.open(path);

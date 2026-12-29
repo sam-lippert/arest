@@ -181,11 +181,20 @@ always has the name of who made it. The page then shows that name in the field
 of who acts, and the app refuses another. An agent's calls over MCP stay the
 server's login.
 
+The person AREST_APPROVER names gives no key. **Sign in** then has the router
+open the page in the browser of whoever sits at this machine, signed in as that
+person: the desktop's own browser, or the program AREST_BROWSER names. It goes
+by a link that works once and for a minute. What asked learns only that the
+page was opened, so an agent that asks holds no session. The key is still asked
+for where the page is in another browser, and where AREST_HTTP_HOST or
+AREST_HTTP_BIND let others reach the listener.
+
 | Request to `/session` | Answer |
 | --- | --- |
-| `GET` | `signIn` (whether a person can sign in here), `provider`, `user` and `name` |
+| `GET` | `signIn` (whether a person can sign in here), `provider`, `user`, `name`, and `open` (whether no key is needed) |
 | `POST` with `{"key": "…"}` | the same for who signed in, and the cookie; 401 where the provider vouches for no one |
 | `POST` with `{"key": ""}` | signs out |
+| `POST` with `{"open": "/<app>/…"}` | `opened`, once that page is opened where the person is signed in; 404 where no one can be, 429 within three seconds of the last |
 
 The Swing and WPF windows sign in the same way, with a key in the window's
 sign-in bar. `Host --http` serves one app as its own login.

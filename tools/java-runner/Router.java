@@ -183,6 +183,80 @@ public class Router {
             return part.trim().substring(name.length()).replaceAll("^\"(.*)\"$", "$1");
         return "";
     }
+    // AND THE PERSON THE SERVER ASKS FOR GIVES NO KEY. The server holds AREST_APPROVER's word already, but a request on
+    // this machine may be an agent's as well as a person's, so none is signed in as them for asking. What asks (POST
+    // /session with the page to open) has the server open a link in the browser of whoever sits at this machine, the
+    // desktop's own or the program AREST_BROWSER names. The link signs that browser in as them, once and within a
+    // minute, and goes nowhere else: what asked is told only that it was opened. A shared server has no one sitting at it.
+    static final long LINK_MS = 60000L, LINK_WAIT_MS = 3000L;
+    static final Object LINK = new Object();
+    static String linkToken = "", linkUser = "", linkPage = "";
+    static long linkAt;
+    static boolean opens() {
+        if (shared() || loginUrl.isEmpty() || Reader.path("AREST_APPROVER", "").trim().indexOf(' ') < 0 ||
+            !"127.0.0.1".equals(Reader.path("AREST_HTTP_BIND", "127.0.0.1"))) return false;
+        if (!Reader.path("AREST_BROWSER", "").isEmpty()) return true;
+        try { return java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE); }
+        catch (Exception | LinkageError e) { return false; }
+    }
+    static Map<String, Object> open(String page, String host) {
+        if (!opens()) return HttpTransport.error(404);
+        // a path of this listener as an address bar writes it, so the link leads nowhere else
+        if (page.length() > 2048 || !page.matches("/(?!/)[!-~&&[^\\\\]]*")) return HttpTransport.error(400);
+        String who = approver(), token = random();
+        if (who.isEmpty()) return HttpTransport.error(401);
+        synchronized (LINK) {
+            long now = System.currentTimeMillis();
+            if (now - linkAt < LINK_WAIT_MS) return HttpTransport.error(429);
+            linkAt = now;
+            linkToken = token;
+            linkUser = who;
+            linkPage = page;
+        }
+        String link = "http://" + host + "/session/" + token, program = Reader.path("AREST_BROWSER", "");
+        try {
+            if (program.isEmpty()) java.awt.Desktop.getDesktop().browse(java.net.URI.create(link));
+            else new ProcessBuilder(program, link).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        } catch (Exception | LinkageError e) {
+            synchronized (LINK) { if (linkToken.equals(token)) linkToken = ""; }
+            return HttpTransport.error(404);
+        }
+        return HttpTransport.json(200, Host.obj("opened", true));
+    }
+    /** GET /session/<token>: the browser the link was opened in is signed in, and led to the page asked for. */
+    static Map<String, Object> enter(String token, Map<String, Object> p) {
+        if (!"GET".equals(p.get("method"))) return HttpTransport.error(405);
+        String who, page;
+        synchronized (LINK) {
+            if (linkToken.isEmpty() || !java.security.MessageDigest.isEqual(token.getBytes(StandardCharsets.UTF_8), linkToken.getBytes(StandardCharsets.UTF_8)) ||
+                System.currentTimeMillis() - linkAt >= LINK_MS) return HttpTransport.error(404);
+            who = linkUser;
+            page = linkPage;
+            linkToken = "";
+        }
+        return Host.obj("status", 303L, "contentType", HttpTransport.JSON, "body", "", "location", page,
+            "cookie", signs(who, (String) p.get("cookies")));
+    }
+    static String random() {
+        byte[] random = new byte[32];
+        new java.security.SecureRandom().nextBytes(random);
+        return java.util.HexFormat.of().formatHex(random);
+    }
+    /** The cookie that signs a browser in as `who`, or out where `who` is "", in the place of the one it sent. */
+    static String signs(String who, String cookies) {
+        String old = token(cookies), token = "";
+        if (!old.isEmpty()) SIGNED.remove(old);
+        if (!who.isEmpty()) {
+            long now = System.currentTimeMillis();
+            SIGNED.values().removeIf(s -> now >= (Long) s[1]);
+            if (SIGNED.size() > 256) SIGNED.clear();
+            token = random();
+            SIGNED.put(token, new Object[] { who, now + SIGNED_MS });
+        }
+        return cookie() + "=" + token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
+            (token.isEmpty() ? 0 : SIGNED_MS / 1000) + (shared() ? "; Secure" : "");
+    }
     static String signedIn(String cookies) {
         String token = token(cookies);
         Object[] held = token.isEmpty() ? null : SIGNED.get(token);
@@ -191,13 +265,17 @@ public class Router {
         SIGNED.remove(token);
         return "";
     }
-    /** GET /session says who this browser is signed in as; POST with a key signs in, and with an empty one signs out. */
+    /** GET /session says who this browser is signed in as; POST with a key signs in, with an empty one signs out, and with
+     *  a page to open has it opened where the person at this machine is signed in. */
     static Map<String, Object> session(Map<String, Object> p) {
         String who = "1".equals(p.get("signed")) ? String.valueOf(p.get("caller")) : "";
         if ("GET".equals(p.get("method"))) return HttpTransport.json(200, signedAs(who));
         if (!"application/json".equalsIgnoreCase(String.valueOf(p.get("contentType")))) return HttpTransport.error(415);
-        if (!(p.get("body") instanceof Map) || !(((Map<?, ?>) p.get("body")).get("key") instanceof String)) return HttpTransport.error(400);
-        String key = ((String) ((Map<?, ?>) p.get("body")).get("key")).trim(), old = token((String) p.get("cookies"));
+        if (!(p.get("body") instanceof Map)) return HttpTransport.error(400);
+        Object page = ((Map<?, ?>) p.get("body")).get("open");
+        if (page instanceof String) return open((String) page, String.valueOf(p.get("host")));
+        if (!(((Map<?, ?>) p.get("body")).get("key") instanceof String)) return HttpTransport.error(400);
+        String key = ((String) ((Map<?, ?>) p.get("body")).get("key")).trim();
         if (key.length() > 4096 || key.chars().anyMatch(c -> c < 32 || c > 126)) return HttpTransport.error(400);
         if (!key.isEmpty()) {
             if (loginUrl.isEmpty()) return HttpTransport.error(404);
@@ -206,20 +284,9 @@ public class Router {
             who = vouched("Authorization", key.indexOf(' ') < 0 && scheme > 0 ? loginRaw.trim().substring(0, scheme + 1) + key : key, loginUrl)[0];
             if (who.isEmpty()) return HttpTransport.error(401);
         }
-        if (!old.isEmpty()) SIGNED.remove(old);
-        String token = "";
-        if (!key.isEmpty()) {
-            long now = System.currentTimeMillis();
-            SIGNED.values().removeIf(s -> now >= (Long) s[1]);
-            if (SIGNED.size() > 256) SIGNED.clear();
-            byte[] random = new byte[32];
-            new java.security.SecureRandom().nextBytes(random);
-            token = java.util.HexFormat.of().formatHex(random);
-            SIGNED.put(token, new Object[] { who, now + SIGNED_MS });
-        }
-        Map<String, Object> answer = HttpTransport.json(200, signedAs(key.isEmpty() ? "" : who));
-        answer.put("cookie", cookie() + "=" + token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
-            (token.isEmpty() ? 0 : SIGNED_MS / 1000) + (shared() ? "; Secure" : ""));
+        if (key.isEmpty()) who = "";
+        Map<String, Object> answer = HttpTransport.json(200, signedAs(who));
+        answer.put("cookie", signs(who, (String) p.get("cookies")));
         return answer;
     }
     static Map<String, Object> signedAs(String who) {
@@ -230,7 +297,8 @@ public class Router {
             Object email = doc instanceof Map ? ((Map<?, ?>) doc).get("email") : null;
             if (email instanceof String && !((String) email).isEmpty()) name = (String) email;
         } catch (RuntimeException e) { }
-        return Host.obj("signIn", !loginUrl.isEmpty(), "provider", loginUrl.isEmpty() ? "" : provider, "user", who, "name", name);
+        return Host.obj("signIn", !loginUrl.isEmpty(), "provider", loginUrl.isEmpty() ? "" : provider, "user", who, "name", name,
+            "open", who.isEmpty() && opens());
     }
     static String[] caller(String cookies, String authorization) {
         boolean shared = shared();
@@ -741,6 +809,7 @@ public class Router {
         HttpTransport.listen("router", port, POOL, params -> {
             String rest = (String) params.get("resource");
             if ("session".equals(rest)) return session(params);
+            if (rest.matches("session/[0-9a-f]{64}")) return enter(rest.substring(8), params);
             // WHERE SOMEONE CAN SIGN IN, ONLY WHO HAS SIGNED IN WRITES. A request that did not is asked as nobody and
             // reads what the app shows to anyone: the server's login is an agent's or a service's, and what a browser or
             // another program on this machine sends is not its word. With no provider to sign in at, the listener is

@@ -819,10 +819,25 @@ function signed({ signIn, user, name }) {
   byId("sign").hidden = !signIn;
   byId("sign").textContent = user ? "Sign out" : "Sign in";
 }
-function signIn() {
-  byId("provider").textContent = client.getSnapshot().person.provider;
-  byId("refused").textContent = key.value = "";
-  entry.showModal();
+// A person the host knows gives no key: their own browser opens this page signed in. The key is asked for where the host
+// cannot do that, and where this page is in another browser than the one it opened.
+async function signIn() {
+  const { person } = client.getSnapshot();
+  let note = "";
+  if (person.open) {
+    byId("sign").disabled = true;
+    byId("sign").textContent = "Opening…";
+    let outcome = "refused";
+    try { outcome = await client.arrive(location.pathname); } catch { /* the key is asked for */ }
+    byId("sign").disabled = false;
+    signed(client.getSnapshot().person);
+    if (outcome === "signed in") return;
+    if (outcome === "opened") note = "This page is open in your usual browser, signed in. To sign in here too, use your key.";
+  }
+  byId("provider").textContent = person.provider;
+  key.value = "";
+  byId("refused").textContent = note;
+  if (!entry.open) entry.showModal();
 }
 byId("sign").onclick = () => {
   if (!client.getSnapshot().person.user) return signIn();

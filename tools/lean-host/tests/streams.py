@@ -7,10 +7,12 @@ import shutil
 import sqlite3
 import subprocess
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from effects import CENSUS, JAVA, ROOT
 
@@ -281,6 +283,97 @@ class Streams(unittest.TestCase):
         self.assertEqual(stream.read(), b"")
         self.fetch(url, 403, **EVENTS)
         self.fetch(base + "/events", 403, **EVENTS)
+
+    def test_sign_in(self):
+        """The person the server asks for signs in with no key, in the browser opened for them and nowhere else."""
+        class Provider(BaseHTTPRequestHandler):
+            def do_GET(self):
+                user = {"users API-Key agent": "svc-1", "users API-Key person": "per-1"}.get(self.headers["Authorization"])
+                self.send_response(200 if user else 401)
+                self.end_headers()
+                self.wfile.write(json.dumps({"user": {"id": user, "email": f"{user}@id.example"}} if user else {}).encode())
+
+            def log_message(self, *_):
+                pass
+
+        provider = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+        self.addCleanup(provider.server_close)
+        self.addCleanup(provider.shutdown)
+        threading.Thread(target=provider.serve_forever, daemon=True).start()
+        # What stands for the browser writes down the link it is given.
+        browser, opened = self.root / ("browser.cmd" if os.name == "nt" else "browser.sh"), self.root / "opened.txt"
+        browser.write_text(f'@echo %1>"{opened}"\n' if os.name == "nt" else f'#!/bin/sh\necho "$1" > "{opened}"\n')
+        browser.chmod(0o755)
+        inherited = self.env
+        self.env = dict(inherited, AREST_REGISTRY_STORE=str(self.root / "registry"), AREST_REGISTRY=str(self.root / "package"),
+                        AREST_LOGIN_URL=f"http://127.0.0.1:{provider.server_port}/me", AREST_LOGIN="users API-Key agent",
+                        AREST_APPROVER="users API-Key person", AREST_BROWSER=str(browser))
+
+        def ask(path, body=None, **headers):
+            with closing(HTTPConnection("127.0.0.1", self.port, timeout=45)) as conn:
+                if body is not None:
+                    headers["Content-Type"] = "application/json"
+                conn.request("GET" if body is None else "POST", path, None if body is None else json.dumps(body), headers)
+                response = conn.getresponse()
+                text = response.read().decode()
+                return response.status, json.loads(text) if text else None, response.headers
+
+        self.start("Router")
+        page = "/one%2Ftwo%20%2B" + ITEM
+        before = ask("/session")[1]
+        self.assertEqual((before["signIn"], before["user"], before["open"]), (True, "", True))
+        for elsewhere in ("//id.example/x", "http://id.example/x", "/\\id.example", "", "/x\r\nSet-Cookie: a=b"):
+            self.assertEqual(ask("/session", {"open": elsewhere})[0], 400, elsewhere)
+        self.assertEqual(ask("/session", {"open": page}, Origin="http://id.example")[0], 403)
+        self.assertFalse(opened.exists())
+        # What asks is told that the page was opened, and is still nobody.
+        status, said, headers = ask("/session", {"open": page})
+        self.assertEqual((status, said, headers["Set-Cookie"]), (200, {"opened": True}, None))
+        self.assertEqual(ask("/session")[1]["user"], "")
+        self.assertEqual(ask("/session", {"open": page})[0], 429)
+        for _ in range(100):
+            if opened.exists() and opened.read_text().strip():
+                break
+            time.sleep(0.1)
+        link = opened.read_text().strip()
+        self.assertRegex(link, rf"^http://127\.0\.0\.1:{self.port}/session/[0-9a-f]{{64}}$")
+        path = link.split(str(self.port), 1)[1]
+        self.assertEqual(ask("/session/" + "0" * 64)[0], 404)
+        self.assertEqual(ask(path, {})[0], 405)
+        # The link signs in whoever follows it, once, and leads to the page.
+        status, _, headers = ask(path)
+        self.assertEqual((status, headers["Location"]), (303, page))
+        cookie = headers["Set-Cookie"]
+        self.assertIn("; HttpOnly; SameSite=Strict; ", cookie)
+        self.assertEqual(ask(path)[0], 404)
+        mine = ask("/session", Cookie=cookie.split(";")[0])[1]
+        self.assertEqual((mine["user"], mine["name"], mine["open"]), ("per-1", "per-1@id.example", False))
+        self.assertEqual(ask("/session")[1]["user"], "")
+        self.assertEqual(ask("/session", {"key": ""}, Cookie=cookie.split(";")[0])[0], 200)
+        self.assertEqual(ask("/session", Cookie=cookie.split(";")[0])[1]["user"], "")
+        # A shared server has no one sitting at it, and a bare name is no one's word.
+        for without, host in (({"AREST_HTTP_HOST": "arest.example"}, "arest.example"), ({"AREST_APPROVER": "per-1"}, None)):
+            with self.subTest(**without):
+                self.assertEqual(self.unopened(dict(self.env, **without), host), (False, 404))
+        self.env = inherited
+
+    def unopened(self, env, host):
+        """Whether another router over the same registry says it can open a page, and what it answers when asked to."""
+        router = subprocess.Popen(self.command("Router"), cwd=self.root, env=dict(env, AREST_HTTP_PORT="0"), stdin=subprocess.PIPE,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+        try:
+            port = next(int(line.rsplit(":", 1)[1]) for line in router.stderr if ": HTTP on " in line)
+            named = {"Host": host or f"127.0.0.1:{port}", "Content-Type": "application/json"}
+            with closing(HTTPConnection("127.0.0.1", port, timeout=45)) as conn:
+                conn.request("GET", "/session", headers=named)
+                says = json.loads(conn.getresponse().read())["open"]
+            with closing(HTTPConnection("127.0.0.1", port, timeout=45)) as conn:
+                conn.request("POST", "/session", json.dumps({"open": "/x"}), named)
+                return says, conn.getresponse().status
+        finally:
+            # A shared server serves on when its input ends.
+            router.terminate()
+            router.communicate(timeout=25)
 
 
 if __name__ == "__main__":

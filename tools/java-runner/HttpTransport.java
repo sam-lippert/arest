@@ -63,6 +63,7 @@ final class HttpTransport {
                 byte[] bytes = String.valueOf(result.get("body")).getBytes(StandardCharsets.UTF_8);
                 h.set("Content-Type", HTML.equals(result.get("contentType")) ? HTML : JSON);
                 if (result.get("cookie") instanceof String) h.set("Set-Cookie", (String) result.get("cookie"));
+                if (result.get("location") instanceof String) h.set("Location", (String) result.get("location"));
                 if (status == 405) h.set("Allow", ex.getRequestURI().getRawPath().matches(".*/(navigate|submit|panes)") ? "GET, POST" : "GET");
                 ex.sendResponseHeaders(status, bytes.length == 0 || "HEAD".equals(ex.getRequestMethod()) ? -1 : bytes.length);
                 if (!"HEAD".equals(ex.getRequestMethod())) ex.getResponseBody().write(bytes);
@@ -111,7 +112,10 @@ final class HttpTransport {
             "contentType", type == null ? "" : type.split(";", 2)[0].trim(),
             "accept", ex.getRequestHeaders().getFirst("Accept"), "body", body);
         // what signing in and out reads (Router.session); no other request carries its cookies further
-        if ("/session".equals(path)) params.put("cookies", ex.getRequestHeaders().getFirst("Cookie"));
+        if ("/session".equals(path) || path.startsWith("/session/")) {
+            params.put("cookies", ex.getRequestHeaders().getFirst("Cookie"));
+            params.put("host", ex.getRequestHeaders().getFirst("Host"));
+        }
         if ("GET".equals(method) && EVENTS.equalsIgnoreCase(String.valueOf(params.get("accept"))))
             return subscribe(ex, endpoint, streams, params);
         return endpoint.answer(params);

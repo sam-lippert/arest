@@ -170,9 +170,9 @@ function receipt(form, before, after) {
 
 // Where a person can sign in and has not, the page is nobody's and yields no form. A transition's field that
 // already names who is signed in is who acts, so it is shown and not typed.
-const nobody = { signIn: false, provider: "", user: "", name: "" };
-const who = ({ signIn, provider = "", user = "", name = "" }) =>
-  signIn === true ? { signIn, provider, user, name } : nobody;
+const nobody = { signIn: false, provider: "", user: "", name: "", open: false };
+const who = ({ signIn, provider = "", user = "", name = "", open = false }) =>
+  signIn === true ? { signIn, provider, user, name, open: open === true } : nobody;
 function personal(forms, person) {
   if (!person.signIn) return forms;
   if (!person.user) return [];
@@ -223,6 +223,22 @@ export function createResourceClient({
     publish({ person: who(await response.json()), forms: [] });
     refresh();
     return 0;
+  }
+  // Where the host can open a page for the person at this machine, signed in as them, it is asked to open this one.
+  // This page learns only that it was opened, and shares the session where it is in that same browser.
+  async function arrive(page, tries = 10, wait = 800) {
+    const response = await fetch(session, { ...options, method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ open: page }) });
+    if (!response.ok) return "refused";
+    for (let i = 0; i < tries; i++) {
+      await new Promise(done => setTimeout(done, wait));
+      const person = await whoami();
+      if (!person.user) continue;
+      publish({ person, forms: [] });
+      refresh();
+      return "signed in";
+    }
+    return "opened";
   }
   const offers = (doc, previous) => personal(offeredForms(doc, previous), snapshot.person);
   function post(form) {
@@ -513,7 +529,7 @@ export function createResourceClient({
     return request;
   }
   const hasDraft = () => snapshot.forms.some(form => form.fields.some(f => f.value !== f.initial));
-  return { address, read, open, close, sign, refresh: () => refresh(), edit, review, submit, subscribe, hasDraft,
+  return { address, read, open, close, sign, arrive, refresh: () => refresh(), edit, review, submit, subscribe, hasDraft,
     selectEntry, clearSelection, reviewDeletes: () => visitSelection(false),
     deleteReviewed: confirm => visitSelection(true, confirm),
     getSnapshot: () => snapshot };

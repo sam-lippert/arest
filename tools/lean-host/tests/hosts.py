@@ -129,7 +129,7 @@ class Hosts(unittest.TestCase):
 
 class JavaScriptStreams(streams.Streams):
     """The HTTP surface and its streams, on the JavaScript host. The router and WatchCheck are Java's."""
-    test_router = test_watch_plan = test_local_transport = None
+    test_router = test_sign_in = test_watch_plan = test_local_transport = None
 
     def command(self, _, *args):
         return [*HOSTS["js"], *args]
@@ -138,7 +138,7 @@ class JavaScriptStreams(streams.Streams):
 class JavaScriptMcp(streams.Streams):
     """MCP over HTTP for a client elsewhere: one address and one token, for one caller, and the tools that judge a call by
     its caller. tests/worker.py has the protocol and the grants."""
-    test_standalone = test_connection_limit = test_watch_plan = test_edits = test_router = None
+    test_standalone = test_connection_limit = test_watch_plan = test_edits = test_router = test_sign_in = None
     TOKEN = "a token that only this test knows, and long enough"
 
     def command(self, _, *args):
@@ -220,7 +220,7 @@ REQUESTS = [
 
 class PeerHttp(streams.Streams):
     """The generated HTTP, on the Rust and C# hosts: the status, the kind and the body Java gives each request."""
-    test_standalone = test_connection_limit = test_watch_plan = test_edits = test_router = \
+    test_standalone = test_connection_limit = test_watch_plan = test_edits = test_router = test_sign_in = \
         test_local_transport = None
     program = HOSTS["java"]
 
