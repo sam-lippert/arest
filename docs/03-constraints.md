@@ -85,6 +85,24 @@ The third sentence is how NORMA says a frequency. It holds of those who occur, s
 
 Where it takes several facts to be enough, enter them in one write. The compiler counts in a derived fact type that it declares beside yours, here `Expert occurs in expert reviews lecture Occurrence Count times`. You can ask for it like any other.
 
+## Order
+
+What stands in an order has a position in it. That each position is taken once is a uniqueness, and that the positions follow one another from the first is said of their values (Halpin 2001, section 9.7):
+
+```forml2
+Message belongs to Chat.
+Message has Position.
+  For each Chat and Position, at most one Message belongs to that Chat and has that Position.
+  For each Chat, message.position values are sequential from 0.
+Paper was authored by Person in Rank.
+  For each Paper and Rank, that Paper was authored by at most one Person in that Rank.
+  For each Paper, Rank values are sequential from 1.
+```
+
+`message.position` is the Position that a Message of the Chat has. Where one fact type says both, as for a Paper, the values are named alone. They start at 0 or at 1. A write that leaves a gap is refused, so a member in the middle is taken away in one write with those after it moved up. The compiler counts the positions in a derived fact type that it declares beside yours, here `Chat places message by position Occurrence Count times`.
+
+An entity's page and the lists of its facts show the members in this order.
+
 ## Exclusion
 
 ```forml2

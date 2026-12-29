@@ -50,6 +50,25 @@ Seat is in Row.
 Seat has Letter.
   For each Row and Letter, at most one Seat is in that Row and has that Letter.
 
+<!-- Ordered sets -->
+Chat(.nr) is an entity type.
+Message(.nr) is an entity type.
+Place is a value type.
+  The data type of Place is integer.
+Message belongs to Chat.
+  Each Message belongs to at most one Chat.
+Message has Place.
+  Each Message has at most one Place.
+  For each Chat and Place, at most one Message belongs to that Chat and has that Place.
+  For each Chat, message.place values are sequential from 0.
+Paper(.nr) is an entity type.
+Rank is a value type.
+  The data type of Rank is integer.
+Paper was authored by Person in Rank.
+  For each Paper and Person, that Paper was authored by that Person in at most one Rank.
+  For each Paper and Rank, that Paper was authored by at most one Person in that Rank.
+  For each Paper, Rank values are sequential from 1.
+
 <!-- Mandatory roles -->
 Employee(.nr) is an entity type.
 Department(.code) is an entity type.
@@ -218,6 +237,18 @@ STEPS = """
 + Seat 'a' is in Row '1'; Seat 'a' has Letter 'A'; Seat 'b' is in Row '1'.
 + Seat 'b' has Letter 'A'. → For each Row and Letter, at most one Seat is in that Row and has that Letter.
 + Seat 'b' has Letter 'B'.
+
++ Message 'm1' belongs to Chat '1'; Message 'm1' has Place '0'; Message 'm2' belongs to Chat '1'; Message 'm2' has Place '1'.
++ Message 'm3' belongs to Chat '1'; Message 'm3' has Place '3'. → For each Chat, message.place values are sequential from 0.
++ Message 'm3' belongs to Chat '1'.
++ Message 'm3' has Place '2'; Message 'm4' belongs to Chat '2'; Message 'm4' has Place '0'.
++ Message 'm5' belongs to Chat '3'; Message 'm5' has Place '1'. → For each Chat, message.place values are sequential from 0.
+- Message 'm2' has Place '1'. → For each Chat, message.place values are sequential from 0.
+- Message 'm3' has Place '2'.
++ Paper '1' was authored by Person 'Ann' in Rank '1'; Paper '1' was authored by Person 'Bob' in Rank '2'.
++ Paper '1' was authored by Person 'Cid' in Rank '4'. → For each Paper, Rank values are sequential from 1.
++ Paper '2' was authored by Person 'Ann' in Rank '0'. → For each Paper, Rank values are sequential from 1.
+- Paper '1' was authored by Person 'Ann' in Rank '1'. → For each Paper, Rank values are sequential from 1.
 
 + Employee '1' works for Department 'CS'; Employee '1' works for Department 'EE'.
 - Employee '1' works for Department 'CS'.

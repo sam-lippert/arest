@@ -130,6 +130,7 @@ import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
 import LambdaHost.Core.Counts
 import LambdaHost.Core.Bounds
+import LambdaHost.Core.Sequences
 import LambdaHost.Core.Denied
 import LambdaHost.Core.Wording
 import LambdaHost.Core.Assumption
@@ -1213,11 +1214,11 @@ def Phrasing.role (p : Phrasing) (raw : List Raw) : Option (Verbalization.BReadi
   some (a.r, ← Core.Counts.roleNamed a who)
 
 /-- What a sentence says: as one of the passes reads it, or as a bound on a count (Core.Counts.said) or on values
-(Core.Bounds.said), or else as the forms its words are read as, which may be said in other words themselves, up to a
-depth. -/
+(Core.Bounds.said), or as an order of positions (Core.Sequences.said), or else as the forms its words are read as, which
+may be said in other words themselves, up to a depth. -/
 def Phrasing.read (p : Phrasing) (n : Nat) (raw : List Raw) : Option (List Obj) :=
   ((p.passes raw).map ([·])).orElse fun _ => (Core.Counts.said p.entities.contains p.atom raw).orElse fun _ =>
-  (Core.Bounds.said p.type p.plays p.role raw).orElse fun _ =>
+  (Core.Bounds.said p.type p.plays p.role raw).orElse fun _ => (Core.Sequences.said p.facts raw).orElse fun _ =>
     match n with
     | 0 => none
     | n + 1 => Core.Wording.readAs p.S.nounOK p.rows (p.read n) raw
