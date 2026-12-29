@@ -989,18 +989,41 @@ def model (A : App) : Form :=
   let applied := Form.iter (rounds A) (.cond (op "null" (.sel 2)) (.prim "id") (applyF A))
   filed (.comp (settleF A) (.comp (.sel 1) (.comp applied first)))
 
-/-- ⟨database, old, now⟩ to the same with the calls that the write's facts ask for, and what follows from them: for a
-fact the store did not hold, the Predicate that its fact type is activated by is owed for the player of each role that
-is a parameter. The call is entered as owed, beside those that a rule concludes. -/
+/-- The name that a call entered as owed is kept under, beside those that a rule concludes. -/
+private def askedAs (A : App) : String := ((A.enters.find? (·.ft == owed)).map (·.mark)).getD owed
+
+/-- The facts whose fact type a Predicate is activated by. -/
+private def activatingF (A : App) (p : Form) : Form :=
+  pick (bin "member" (.sel 1) (.const (atoms (A.calls.map (·.1)).eraseDups))) p
+
+/-- The calls that such facts ask for: the Predicate is owed for the player of each role that is a parameter. -/
+private def askedF (A : App) (p : Form) : Form := catF (A.calls.map fun (k, i, v) =>
+  each (listF [.const (.a (askedAs A)), .const (.a v), .sel (i + 2)]) (rows k p))
+
+/-- ⟨database, old, now⟩ to the same with the calls that the write's facts ask for, and what follows from them. A fact
+that the store did not hold asks for its call. The call is entered as owed, beside those that a rule concludes. -/
 def callsF (A : App) : Form :=
-  let entered := ((A.enters.find? (·.ft == owed)).map (·.mark)).getD owed
-  let kinds := (A.calls.map (·.1)).eraseDups
-  let fresh := minusF (pick (bin "member" (.sel 1) (.const (atoms kinds))) (.sel 3)) (.sel 2)
-  let asked := catF (A.calls.map fun (k, i, p) =>
-    each (listF [.const (.a entered), .const (.a p), .sel (i + 2)]) (rows k (.sel 4)))
+  let fresh := minusF (activatingF A (.sel 3)) (.sel 2)
   let asks := Form.comp (bringF A [owed]) (.comp followedF
-    (listF [.sel 1, .sel 2, .sel 3, uniq (appendF (.sel 3) asked)]))
+    (listF [.sel 1, .sel 2, .sel 3, uniq (appendF (.sel 3) (askedF A (.sel 4)))]))
   .comp (.cond (op "null" (.sel 4)) (listF [.sel 1, .sel 2, .sel 3]) asks) (listF [.sel 1, .sel 2, .sel 3, fresh])
+
+/-- ⟨database, old, now⟩ to the same without the calls that only withdrawn facts asked for. Nobody asks for such a call
+any more, and what it sends may be gone with the fact. One that was made is owed no more in any case. -/
+def uncalledF (A : App) : Form :=
+  let places := (A.calls.map fun (k, i, _) => Obj.q [.a k, .n (i + 1)]).eraseDups ++ [.q [.a (askedAs A), .n 2]]
+  let gone := minusF (activatingF A (.sel 2)) (.sel 3)
+  -- ⟨database, old, now, the facts that went, the calls they asked for⟩, and what the store holds of the instances
+  let stored := Form.comp (.prim "app:roleSets") (listF [.sel 1, .const (.q places), uniq (col 3 (.sel 5))])
+  let still := askedF A (appendF (minusF (.sel 6) (.sel 4)) (.sel 3))
+  let owing := minusF (minusF (.sel 5) (minusF (.sel 5) (appendF (.sel 6) (.sel 3)))) (minusF (.sel 2) (.sel 3))
+  let taken := listF [.sel 1, .sel 2, .sel 3, minusF owing still]
+  let ends := Form.comp followedF (listF [.sel 1, uniq (appendF (.sel 2) (.sel 4)), uniq (appendF (.sel 3) (.sel 4)),
+    minusF (.sel 3) (.sel 4)])
+  let same := listF [.sel 1, .sel 2, .sel 3]
+  .comp (.cond (op "null" (.sel 5)) same (.comp (.cond (op "null" (.sel 4)) same ends)
+      (.comp taken (listF [.sel 1, .sel 2, .sel 3, .sel 4, .sel 5, stored]))))
+    (.comp (listF [.sel 1, .sel 2, .sel 3, .sel 4, uniq (askedF A (.sel 4))]) (listF [.sel 1, .sel 2, .sel 3, gone]))
 
 end Motion
 
@@ -1058,7 +1081,7 @@ def weighF (A : App) : Form :=
   let moved := Form.comp (Motion.model A) loaded
   let marked := Form.comp (.prim "gt") (.pair (.comp (.prim "length") (.prim "id")) (.const (.n 3)))
   let model := if A.calls.isEmpty then moved else
-    .comp (.cond (.sel 2) (.comp (Motion.callsF A) (.sel 1)) (.sel 1)) (.pair moved marked)
+    .comp (.cond (.sel 2) (.comp (Motion.callsF A) (.comp (Motion.uncalledF A) (.sel 1))) (.sel 1)) (.pair moved marked)
   -- ⟨database, the facts to put, the facts to drop, the store's facts, the model⟩
   let delta := listF [.sel 1, .comp diffF (.pair (.sel 3) (.sel 2)), .comp diffF (.pair (.sel 2) (.sel 3)), .sel 2,
     .sel 3]

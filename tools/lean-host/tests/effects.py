@@ -2531,6 +2531,16 @@ class Effects(unittest.TestCase):
         self.assertEqual(owed("seed-crate"), [])
         self.assertEqual(self.effects(["CrateIsChecked", "c0"], ["CrateHasTraceCode", "c0", "T-1"]), [])
         self.assertEqual((owed("c0"), checks()), (["check crate"], []))
+        # A fact withdrawn before its call was made takes the call back, but where another fact asks for it too.
+        drop = lambda crate, fact, value: self.assertEqual(
+            self.call("retract", [["Crate", crate], [fact, value]])[0], "committed")
+        self.assertEqual(self.effects(["CrateIsChecked", "c2"], ["CrateIsChecked", "c3"], ["CrateHasTraceCode", "c3", "T-3"]), [])
+        self.assertEqual((owed("c2"), owed("c3")), (["check crate"], ["check crate"]))
+        drop("c2", "CrateIsChecked", "T")
+        drop("c3", "CrateIsChecked", "T")
+        self.assertEqual((owed("c2"), owed("c3")), ([], ["check crate"]))
+        drop("c3", "CrateHasTraceCode", "T-3")
+        self.assertEqual(owed("c3"), [])
         # The write that makes the call makes it once for both of the facts.
         self.assertEqual(self.effects(["DomainConnectsToFederationHasSendMode", "trial.depot", "live"]), [check("c0")])
         self.assertEqual((owed("c0"), [json.loads(c[2]) for c in checks()]), ([], [{"trace": "T-1"}]))

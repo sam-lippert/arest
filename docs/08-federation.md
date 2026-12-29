@@ -170,7 +170,7 @@ Fact Type 'Customer asks for receipt of Order' is activated by Predicate 'send r
 API 'CustomerAsksForReceiptOfOrder.send receipt' accepts Object Type 'Order' as parameter.
 ```
 
-A write that newly states such a fact, or whose rules newly conclude one, calls the predicate for the order the fact names. So the answer of one call can make the next in the same write. A fact withdrawn and stated again calls again. What a compile puts in the store calls nothing.
+A write that newly states such a fact, or whose rules newly conclude one, calls the predicate for the order the fact names. So the answer of one call can make the next in the same write. A fact withdrawn before its call is made takes the call back, unless another fact asks for it too. A fact withdrawn and stated again calls again. What a compile puts in the store calls nothing.
 
 The call is made after the write is committed, and the store holds what is owed until then. A call that got no answer is made again, twice at most, and only if repeating it is harmless: its method is `GET`, `HEAD`, `OPTIONS`, `PUT` or `DELETE`, the readings say that the function is idempotent, or it sends a role to the header `Idempotency-Key`.
 

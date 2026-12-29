@@ -331,7 +331,8 @@ Predicate is owed for Object Type Instance. +
      asked for: `Fact Type is activated by Predicate`, and the pair, an API, accepts Object Types as parameters
      (core.md). A write that newly states a fact of that Fact Type, or whose rules newly conclude one, enters the
      Predicate as owed for each instance that the fact names in a role of such an Object Type or of one below it. The
-     call ends it, also where the Predicate was performed for the instance before. A fact withdrawn and stated again
+     call ends it, also where the Predicate was performed for the instance before. A fact withdrawn before its call was
+     made takes the call back, unless another fact asks for it too. A fact withdrawn and stated again
      calls again, and one that a build puts in the store calls nothing. -->
 
 <!-- Key the
