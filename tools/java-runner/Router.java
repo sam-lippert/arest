@@ -505,7 +505,7 @@ public class Router {
         idle.setDaemon(true);
         idle.start();
         String port = Reader.path("AREST_HTTP_PORT", "");
-        if (!port.isEmpty()) http(Integer.parseInt(port));
+        if (!port.isEmpty()) listen(Integer.parseInt(port));
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         for (String line; (line = in.readLine()) != null; ) {
             if (line.trim().isEmpty()) continue;
@@ -713,16 +713,38 @@ public class Router {
             "inputSchema", Host.obj("type", "object", "properties", props, "required", required.toArray()));
     }
 
+    // ONE ROUTER OF SEVERAL HAS THE PORT. Each client on this machine starts a router of its own with the same settings.
+    // One that finds the port taken serves its client without it, and asks for it again every few seconds, so when the
+    // router that had it stops, another has it. A shared server is there for its port alone, and does not start without.
+    static final long PORT_MS = 5000L;
+    static void listen(int port) throws Exception {
+        try { http(port); }
+        catch (java.net.BindException e) {
+            if (!Reader.path("AREST_HTTP_HOST", "").isEmpty()) throw e;
+            System.err.println("router: port " + port + " is taken, so another router serves the pages; this one takes the port once it is free");
+            Thread waiting = new Thread(() -> {
+                while (true) {
+                    try { Thread.sleep(PORT_MS); http(port); return; }
+                    catch (java.net.BindException again) { }
+                    catch (InterruptedException stop) { return; }
+                    catch (Exception other) { System.err.println("router: port " + port + ": " + other.getMessage()); return; }
+                }
+            });
+            waiting.setDaemon(true);
+            waiting.start();
+        }
+    }
+
     // Opt-in only (AREST_HTTP_PORT above). Split off the app before decoding it so an encoded
     // slash in a name or identifier stays within one segment. The app reads the resource path.
     static void http(int port) throws Exception {
         HttpTransport.listen("router", port, POOL, params -> {
             String rest = (String) params.get("resource");
             if ("session".equals(rest)) return session(params);
-            // WHERE SOMEONE CAN SIGN IN, ONLY WHO HAS SIGNED IN WRITES. A request that did not is asked as the server's
-            // login and reads what it may, but the login is an agent's or a service's: what a browser or another
-            // program on this machine sends is not its word. With no provider to sign in at, the listener is the
-            // trusted local session it was.
+            // WHERE SOMEONE CAN SIGN IN, ONLY WHO HAS SIGNED IN WRITES. A request that did not is asked as nobody and
+            // reads what the app shows to anyone: the server's login is an agent's or a service's, and what a browser or
+            // another program on this machine sends is not its word. With no provider to sign in at, the listener is
+            // the trusted local session of that login.
             boolean readOnly = !loginUrl.isEmpty() && !"1".equals(params.get("signed"));
             params.remove("cookies");
             params.put("readOnly", readOnly);

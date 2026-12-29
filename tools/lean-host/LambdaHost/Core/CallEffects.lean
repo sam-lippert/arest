@@ -8,7 +8,8 @@ idempotent. One of which no attempt arrived was not made, and is owed still.
 A host can stop while a call is out, and then nothing says whether it arrived. Where making the call at
 any later time does what making it once does, the receipt follows the answer, and the next write makes the
 call again. Any other call has its receipt first: a call that got no answer is not made a second time, and
-the receipt is taken back where no attempt arrived. An Idempotency-Key makes a call harmless to repeat only
+the receipt is taken back where no attempt arrived. Of two hosts over one store, the one that writes the receipt
+makes the call (Serve.claimF). An Idempotency-Key makes a call harmless to repeat only
 for as long as its service keeps the key, so such a call has its receipt first as well. -/
 namespace Core.Calls
 open Core.Compare (eqF andF)
@@ -120,10 +121,14 @@ private def liveF (m : Model) (s : Spec) (declared : List String) : Form :=
   let answered := fun (unmade : Form) => .comp (.cond (.sel 4) (.comp done flat) unmade)
     (Fed.triedF s.base.fetcher s.base.fn declared (.sel 1) (col 3 1) cred safe rereads)
   let marker := listF [listF [str performed, str s.base.fn, .sel 2]]
+  let refused (why : String) := .comp (listF [str s.base.fn, .sel 2, str "refused", str why]) (.sel 1)
+  -- over ⟨⟨db, entity, ..⟩, the claim's answer⟩, whose fourth member is what its program answered
   let first := .comp (.cond (eqF (col 2 1) (str "committed"))
-      (.comp (answered (.comp (.sel 1) (.pair unmade (.comp (untakenF s) (.sel 1))))) (.sel 1))
-      (.comp (listF [str s.base.fn, .sel 2, str "refused", str "its receipt cannot be written"]) (.sel 1)))
-    (.pair (.prim "id") (putF marker))
+      (.cond (eqF (.comp (.sel 1) (col 2 4)) (str "committed"))
+        (.comp (answered (.comp (.sel 1) (.pair unmade (.comp (untakenF s) (.sel 1))))) (.sel 1))
+        (refused "it is made already"))
+      (refused "its receipt cannot be written"))
+    (.pair (.prim "id") (.comp (.prim "app:claim") (listF [.sel 1, marker, empty])))
   let send := .cond (lastingF s declared) (answered unmade) first
   let refuse (why : String) := listF [str s.base.fn, .sel 2, str "refused", str why]
   if !s.base.registered then refuse "fetch is not registered"

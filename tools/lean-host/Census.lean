@@ -3164,7 +3164,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let ingest := if calls.isEmpty then page else Core.Calls.afterF page (.prim "app:calls")
     let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits ++
       (if !armed && reads.isEmpty then [] else [("app:assert", Core.Serve.enterF A)]) ++
-      (if !armed then [] else [("app:calls", hooks), ("app:effects", effects)]) ++
+      (if !armed then [] else [("app:claim", Core.Serve.claimF A), ("app:calls", hooks), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)]) ++
       [("route:verbs", Core.Serve.anyAppF (served.map (·.1)))]
     let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix served sourceRules ++ ofHost ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)

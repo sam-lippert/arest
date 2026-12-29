@@ -164,6 +164,8 @@ The call is made after the write is committed, and the store holds what is owed 
 
 If the host stops while a call is out, nobody knows whether the call arrived. A call that is harmless to repeat at any time is still owed then, and the next write makes it. Any other call isn't made again by itself. That includes one with an `Idempotency-Key`, because a service keeps the key only for a while. To make such a call anyway, say that it's owed: `assert [[["PredicateIsOwedForObjectTypeInstance", "send receipt", "o-17"]]]`.
 
+Several hosts can serve one store. Before such a call goes out, its host records in the store that it is made, and only one host can do that. Another host that was about to make the call answers `it is made already`.
+
 [metamodel/federation.md](../metamodel/federation.md) and [metamodel/core.md](../metamodel/core.md) declare the rest, such as values sent as query parameters or headers, lists in a body, and rows matched to an entity by another key.
 
 ## What isn't known

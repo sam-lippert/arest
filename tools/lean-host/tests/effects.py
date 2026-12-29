@@ -2387,6 +2387,36 @@ class Effects(unittest.TestCase):
         self.assertEqual(again[:4], ["send crate", "c1", "sent", "201"])
         self.assertEqual(self.server.keys, ["K-c2", "K-c1"])
 
+    def test_two_hosts_make_a_call_once(self):
+        # Two hosts serve one store. One of them has two calls to make and waits on the first. A write at the other
+        # makes the second meanwhile, and then the first host finds it made.
+        self.mode("live")
+        self.server.held = first = threading.Event()
+        self.addCleanup(first.set)
+        said = [f for c in ("c1", "c2") for f in (["CrateHasCrateCode", c, "K-" + c], ["CrateIsShipped", c])]
+        self.host.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                          "params": {"name": "assert", "arguments": {"args": [said]}}}) + "\n")
+        self.host.stdin.flush()
+        for _ in range(300):
+            if self.server.calls:
+                break
+            time.sleep(0.1)
+        self.assertEqual(len(self.server.calls), 1)
+        self.server.held = None
+        waiting, timeout, self.host = self.host, self.timeout, None
+        self.addCleanup(waiting.kill)
+        [other] = self.effects(["CrateHasCrateCode", "c9", "K-c9"])
+        self.assertEqual(other, ["send crate", "c2", "sent", "201"])
+        first.set()
+        answer = json.loads(json.loads(waiting.stdout.readline())["result"]["content"][0]["text"])
+        timeout.cancel()
+        waiting.communicate()
+        entries = [e[:4] for e in dict(r for r in answer[1:] if len(r) == 2 and r[0] == "effects")["effects"]]
+        self.assertEqual(entries, [["send crate", "c1", "sent", "201"], ["send crate", "c2", "refused", "it is made already"]])
+        self.assertEqual(sorted(self.server.keys), ["K-c1", "K-c2"])
+        self.assertNotIn("PredicateIsOwedForObjectTypeInstance", self.facts("c2"))
+        self.assertEqual(self.facts("c2")["PredicateIsPerformedForObjectTypeInstance"], [["send crate", "c2"]])
+
     def test_unreached_call_is_owed(self):
         self.mode("live", "trial.yard")
         entry = self.effect(self.call("assert", [["CrateIsReturned", "c1"]]))
@@ -2860,6 +2890,24 @@ class PackageKey(unittest.TestCase):
         self.assertEqual(coins(**signed), [False] * 4)
         self.assertEqual(visit("GET", "/session", **signed)[1]["user"], "")
         self.assertEqual(visit("POST", "/mill/submit", write, **signed)[0], 401)
+        # Each client starts a router of its own with the same settings. A second one serves its client without the port,
+        # and has the port once the first one is gone.
+        first = self.host, self.timeout
+        self.addCleanup(first[0].kill)
+        serve("Router")
+        self.assertIn("sync", [tool["name"] for tool in self.rpc("tools/list", {})["tools"]])
+        second = self.host, self.timeout
+        self.host, self.timeout = first
+        self.stop_host()
+        self.host, self.timeout = second
+        for _ in range(120):
+            try:
+                answer = visit("GET", "/session")[0]
+                break
+            except ConnectionError:
+                answer = None
+                time.sleep(0.5)
+        self.assertEqual(answer, 200)
         self.stop_host()
         # A shared server is reached by the host it is published under, and there no request is the server's login. A
         # client speaks MCP to it by POST, signed in by its own credential; a verb is passed on only for a caller the

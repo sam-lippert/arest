@@ -1132,8 +1132,9 @@ def changeF (A : App) : Form :=
 program, of the rows the store keeps. The program keeps what was entered of them in a table of its own as well
 (Sql.since), but where the change is a compile's (since). No program is run for a refused change. The answer to one made
 is ⟨"committed", the facts put, the facts dropped, what the store answered⟩, and ⟨"warnings", the violations of deontic
-constraints that the change adds⟩ after them where it adds any. -/
-def commitF (A : App) (suppose : String := "app:suppose") (since : Bool := true) : Form :=
+constraints that the change adds⟩ after them where it adds any. Where first is given, the program begins with the steps
+it makes of the additions as they were given, and a step of theirs can refuse it. -/
+def commitAfterF (A : App) (first : Option Form) (suppose : String := "app:suppose") (since : Bool := true) : Form :=
   -- Clear the optional columns before removing the reference. A
   -- compound scheme can declare its columns after instance-of.
   let isRef := Form.comp (.prim "eq") (.pair (.sel 1) (.const (.a A.ik)))
@@ -1148,12 +1149,24 @@ def commitF (A : App) (suppose : String := "app:suppose") (since : Bool := true)
   let dropping := Form.comp drops (kept (typeF A.ik))
   let warned := Form.comp (.sel 6) (.sel 2)
   let made := listF [.const (.a "committed"), puts, gone, .comp (.prim "sqlite:program") (.pair (.sel 1)
-    (.comp (.prim "concat") (.pair (.comp dropping (rows 2)) (.comp putting (rows 1)))))]
+    (.comp (.prim "concat") (listF ((first.toList.map (.comp · (.sel 3))) ++ [.comp dropping (rows 2), .comp putting (rows 1)]))))]
   .comp (.cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 2)) (.const (.a "committed"))))
       (.cond (.comp (.prim "null") warned) made (.comp (.prim "concat")
         (listF [made, listF [listF [.const (.a "warnings"), warned]]])))
       (.sel 2))
-    (.pair (.sel 1) (.prim suppose))
+    (if first.isNone then .pair (.sel 1) (.prim suppose) else listF [.sel 1, .prim suppose, .sel 2])
+
+/-- The change made, with nothing asked of the store before it. -/
+def commitF (A : App) (suppose : String := "app:suppose") (since : Bool := true) : Form := commitAfterF A none suppose since
+
+/-- ⟨database, the facts that a call was performed, no withdrawals⟩ to the change made, where the calls are owed still.
+Its program withdraws first that each is owed, which takes the store for this writer, and stops where the store said it
+of none: another host serves the same store, and has made the call or is making it. So of two hosts one has the receipt.
+The answer's fourth member says which: what the program answered, committed or refused. -/
+def claimF (A : App) : Form :=
+  let owes := Form.comp (.prim "app:drop_steps") (listF [listF [.const (.a owed), .sel 2, .sel 3]])
+  let gone : Form := .const (.q [.a "refuse", .a "SELECT 1 WHERE changes() = 0"])
+  commitAfterF A (some (.comp (.prim "concat") (.alpha (appendF owes (listF [gone])))))
 
 /-- Facts to enter, written in one judged step (app:change) where each fits one of these places, a caller's. -/
 def writeF (A : App) (places : List (String × Nat) := A.P) : Form :=

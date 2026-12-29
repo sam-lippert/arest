@@ -156,6 +156,13 @@ as themselves beside an agent whose calls are the server's login. A request
 with an `Authorization` header is asked as the user the provider names for
 that credential, and as no one where it names none.
 
+Several routers on one machine can have the same AREST_HTTP_PORT, as each
+client starts one of its own. The first has the port. Another serves its
+client without it, says so on stderr, and takes the port once it is free. A
+sign-in is kept by the router it was made at, so a page asks for it again then.
+Hosts that serve one store keep apart in the store: a call that is owed is
+made by the one that writes its receipt.
+
 On the router's listener a person signs in on the page. Where AREST_LOGIN_URL
 is set, **Sign in** takes a key of their own. The provider is asked once whom
 the key is for, and the key is not kept. The browser gets a random token in a
