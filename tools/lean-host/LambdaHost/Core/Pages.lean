@@ -103,7 +103,9 @@ def Mapping.wide (m : Mapping) (fts : List (String × List Words)) (up : Members
 
 /-- The lists that are another's held to some of its entries: the instances a unary fact type holds of, where a column of
 their table says it, and those of an object type that the map files in a supertype's table and that has none of its own,
-as one that objectifies a fact type has. The source is the condition on that table. -/
+as one that objectifies a fact type has. Where the readings say who the instances of such a type are, `Each Large Order
+is an Order that …`, they are those of the fact type that says it (InFull.memberObjs), and else the ones kept under it.
+The source is the condition on that table. -/
 def Mapping.parts (m : Mapping) (fts : List (String × List Words)) : List Turned :=
   let paged := items m.tables
   let part := fun (name fact own t source : String) =>
@@ -115,11 +117,17 @@ def Mapping.parts (m : Mapping) (fts : List (String × List Words)) : List Turne
     return part (m.own k) k (m.own k) (m.player ns 0) s!"{c} IS NOT NULL"
   let tables := Std.HashSet.ofList (m.tables.map Prod.fst)
   let up := Membership.linksOf m.links
+  let said : Std.HashMap String String := fts.foldl (fun h (k, ns) => Option.getD (dflt := h) do
+    let [b, n] := ns | none
+    guard (k == String.join b ++ "Is" ++ String.join n && (Membership.above up (" ".intercalate n)).contains (" ".intercalate b))
+    let p ← Sql.projectionIn m.top m.own m.group k ns
+    return h.insert (" ".intercalate n) (p.selectCols [← p.columns.head?])) {}
   let under := (m.links.map Prod.fst).eraseDups.filterMap fun n => do
-    let (one, rows) ← m.keptOf fts up n
+    let name := " ".intercalate n
+    let members ← said[name]?.or ((m.keptOf fts up n).map fun (one, rows) => s!"SELECT {one} FROM {rows}")
     let t := String.join (m.top n)
     guard (String.join n != t && paged.contains t && !tables.contains (String.join n))
-    return part (String.join n) instances (" ".intercalate n) t s!"{Sql.quote t} IN (SELECT {one} FROM {rows})"
+    return part (String.join n) instances name t s!"{Sql.quote t} IN ({members})"
   holding ++ under
 
 /-- Each fact type of two roles or more, read from each role that an instance with a page plays and the map does not

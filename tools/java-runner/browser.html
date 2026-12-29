@@ -158,6 +158,11 @@ dt { font-size: 14px; color: var(--muted); font-weight: 550 }
 .transition button { justify-content: center; max-width: 100%; padding: 10px 15px; color: white; background: var(--accent); border-color: transparent }
 .transition button:hover:enabled { background: #004e49 }
 .transition label ~ button { align-self: end }
+.transition .neutral, .transition .secondary { color: var(--accent); background: white; border: 1px solid var(--line) }
+.transition :is(.neutral, .secondary):hover:enabled { background: var(--tint) }
+.transition .warning { background: #8a5a00 }
+.transition .warning:hover:enabled { background: #6f4800 }
+.message { margin-top: 18px; padding: 16px 18px; white-space: pre-wrap; overflow-wrap: anywhere }
 .transition .danger { color: #9d3428; background: white; border: 1px solid #d6b0ac }
 .transition .danger:hover:enabled { background: #fff1ee }
 .transition .review { flex: 1 1 100%; background: #fff3e6; color: #803d12; padding: 12px; border-radius: 8px }
@@ -572,8 +577,10 @@ function expandable(key, heading, body) {
   box.ontoggle = () => box.open ? expanded.add(key) : expanded.delete(key);
   return box;
 }
-function editor(offer, summary) {
-  const { title, key, fields, review } = offer;
+function editor(offer, summary, style = "") {
+  const { title, key, review } = offer;
+  // A form that asks for nothing but who acts is its button alone.
+  const fields = offer.fields.every(f => f.own) ? [] : offer.fields;
   const form = el("form", "transition");
   form.setAttribute("aria-label", title);
   if (summary) form.append(summary);
@@ -620,7 +627,7 @@ function editor(offer, summary) {
     }
     form.append(warning);
   }
-  const button = el("button", offer.source.operation === "delete" ? "danger" : "", el("span", "", title));
+  const button = el("button", offer.source.operation === "delete" ? "danger" : style, el("span", "", title));
   if (summary) button.append(icon("next"));
   button.type = "submit";
   button.dataset.focus = key + "-submit";
@@ -648,17 +655,16 @@ function commands(forms) {
   }
   content.append(panel);
 }
-function transitions(actions, forms) {
-  const panel = el("div", "panel");
+function transitions(actions, forms, shown) {
+  const panel = el("div", "panel"), folded = el("div", "");
   for (const row of actions) {
     const action = Object.fromEntries(row);
+    const { Text = action.transition, Style, Folded } = shown.get(action.transition) || {};
     const offer = forms.find(f => f.source.transition === action.transition);
-    const title = offer ? "Next status" : action.transition;
-    const dest = el("p", "", el("strong", "", title), " → ", el("span", "to", action.to));
-    const trigger = el("p", "trigger", "Trigger ", identifier(action["fact type"]), " · Role\u00a0", action.role);
-    const summary = el("div", "", dest, trigger);
-    if (offer) panel.append(editor(offer, summary));
-    else panel.append(el("div", "transition", summary, el("span", "count", "Read only")));
+    const dest = el("p", "", ...(offer ? ["Next status"] : [el("strong", "", Text)]), " → ", el("span", "to", action.to));
+    dest.title = action["fact type"] + " · Role " + action.role;
+    (Folded ? folded : panel).append(offer ? editor(offer, el("div", "", dest), Style) :
+      el("div", "transition", el("div", "", dest), el("span", "count", "Read only")));
   }
   const { person } = client.getSnapshot();
   if (person.signIn && !person.user) {
@@ -666,8 +672,15 @@ function transitions(actions, forms) {
     enter.onclick = signIn;
     panel.append(el("div", "transition", el("p", "", "Sign in to act on this."), enter));
   }
-  const title = !forms.length ? "Transition forecast" : forms.length === actions.length ? "Available transitions" : "Transitions";
-  content.append(section(title, actions.length), panel);
+  const n = actions.length - folded.childElementCount;
+  if (panel.childElementCount) content.append(section(forms.length ? "Actions" : "Transition forecast", n), panel);
+  if (folded.childElementCount) content.append(expandable("folded", "More actions (" + folded.childElementCount + ")", folded));
+}
+// What the page's own item says beside its name: who wrote to whom, about what and when, and the whole message.
+function summary({ Subject, From, To, DateText, MessageText }) {
+  const rows = [["Subject", Subject], ["From", From], ["To", To], ["Date", DateText && dateText(DateText)]].filter(([, v]) => v);
+  if (rows.length) content.append(el("dl", "panel", ...rows.map(([name, v]) => el("div", "record", el("dt", "", name), el("dd", "", v)))));
+  if (MessageText) content.append(el("div", "panel message", MessageText));
 }
 function render() {
   content.replaceChildren();
@@ -680,11 +693,13 @@ function render() {
   const {kind, path, links = [], columns = [], facts = [], readings = [], actions = [],
     references = [], explanations = []} = resource;
   const { forms } = client.getSnapshot();
-  const title = kind === "root" ? "Collections" : kind === "error" ? "Resource unavailable" : path.at(-1);
+  const shown = shownItems(resource);
+  const own = kind === "item" && shown.get("") || {};
+  const title = kind === "root" ? "Collections" : kind === "error" ? "Resource unavailable" : own.Text || path.at(-1);
   document.title = title + " · AREST";
   breadcrumbs(path);
-  if (kind !== "root") content.append(el("p", "kind", kind));
-  const heading = el("div", "item-title", el("h1", "", identifier(title)));
+  if (kind !== "root") content.append(el("p", "kind", own.Type || kind));
+  const heading = el("div", "item-title", el("h1", "", own.Text || identifier(title)));
   if (resource.state) {
     const state = el("span", "state", resource.state);
     state.title = "Current status";
@@ -698,7 +713,9 @@ function render() {
   }
   const edits = forms.filter(f => f.command);
   if (kind === "error") {
-    const message = resource.status === 404 ? "This resource is no longer available." : "You don’t have access to this resource.";
+    const { signIn, user } = client.getSnapshot().person;
+    const message = resource.status === 404 ? "This resource is no longer available."
+      : signIn && !user ? "Sign in to see this." : "You don’t have access to this resource.";
     content.append(notice(message), link([], "button", "All collections"));
     return;
   }
@@ -708,15 +725,19 @@ function render() {
       el("div", "record", el("dt", "", identifier(columns[i] || "Role " + (i + 1))), el("dd", "", value)));
     if (parts.length) content.append(section("Roles", parts.length), el("dl", "panel", ...parts));
   }
+  summary(own);
+  // What a person came to the page to do stands with what it says, and what may be added or changed below its facts.
+  if (kind === "item") {
+    if (actions.length) transitions(actions, forms.filter(f => !f.command), shown);
+    else if (resource.state) content.append(notice("Nothing to do here now."));
+  }
   if (edits.length) commands(edits);
   if (kind === "collection" || kind === "prefix") {
     children(listEntries(resource), columns[path.length - 1] || "Values");
   }
   if (facts.length) showFacts(facts, readings, explanations);
   else if (kind === "item" && !links.length) content.append(notice("No facts for this item."));
-  if (actions.length) transitions(actions, forms.filter(f => !f.command));
-  else if (resource.state) content.append(notice("No transitions available."));
-  if (kind === "item" && links.length) children(links, "Related facts");
+  if (kind === "item" && links.length) children(listEntries(resource), "Related facts");
   if (references.length) children(references, "Related entries", "references");
   if (columns.length && (kind === "collection" || kind === "prefix")) {
     content.append(expandable("columns", "Columns (" + columns.length + ")",

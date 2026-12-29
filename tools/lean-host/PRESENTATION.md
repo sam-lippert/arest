@@ -190,9 +190,8 @@ After a submission the host passes its receipt separately from the
 request. The shared frame pairs the alert with registered controls and
 reports the outcome. A successful receipt also carries the actual target
 and status read back from the resource. A subsequent read has no receipt.
-A state with no visible actions says “No transitions available.” This
-avoids disclosing whether a guard, a permission or a final state explains
-the absence. [FrameBindings](LambdaHost/Core/FrameBindings.lean) proves
+A state with no visible actions shows none and does not disclose whether
+a guard, a permission or a final state explains the absence. [FrameBindings](LambdaHost/Core/FrameBindings.lean) proves
 these bindings on the corresponding inputs. The HTTP tests exercise the
 transport, generated program and database together.
 

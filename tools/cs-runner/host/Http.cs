@@ -198,7 +198,8 @@ public static class Http
         var o = Rows("verb:resource", caller, new object[] { at });
         int code = Status(o);
         if (code < 200 || code > 599) return Error(500);
-        return code == 200 && WantsHtml(accept) ? (200, HTML, Viewer()) : Json(code, Fields(o));
+        // What may not be read, or is not there, is a page too: it says so, and a person can sign in on it.
+        return code is 200 or 401 or 403 or 404 && WantsHtml(accept) ? (code, HTML, Viewer()) : Json(code, Fields(o));
     }
 
     // ---- a listener on loopback --------------------------------------------------------------------------------------

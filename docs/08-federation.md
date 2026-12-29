@@ -160,7 +160,9 @@ API 'CustomerAsksForReceiptOfOrder.send receipt' accepts Object Type 'Order' as 
 
 A write that newly states such a fact, or whose rules newly conclude one, calls the predicate for the order the fact names. So the answer of one call can make the next in the same write. A fact withdrawn and stated again calls again. What a compile puts in the store calls nothing.
 
-The call is made after the write is committed, and the store holds what is owed until then. A call that got no answer is made again only if repeating it is harmless: its method is `GET`, `HEAD`, `OPTIONS`, `PUT` or `DELETE`, the readings say that the function is idempotent, or it sends a role to the header `Idempotency-Key`.
+The call is made after the write is committed, and the store holds what is owed until then. A call that got no answer is made again, twice at most, and only if repeating it is harmless: its method is `GET`, `HEAD`, `OPTIONS`, `PUT` or `DELETE`, the readings say that the function is idempotent, or it sends a role to the header `Idempotency-Key`.
+
+If the host stops while a call is out, nobody knows whether the call arrived. A call that is harmless to repeat at any time is still owed then, and the next write makes it. Any other call isn't made again by itself. That includes one with an `Idempotency-Key`, because a service keeps the key only for a while. To make such a call anyway, say that it's owed: `assert [[["PredicateIsOwedForObjectTypeInstance", "send receipt", "o-17"]]]`.
 
 [metamodel/federation.md](../metamodel/federation.md) and [metamodel/core.md](../metamodel/core.md) declare the rest, such as values sent as query parameters or headers, lists in a body, and rows matched to an entity by another key.
 

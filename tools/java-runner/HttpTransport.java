@@ -444,8 +444,12 @@ final class HttpTransport {
                 ChangeFeed.observe(id, path, stamp);
                 return Host.obj("status", 200L, "watch", id, "projection", projection(resource));
             }
-            if (status == 200 && wantsHtml(String.valueOf(p.get("accept"))))
-                return browser(p.get("app") instanceof String ? (String) p.get("app") : "");
+            // What may not be read, or is not there, is a page too: it says so, and a person can sign in on it.
+            if (java.util.List.of(200L, 401L, 403L, 404L).contains(status) && wantsHtml(String.valueOf(p.get("accept")))) {
+                Map<String, Object> page = browser(p.get("app") instanceof String ? (String) p.get("app") : "");
+                if (status(page.get("status")) == 200) page.put("status", status);
+                return page;
+            }
             return json(status, resource);
         } catch (IOException | RuntimeException e) { return error(500); }
     }

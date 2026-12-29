@@ -74,9 +74,10 @@ def roleOf (r : BReading) (n : Words) : Option Nat :=
   | [j] => some j
   | _ => none
 
-/-- The one fact type that joins two object types, each at one role of its own. -/
+/-- The one fact type that joins two object types, each at one role of its own. An app that declares a library's fact type
+again, to say that it is derived, says the same one twice. -/
 def joining (facts : List BReading) (a b : Words) : Option (BReading × Nat × Nat) :=
-  match facts.filterMap fun r => do some (r, ← roleOf r a, ← roleOf r b) with
+  match (facts.filterMap fun r => do some (r, ← roleOf r a, ← roleOf r b)).eraseDups with
   | [f] => some f
   | _ => none
 

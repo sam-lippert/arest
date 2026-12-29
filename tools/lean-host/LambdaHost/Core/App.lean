@@ -556,8 +556,9 @@ its supertypes; one that says an entity type's reference mode, `Customer has Ema
 instance; and one that says an instance of one type is one of a sibling type says both are one instance of a type above
 the two. A subtype's definition says who its instances are, `* Each Case is a Message that is a first mail` by the rule
 `Message is Case if that Message is a first mail` (InFull.definedRule_eq): Halpin's derived subtype; and said with "+",
-his semi-derived one, those filed under it are its instances besides, and those of its own subtypes with members said,
-as they are of each other supertype it has (InFull.mem_memberObjs, InFull.memberObjs_declares). An acyclic ring
+his semi-derived one, those filed under it are its instances besides, and those of its own subtypes with members said
+but not drawn from it (InFull.drawnFrom), as they are of each other supertype it has (InFull.mem_memberObjs,
+InFull.memberObjs_declares). An acyclic ring
 constraint is read as what it says, that no object leads back to itself: its fact type has a derived one beside it, of
 the pairs one or more of its facts lead between, given by two rules, and the constraint is the irreflexive one over that
 (Cycles.restated_acyclic, Cycles.mem_traversed, Cycles.acyclic_traversed); and that at most one of several facts of the
@@ -928,8 +929,9 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         ∀ i ∈ (InFull.raiseTo na.2 ns k).2, ∃ n s m k', i = InFull.sameAs n s m k') ∧
   (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (ds : List InFull.Said) (o : Verbalization.Obj),
     o ∈ InFull.memberObjs sp ds ↔ ∃ d ∈ InFull.saidOf sp ds, o = .factType (Join.isReading d.sup d.sub) true ∨
-      (d.some = true ∧ (o = InFull.filedRule d ∨ ∃ e ∈ InFull.saidOf sp ds, e.sub ≠ d.sub ∧
-        Join.isSubOf sp sp.length e.sub d.sub = true ∧ o = InFull.upRule d e.sub))) ∧
+      (d.some = true ∧ (o = InFull.filedRule d ∨ ∃ e ∈ InFull.saidOf sp ds, (e.sub ≠ d.sub ∧
+        Join.isSubOf sp sp.length e.sub d.sub = true) ∧ InFull.drawnFrom sp ds e.sub d.sub = false ∧
+        o = InFull.upRule d e.sub))) ∧
   (∀ (sp : List (Verbalization.Words × Verbalization.Words)) (ds : List InFull.Said), ∀ d ∈ ds,
     ∃ b, Verbalization.Obj.factType (Join.isReading b d.sub) true ∈ InFull.memberObjs sp ds) ∧
   (∀ (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (r : Verbalization.BReading)

@@ -199,10 +199,10 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
     (binary : ∀ e, ∀ f ∈ Subject.rowsAt role e (cur, 1), 1 < f.2.length) {edits refs notes items : Obj} {hidden : List String} :
     let v := answer m.tables (m.pages fts) (m.turned fts) (topsOf m fts) true s path (opened m fts rows menu path)
     let readings := ("readings", Obj.q (v.facts.map fun f => spoke f.1 (f.2.headD [])))
-    let W := Obj.q [db, s.obj, v.with [readings]]
+    let W := Obj.q [db, s.obj, v.with [readings], .a who]
     (v.kind ≠ "error" → Ans defs reg (.prim "app:menu") W edits ∧
       Ans defs reg (referred m fts (topsOf m fts) captions) W refs ∧
-      Ans defs reg (ruleNotes rules) W notes ∧ Ans defs reg (ListItem.itemsF m fts hidden) W items) →
+      Ans defs reg (ruleNotes rules) W notes ∧ Ans defs reg (ListItem.itemsF m fts hidden captions cur (governed m fts ms)) W items) →
     Ans defs reg (resourceWith say m fts ms true true cur rules captions hidden) (.q [db, .a who, .q (atoms path :: more)])
       (if v.kind = "error" then v.with [readings] else v.with [readings, ("state", .a (v.state m fts ms role cur)),
         ("commands", edits), ("references", refs), ("explanations", notes), ("items", items)]) := by
@@ -214,10 +214,11 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
     fun h _ => (opened_addressed path).2 h
   let X := Obj.q [db, .a who, .q (atoms path :: more)]
   have base : Ans defs reg (authorized m fts (topsOf m fts) (speakWith say true) true true) X W := by
-    refine .comp hd (.pair hd (.pure (v := db) hd rfl rfl) shown) ?_
+    refine .comp hd (.cons hd (.pure (v := db) hd rfl rfl) (.cons hd shown (.cons hd
+      (.pure (v := .a who) hd rfl rfl) (.nil hd)))) ?_
     exact .cons hd (.pure hd rfl rfl) (.cons hd (.pure hd rfl rfl) (.cons hd (.comp hd
       (.pure (v := .q [s.obj, v.obj]) hd rfl rfl) (.comp hd (.pure (v := v.obj) hd rfl rfl)
-        (spoken_run hd hq says full))) (.nil hd)))
+        (spoken_run hd hq says full))) (.cons hd (.pure hd rfl rfl) (.nil hd))))
   refine .comp hd base (.when hd rfl (b := decide (v.kind = "error")) ((ev_equal (u := .a v.kind) rfl rfl).trans
     (by rw [beq_atoms]; rfl)) (fun he => ?_) fun he => ?_)
   · rw [if_pos (of_decide_eq_true he)]
@@ -287,7 +288,7 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
   have tail_ : Ans defs reg (listF [.pair (.const (.a "state")) (.comp _ (.pair (.sel 1) (.sel 3))),
       .pair (.const (.a "commands")) (.prim "app:menu"),
       .pair (.const (.a "references")) (referred m fts (topsOf m fts) captions),
-      .pair (.const (.a "explanations")) (ruleNotes rules), .pair (.const (.a "items")) (ListItem.itemsF m fts hidden)]) W (.q [.q [.a "state", .a (v.state m fts ms role cur)],
+      .pair (.const (.a "explanations")) (ruleNotes rules), .pair (.const (.a "items")) (ListItem.itemsF m fts hidden captions cur (governed m fts ms))]) W (.q [.q [.a "state", .a (v.state m fts ms role cur)],
         .q [.a "commands", edits], .q [.a "references", refs], .q [.a "explanations", notes], .q [.a "items", items]]) :=
     .cons hd (.pair hd (.const hd) (.comp hd (.pure (v := Y) hd rfl rfl) state)) (.cons hd (.pair hd (.const hd) hm)
       (.cons hd (.pair hd (.const hd) hr) (.cons hd (.pair hd (.const hd) hn)

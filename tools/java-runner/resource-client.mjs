@@ -6,11 +6,14 @@ export function resourceAddress(base, path) {
   return base + path.map(encodeURIComponent).join("/");
 }
 
+// What the server says that a page, an entry, a fact type or an action shows, by its name. The page's own is at "".
+export const shownItems = doc => new Map((doc?.items || []).map(([name, shown]) => [name, Object.fromEntries(shown)]));
+
 // The entries of a list, [name, path, item]. The item is what the server says
 // that an entry shows beside its name: a Text, Subtext, DateText and MessageText,
 // each where the caller may read a value that fills it.
 export function listEntries(doc) {
-  const items = new Map((doc?.items || []).map(([name, shown]) => [name, Object.fromEntries(shown)]));
+  const items = shownItems(doc);
   return (doc?.links || []).map(([name, path]) => items.has(name) ? [name, path, items.get(name)] : [name, path]);
 }
 
@@ -122,12 +125,13 @@ export function fieldReturn(event, design) {
 // has no submit link. Column names, visible facts and labels grant no rights.
 function offeredForms(doc, previous = []) {
   const result = [];
+  const items = shownItems(doc);
   for (const family of ["commands", "actions"]) {
     for (const pairs of doc[family] || []) {
       const source = Object.fromEntries(pairs);
       const { submit, fields, confirmation = "" } = source;
       const command = family === "commands";
-      const title = command ? source.title : source.transition;
+      const title = command ? source.title : items.get(source.transition)?.Text || source.transition;
       if (!title || !Array.isArray(submit) || submit.length !== 4 || !resourceAddress("/", [submit[0]]) ||
           !Array.isArray(fields) || typeof confirmation !== "string") continue;
       const key = JSON.stringify([doc.path, family, command ? source.operation : source.transition]);
@@ -164,9 +168,8 @@ function receipt(form, before, after) {
   return verb + " “" + target + "”." + (after.state ? " Current status · " + after.state : "");
 }
 
-// Where a person can sign in and has not, the page is read as the server's own login. What it offers is that
-// login's to do and not theirs, so it yields no form. A transition's field that already names who is signed in
-// is who acts, so it is shown and not typed.
+// Where a person can sign in and has not, the page is nobody's and yields no form. A transition's field that
+// already names who is signed in is who acts, so it is shown and not typed.
 const nobody = { signIn: false, provider: "", user: "", name: "" };
 const who = ({ signIn, provider = "", user = "", name = "" }) =>
   signIn === true ? { signIn, provider, user, name } : nobody;

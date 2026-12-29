@@ -2019,23 +2019,15 @@ def nounsSaid (nounSet : Std.HashSet Words) (longest : Nat) (s : String) : List 
       | none => pure ()
   return out.reverse.eraseDups
 
-/-- The fact types the design states from outside an input: those of an actor's role, those a function's answer or a
-transition's event states, and the events a predicate creates. A fact type marked as entered or derived is an input
-whoever else gives its facts, so only an actor's role or an event reserves it. -/
+/-- The fact types the design states from outside an input: those a function's answer or a transition's event states, and
+the events a predicate creates. A fact type marked as entered or derived is an input whoever else gives its facts, so
+only an event reserves it. One with an actor's role is an input whose form holds the caller there (Crud.plan). -/
 def reservedOf (modes : List (String × String)) (rowsOf : String → List (List String)) : List String :=
   let entered := Std.HashSet.ofList (modes.filterMap fun (k, mode) =>
     if mode.startsWith "semi-derived" then some k else none)
-  let actorKeys := (rowsOf Core.classified).filterMap fun row =>
-    if row[1]? == some "AW" then row.head? else none
-  let actorRoles := (rowsOf Core.spans).filterMap fun row => do
-    guard (actorKeys.contains (← row.head?))
-    row[1]?
-  let actorFacts := (rowsOf Core.hasRole).filterMap fun row => do
-    guard (actorRoles.contains (← row[1]?))
-    row.head?
   let answered := (["FunctionAssertsFactTypeOnSuccess", "FunctionYieldsFactTypeWithRoleFromJSONPath"].flatMap
     rowsOf).filterMap (·[1]?) ++ (rowsOf "EventTypeCanBeCreatedByPredicate").filterMap List.head?
-  actorFacts ++ (rowsOf "TransitionIsTriggeredByEventType").filterMap (·[1]?) ++ answered.filter (!entered.contains ·)
+  (rowsOf "TransitionIsTriggeredByEventType").filterMap (·[1]?) ++ answered.filter (!entered.contains ·)
 
 /-- What each Source reads through its Connector and what its answer yields, as the facts said of them state it, with the
 number of yields of a fact type the store does not hold. -/

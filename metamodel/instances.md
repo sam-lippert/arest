@@ -320,7 +320,10 @@ Predicate is performed for Object Type Instance.
   It is possible that some Predicate is performed for more than one Object Type Instance.
 <!-- A CALL MADE IS A FACT. The call a Transition owes is recorded once it is made, whatever it answered, so it is owed
      no more. A call that fails is made again a few times where its Function is idempotent (core.md), or while it is
-     certain that it never arrived; one that never arrived was not made, and is owed still. -->
+     certain that it never arrived; one that never arrived was not made, and is owed still. A call that is not harmless
+     to repeat at any later time is recorded before it is made, so that a host that stops while it is out leaves it
+     recorded and not owed: whether it arrived is not known, and only somebody who says that it is owed has it made
+     again. An Idempotency-Key makes a call harmless to repeat for as long as the service keeps the key, and no longer. -->
 Predicate is owed for Object Type Instance. +
   It is possible that some Predicate is owed for more than one Object Type Instance.
 + Predicate is owed for Object Type Instance if that Object Type Instance has passed some Transition and that Predicate is performed during that Transition and it is not true that that Predicate is performed for that Object Type Instance.

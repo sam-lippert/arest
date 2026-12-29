@@ -35,8 +35,14 @@ namespace Arest.Wpf
             var alert = new ScrollViewer { MaxHeight = 140, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
             DockPanel.SetDock(alert, Dock.Top);
+            var tabs = new ContentControl { Focusable = false };
+            DockPanel.SetDock(tabs, Dock.Top);
             var panes = new Grid();
             var offsets = new Dictionary<string, double>();
+            var signIn = new SignIn(() => Controls.Navigator(new object[0], null));
+            DockPanel.SetDock(signIn, Dock.Top);
+            root.Children.Add(signIn);
+            root.Children.Add(tabs);
             root.Children.Add(alert);
             root.Children.Add(panes);
             window.Content = root;
@@ -48,7 +54,7 @@ namespace Arest.Wpf
                 // A resource read does not consume a receipt from the last user action.
                 fresh.Alert ??= platform.Alert;
                 platform.Accept(fresh, complete: true);
-                Redraw(platform, alert, panes, offsets, true);
+                Redraw(platform, alert, tabs, panes, offsets, true);
             }
             Controls.Navigator = async (address, from) =>
             {
@@ -64,7 +70,7 @@ namespace Arest.Wpf
                     platform.Width = (int)root.ActualWidth;
                     int chrome = PaneChrome;
                     await Task.Run(() => platform.Go(address, from, chrome));
-                    Redraw(platform, alert, panes, offsets);
+                    Redraw(platform, alert, tabs, panes, offsets);
                 }
                 catch (Exception e)
                 {
@@ -77,7 +83,7 @@ namespace Arest.Wpf
                     if (window.IsVisible) live = new LiveFrames(platform, Refresh);
                 }
             };
-            window.Loaded += (s, e) => Controls.Navigator(new object[0], null);   // MonoCross's NavigateOnLoad: the root
+            window.Loaded += (s, e) => signIn.Ask(null);   // and then the root (MonoCross's NavigateOnLoad), as whoever that is
             return app.Run(window);
         }
 
@@ -116,7 +122,83 @@ namespace Arest.Wpf
             }
         }
 
-        static void Redraw(Platform platform, ScrollViewer alert, Grid panes, Dictionary<string, double> offsets, bool live = false)
+        /// <summary>The strip that says who is signed in, or takes a person's own key. It is empty where the host has no sign-in.</summary>
+        sealed class SignIn : Border
+        {
+            readonly Action Changed;
+
+            internal SignIn(Action changed)
+            {
+                Changed = changed;
+                Visibility = Visibility.Collapsed;
+                Padding = new Thickness(12, 6, 12, 6);
+                BorderThickness = new Thickness(0, 0, 0, 1);
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xE1, 0xE7, 0xEC));
+            }
+
+            internal async void Ask(string key)
+            {
+                Dictionary<string, object> found = null;
+                var why = "";
+                await Task.Run(() =>
+                {
+                    try { found = Platform.Session(key); }
+                    catch (Exception e)
+                    {
+                        why = e.Message;
+                        try { found = Platform.Session(null); } catch (Exception) { }
+                    }
+                });
+                Show(found, key == null ? "" : why);
+                Changed();
+            }
+
+            void Show(Dictionary<string, object> answer, string refused)
+            {
+                Visibility = answer == null ? Visibility.Collapsed : Visibility.Visible;
+                if (answer == null) return;
+                var bar = new DockPanel();
+                var act = new Button { Style = (Style)Controls.PaneStyles["Back"] };
+                DockPanel.SetDock(act, Dock.Right);
+                bar.Children.Add(act);
+                var caption = new Label { VerticalAlignment = VerticalAlignment.Center, FontSize = 14 };
+                bar.Children.Add(caption);
+                if (Rows.Text(answer.GetValueOrDefault("user")) != "")
+                {
+                    caption.Content = "Signed in as " + Rows.Text(answer.GetValueOrDefault("name"));
+                    act.Content = "Sign out";
+                    act.Click += (_, _) => { act.IsEnabled = false; Ask(""); };
+                    Child = bar;
+                    return;
+                }
+                var typed = new PasswordBox { VerticalContentAlignment = VerticalAlignment.Center, MinHeight = 32 };
+                caption.Content = "Your " + Rows.Text(answer.GetValueOrDefault("provider")) + " key";
+                caption.Target = typed;
+                System.Windows.Automation.AutomationProperties.SetName(typed, (string)caption.Content);
+                act.Content = "Sign in";
+                void Go()
+                {
+                    var key = typed.Password.Trim();
+                    typed.Clear();
+                    if (key == "") return;
+                    act.IsEnabled = false;
+                    Ask(key);
+                }
+                act.Click += (_, _) => Go();
+                typed.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) Go(); };
+                bar.Children.Add(typed);
+                var box = new StackPanel { Children = { bar } };
+                if (refused != "")
+                {
+                    var note = new TextBlock { Text = refused, Foreground = new SolidColorBrush(Color.FromRgb(0x96, 0x2D, 0x2A)), Margin = new Thickness(5, 4, 0, 2) };
+                    System.Windows.Automation.AutomationProperties.SetLiveSetting(note, System.Windows.Automation.AutomationLiveSetting.Polite);
+                    box.Children.Add(note);
+                }
+                Child = box;
+            }
+        }
+
+        static void Redraw(Platform platform, ScrollViewer alert, ContentControl tabs, Grid panes, Dictionary<string, double> offsets, bool live = false)
         {
             foreach (var view in panes.Children.OfType<Controls.View>())
                 offsets[view.Page] = view.Scroll.VerticalOffset;
@@ -132,6 +214,7 @@ namespace Arest.Wpf
                 return;
             }
             var receipt = platform.Alert != null ? Controls.Draw(platform.Alert, null) : null;
+            tabs.Content = platform.Tabs == null ? null : Controls.Tabs(platform.Tabs);
             bool lost = DrawPanes(platform, panes);
             alert.Content = live && (lost || alert.Content is RefreshWarning) ? new RefreshWarning(receipt) : receipt;
             alert.ScrollToTop();
@@ -292,12 +375,10 @@ namespace Arest.Wpf
             var grid = new Grid { Background = Brushes.White, Width = p.Width };
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition());
-            if (p.Alert != null)
-            {
-                var a = Controls.Draw(p.Alert, null);
-                Grid.SetRow(a, 0);
-                grid.Children.Add(a);
-            }
+            var head = new StackPanel();
+            if (p.Tabs != null) head.Children.Add(Controls.Tabs(p.Tabs));
+            if (p.Alert != null) head.Children.Add(Controls.Draw(p.Alert, null));
+            grid.Children.Add(head);
             var panes = new Grid();
             Program.DrawPanes(p, panes);
             Grid.SetRow(panes, 1);

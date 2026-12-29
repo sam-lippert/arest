@@ -37,8 +37,8 @@ private def navProbes : List (String × List Nat) :=
    ("UserIsAuthenticated", []),
    ("ObjectTypeHasPermission", [0, 1]),
    ("UserHasAccessRole", []),
-   ("AccessRoleIsAuthorizedForPermissionOnFunction", []),
-   ("OrganizationIsAuthorizedForPermissionOnFunction", [])]
+   ("AccessRoleIsAuthorizedForPermissionOnFunction", [2, 1]),
+   ("OrganizationIsAuthorizedForPermissionOnFunction", [2, 1])]
 
 /-- Physical identifiers are already quoted by the projection. -/
 private def navIndexSql (name table : String) (cols : List String) (present : Option String) : String :=

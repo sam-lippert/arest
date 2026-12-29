@@ -3,7 +3,13 @@ import LambdaHost.Core.CallPlan
 /- The step after a commit reads the obligations that commit left. A receipt is an ordinary
 judged write. Internal filings use app:assert so recording the answer cannot send the call again.
 A call that fails is made again as Core.Retry decides, where the store holds that its Function is
-idempotent. One of which no attempt arrived was not made, and is owed still. -/
+idempotent. One of which no attempt arrived was not made, and is owed still.
+
+A host can stop while a call is out, and then nothing says whether it arrived. Where making the call at
+any later time does what making it once does, the receipt follows the answer, and the next write makes the
+call again. Any other call has its receipt first: a call that got no answer is not made a second time, and
+the receipt is taken back where no attempt arrived. An Idempotency-Key makes a call harmless to repeat only
+for as long as its service keeps the key, so such a call has its receipt first as well. -/
 namespace Core.Calls
 open Core.Compare (eqF andF)
 open Core.Fed (lit)
@@ -83,6 +89,16 @@ private def idempotentF (fn : String) (declared : List String) : Form :=
     Fed.notF (.comp (.prim "null") (.comp (.prim "app:roles")
       (.pair (.sel 1) (.const (.q [.q [.q [.a ft, .n 1], .a fn]])))))
 
+/-- ⟨db, ..⟩: whether making the call again at any later time does what making it once does. -/
+private def lastingF (s : Spec) (declared : List String) : Form :=
+  let keyed := (s.base.headers.map (·.1) ++ s.headerRoles.map (·.2.2)).any (·.toLower == "idempotency-key")
+  if keyed then .const F else idempotentF s.base.fn declared
+
+/-- ⟨db, entity, ..⟩: the receipt taken back, and the call owed again. -/
+private def untakenF (s : Spec) : Form :=
+  let fact := fun (k : String) => listF [str k, str s.base.fn, .sel 2]
+  .comp (.prim "app:change") (listF [.sel 1, listF [fact owed], listF [fact performed]])
+
 /-- ⟨db, entity, request row⟩ to a live call's entry. Only the registered fetch function
 receives the sealed credential. Keep response bodies out of the log. A call that did not
 arrive is refused with the reason, which leaves it owed. -/
@@ -101,8 +117,14 @@ private def liveF (m : Model) (s : Spec) (declared : List String) : Form :=
   let unfilled := .comp (.cond ok (.comp (.prim "null") (yieldsF m s)) (.const F)) flat
   let rereads := if s.reread then Retry.rereads.map fun p => (Retry.rereadF safe unfilled, p) else []
   let unmade := listF [str s.base.fn, col 1 2, str "refused", col 2 2]
-  let send := .comp (.cond (.sel 4) (.comp done flat) unmade)
+  let answered := fun (unmade : Form) => .comp (.cond (.sel 4) (.comp done flat) unmade)
     (Fed.triedF s.base.fetcher s.base.fn declared (.sel 1) (col 3 1) cred safe rereads)
+  let marker := listF [listF [str performed, str s.base.fn, .sel 2]]
+  let first := .comp (.cond (eqF (col 2 1) (str "committed"))
+      (.comp (answered (.comp (.sel 1) (.pair unmade (.comp (untakenF s) (.sel 1))))) (.sel 1))
+      (.comp (listF [str s.base.fn, .sel 2, str "refused", str "its receipt cannot be written"]) (.sel 1)))
+    (.pair (.prim "id") (putF marker))
+  let send := .cond (lastingF s declared) (answered unmade) first
   let refuse (why : String) := listF [str s.base.fn, .sel 2, str "refused", str why]
   if !s.base.registered then refuse "fetch is not registered"
   else if s.base.cred.isEmpty then send

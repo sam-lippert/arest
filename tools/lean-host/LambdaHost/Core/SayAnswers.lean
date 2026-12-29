@@ -13,7 +13,7 @@ open Mu Algebra Reach
 /-- A row spoken in a reading: the words before its first role, each value with the words up to the next, and those
 after the last, the empty ones left out. -/
 def spoken (u : Verbalization.Reading) (vs : List String) : List String :=
-  let mids := u.mids.map fun m => " ".intercalate (m.1 ++ m.2)
+  let mids := u.mids.map between
   ([" ".intercalate u.head] ++ (List.range vs.length).flatMap (fun j =>
     [vs.getD j ""] ++ (if j + 1 < vs.length then [mids.getD j ""] else [])) ++
       [" ".intercalate u.tail]).filter (· != "")
@@ -55,7 +55,7 @@ def said (m : Bootstrap.Model) (k : String) (vs : List String) : List (String ×
 
 /-- What sayRowF reads of a reading. -/
 def Saying.template (s : Saying) : Obj :=
-  .q [.a s.ft, .a (" ".intercalate s.words.head), .q (s.words.mids.map fun m => .a (" ".intercalate (m.1 ++ m.2))),
+  .q [.a s.ft, .a (" ".intercalate s.words.head), .q (s.words.mids.map fun m => .a (between m)),
     .a (" ".intercalate s.words.tail)]
 
 theorem mapM_flatMap_some {α β γ : Type} {g : β → Option γ} {F : α → List β} {V : α → List γ} :
@@ -89,10 +89,10 @@ theorem pick_run (one : Nat → Form) (z : Form) {x : Obj} {len : Nat}
       · exact pick_run one z hx L k h hk
 
 theorem evF_sayRow {n : Nat} {s : Saying} (vs : List String) (some_ : 0 < vs.length) (few : vs.length ≤ n)
-    (between : s.words.mids.length + 1 = vs.length) :
+    (gaps : s.words.mids.length + 1 = vs.length) :
     evF (sayRowF n) (.q [row vs, s.template]) = some (.q ((spoken s.words vs).map .a)) := by
   let x := Obj.q [row vs, s.template]
-  let mids := s.words.mids.map fun m => " ".intercalate (m.1 ++ m.2)
+  let mids := s.words.mids.map between
   have hx : evF (.comp (.prim "length") (.sel 1)) x = some (.n vs.length) := by
     rw [evF_comp, show evF (.sel 1) x = some (row vs) from rfl, Option.bind_some, evF_prim]
     simp [row, prim]
@@ -200,7 +200,7 @@ theorem sayF_run {m : Bootstrap.Model} (ok : speakable m = true) (db caller : Ob
   have hrows : ((m.schema.fts.zip m.speech).flatMap fun (f, ft) =>
       ((f.primary :: f.alts.map Prod.fst).zip ft.readings).map fun (id, t) =>
         let u := Verbalization.render ft t
-        let mids := u.mids.map fun (p, noun) => Obj.a (" ".intercalate (p ++ noun))
+        let mids := u.mids.map fun m => Obj.a (between m)
         let template := Obj.q [.a f.name, .a (" ".intercalate u.head), .q mids, .a (" ".intercalate u.tail)]
         Obj.q [.a f.name, .a id, .q (t.order.map fun i => .n (i + 1)), template]) = (sayings m).map Saying.obj := by
     rw [sayings, List.map_flatMap]

@@ -132,7 +132,8 @@ function answer(p, caller, page) {
     try { path = segments(p.path); } catch (e) { return error(400); }
     const out = resource(path, caller);
     if (!out) return error(host.evaluator().has("verb:resource") ? 500 : 404);
-    return out[0] === 200 && wantsHtml(p.accept || "") ? { status: 200, type: HTML, body: page() } : json(out[0], out[1]);
+    // What may not be read, or is not there, is a page too: it says so, and a person can sign in on it.
+    return [200, 401, 403, 404].includes(out[0]) && wantsHtml(p.accept || "") ? { status: out[0], type: HTML, body: page() } : json(out[0], out[1]);
   } catch (e) {
     if (registrations.waiting(e)) throw e;
     // the caller is told no more than that; the operator reads why

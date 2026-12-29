@@ -356,23 +356,34 @@ class Moves(unittest.TestCase):
         def items(*path):
             page = dict(self.call("resource", list(path)))
             self.assertEqual(page["status"], "200")
-            return {name: dict(shown) for name, shown in page["items"]}
+            return {name: dict(shown) for name, shown in page["items"] if name}
+
+        def itself(*path):
+            return dict(dict(dict(self.call("resource", list(path)))["items"])[""])
         # The first line of the body, no further than an entry has room for. A date that is named for more than the date
         # stands for none, so l2 shows no more than its name.
         pump = {"Text": "Pump", "Subtext": "ada \u2192 ben", "DateText": "2026-03-02T09:30:00Z",
                 "MessageText": (body.replace("\n", " "))[:159] + "\u2026"}
         fan = {"Text": "Fan"}
         reply = {"Text": "fan.txt", "Subtext": "ada", "DateText": "2026-03-03T08:00:00Z"}
-        self.assertEqual(items("Letter"), {"l1": pump, "r1": {k: v for k, v in reply.items() if k != "Text"}, "r2": fan})
+        # An entry with no text of its own goes by the address that it has.
+        self.assertEqual(items("Letter"), {"l1": pump, "r1": {"Text": "ada", "DateText": reply["DateText"]}, "r2": fan})
         # A reply shows what is said of the letter that it is, before what is named less well for it.
         self.assertEqual(items("Reply"), {"r1": reply, "r2": fan})
-        # It is so in each list of letters, and a page that lists none has no items.
+        # It is so in each list of letters. One that belongs to an entity has the whole of each body, as its page shows it.
         tray = dict(self.call("resource", ["Tray", "in"]))
-        self.assertEqual([items(*path) for _, path in tray["links"]], [{"l1": pump, "r2": fan}], tray)
+        self.assertEqual([items(*path) for _, path in tray["links"]], [{"l1": {**pump, "MessageText": body}, "r2": fan}], tray)
         for path in ["Tray"], ["LetterLiesInTray", "l1"]:
             self.assertEqual(items(*path), {"in": {"Text": "Incoming"}})
-        for path in [], ["Tray", "in"], ["Letter", "l1"]:
-            self.assertEqual(items(*path), {})
+        # An entity's page says the same of the entity, and which of its facts said it. What a list holds is told by its type.
+        self.assertEqual(itself("Tray", "in"), {"Type": "Tray", "Text": "Incoming"})
+        self.assertEqual(itself("Letter", "l1"), {"Type": "Letter", "Text": "Pump", "From": "ada", "To": "ben",
+                                                  "DateText": pump["DateText"], "MessageText": body})
+        self.assertEqual({k: v["Fills"] for k, v in items("Letter", "l1").items() if "Fills" in v},
+                         {"LetterHasSubject": "Text", "LetterHasFromAddress": "From", "LetterHasToAddress": "To",
+                          "LetterHasLetterBody": "MessageText", "LetterHasTimestamp": "DateText"})
+        self.assertEqual((itself("Letter"), itself("LetterLiesInTray.2", "in")),
+                         ({"Type": "Letter"}, {"Type": "Letter lies in Tray", "Leads": "Letter"}))
 
         # The rows of a screen have the same.
         def rows(*path, widths=("master",)):
@@ -449,7 +460,8 @@ class Moves(unittest.TestCase):
         # The first is entered there, and the entity is in its role already.
         [command] = map(dict, empty["commands"])
         self.assertEqual(command["fields"], [["2", "Batch", "b1", "T"], ["1", "Clerk", "", "T"]])
-        self.assertEqual(submit(command, ["2", "b1"], ["1", "Ann"]), ("committed", ["ClerkStampsBatch", "Ann", "b1"]))
+        # A new fact leads back to the entity that it was entered for.
+        self.assertEqual(submit(command, ["2", "b1"], ["1", "Ann"]), ("committed", ["Batch", "b1"]))
         self.assertEqual(page(stamps, "b1")["links"], [["Ann", [stamps, "b1", "Ann"]]])
         # The fact is changed and deleted from there as from its table's page.
         change, delete = map(dict, page(stamps, "b1", "Ann")["commands"])
@@ -641,9 +653,10 @@ class Callers(unittest.TestCase):
         accept = self.offered("c1")["accept"]
         self.assertEqual(accept["fields"], [["1", "Lead", "ann@example.com"], ["3", "Reason"]])
         panes = dict(self.call("navigate", [], ["Case", "c1"], [["master", 400]], ["render:textbox"], [], [])[2])
+        # Who the caller determines is not asked for.
         boxes = [dict(row[5]) for row in panes["master"] if row[0] == "textbox"]
         self.assertEqual([(b["Label"], b.get("Text")) for b in boxes if b.get("SubmitGroup") == "accept"],
-                         [("Lead (required)", "ann@example.com"), ("Reason (required)", None)])
+                         [("Reason (required)", None)])
         self.assertEqual(dict(self.call(*accept["submit"], []))["status"], "422")
         answer = dict(self.call(*accept["submit"], [["3", "urgent"]]))
         self.assertEqual((answer["outcome"], answer["state"]), ("committed", "accepted"))

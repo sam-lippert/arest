@@ -30,9 +30,9 @@ def Transition.offer (t : Transition) (link : Obj) (fields : List (String × Str
 def required (tr key : String) : List Obj :=
   [prop "Required" (.a "true"), prop "SubmitKey" (.a key), prop "SubmitGroup" (.a tr)]
 
-def submit (tr : String) (link : Obj) : Obj :=
-  .q [.a "button", .q [prop "Title" (.a tr), prop "Action" (.a "Submit"),
-    prop "SubmitGroup" (.a tr), prop "NavigationLink" (.q [link])]]
+def submit (title tr : String) (link : Obj) (more : List Obj) : Obj :=
+  .q [.a "button", .q ([prop "Title" (.a title), prop "Action" (.a "Submit"),
+    prop "SubmitGroup" (.a tr), prop "NavigationLink" (.q [link])] ++ more)]
 
 def destination (path : List String) : Obj :=
   if path.isEmpty then .q [.q []] else .q (path.map .a)
@@ -46,9 +46,6 @@ def navigation (title : String) (path : List String) (selected : Bool) : Obj :=
 def alert (outcome title message : String) (extra : List Obj := []) : Obj :=
   .q [.a "alert",.q ([prop "Title" (.a title), prop "Message" (.a message),
     prop "Outcome" (.a outcome)] ++ extra)]
-
-def noTransitions : Obj :=
-  .q [.q [.a "richcontentcell", .q [prop "Text" (.a "No transitions available.")]]]
 
 def offered (key label current : String) : Obj := .q [.a key, .a label, .a current, F]
 
@@ -85,17 +82,16 @@ def keysMatch : Prop :=
 requiring an implementation of string formatting. -/
 def Assembled : Prop :=
   let printed := fun kind text => Form.pair (.const (.a kind)) (listF [.pair (.const (.a "Text")) text])
-  ∃ nav title notice label,
+  ∃ nav title notice label more,
     controls = controlsFor (readButton nav) actionRows ∧
     readButton nav = .pair (.const (.a "button"))
       (listF [.pair (.const (.a "Title")) nav, readTarget]) ∧
-    actionRows = actionChoice (forecastRows notice) (offerRows title label) ∧
+    actionRows = actionChoice (forecastRows notice) (offerRows title label more) ∧
     forecastRows notice = listF [printed "richcontentcell" notice] ∧
-    offerRows title label = .comp (.prim "apndl") (.pair (printed "richcontentcell" title)
-      (.comp (.prim "apndr") (.pair (.comp (.prim "concat") (forFields (fieldRows label))) submitButton))) ∧
+    offerRows title label more = .comp (.prim "apndr") (.pair
+      (.comp (.prim "concat") (forFields (.cond determined (.const (.q [])) (fieldRows label)))) (submitButton title more)) ∧
     fieldRows label = listF [printed "label" label, .pair (.const (.a "textbox"))
-      (.comp (.prim "cat") (.pair fieldValue
-        (.comp (.prim "apndl") (.pair (.pair (.const (.a "Label")) label) fieldBinding))))]
+      (.comp (.prim "apndl") (.pair (.pair (.const (.a "Label")) label) fieldBinding))]
 
 end Binding
 
@@ -202,8 +198,7 @@ structure Bindings : Prop where
     let attrs := [a,b,c,d,e,f, Binding.prop "actions" (.q [])]
     evF (transitionRows action) (.q attrs) = some (.q []) ∧
     evF (transitionRows action) (.q (attrs ++ [readings])) = some (.q []) ∧
-    evF (transitionRows action) (.q (attrs ++ [readings, Binding.prop "state" (.a state)])) =
-      some (if state == "" then .q [] else noTransitions)
+    evF (transitionRows action) (.q (attrs ++ [readings, Binding.prop "state" (.a state)])) = some (.q [])
   distinct : ∀ path table id tr, destination path ≠ .q [address table id tr]
   forecast : ∀ (t : Transition) (rs : List (String × String)) (caption : String) (offered : Form),
     let choose := actionChoice (forecastRows (.const (.a caption))) offered
@@ -213,16 +208,17 @@ structure Bindings : Prop where
     let link := address table id t.name
     let input := t.offer link rs
     evF (actionChoice fallback offered) input = evF offered input ∧
-    evF submitButton input = some (submit t.name link)
-  value : ∀ tr key label v, evF fieldValue (.q [.a tr, .q [.a key, .a label]]) = some (.q []) ∧
-    evF fieldValue (.q [.a tr, .q [.a key, .a label, .a v]]) = some (.q [Binding.prop "Text" (.a v)])
+    ∀ title said more look, evF title input = some (.a said) → evF more input = some (.q look) →
+      evF (submitButton title more) input = some (submit said t.name link look)
+  value : ∀ tr key label v, evF determined (.q [.a tr, .q [.a key, .a label]]) = some F ∧
+    evF determined (.q [.a tr, .q [.a key, .a label, .a v]]) = some T
   fields : ∀ (t : Transition) link rs,
     evF (forFields fieldBinding) (t.offer link rs) =
       some (.q (rs.map fun r => Obj.q (required t.name r.1)))
   identity : ∀ tr key tr' key', required tr key = required tr' key' ↔ tr = tr' ∧ key = key'
 
 theorem bindings : Bindings where
-  assembled := ⟨_, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  assembled := ⟨_, _, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl⟩
   read := by
     intro title label path
     cases path <;> exact ⟨rfl, rfl⟩
@@ -244,21 +240,29 @@ theorem bindings : Bindings where
   refused := fun _ _ _ _ _ => rfl
   noReason := fun _ _ => rfl
   stale := fun _ _ _ => rfl
-  emptyActions := by
-    intro action a b c d e f readings state attrs
-    refine ⟨rfl, rfl, ?_⟩
-    unfold transitionRows
-    rw [evF_cond_T _ _ _ _ rfl]
-    have hs : evF hasState (.q (attrs ++ [readings, Binding.prop "state" (.a state)])) =
-        some (tv !(state == "")) := prim_not _
-    cases e : state == "" <;> rw [e] at hs
-    · rw [evF_cond_T _ _ _ _ hs]; rfl
-    · rw [evF_cond_F _ _ _ _ hs]; rfl
+  emptyActions := fun _ _ _ _ _ _ _ _ _ => ⟨rfl, rfl, rfl⟩
   distinct := by
     intro path table id tr
     cases path <;> simp [destination, address]
   forecast := fun _ _ _ _ => ⟨rfl, rfl⟩
-  command := fun _ _ _ _ _ _ => ⟨rfl, rfl⟩
+  command := by
+    intro t table id rs fallback offered
+    refine ⟨rfl, fun title said more look h k => ?_⟩
+    let named := fun (key : String) (f : Form) => Form.pair (.const (.a key)) f
+    let input := t.offer (address table id t.name) rs
+    let props := listF [named "Title" title, named "Action" (.const (.a "Submit")),
+      named "SubmitGroup" (.comp (.sel 2) (.sel 1)), named "NavigationLink" (listF [.comp (.sel 2) (.sel 5)])]
+    let own := [Binding.prop "Title" (.a said), Binding.prop "Action" (.a "Submit"),
+      Binding.prop "SubmitGroup" (.a t.name), Binding.prop "NavigationLink" (.q [address table id t.name])]
+    have hp : evF props input = some (.q own) := by
+      simp only [props, named, input, evF_pair, evF_listF, List.mapM_cons, List.mapM_nil, h]
+      rfl
+    have hc : evF (.comp (.prim "concat") (.pair props more)) input = some (.q (own ++ look)) := by
+      rw [evF_comp, evF_pair, hp, k]
+      exact prim_concat2 _ _
+    change evF (.pair (.const (.a "button")) (.comp (.prim "concat") (.pair props more))) input = _
+    rw [evF_pair, hc]
+    rfl
   value := fun _ _ _ _ => ⟨rfl, rfl⟩
   fields := by
     intro t link rs

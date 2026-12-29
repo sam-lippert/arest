@@ -138,9 +138,9 @@ def speech (m : Bootstrap.Model) :=
         return (ft.name, " ".intercalate u.head, u.mids.map (fun m => " ".intercalate (m.1 ++ m.2)),
           " ".intercalate u.tail, ft.players.map (" ".intercalate ·))
 
-/-- The reading of each unary fact type, by which a page leads to the list of those it holds of. -/
+/-- The reading of each fact type, by which a page leads to the list of its facts. -/
 def captions (rd : List (String × String × List String × String × List String)) : List (String × String) :=
-  rd.reverse.filterMap fun (k, h, ms, t, ns) => if ns.length == 1 then some (k, Calls.wordsOf (h, ms, t)) else none
+  rd.reverse.map fun (k, h, ms, t, _) => (k, Calls.wordsOf (h, ms, t))
 
 abbrev Definitions := List (String × (Unit → V))
 

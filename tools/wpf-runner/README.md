@@ -8,7 +8,7 @@ The WPF client registers controls, sends navigation events and draws the
 frames returned by AREST. It shares its frame format with the Swing client
 in `tools/java-runner/Gui.java`.
 
-- `Registry.cs` pairs the nineteen `render:<kind>` names declared in the
+- `Registry.cs` pairs the twenty-one `render:<kind>` names declared in the
   AREST metamodel with WPF controls. It also supplies the `render:wpf`
   layout engine, margins, cell height and fonts.
 - `Controls.cs` draws placed controls on a canvas. For a list with
@@ -52,8 +52,16 @@ in `tools/java-runner/Gui.java`.
   Navigation labels use the resource text verbatim.
   The window reserves space for the pane divider and vertical scroll bar
   before asking AREST to place the rows.
+- The App's own lists are tabs above the panes. A page shows its fields as
+  labels with their values beside them, and a value that has a page of its
+  own is a link. What a page folds stays closed until a person opens it.
+  An action looks as its `Style` says: `danger`, `warning`, `success`,
+  `neutral` or `secondary`.
+- Where the serving host offers a sign-in, a strip above the tabs takes a
+  person's own key, once, and says who is signed in. The window holds the
+  host's cookie in memory until it closes and keeps the key nowhere.
 - `Navigate.cs` sends `POST /navigate` with
-  `<stacks, address, widths, registered, defaults, from>` and reads
+  `<stacks, address, widths, registered, defaults, from, app>` and reads
   `<stacks, style, panes, unpaired, alert>`. A submission carries the
   server-supplied link followed by pairs of keys and values. For create,
   update and delete, that link contains the resource path, operation and
@@ -85,8 +93,11 @@ draw a frame when the server reports an unpaired control. The application
 owns validation and persistence.
 
     dotnet build -c Release
-    AREST_PORT=8787 bin/Release/net10.0-windows/arest-wpf.exe
+    AREST_PORT=8787 AREST_APP=support bin/Release/net10.0-windows/arest-wpf.exe
     AREST_PORT=8787 bin/Release/net10.0-windows/arest-wpf.exe snapshot <dir> '["SupportCase","SC-1043"]'
+
+`AREST_APP` names the App the window opens at, by its id. Without it the
+window shows the lists of every App in the store.
 
 With one or more JSON paths, `snapshot` reads the root and those resources
 without submitting forms. It writes each frame to a PNG using the same WPF

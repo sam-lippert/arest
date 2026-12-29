@@ -40,6 +40,33 @@ A name that is just the word comes first, so *Letter has Subject* wins over *Let
 
 The answers leave out what the caller isn't authorized to see or do. An entity whose facts have been taken back offers nothing.
 
+### What an entity's page says
+
+A window shows an entity's page in the order in which a person asks for it:
+
+1. Its status and its fields, each with the noun of its value as the label. A hyphen in the reading adds its word, so *Order has shipping- Address* is labeled `Shipping Address`. An entity that has a `Text` is called by it.
+2. What was said before it, its own text, and then its other lists, each under its reading and each entry with what it shows. The messages of a chat stand in the order of their dates, whole.
+3. What the caller may do. An action that asks for nothing but who does it is a button. Who does it is the caller, and isn't asked for.
+4. Under *Add*, the forms for new facts about it.
+5. Under *More*, what only holds or doesn't, the empty lists, and what the app does by itself.
+
+Where one list says something about the entity and another, and the caller may enter a fact about the two, the entry leads to the form for it, which says it again. So a rule that holds a letter for a reason leads to the form in which a person says that the letter keeps the rule.
+
+The readings can name an action and say how it looks:
+
+```forml2
+Event Label is a value type.
+Transition has Event Label.
+  Each Transition has at most one Event Label.
+Event Style is a value type.
+Transition has Event Style.
+  Each Transition has at most one Event Style.
+Transition 'send' has Event Label 'Send to {To}'.
+Transition 'send' has Event Style 'primary'.
+```
+
+`{To}` and `{From}` are whom the entity is to and from, as its page says. The styles are `primary`, `neutral`, `secondary`, `success`, `warning` and `danger`. If some actions have a label, one without a label is the app's own to take, and stands under *More*.
+
 ## The hierarchy of the object types
 
 The same constraints order the object types. A type is a child of another if a fact type joins them and gives each instance of the first at most one of the second, as each order has one customer. This is the foreign key of the relational map.
@@ -53,12 +80,14 @@ A store also holds the metamodel and what the app's readings import, and few peo
 ```forml2
 App displays Object Type.
 App leads to Object Type. *
-App lists Object Type. *
+App lists Object Type. +
+App lists Object Type in Position.
 * App leads to Object Type1 iff that App displays Object Type1 and Object Type1 is child of some Object Type2 and that App displays that Object Type2.
-* App lists Object Type iff that App displays that Object Type and it is not true that that App leads to that Object Type.
++ App lists Object Type if that App displays that Object Type and it is not true that that App leads to that Object Type.
++ App lists Object Type if that App lists that Object Type in some Position.
 ```
 
-The root then has the collections of `App lists Object Type`, and a client that can draw tabs shows them as its tabs too. All other pages stay where they are, and links lead to them. Displayed types that are children of each other in a circle, with no parent outside it, aren't listed yet.
+The root then has the collections of `App lists Object Type`, and a client that can draw tabs shows them as its tabs too. Those with a `Position` come first, in its order. That way an app can start with a list that people work from, wherever else its entries are found, such as a subtype with the letters that wait for somebody: `App 'desk' lists Object Type 'Held Letter' in Position 2.` All other pages stay where they are, and links lead to them. Displayed types that are children of each other in a circle, with no parent outside it, aren't listed yet.
 
 Somebody who may read only a part of the app starts with every one of its collections they may read, because the type that leads to one of them may be a type they can't read.
 

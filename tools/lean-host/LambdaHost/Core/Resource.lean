@@ -31,14 +31,16 @@ def alike (m : Bootstrap.Mapping) (whole : String → String) : List (String × 
 /-- What the routes' SQL shares, computed once for the whole map: each fact
 type's conceptual name by the name of its pages, its players, the link from an
 item to each, by the table of the type its pages begin with, and to its other pages, the
-fact types read from another role, the empty lists of an item, and what gives
-the instances of a type with a table (Mapping.wide). -/
+fact types read from another role, the empty lists of an item, the tables of the players
+of each fact type that a person enters, in the order of its page, and what gives the
+instances of a type with a table (Mapping.wide). -/
 structure Shared where
   own : Std.HashMap String String
   players : Std.HashMap String (List Words)
   links : Std.HashMap String (List String)
   turned : Std.HashMap String Bootstrap.Turned
   empty : Std.HashMap String String
+  enters : Std.HashMap String (List String)
   whole : String → String
 
 def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared :=
@@ -64,6 +66,10 @@ def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared 
     links := (alike m whole ++ entries.map fun e => (e.player, s!"SELECT '', '3', {literal e.name}, ?1{e.leads}")).foldr
       (fun (t, sql) h => h.insert t (sql :: h.getD t [])) {}
     empty := .ofList (entries.filterMap fun e => e.empty.map (e.name, ·))
+    enters := .ofList (((fs.filter fun x => m.takes.contains x.1).map fun (k, ns) =>
+        (m.own k, (List.range ns.length).map (m.player ns))) ++
+      (ts.filter fun c => m.takes.contains c.fact && !c.columns.isEmpty).map fun c =>
+        (c.name, c.roles.map (m.player (players.getD c.fact []))))
     whole }
 
 /-- An item contains the facts grouped into its row. A separate tagged row
@@ -99,6 +105,14 @@ private def linksSql (t : String) (cs fixed whole : List String) (empty : Option
     | some e => s!"SELECT DISTINCT {col} FROM {t}{clause} UNION ALL {e} ORDER BY 1"
     | none => s!"SELECT DISTINCT {col} FROM {t}{clause} ORDER BY {col}"
   | none => "SELECT " ++ Sql.commas (whole.map Sql.quote) ++ " FROM " ++ t ++ clause
+
+/-- A row without a value where each value that a page of two or more fixes is an instance: where a person may enter a fact
+of them, the page is there before it has one, and its form asks for the roles that are left. -/
+private def Shared.asked (sh : Shared) (name : String) (fixed : Nat) : Option String := do
+  let ts ← sh.enters[name]?
+  guard (2 ≤ fixed && fixed < ts.length)
+  return "SELECT '' WHERE " ++ " AND ".intercalate ((ts.take fixed).mapIdx fun i t =>
+    s!"EXISTS (SELECT 1 FROM {sh.whole t} WHERE {Sql.quote t} = {Sql.param i})")
 
 /-- A path pattern before rendering its placeholders or attaching SQL. -/
 structure Route where
@@ -146,7 +160,7 @@ def pageOf (m : Bootstrap.Mapping) (fts : List (String × List Words)) (sh : Sha
         | some c => list (if c.fact == Bootstrap.instances then sh.whole c.player else Sql.quote c.player) c.player
             (" WHERE " ++ c.source)
         | none => linksSql ((turned.map (·.source)).getD (Sql.quote n)) cs fixed whole
-            (if fixed.length == 1 then sh.empty[n]? else none)
+            (if fixed.length == 1 then sh.empty[n]? else sh.asked n fixed.length)
     let own := if kind == "collection" then (part.map (·.player)).getD n else sh.own.getD n n
     ⟨n, fixed.length, kind, whole, sql, own⟩
 

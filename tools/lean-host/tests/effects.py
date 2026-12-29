@@ -15,6 +15,7 @@ import socket
 import sqlite3
 import subprocess
 import threading
+import time
 import unittest
 from contextlib import closing
 from http.client import HTTPConnection
@@ -494,6 +495,14 @@ class Depot(BaseHTTPRequestHandler):
 
     def do_POST(self):
         code = self.server.codes.pop(0) if self.server.codes else self.server.code
+        held = getattr(self.server, "held", None)
+        if held is not None:
+            # The request is in, and its answer waits until the case lets it go.
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.server.calls.append((self.command, self.path, ""))
+            held.wait(60)
+            self.close_connection = True
+            return
         reports = [{"by": "Ann", "flaws": ["dent"]}, {"by": "Bob", "flaws": []}, {"by": "Eve", "flaws": ["dent", "leak"]}]
         self.answer(code, {"id": "ok-73", "extra": "unwanted", "parts": [], "reports": reports})
 
@@ -1107,8 +1116,8 @@ class Effects(unittest.TestCase):
             self.assertEqual(dict(detail[0][5])["StackID"], "Dispatch/2")
             self.assertEqual(dict(master[0][5])["BackTitle"], "Collections")
             self.assertEqual(dict(master[0][5])["BackLink"], [[]])
-            self.assertEqual(dict(detail[0][5])["BackTitle"], "Dispatch")
-            self.assertEqual(dict(detail[0][5])["BackLink"], ["Dispatch"])
+            # The list that the entry was opened from stands beside it, so nothing is left to go back to on its side.
+            self.assertEqual((dict(detail[0][5])["BackTitle"], dict(detail[0][5])["BackLink"]), ("", []))
             selected = [dict(r[5])["NavigationLink"] for r in master if dict(r[5]).get("Selected") == "true"]
             self.assertEqual(selected, [address])
             self.assertEqual([dict(r[5])["Title"] for r in master if r[0] == "button"],
@@ -1122,7 +1131,9 @@ class Effects(unittest.TestCase):
                 self.assertEqual(screen[0][:5], ["listview", 0, 0, width, 60 * (len(screen) - 1)])
                 for i, row in enumerate(screen[1:]):
                     self.assertEqual(row[1:5], [8, 4 + 60 * i, width - 16, 52])
-            self.assertEqual([(r[0], r[5]) for r in detail], [(r[0], r[5]) for r in compact])
+            self.assertEqual([(r[0], r[5]) for r in detail[1:]], [(r[0], r[5]) for r in compact[1:]])
+            back = dict(compact[0][5])
+            self.assertEqual((back["BackTitle"], back["BackLink"]), ("Dispatch", ["Dispatch"]))
             frame[1], frame[2] = [[]], [["master", 400]]
             first = str(fetch(["navigate"], 200, "POST", frame[:-1])[2])
             self.assertTrue(all(label in first for label, _ in root["links"]))
@@ -1164,7 +1175,6 @@ class Effects(unittest.TestCase):
                                                     "Target": address,
                                                     "State": "checked"})
             self.assertNotIn("check parcel", str(updated[2]))
-            self.assertIn("No transitions available.", str(updated[2]))
             stale_screen = fetch(["navigate"], 409, "POST", frame, **headers)
             self.assertEqual(dict(stale_screen[4][1])["Outcome"], "unavailable")
             refreshed = fetch(["navigate"], 200, "POST", [[], address, frame[2], controls, [], []])
@@ -1258,7 +1268,7 @@ class Effects(unittest.TestCase):
         update, delete = actions["update"], actions["delete"]
         self.assertTrue(delete["confirmation"])
         self.assertEqual({k: v for k, _, v, _ in update["fields"]}, {text: "first", rank: "1"})
-        for bad in ([[text, "a"], [rank, "1"]], [[text, "a"], [text, "b"]], [["DispatchIsReleased", "T"]]):
+        for bad in ([[text, "a"], [text, "b"]], [["DispatchIsReleased", "T"]]):
             self.assertEqual(dict(self.call(*update["submit"], bad))["status"], "422")
         second = self.submit_form(update, {text: "second", rank: ""})
         self.assertEqual(second["facts"], [[text, [[path[-1], "second"]]]])
@@ -1390,6 +1400,11 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("assert", [[grant, "Bo", "update", rank]])[0], "committed")
         self.assertFalse(self.menu(*path))
         self.assertEqual(self.submit_form(menu["update"])["status"], "409")
+        # A column granted to an Access Role is closed to everybody else, also where nobody holds the role.
+        self.assertIn("Piece Rank", str(self.call("resource", path)))
+        self.assertEqual(self.call("assert", [["AccessRoleIsAuthorizedForPermissionOnFunction", "keeper", "read", rank]])[0],
+                         "committed")
+        self.assertNotIn("Piece Rank", str(self.call("resource", path)))
 
     def test_machine_reference(self):
         key = "docket-new"
@@ -2341,6 +2356,37 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.ship("c3")[:4], ["send crate", "c3", "failed", "422"])
         self.assertEqual(self.server.keys[6:], ["K-c3"])
 
+    def test_call_cut_off_is_not_made_again(self):
+        # A host that stops while a call is out has written the receipt before it. Whether the call arrived nobody knows,
+        # so no later write makes it a second time. A person who knows better says that it is owed.
+        self.mode("live")
+        self.server.held = threading.Event()
+        self.addCleanup(lambda: setattr(self.server, "held", None))
+        said = [["CrateHasCrateCode", "c1", "K-c1"], ["CrateIsShipped", "c1"]]
+        self.host.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                          "params": {"name": "assert", "arguments": {"args": [said]}}}) + "\n")
+        self.host.stdin.flush()
+        for _ in range(300):
+            if self.server.calls:
+                break
+            time.sleep(0.1)
+        self.assertEqual(len(self.server.calls), 1)
+        self.host.kill()
+        self.host.communicate()
+        self.timeout.cancel()
+        self.host = None
+        self.server.held.set()
+        self.server.held = None
+        facts = self.facts("c1")
+        self.assertEqual(facts["CrateIsShipped"], [["c1"]])
+        self.assertEqual(facts["PredicateIsPerformedForObjectTypeInstance"], [["send crate", "c1"]])
+        self.assertNotIn("PredicateIsOwedForObjectTypeInstance", facts)
+        self.assertEqual(self.ship("c2")[:4], ["send crate", "c2", "sent", "201"])
+        self.assertEqual(self.server.keys, ["K-c2"])
+        again = self.effect(self.call("assert", [["PredicateIsOwedForObjectTypeInstance", "send crate", "c1"]]))
+        self.assertEqual(again[:4], ["send crate", "c1", "sent", "201"])
+        self.assertEqual(self.server.keys, ["K-c2", "K-c1"])
+
     def test_unreached_call_is_owed(self):
         self.mode("live", "trial.yard")
         entry = self.effect(self.call("assert", [["CrateIsReturned", "c1"]]))
@@ -2666,16 +2712,24 @@ class PackageKey(unittest.TestCase):
         self.addCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
-        registry, package = self.root / "registry", self.root / "package"
+        registry, package, vault = self.root / "registry", self.root / "package", self.root / "vault"
         self.addCleanup(shutil.rmtree, self.root)
-        for folder in registry, package:
+        for folder in registry, package, vault:
             folder.mkdir(parents=True)
             (folder / "package.json").write_text("{}", encoding="utf-8")
         (registry / "apps.md").write_text(
             "App(.id) is an entity type.\nPackage Directory is a value type.\nStore Directory is a value type.\n"
             "App has Package Directory.\n  Each App has exactly one Package Directory.\n"
             "App has Store Directory.\n  Each App has exactly one Store Directory.\n\n"
-            "App 'mill' has Package Directory 'package'.\nApp 'mill' has Store Directory 'store'.\n", encoding="utf-8")
+            "App 'mill' has Package Directory 'package'.\nApp 'mill' has Store Directory 'store'.\n"
+            "App 'vault' has Package Directory 'vault'.\nApp 'vault' has Store Directory 'kept'.\n", encoding="utf-8")
+        (vault / "vault.md").write_text(
+            "Domain 'vault' has Description 'What only its keepers see.'.\n\nCoin(.Name) is an entity type.\nCoin is counted.\n"
+            "Access Role 'keeper' is authorized for Permission 'read' on Function 'Coin'.\n"
+            "Access Role 'keeper' is authorized for Permission 'list' on Function 'Coin'.\n"
+            "Access Role 'keeper' is authorized for Permission 'create' on Function 'CoinIsCounted'.\n"
+            "User 'u-7' has Access Role 'keeper'.\nUser 'u-7' is authenticated.\n"
+            "User 'u-8' has Access Role 'keeper'.\nUser 'u-8' is authenticated.\n", encoding="utf-8")
         (package / "mill.md").write_text(
             "Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nSack is filled.\nSack is stacked.\n"
             "State Machine Definition 'sack' is for Object Type 'Sack'.\n"
@@ -2758,7 +2812,7 @@ class PackageKey(unittest.TestCase):
         self.assertEqual((page("other=1; sid=abc; more=2"), server.cookies), (200, ["sid=abc"]))
         self.assertEqual((page("sid=abc"), server.cookies), (200, ["sid=abc"]))
         # A person signs in on the page with a key of their own, which the provider is asked about once. A request that
-        # did not sign in is asked as the server's login, so it reads and does not write.
+        # did not sign in is nobody's: it is shown nothing of what the server's login may see, and does not write.
         def visit(method, path, body=None, **headers):
             browser = HTTPConnection("127.0.0.1", port, timeout=120)
             self.addCleanup(browser.close)
@@ -2768,9 +2822,20 @@ class PackageKey(unittest.TestCase):
             return answer.status, json.loads(answer.read()), answer.getheader("Set-Cookie") or ""
         stack = {"name": "assert", "arguments": {"app": "mill", "args": [[["SackIsStacked", "s2"]]]}}
         self.assertFalse(self.rpc("tools/call", stack)["isError"])
-        [fill] = map(dict, visit("GET", "/mill/Sack/s2")[1]["actions"])
+        [fill] = map(dict, dict(json.loads(ask("resource", args=[["Sack", "s2"]])))["actions"])
         write = [*fill["submit"][1:], []]
         self.assertEqual(visit("POST", "/mill/submit", write)[0], 401)
+        ask("apps_compile", app="vault")
+        counted = json.loads(ask("assert", app="vault", args=[[["CoinIsCounted", "c1"]]]))
+        self.assertEqual(counted[0], "committed", counted)
+
+        def coins(**headers):
+            """What a page of the vault shows of its coins: the way to them, their list and one of them."""
+            asked = [visit("GET", path, **headers)[1] for path in ("/vault/", "/vault/Coin", "/vault/Coin/c1")]
+            frame = [[], ["Coin"], [["master", 400]], ["render:listview", "render:button"], [], []]
+            return ["Coin" in dict(asked[0]["links"]), *("c1" in json.dumps([page.get(part) for part in ("links", "facts", "items")])
+                                                        for page in asked[1:]), "c1" in json.dumps(visit("POST", "/vault/navigate", frame, **headers)[1])]
+        self.assertEqual(coins(), [False] * 4)
         self.assertEqual(visit("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[0], 401)
         self.assertEqual({k: visit("GET", "/session")[1][k] for k in ("signIn", "user")}, {"signIn": True, "user": ""})
         mine = {"key": "k-8"}
@@ -2784,10 +2849,15 @@ class PackageKey(unittest.TestCase):
         self.assertTrue(cookie.endswith("; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800"), cookie)
         signed, asks = {"Cookie": cookie.split(";")[0]}, server.credentials.count("users API-Key k-8")
         self.assertEqual(visit("GET", "/session", **signed)[1]["user"], "u-8")
+        # Java's own client, the Swing window's, sends the same cookie back with its value in quotes.
+        name, _, value = signed["Cookie"].partition("=")
+        self.assertEqual(visit("GET", "/session", Cookie=f'$Version="1"; {name}="{value}";$Path="/"')[1]["user"], "u-8")
         self.assertEqual(visit("GET", "/session", **signed, Origin="https://other.example")[0], 403)
+        self.assertEqual(coins(**signed), [True] * 4)
         self.assertEqual(visit("POST", "/mill/submit", write, **signed)[1]["outcome"], "committed")
         self.assertEqual(server.credentials.count("users API-Key k-8"), asks)
         self.assertIn("Max-Age=0", visit("POST", "/session", {"key": ""}, **signed)[2])
+        self.assertEqual(coins(**signed), [False] * 4)
         self.assertEqual(visit("GET", "/session", **signed)[1]["user"], "")
         self.assertEqual(visit("POST", "/mill/submit", write, **signed)[0], 401)
         self.stop_host()

@@ -46,7 +46,7 @@
       </Setter.Value>
     </Setter>
   </Style>
-  <!-- An iFactr item: a date beside the caption, and two lines under it. -->
+  <!-- An iFactr item: a date beside the caption, a line under it, and the message whole or in two lines. -->
   <ControlTemplate x:Key="Item" TargetType="Button">
     <Grid SnapsToDevicePixels="True">
       <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
@@ -61,7 +61,8 @@
         <TextBlock x:Name="subtext" DockPanel.Dock="Top" Text="{Binding Subtext, RelativeSource={RelativeSource TemplatedParent}}"
                    Margin="0,2,0,0" FontSize="13" FontWeight="Normal" Foreground="#5B6B78" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="message" DockPanel.Dock="Top" Text="{Binding MessageText, RelativeSource={RelativeSource TemplatedParent}}"
-                   Margin="0,2,0,0" FontSize="13" FontWeight="Normal" Foreground="#5B6B78" TextTrimming="CharacterEllipsis"/>
+                   Margin="0,2,0,0" FontSize="13" FontWeight="Normal" Foreground="#33424F" TextTrimming="CharacterEllipsis"
+                   TextWrapping="Wrap" MaxHeight="{Binding MessageHeight, RelativeSource={RelativeSource TemplatedParent}}"/>
       </DockPanel>
       <Border x:Name="focus" BorderThickness="2" CornerRadius="3" IsHitTestVisible="False"
               BorderBrush="{TemplateBinding Foreground}" Opacity="0"/>
@@ -107,6 +108,12 @@
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource Submit}">
+    <Setter Property="Foreground" Value="#15548B"/>
+    <Setter Property="Background" Value="White"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderBrush" Value="#8FA9BE"/>
   </Style>
   <Style x:Key="Delete" TargetType="Button" BasedOn="{StaticResource Submit}">
     <Setter Property="Foreground" Value="#962D2A"/>

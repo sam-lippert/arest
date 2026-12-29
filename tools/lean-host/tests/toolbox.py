@@ -57,6 +57,8 @@ Place is a value type.
   The data type of Place is integer.
 Message belongs to Chat.
   Each Message belongs to at most one Chat.
+  <!-- said again, as an app says a library's fact type again to mark it -->
+Message belongs to Chat. +
 Message has Place.
   Each Message has at most one Place.
   For each Chat and Place, at most one Message belongs to that Chat and has that Place.

@@ -1840,6 +1840,10 @@ def driveF (A : App) : Form :=
   .cond (.comp (.prim "null") (found "facts")) question
     (asked (.prim "verb:assert") (.comp (.prim "concat") (.pair (val "facts") completion)))
 
+/-- The words of a reading between two values, with the noun of the second. A hyphen binds a word to a noun in the declaration,
+and is not said (Halpin 2001, section 3.3). -/
+def between (m : Verbalization.Words × Verbalization.Words) : String := " ".intercalate ((m.1 ++ m.2).filter (· != "-"))
+
 /-- say [fact type, row] visits the primary and alternate templates of the same
 declaration. The caller supplies a row in primary order. The values follow role
 identity into every reading, including readings with a repeated player. -/
@@ -1848,7 +1852,7 @@ def sayF (m : Bootstrap.Model) : Form :=
   let rows := (m.schema.fts.zip m.speech).flatMap fun (f, ft) =>
     ((f.primary :: f.alts.map Prod.fst).zip ft.readings).map fun (id, t) =>
       let u := Verbalization.render ft t
-      let mids := u.mids.map fun (p, noun) => Obj.a (" ".intercalate (p ++ noun))
+      let mids := u.mids.map fun m => Obj.a (between m)
       let template := Obj.q [.a f.name, .a (" ".intercalate u.head), .q mids, .a (" ".intercalate u.tail)]
       Obj.q [.a f.name, .a id, .q (t.order.map fun i => .n (i+1)), template]
   let tbl := (keyedP (.q [.n 1, .q rows])).getD (.q [])

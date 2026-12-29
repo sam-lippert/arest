@@ -210,16 +210,16 @@ def ruleNotes (rules : List (String × String)) : Form :=
 def topsOf (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) :=
   (fts.flatMap Prod.snd).eraseDups.map fun n => (" ".intercalate n, String.join (mapping.top n))
 
-/-- Carry the same caller's grants through both the read and its offered
+/-- Carry the caller and their grants through both the read and its offered
 forms. Filter before verbalizing so hidden values cannot reappear. -/
 def authorized (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types)
     (tops : List (String × String)) (speak : Form) (writable enumerateCollections : Bool) : Form :=
   let read := Resource.read mapping fts writable enumerateCollections
   let view := restrict mapping.tables (mapping.pages fts) (mapping.turned fts) tops read writable
   let spokenView := Form.comp speak (.sel 2)
-  .comp (listF [dbF, atF 1 (.sel 2), .comp spokenView (.sel 2)]) (.pair dbF view)
+  .comp (listF [dbF, atF 1 (.sel 2), .comp spokenView (.sel 2), .sel 3]) (listF [dbF, view, .sel 2])
 
-/-- A fresh command uses the resource kind, path, visible facts and grants.
+/-- A fresh command uses the resource kind, path, visible facts, caller and grants.
 Neither child links nor readings enter the menu. Collection access still
 requires the ordinary list grant, even when its identifiers are not read. -/
 def offers (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Form :=
@@ -277,7 +277,7 @@ def resourceWith (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (S
   let tail := [prop "state" (.comp current (.pair (.sel 1) (.sel 3)))] ++
     (if writable then [prop "commands" (.prim "app:menu")] else []) ++
     [prop "references" (referred mapping fts tops captions), prop "explanations" (ruleNotes rules),
-      prop "items" (ListItem.itemsF mapping fts hidden)]
+      prop "items" (ListItem.itemsF mapping fts hidden captions cur governed)]
   .comp (.cond (eqF (val 2 (.sel 3)) (text "error")) (.sel 3) (cat (.sel 3) (listF tail))) base
 
 /-! ### Where an App starts
@@ -289,6 +289,9 @@ root lists what the map says no other collection leads to (Resource.read). -/
 /-- What an App starts with. -/
 def lists := "AppListsObjectType"
 
+/-- Where an App lists an object type among the others, as far as its readings say. -/
+def listsAt := "AppListsObjectTypeInPosition"
+
 /-- The columns of the App and of the object type in the facts of what an App starts with, and the select expression of
 those facts. -/
 def listsRead (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Option (String × String × Sql.Projection) := do
@@ -299,7 +302,8 @@ def listsRead (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Option (St
   return (app, type, p)
 
 /-- Over ⟨database, caller, [path, App]⟩: the lists that the App starts with, of no App named those of each, as far as
-the caller may see them: a link to each by the name of its object type. -/
+the caller may see them: a link to each by the name of its object type. They stand in the Position the App lists them in,
+and those that have none after them by name. -/
 def listed (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Form :=
   match listsRead mapping fts with
   | none => empty
@@ -308,7 +312,13 @@ def listed (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Form :=
     let types := ((fts.flatMap Prod.snd) ++ mapping.links.map Prod.fst).eraseDups.filter fun n => paged.contains (String.join n)
     let index := (keyedP (.q [.n 1, .q (types.map fun n => .q [.a (" ".intercalate n), .q [.a (String.join n)]])])).getD
       (.q [])
-    let sql := s!"SELECT DISTINCT {type} FROM ({p.selectCols p.columns}) WHERE ?1 = '' OR {app} = ?1 ORDER BY {type}"
+    let place := match fts.lookup listsAt, mapping.tables.find? (·.1 == mapping.own listsAt) with
+      | some [["App"], ["Object", "Type"], ["Position"]], some (t, [a, b, c], _) =>
+        s!"COALESCE((SELECT MIN(CAST(x.{Sql.quote c} AS INTEGER)) FROM {Sql.quote t} AS x WHERE x.{Sql.quote b} = l.{type} " ++
+          s!"AND (?1 = '' OR x.{Sql.quote a} = ?1)), 9223372036854775807), "
+      | _, _ => ""
+    let sql := s!"SELECT l.{type} FROM (SELECT DISTINCT {type} FROM ({p.selectCols p.columns}) WHERE ?1 = '' OR {app} = ?1) AS l " ++
+      s!"ORDER BY {place}l.{type}"
     let given := Form.cond (isEmpty (unary "tl" (.sel 3))) (text "") (.cond (isEmpty (argF 2)) (text "") (argF 2))
     let rows := query sql [given]
     let links := unary "concat" (project (bin "theta:at_key" (.sel 1) (.const index)) rows)

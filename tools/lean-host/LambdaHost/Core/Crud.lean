@@ -67,6 +67,8 @@ def taken (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (declared : 
 
 /-- A field is identified by the predicate in a grouped row or by its
 one-based primary position in a tuple. Slots never depend on a label.
+A role that only the writer fills (Actor.rolesOf) is a field that holds
+the caller; in a grouped row its predicate is no field.
 The policy vocabulary, derived heads and event predicates are excluded.
 A fact type read from another role has the fields of its table's page, in
 the order of its own page's address. -/
@@ -80,12 +82,13 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
   let across := (m.turned fts).foldl (fun h c =>
     if c.columns.isEmpty || c.holder.isSome then h else h.insert c.own ((c.name, c.roles) :: h.getD c.own []))
     ({} : Std.HashMap String (List (String × List Nat)))
+  let paged := Bootstrap.items m.tables
   let rows := m.tables.flatMap fun (table,cs,ks) => Option.getD (dflt := []) do
     let entity := cs.head? == some table && ks == [table]
     let ft := (own.lookup table).getD ""
     let ref := (A.independent.find? (fun n => n.replace " " "" == table)).getD ""
     let noun := (entities.find? (fun n => n.replace " " "" == table)).getD table
-    let editable := cs.tail.filter writable
+    let editable := cs.tail.filter fun k => writable k && !A.signed.any (·.1 == k)
     guard (if entity then !editable.isEmpty || (ref != "" && entities.contains ref) else writable ft)
     let fields := if entity then editable.filterMap fun k => do
         let ns ← fts.lookup k
@@ -100,17 +103,24 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
           | none => k
         let label := reading
         let other := " ".intercalate ((ns[1-j]?).getD [])
-        return Obj.q [.a k, .a label, .a mode, tv required, FieldDesign.descriptor metadata other (mode == "flag") k]
+        return Obj.q [.a k, .a label, .a mode, tv required, FieldDesign.descriptor metadata other (mode == "flag") k, F]
       else ((A.fts.lookup ft).getD []).mapIdx fun i n =>
-        Obj.q [.a (toString (i+1)), .a n, .a "role", T, FieldDesign.descriptor metadata n]
+        let own := A.signed.contains (ft, i)
+        Obj.q [.a (toString (i+1)), .a n, .a "role", T, if own then FieldDesign.own metadata n else
+          FieldDesign.descriptor metadata n, tv own]
     let tests := (if entity then [table] else cs).mapIdx fun i c => Sql.quote c ++ " = " ++ Sql.param i
     let duplicate := "SELECT 1 FROM " ++ Sql.quote table ++ " WHERE " ++ " AND ".intercalate tests
     let blocked := if entity then blockers m fts A table editable else ""
     let targets := [table, if entity then noun else ft].eraseDups
     let order := if entity then [] else (List.range fields.length).map fun i => Obj.a (toString (i+1))
-    let row := fun (page : String) (fields : List Obj) => Obj.q [.a page, .q [.a ft, .q fields, .a ref,
-      .q (targets.map .a), .a blocked, .a duplicate, .a noun, FieldDesign.descriptor metadata noun, .a table, .q order]]
-    return row table fields :: (across.getD table []).map fun (page, roles) => row page (roles.filterMap (fields[·]?))
+    -- the object type whose instance a page of the fact type begins with, where it has a page
+    let of_ := fun (i : Nat) => if entity then "" else
+      let t := m.player ((fts.lookup ft).getD []) i
+      if paged.contains t then t else ""
+    let row := fun (page : String) (fields : List Obj) (of_ : String) => Obj.q [.a page, .q [.a ft, .q fields, .a ref,
+      .q (targets.map .a), .a blocked, .a duplicate, .a noun, FieldDesign.descriptor metadata noun, .a table, .q order, .a of_]]
+    return row table fields (of_ 0) :: (across.getD table []).map fun (page, roles) =>
+      row page (roles.filterMap (fields[·]?)) (of_ (roles.headD 0))
   let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
   .comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (lookup (.prim "id") (.const ix))
 
@@ -163,14 +173,25 @@ def command (op title confirmation : String) : Form :=
 def gate (readable writable usable yes no : Form) : Form :=
   .cond (both readable writable) (.cond usable yes no) no
 
+/-- Over ⟨caller, ⟨field, value⟩⟩: whether a role that only the writer fills holds somebody else. -/
+private def anothers : Form :=
+  both (atF 6 (atF 1 (.sel 2))) (neg (eqF (atF 2 (.sel 2)) (.sel 1)))
+
+/-- Over ⟨caller, field⟩: the field's design, whose one choice is the caller where only the writer fills it. -/
+private def designed : Form :=
+  let design := atF 5 (.sel 2)
+  .pair (atF 1 (.sel 2)) (.cond (atF 6 (.sel 2))
+    (cat (listF [atF 1 design, prop "Items" (listF [.sel 1])]) (tail (tail design))) design)
+
 /-- Attach the design only after projection. The witness is unchanged. -/
 def decorate : Form := bin "concat" (.sel 1) (listF [prop "design" (.sel 2)])
 
--- ⟨db, access, resource, plan⟩
+-- ⟨db, access, resource, caller, plan⟩
 private def offer (op title confirmation : String) (allow specific : Nat) : Form :=
   let scope := Form.sel 2
   let path := val 3 (.sel 3)
-  let p := Form.sel 4
+  let caller := Form.sel 4
+  let p := Form.sel 5
   let entity := eqF (atF 1 p) (text "")
   let fields := fieldsFor scope p allow specific
   let independent := neg (eqF (atF 3 p) (text ""))
@@ -181,18 +202,21 @@ private def offer (op title confirmation : String) (allow specific : Nat) : Form
   let blocked := atF 5 p
   let safe := Form.cond (eqF blocked (text "")) (.const T)
     (nullF (unary "sqlite:query" (listF [.sel 1, blocked, tail path])))
-  let usable := if deleting then Form.cond (eqF fields (atF 2 p)) safe (.const F)
+  -- a fact that somebody else wrote is theirs to change
+  let mine := Form.cond entity (.const T) (nullF (keep anothers (bin "distl" caller (zip fields (tail path)))))
+  let usable := if deleting then Form.cond (eqF fields (atF 2 p)) (.cond mine safe (.const F)) (.const F)
     else if creating then either independent (neg (nullF fields))
-    else neg (nullF fields)
+    else Form.cond (nullF fields) (.const F) mine
   let ix := bin "theta:keyed" (num 1) (val 6 (.sel 3))
   -- a fact entered in an entity's list has the entity in its role
   let values := if creating then
-      bin "theta:take" (cat (tail path) (project (text "") fields)) (unary "length" fields) else
+      project (.cond (atF 6 (atF 1 (.sel 2))) (.sel 1) (atF 2 (.sel 2))) (bin "distl" caller (zip fields
+        (bin "theta:take" (cat (tail path) (project (text "") fields)) (unary "length" fields)))) else
     Form.cond entity (project initial (bin "distr" fields ix)) (tail path)
   let populated := project wireField (zip fields values)
   let key := listF [text "id", atF 7 p, text "", .const T]
   let shown := if creating then Form.cond entity (prepend key populated) populated else populated
-  let rows := project (.pair (.sel 1) (.sel 5)) fields
+  let rows := project designed (bin "distl" caller fields)
   let descriptors := if deleting then empty else if creating then
       Form.cond entity (prepend (.pair (text "id") (atF 8 p)) rows) rows
     else rows
@@ -210,7 +234,7 @@ def menu : Form :=
   let remove := offer "delete" "Delete" "Delete this entry?" 8 9
   let choices := Form.cond (has kind (.const (.q [.a "collection", .a "prefix"]))) add (cat save remove)
   let eligible := has kind (.const (.q [.a "collection", .a "prefix", .a "item", .a "fact"]))
-  .cond eligible (.comp (.cond (nullF (.sel 4)) empty choices)
+  .cond eligible (.comp (.cond (nullF (.sel 5)) empty choices)
     (bin "apndr" (.prim "id") p)) empty
 
 -- ⟨⟨key, value⟩, ⟨id, indexed descriptors⟩⟩
@@ -232,7 +256,7 @@ private def refused (message : String) := listF [text "refused", listF [listF [t
 private def stale := Form.pair (text "stale") empty
 
 -- ⟨request, plan⟩ after exact offer and field validation
-private def perform (ik : String) : Form :=
+private def perform (ik : String) (signed : List (String × Nat)) : Form :=
   let arg := fun i => Form.comp (argF i) (.sel 1)
   let p := fun i => atF i (.sel 2)
   let db := atF 1 (.sel 1)
@@ -259,13 +283,16 @@ private def perform (ik : String) : Form :=
     (listF [prepend (p 1) values])
   let adds := Form.cond deleting empty after
   let drops := Form.cond creating empty before
-  let dest := Form.cond deleting (listF [p 9]) (prepend (p 9) (.cond entity (listF [key]) values))
+  -- a fact entered in an instance's list leads back to the instance
+  let within := both creating (both (neg (eqF (p 11) (text ""))) (neg (nullF (tail path))))
+  let dest := Form.cond deleting (listF [p 9]) (.cond within (listF [p 11, atF 2 path])
+    (prepend (p 9) (.cond entity (listF [key]) values)))
   let conflict := unary "sqlite:query" (listF [db, p 6, .cond entity (listF [key]) values])
   let checkNew := Form.cond deleting (.const F) (.cond creating (.const T)
     (.cond entity (.const F) (neg (eqF here values))))
   let ok := Form.cond entity (.cond deleting (.const T)
       (both (nullF (keep invalid changed)) (either ref (neg (nullF adds))))) (.const T)
-  let write := unary "app:edit" (listF [db, adds, drops])
+  let write := Actor.signedF signed (atF 2 (.sel 1)) (cat adds drops) (unary "app:edit" (listF [db, adds, drops]))
   let verdict := Form.cond ok (.cond checkNew (.cond (nullF conflict) write stale) write)
     (refused "Supply at least one fact. Use T or blank for a unary fact.")
   .pair verdict dest
@@ -304,7 +331,20 @@ def uniqueOffer (yes no : Form) : Form :=
 private def read (db caller path : Form) :=
   unary "verb:resource" (listF [db, caller, listF [path]])
 
-def submit (ik : String) : Form :=
+/-- A submission with a value for each field that it was offered: one it leaves out keeps the value it was offered with. One
+that names a field it was not offered, or one field twice, stays as it is, and is refused. A deletion has no fields. -/
+def completed : Form :=
+  let witness := argF 3
+  let given := Form.cond (bin "gt" (unary "length" (.sel 3)) (num 3)) (argF 4) empty
+  let known := nullF (keep (neg (has (.sel 1) (.sel 2))) (bin "distr" (project (.sel 1) given) (project (.sel 1) witness)))
+  -- Over ⟨⟨field, the value it was offered with⟩, the values given⟩.
+  let value := Form.comp (.cond (nullF (.sel 2)) (.sel 1) (atF 1 (.sel 2))) (.pair (.sel 1) (lookup (atF 1 (.sel 1)) (.sel 2)))
+  let whole := project value (bin "distr" witness (bin "theta:keyed" (num 1) given))
+  let once := eqF (unary "length" (bin "theta:keyed" (num 1) given)) (unary "length" given)
+  .cond (either (eqF (argF 2) (text "delete")) (neg (both known once))) (.prim "id")
+    (listF [.sel 1, .sel 2, listF [argF 1, argF 2, argF 3, whole]])
+
+private def submitted (ik : String) (signed : List (String × Nat)) : Form :=
   let address := listF [text "submit", argF 1, argF 2, argF 3]
   -- Only the pre-write menu omits collection links. The resulting resource
   -- (including a collection after deletion or refusal) is always complete.
@@ -318,7 +358,7 @@ def submit (ik : String) : Form :=
   let conforms := Form.comp validDesign (.pair (val 6 (atF 1 (.sel 2))) fields)
   let checked := Form.cond matchesFields conforms (.const F)
   let attempt := uniqueOffer
-    (.cond checked (.comp (perform ik) (.pair (.sel 1) planF))
+    (.cond checked (.comp (perform ik signed) (.pair (.sel 1) planF))
       (.pair (refused "Supply the displayed fields in order, including every required value. Use an offered choice where specified.") path))
     (.pair stale path)
   -- ⟨request, ⟨verdict, destination⟩⟩
@@ -337,6 +377,8 @@ def submit (ik : String) : Form :=
     listF [prop "outcome" outcome, prop "details" (.cond failed reasons empty)]]
   .comp answer (.comp (.pair (.sel 1) attempt) (.pair (.prim "id") offers))
 
+def submit (ik : String) (signed : List (String × Nat)) : Form := .comp (submitted ik signed) completed
+
 end Core.Serve.Crud
 
 namespace Core.Serve.Commands
@@ -344,7 +386,7 @@ namespace Core.Serve.Commands
 /-- Select the judged assertion at compilation time. A server that exposes
 only submit can keep the underlying transition write private. -/
 def submitWith (A : App) (assertName : String) : Form :=
-  .cond (.comp (.prim "atom") (argF 1)) (.comp (transitionSubmitWith assertName) (ownF A)) (Crud.submit A.ik)
+  .cond (.comp (.prim "atom") (argF 1)) (.comp (transitionSubmitWith assertName) (ownF A)) (Crud.submit A.ik A.signed)
 
 def submit (A : App) : Form := submitWith A "verb:assert"
 

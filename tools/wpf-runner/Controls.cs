@@ -234,6 +234,7 @@ namespace Arest.Wpf
             internal LinkPages Pages;
             internal Pane Source;
             internal object[] Rows;
+            internal readonly List<Fold> Folds = new();
 
             // Keep edits only on the same server-offered command, including
             // its nested resource and witness. A replacement offer starts clean.
@@ -241,6 +242,8 @@ namespace Arest.Wpf
             {
                 var lost = prior.Source.PendingEdits();
                 if (Page != prior.Page || Source.Name != prior.Source.Name) return lost.Count != 0;
+                foreach (var fold in Folds)
+                    if (prior.Folds.Any(old => old.Open && old.Title == fold.Title)) fold.Show(true);
                 if (prior.Pages != null && Pages != null)
                 {
                     Pages.Restore(prior.Pages);
@@ -296,6 +299,34 @@ namespace Arest.Wpf
                         offset = top - Math.Max(0, (height - Selected.ActualHeight) / 2);
                 }
                 Scroll.ScrollToVerticalOffset(Math.Max(0, offset));
+            }
+        }
+
+        /// <summary>The rows under a section header that shows its header alone until a person opens it.</summary>
+        internal sealed class Fold
+        {
+            internal readonly string Title;
+            internal bool Open { get; private set; }
+            readonly WpfButton Header;
+            readonly List<FrameworkElement> Rows = new();
+
+            internal Fold(WpfButton header)
+            {
+                (Header, Title) = (header, (string)header.Tag);
+                header.Click += (_, _) => Show(!Open);
+                Show(false);
+            }
+            internal void Add(FrameworkElement row)
+            {
+                Rows.Add(row);
+                row.Visibility = Open ? Visibility.Visible : Visibility.Collapsed;
+            }
+            internal void Show(bool open)
+            {
+                Open = open;
+                Header.Content = (open ? "\u25BE  " : "\u25B8  ") + Title;
+                AutomationProperties.SetItemStatus(Header, open ? "Open" : "Closed");
+                foreach (var row in Rows) row.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             }
         }
 
@@ -365,15 +396,24 @@ namespace Arest.Wpf
         public static FrameworkElement SectionHeader(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
-            var t = new TextBlock { Text = Rows.Text(p.GetValueOrDefault("Text")).ToUpperInvariant(),
-                FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = BrushOf("#3E566B"),
-                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            if (pane?.Flow is true) t.TextWrapping = TextWrapping.Wrap;
+            var caption = Rows.Text(p.GetValueOrDefault("Text"));
+            bool flow = pane?.Flow is true;
+            if (flow && Rows.True(p.GetValueOrDefault("Collapsed")))
+            {
+                var fold = new WpfButton { Tag = caption, Style = (Style)PaneStyles["Back"], Foreground = BrushOf("#5B6B78"),
+                    HorizontalAlignment = HorizontalAlignment.Left };
+                AutomationProperties.SetName(fold, caption);
+                return fold;
+            }
+            var t = new TextBlock { Text = caption, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = BrushOf("#1D3346"),
+                VerticalAlignment = flow ? VerticalAlignment.Bottom : VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (flow) t.TextWrapping = TextWrapping.Wrap;
+            System.Windows.Automation.AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2);
             Font(t, p.GetValueOrDefault("Font"));
             var fg = BrushOf(p.GetValueOrDefault("ForegroundColor"));
             if (fg != null) t.Foreground = fg;
-            return new Border { Child = t, Padding = new Thickness(10, 0, 10, 0),
-                Background = BrushOf(p.GetValueOrDefault("BackgroundColor")) ?? BrushOf("#F1F5F8") };
+            return new Border { Child = t, Padding = flow ? new Thickness(8, 8, 8, 6) : new Thickness(10, 0, 10, 0),
+                Background = BrushOf(p.GetValueOrDefault("BackgroundColor")) ?? (flow ? Brushes.Transparent : BrushOf("#F1F5F8")) };
         }
 
         /// <summary>IGridCell: a Canvas holding its Children placed relative to it; with a NavigationLink, the cell is the link.</summary>
@@ -429,10 +469,110 @@ namespace Arest.Wpf
             return l;
         }
 
+        /// <summary>
+        /// An IRichContentCell of Lines, each a label with its value beside it. A value is wrapped text, which a person can
+        /// select and copy, and a moment is shown in the reader's own time. A value with an address is a link to its page.
+        /// The labels share one column, as wide as the widest of them and no wider than two fifths of the page.
+        /// </summary>
+        static FrameworkElement LinesCell(object[] lines, Pane pane)
+        {
+            var grid = new Grid { Margin = new Thickness(8) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            grid.SizeChanged += (_, e) => grid.ColumnDefinitions[0].MaxWidth = Math.Max(80, e.NewSize.Width * 0.4);
+            foreach (var pair in lines.OfType<object[]>().Where(l => l.Length > 1))
+            {
+                int at = grid.RowDefinitions.Count;
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var caption = Rows.Text(pair[0]);
+                var label = new TextBlock { Text = caption, ToolTip = caption, FontSize = 14, Foreground = BrushOf("#5B6B78"),
+                    TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 16, 3) };
+                Grid.SetRow(label, at);
+                grid.Children.Add(label);
+                var said = ItemButton.DateText(Rows.Text(pair[1]));
+                FrameworkElement value;
+                if (pair.Length > 2 && Rows.NonEmpty(pair[2]))
+                {
+                    var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(said))
+                        { Foreground = BrushOf("#145A96"), TextDecorations = null };
+                    link.Click += (_, _) => Follow(pair[2], pane);
+                    AutomationProperties.SetName(link, caption + " " + said);
+                    value = new TextBlock(link) { TextWrapping = TextWrapping.Wrap, FontSize = 15, Margin = new Thickness(0, 2, 0, 2) };
+                }
+                else value = new TextBox { Text = said, IsReadOnly = true, IsTabStop = false, TextWrapping = TextWrapping.Wrap, FontSize = 15,
+                    BorderThickness = new Thickness(0), Padding = new Thickness(0), Margin = new Thickness(-2, 2, 0, 2),
+                    Background = Brushes.Transparent, Foreground = BrushOf("#1D3346") };
+                AutomationProperties.SetName(value, caption);
+                Grid.SetRow(value, at);
+                Grid.SetColumn(value, 1);
+                grid.Children.Add(value);
+            }
+            return grid;
+        }
+
+        /// <summary>ITabView: the App's own lists in one row above the panes, each as wide as its title needs and a share of
+        /// what is left over.</summary>
+        public static FrameworkElement TabView(object[] row, Pane pane) => new TabRow { Background = BrushOf("#F4F7FA") };
+
+        internal sealed class TabRow : Panel
+        {
+            protected override Size MeasureOverride(Size available)
+            {
+                double width = 0, height = 0;
+                foreach (UIElement child in InternalChildren)
+                {
+                    child.Measure(new Size(double.PositiveInfinity, available.Height));
+                    width += child.DesiredSize.Width;
+                    height = Math.Max(height, child.DesiredSize.Height);
+                }
+                return new Size(double.IsInfinity(available.Width) ? width : available.Width, height);
+            }
+            protected override Size ArrangeOverride(Size size)
+            {
+                double wanted = InternalChildren.Cast<UIElement>().Sum(c => c.DesiredSize.Width), x = 0;
+                foreach (UIElement child in InternalChildren)
+                {
+                    var own = child.DesiredSize.Width;
+                    var width = wanted <= size.Width ? own + (size.Width - wanted) / InternalChildren.Count : own * size.Width / wanted;
+                    child.Arrange(new Rect(x, 0, width, size.Height));
+                    x += width;
+                }
+                return size;
+            }
+        }
+
+        /// <summary>ITabItem: one of the App's lists, the one shown marked.</summary>
+        public static FrameworkElement TabItem(object[] row, Pane pane)
+        {
+            var p = Rows.Props(row);
+            bool selected = Selected(p);
+            var title = Rows.Text(p.GetValueOrDefault("Title"));
+            var b = new WpfButton { Content = title, ToolTip = title, Style = (Style)PaneStyles["Navigation"], MinHeight = 42,
+                IsEnabled = Rows.Enabled(p) && Rows.NonEmpty(p.GetValueOrDefault("NavigationLink")),
+                HorizontalContentAlignment = HorizontalAlignment.Center, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = BrushOf(selected ? "#103D6D" : "#15548B"), Background = BrushOf(selected ? "#FFFFFF" : "#F4F7FA"),
+                BorderBrush = BrushOf(selected ? "#145B95" : "#C9D3DC"), BorderThickness = new Thickness(0, 0, 0, selected ? 3 : 1) };
+            AutomationProperties.SetName(b, title);
+            if (selected) AutomationProperties.SetItemStatus(b, "Current tab");
+            b.Click += (_, _) => Activate(p, pane);
+            return b;
+        }
+
+        /// <summary>A pane of tabs: its view with the items in it.</summary>
+        internal static FrameworkElement Tabs(object[] rows)
+        {
+            var pane = new Pane("tabs");
+            var view = Draw((object[])rows[0], pane);
+            foreach (var row in rows.Skip(1).OfType<object[]>()) ((Panel)view).Children.Add(Draw(row, pane));
+            return view;
+        }
+
         /// <summary>IRichContentCell: a block of text, wrapped and scrollable.</summary>
         public static FrameworkElement RichContentCell(object[] row, Pane pane)
         {
             var p = Rows.Props(row);
+            if (pane?.Flow is true && Rows.NonEmpty(p.GetValueOrDefault("Lines")))
+                return LinesCell((object[])p.GetValueOrDefault("Lines"), pane);
             var t = new TextBox { Text = Rows.Text(p.GetValueOrDefault("Text")), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
                 Padding = new Thickness(8, 0, 8, 0), Foreground = BrushOf("#1D3346"), VerticalContentAlignment = VerticalAlignment.Center,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0) };
@@ -636,9 +776,13 @@ namespace Arest.Wpf
                 Subtext = Rows.Text(p.GetValueOrDefault("Subtext")), MessageText = Rows.Text(p.GetValueOrDefault("MessageText")),
                 Template = (ControlTemplate)PaneStyles["Item"] } : new WpfButton();
             (b.Content, b.ToolTip) = (text, text);
+            // What an action looks like is the readings' to say: the one a page is for, one to think about, one beside it.
+            var style = submit ? Rows.Text(p.GetValueOrDefault("Style")) : "";
             (b.IsEnabled, b.Style) = (Rows.Enabled(p) && Rows.NonEmpty(p.GetValueOrDefault("NavigationLink")),
-                (Style)PaneStyles[submit ? p.GetValueOrDefault("Operation") is "delete" ? "Delete" : "Submit"
+                (Style)PaneStyles[submit ? p.GetValueOrDefault("Operation") is "delete" ? "Delete" : style is "neutral" or "secondary" ? "Quiet" : "Submit"
                                          : current ? "Current" : "Navigation"]);
+            if (style is "danger" or "warning" or "success")
+                b.Background = BrushOf(style == "danger" ? "#A3312D" : style == "warning" ? "#8A5A00" : "#1F6B45");
             AutomationProperties.SetName(b, text);
             if (b is ItemButton shown) AutomationProperties.SetHelpText(b, string.Join(", ",
                 new[] { shown.Subtext, shown.MessageText, shown.Date }.Where(t => t != "")));
@@ -738,6 +882,9 @@ namespace Arest.Wpf
         public string Subtext { get; init; }
         public string MessageText { get; init; }
 
+        /// <summary>A MessageText that is one line cut short takes two lines at most, and one that is whole what it needs.</summary>
+        public double MessageHeight => MessageText.Length > 160 || MessageText.Contains('\n') ? double.PositiveInfinity : 36;
+
         /// <summary>The words a row is found by.</summary>
         internal static string Shown(WpfButton b) =>
             b is ItemButton item ? $"{b.Content}\n{item.Subtext}\n{item.MessageText}" : (string)b.Content;
@@ -817,10 +964,17 @@ namespace Arest.Wpf
             v.Source = pane;
             v.Rows = placed;
             double bottom = 0;
+            Controls.Fold fold = null;
             foreach (var r in placed.OfType<object[]>())
             {
                 if (ReferenceEquals(r, view)) continue;
                 var control = Controls.Draw(r, pane);
+                if (v.Content is StackPanel && Rows.KindOf(r) == "sectionheader")
+                {
+                    fold = control is System.Windows.Controls.Button header ? new Controls.Fold(header) : null;
+                    if (fold != null) v.Folds.Add(fold);
+                }
+                else fold?.Add(control);
                 if (v.Content is StackPanel && r.Length >= 5)
                 {
                     var x = Rows.Num(r[1]);

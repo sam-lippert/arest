@@ -26,9 +26,22 @@ private def parent (path : Form) := Form.comp (.prim "theta:butlast") path
 segment sequence is the clickable representation of the root. -/
 private def link (path : Form) := Form.cond (isEmpty path) (listF [empty]) path
 
-private def groupRows (title : String) (rows : Form) : Form :=
-  .comp (.cond (.prim "null") empty
-    (binary "apndl" (prop "sectionheader" (listF [prop "Text" (text title)])) (.prim "id"))) rows
+/-- Rows under a header. A folded group shows its header alone until a person opens it. -/
+private def groupRows (title : String) (rows : Form) (folded : Bool := false) : Form :=
+  let header := listF (prop "Text" (text title) :: if folded then [prop "Collapsed" (text "true")] else [])
+  .comp (.cond (.prim "null") empty (binary "apndl" (prop "sectionheader" header) (.prim "id"))) rows
+
+/-- Rows under a header that they are asked with, folded: what a person opens to say more. -/
+private def foldRows (title rows : Form) : Form :=
+  let header := prop "sectionheader" (listF [prop "Text" (.sel 1), prop "Collapsed" (text "true")])
+  .comp (.cond (isEmpty (.sel 2)) empty (binary "apndl" header (.sel 2))) (.pair title rows)
+
+/-- The value that a list of properties has under a name, or another where it has none. -/
+private def got (name : String) (props : Form) (none_ : Form := text "") : Form :=
+  .comp (.cond (.prim "null") none_ (atF 2 (.sel 1))) (.comp (.filter (binary "eq" (.sel 1) (text name))) props)
+
+private def both (a b : Form) : Form := .cond a b (.const F)
+private def neg (a : Form) : Form := .comp (.prim "not") a
 
 /-- Each fact, in row order, has the primary reading followed by its alternates.
 Keep the original predicate and values where there is no spoken reading. -/
@@ -56,23 +69,37 @@ role positions to their own transition in a pane with multiple forms. -/
 def fieldBinding : Form :=
   listF [prop "Required" (text "true"), prop "SubmitKey" (atF 1 (.sel 2)), prop "SubmitGroup" (.sel 1)]
 
-/-- The value a field has unless another is given. -/
-def fieldValue : Form :=
-  .cond (binary "gt" (.comp (.prim "length") (.sel 2)) (num 2)) (listF [prop "Text" (atF 3 (.sel 2))]) empty
-
 def fieldRows (label : Form) : Form :=
   listF [prop "label" (listF [prop "Text" label]),
-    prop "textbox" (binary "cat" fieldValue (binary "apndl" (prop "Label" label) fieldBinding))]
+    prop "textbox" (binary "apndl" (prop "Label" label) fieldBinding)]
+
+/-- Whether the caller determines a field (Commands.actionsFor). A submission without it takes that value, so the page
+asks for no such field. -/
+def determined : Form := binary "gt" (.comp (.prim "length") (.sel 2)) (num 2)
 
 def forFields (f : Form) : Form := .comp (eachF f) (.pair (value 1) (value 6))
 
-def submitButton : Form :=
-  prop "button" (listF [prop "Title" (value 1), prop "Action" (text "Submit"),
-    prop "SubmitGroup" (value 1), prop "NavigationLink" (listF [value 5])])
+def submitButton (title more : Form) : Form :=
+  prop "button" (binary "concat" (listF [prop "Title" title, prop "Action" (text "Submit"),
+    prop "SubmitGroup" (value 1), prop "NavigationLink" (listF [value 5])]) more)
 
-def offerRows (title label : Form) : Form :=
-  let fields := Form.comp (.prim "concat") (forFields (fieldRows label))
-  binary "apndl" (content title) (binary "apndr" fields submitButton)
+def offerRows (title label more : Form) : Form :=
+  binary "apndr" (.comp (.prim "concat") (forFields (.cond determined empty (fieldRows label)))) (submitButton title more)
+
+/-- Over ⟨an action, what the page shows of each name⟩: the action, and after what it offers the Text and the Style that the
+readings give its Transition, and whether it is folded away (ListItem.labelsSql). A forecast, which offers nothing, stays as it is. -/
+private def labeled : Form :=
+  let props := Form.comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (binary "theta:at_key" (atF 2 (atF 1 (.sel 1))) (.sel 2))
+  .cond (binary "gt" (.comp (.prim "length") (.sel 1)) (num 5)) (binary "cat" (.sel 1) (listF [prop "label" (got "Text" props),
+    prop "style" (got "Style" props), prop "folded" (got "Folded" props)])) (.sel 1)
+
+/-- A Transition's name in words: `withdraw-draft` is `Withdraw draft`. -/
+private def words : Form :=
+  let letters := Form.comp (.alpha (.cond (binary "eq" (.prim "id") (text "-")) (text " ") (.prim "id"))) (.prim "chars")
+  let capitals := Form.const (.q ("abcdefghijklmnopqrstuvwxyz".toList.map fun c => .q [.a c.toString, .a c.toUpper.toString]))
+  let capital := Form.comp (.cond (isEmpty (.sel 2)) (.sel 1) (atF 2 (atF 1 (atF 1 (.sel 2)))))
+    (.pair (.prim "id") (.comp (.filter (binary "eq" (atF 1 (.sel 1)) (.sel 2))) (binary "distr" capitals (.prim "id"))))
+  .comp (.cond (.prim "null") (text "") (join "" (binary "apndl" (.comp capital (.sel 1)) (.prim "tl")))) letters
 
 /-- An action without a submit link is a forecast. -/
 def actionChoice (forecast offered : Form) : Form :=
@@ -81,11 +108,30 @@ def actionChoice (forecast offered : Form) : Form :=
 
 def forecastRows (caption : Form) : Form := listF [content caption]
 
+/-- What an action is called: the label the readings give its Transition, or the Transition's own name in words. -/
+private def titledAction : Form :=
+  let said := Form.cond (binary "gt" (.prim "length") (num 6)) (value 7) (text "")
+  .cond (binary "eq" said (text "")) (.comp words (value 1)) said
+
 def actionRows : Form :=
-  let title := join "" (listF [value 1, text " → ", value 4])
-  let forecast := join "" (listF [title, text "\n", value 2, text " · role ", value 3])
+  let forecast := join "" (listF [value 1, text " → ", value 4, text "\n", value 2, text " · role ", value 3])
   let label := join "" (listF [atF 2 (.sel 2), text " (required)"])
-  actionChoice (forecastRows forecast) (offerRows title label)
+  let style := Form.cond (binary "gt" (.prim "length") (num 7)) (value 8) (text "")
+  actionChoice (forecastRows forecast) (offerRows titledAction label
+    (.cond (binary "eq" style (text "")) empty (listF [prop "Style" style])))
+
+/-- What follows the menu of changes in a resource: its references, its derivation rules and the items of its list. -/
+private def after (i : Nat) : Form := Form.cond (binary "gt" (.prim "length") (num 10))
+  (.comp (.cond (binary "gt" (.prim "length") (num (i - 1))) (value i) empty) (.comp (.prim "theta:drop") (.pair (.prim "id")
+    (.cond (binary "eq" (atF 1 (.sel 10)) (text "commands")) (num 10) (num 9))))) empty
+
+/-- What a page says of itself (ListItem), under no name. -/
+private def itself : Form :=
+  .comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (.comp (.filter (binary "eq" (.sel 1) (text ""))) (after 3))
+
+/-- The rows of a property that a page shows of itself. -/
+private def saidOf (property : String) : Form :=
+  .comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (.comp (.filter (binary "eq" (.sel 1) (text property))) itself)
 
 /-- The group is a UI binding, the complete address is the server's.
 The original keys survive even when two displayed labels coincide. -/
@@ -102,8 +148,8 @@ def editField : Form :=
 
 def editGroup : Form := join "" (listF [text "crud/", value 1])
 
-def editButtonFor (group : Form) : Form :=
-  prop "button" (listF [prop "Title" (value 2), prop "Action" (text "Submit"),
+def editButtonFor (group : Form) (title : Form := value 2) : Form :=
+  prop "button" (listF [prop "Title" title, prop "Action" (text "Submit"),
     prop "Operation" (value 1), prop "SubmitGroup" group,
     prop "ConfirmationText" (value 5), prop "NavigationLink" (listF [value 3])])
 
@@ -114,15 +160,36 @@ def designedField : Form :=
   .comp (listF [atF 1 (.sel 1), prop "textbox" props])
     (.pair (.comp editField (.pair (.sel 1) (atF 1 (.sel 2)))) (atF 2 (atF 2 (.sel 2))))
 
-def editRows : Form :=
-  let inputs := Form.comp (.prim "concat") (.comp (eachF designedField)
-    (.pair (.pair editGroup (value 1)) (binary "theta:zip" (value 4) (value 6))))
-  binary "apndr" inputs (editButtonFor editGroup)
+/-- Lines of ⟨label, value⟩, and an address where the value leads to a page: as text, and as the rows that a platform may
+set apart. -/
+private def linesCell (lines : Form) : Form :=
+  .comp (.cond (.prim "null") empty (listF [prop "richcontentcell" (listF [
+    prop "Text" (join "\n" (.comp (.alpha (join ": " (listF [.sel 1, .sel 2]))) (.prim "id"))), prop "Lines" (.prim "id")])])) lines
 
+/-- Over ⟨command, ⟨what the values of the page's address are called, what is told of them⟩⟩. A new fact's fields that have a
+value already, from the page's address or from who asks, are said and not asked for: a submission that leaves a field out
+keeps the value it was offered with (Crud.submit). -/
+def editRows : Form :=
+  let adding := binary "eq" (value 1) (text "create")
+  let given := Form.cond adding (.comp (.filter (neg (binary "eq" (.sel 3) (text "")))) (value 4)) empty
+  let inputs := Form.comp (.prim "concat") (.comp (eachF designedField)
+    (.pair (.pair editGroup (value 1)) (.comp (.cond (.sel 1) (.comp (.filter (binary "eq" (atF 3 (.sel 1)) (text ""))) (.sel 2)) (.sel 2))
+      (.pair adding (binary "theta:zip" (value 4) (value 6))))))
+  -- Over ⟨field, names⟩, then ⟨the field's value, the names that are its⟩.
+  let name := Form.comp (.cond (isEmpty (.sel 2)) (.sel 1) (atF 2 (atF 1 (atF 1 (.sel 2)))))
+    (.pair (atF 3 (.sel 1)) (.comp (.filter (binary "eq" (atF 1 (.sel 1)) (.sel 2))) (binary "distr" (.sel 2) (atF 3 (.sel 1)))))
+  let lines := linesCell (.comp (.cond (isEmpty (.sel 1)) empty (binary "cat" (.sel 1) (.sel 2)))
+    (.pair (.comp (.alpha (.pair (atF 2 (.sel 1)) name)) (binary "distr" (.comp given (.sel 1)) (atF 1 (.sel 2)))) (atF 2 (.sel 2))))
+  let title := Form.cond (isEmpty given) (value 2) (text "Save")
+  binary "cat" lines (.comp (binary "apndr" inputs (editButtonFor editGroup title)) (.sel 1))
+
+/-- What the caller may enter or change on a page. It folds away beside what the page holds, and stands open where the
+page holds nothing else. -/
 private def commandRows : Form :=
+  let rows := Form.comp (.prim "concat") (.comp (.alpha editRows) (binary "distr" (value 10) (.pair (saidOf "Given") (saidOf "Told"))))
   .cond (binary "gt" (.prim "length") (num 9))
     (.cond (binary "eq" (atF 1 (.sel 10)) (text "commands"))
-      (groupRows "Changes" (.comp (.prim "concat") (.comp (.alpha editRows) (value 10)))) empty) empty
+      (.cond (.cond (binary "eq" (value 2) (text "prefix")) (isEmpty (value 4)) (.const F)) rows (groupRows "Changes" rows true)) empty) empty
 
 def readTarget : Form := prop "NavigationLink" (link (.sel 2))
 
@@ -140,45 +207,71 @@ def hasState : Form :=
   .cond (binary "gt" (.prim "length") (num 8))
     (.comp (.prim "not") (binary "eq" (value 9) (text ""))) (.const F)
 
-/-- A state alone cannot distinguish finality from a guard or access
-decision. Expose only what the current caller can see. -/
+/-- Over a resource, its actions with what the readings say of them. -/
+private def labeledActions : Form :=
+  .comp (.alpha labeled) (binary "distr" (value 7) (.comp (.prim "theta:keyed") (.pair (num 1) (after 3))))
+
+/-- Whether an action is the app's own to take, by the readings that label the others. -/
+private def away : Form := .cond (binary "gt" (.prim "length") (num 8)) (binary "eq" (value 9) (text "T")) (.const F)
+
+/-- Whether an action asks for something to be filled in. -/
+private def asks : Form :=
+  .cond (binary "gt" (.prim "length") (num 5)) (neg (isEmpty (.comp (.filter (neg (binary "gt" (.prim "length") (num 2)))) (value 6)))) (.const F)
+
+/-- What the caller may do. The status stands among the fields, and a page with nothing to do says nothing of it. An action
+that asks for something stands folded beside the ones that a press takes. -/
 def transitionRows (action : Form) : Form :=
-  .cond (isEmpty (value 7))
-    (.cond hasState (listF [content (text "No transitions available.")]) empty)
-    (groupRows "Available transitions" (.comp (.prim "concat") (.comp (.alpha action) (value 7))))
+  let at_ := fun (pred : Form) => Form.comp (.filter pred) (.prim "id")
+  let taken := fun (rows : Form) => groupRows "Actions" (.comp (.prim "concat") (.comp (.alpha action) rows))
+  let pressed := at_ (neg asks)
+  .cond (isEmpty (value 7)) empty (.comp (.cond (isEmpty pressed) (taken (.prim "id"))
+    (binary "cat" (taken pressed) (.comp (.prim "concat") (.comp (.alpha (foldRows titledAction action)) (at_ asks)))))
+    (.comp (.filter (neg away)) labeledActions))
 
-/-- What follows the menu of changes in a resource: its references, its derivation rules and the items of its list. -/
-private def after (i : Nat) : Form := Form.cond (binary "gt" (.prim "length") (num 10))
-  (.comp (.cond (binary "gt" (.prim "length") (num (i - 1))) (value i) empty) (.comp (.prim "theta:drop") (.pair (.prim "id")
-    (.cond (binary "eq" (atF 1 (.sel 10)) (text "commands")) (num 10) (num 9))))) empty
+/-- The actions that are the app's own to take, folded away. -/
+private def appRows (action : Form) : Form :=
+  .cond (isEmpty (value 7)) empty (.comp (.prim "concat") (.comp (.alpha action) (.comp (.filter away) labeledActions)))
 
-/-- The entries of a list, ⟨name, address⟩, each with what its item shows beside the name, where it shows more. -/
-private def entries : Form :=
-  let index := Form.comp (.prim "theta:keyed") (.pair (num 1) (.sel 2))
-  let found := Form.pair (.sel 1) (binary "theta:at_key" (atF 1 (.sel 1)) (.sel 2))
-  let filled := Form.cond (isEmpty (.sel 2)) (.sel 1) (binary "apndr" (.sel 1) (atF 2 (atF 1 (.sel 2))))
-  .comp (.cond (isEmpty (.sel 2)) (.sel 1)
-    (.comp (.alpha (.comp filled found)) (binary "distr" (.sel 1) index))) (.pair (value 4) (after 3))
+/-- Whether the caller may enter or change something on a page. -/
+private def enters : Form :=
+  .cond (binary "gt" (.prim "length") (num 9)) (.cond (binary "eq" (atF 1 (.sel 10)) (text "commands"))
+    (neg (isEmpty (value 10))) (.const F)) (.const F)
+
+/-- The entries of a list, ⟨name, address⟩, each with what its item shows beside the name, where it shows more. Those that
+do stand first, in the order of the items. An entry of a list of facts leads to the entity that ends its fact, and to
+the fact itself for a caller who may change the list, except in place on another page. -/
+private def entries (inPlace : Bool := false) : Form :=
+  let shown := Form.comp (.filter (neg (binary "eq" (.sel 1) (text "")))) (after 3)
+  let index := fun (rows : Form) => Form.comp (.prim "theta:keyed") (.pair (num 1) rows)
+  let known := Form.comp (.prim "concat") (.comp (.alpha (.comp (.cond (isEmpty (.sel 2)) empty
+      (listF [binary "apndr" (atF 1 (.sel 2)) (atF 2 (.sel 1))])) (.pair (.sel 1) (binary "theta:at_key" (atF 1 (.sel 1)) (.sel 2)))))
+    (binary "distr" (.sel 2) (index (.sel 1))))
+  let others := Form.comp (.alpha (.sel 1)) (.comp (.filter (isEmpty (binary "theta:at_key" (atF 1 (.sel 1)) (.sel 2))))
+    (binary "distr" (.sel 1) (index (.sel 2))))
+  let listed := Form.comp (.cond (isEmpty (.sel 2)) (.sel 1) (binary "cat" known others)) (.pair (value 4) shown)
+  -- Over ⟨entry, the table that it leads to⟩.
+  let led := binary "cat" (listF [atF 1 (.sel 1), listF [.sel 2, atF 1 (.sel 1)]]) (.comp (.prim "tl") (.comp (.prim "tl") (.sel 1)))
+  let table := if inPlace then got "Leads" itself else .cond enters (text "") (got "Leads" itself)
+  .comp (.cond (binary "eq" (.sel 2) (text "")) (.sel 1) (.comp (.alpha led) (.prim "distr"))) (.pair listed table)
 
 /-- The first input is a resource and the second its navigation rows. A list
 shows its entries before the lists it is in or is divided into.
 Only an explicit Submit button collects input. -/
 private def body (action : Form) (current : Bool := true) : Form :=
-  let references := groupRows "References" (.comp (.alpha (readButton (.sel 1))) (after 1))
-  let explanations := groupRows "Derivation rules" (.comp (.alpha (content (.sel 2))) (after 2))
+  let is := fun (k : String) => binary "eq" (.comp (value 2) (.sel 1)) (text k)
+  let references := fun (title : String) (folded : Bool) => groupRows title (.comp (.alpha (readButton (.sel 1))) (after 1)) folded
+  let explanations := groupRows "Derivation rules" (.comp (.alpha (content (.sel 2))) (after 2)) true
   let state := Form.cond hasState
     (listF [content (join "  " (listF [text "Current status", value 9]))]) empty
-  let listing := binary "eq" (.comp (value 2) (.sel 1)) (text "collection")
   let rows := Form.comp (.prim "concat") (listF [
     .comp state (.sel 1),
     .comp (groupRows "Facts" factRows) (.sel 1),
-    .comp explanations (.sel 1), .cond listing empty (.comp references (.sel 1)),
     .comp (transitionRows action) (.sel 1),
+    .cond (is "item") (groupRows "Related facts" (.sel 2)) (.sel 2),
     if current then .comp commandRows (.sel 1) else empty,
-    .cond (binary "eq" (.comp (value 2) (.sel 1)) (text "item"))
-      (groupRows "Related facts" (.sel 2)) (groupRows "Links" (.sel 2)),
-    .cond listing (.comp references (.sel 1)) empty,
-    .comp (groupRows "Columns" columns) (.sel 1)])
+    .cond (is "fact") (.comp (references "About" false) (.sel 1)) (.comp (references "Related lists" true) (.sel 1)),
+    .comp explanations (.sel 1),
+    .comp (groupRows "Columns" columns true) (.sel 1)])
   .comp (.cond (.prim "null") (listF [content (text "No entries")]) (.prim "id")) rows
 
 /-- An entry's Text is its caption, and its name is where it has none. -/
@@ -187,20 +280,206 @@ private def titled : Form := .cond (binary "gt" (.prim "length") (num 2))
 
 /-- The button of an entry with the rest of what its item shows. -/
 private def dressed (button : Form) : Form :=
-  let rest := Form.cond titled (.comp (.prim "tl") (.sel 3)) (.sel 3)
+  let rest := Form.comp (.alpha (.cond (binary "eq" (.sel 1) (text "Status")) (.pair (text "DateText") (.sel 2)) (.prim "id")))
+    (.cond titled (.comp (.prim "tl") (.sel 3)) (.sel 3))
   .cond (binary "gt" (.prim "length") (num 2))
     (.pair (atF 1 button) (binary "cat" (atF 2 button) rest)) button
 
 def controlsFor (button action : Form) : Form :=
   let entry := Form.cond (isEmpty (.sel 2)) (content (.sel 1)) (dressed button)
-  .comp (body action) (.pair (.prim "id") (.comp (.alpha entry) entries))
+  .comp (body action) (.pair (.prim "id") (.comp (.alpha entry) (entries)))
 
 -- A disclosure indicator is a platform decoration. Keep the label verbatim.
 private def caption := Form.cond titled (atF 2 (atF 1 (.sel 3))) (.sel 1)
 def controls : Form := controlsFor (readButton caption) actionRows
 
+/-! ### An entity's page
+
+What an entity's page says stands in the order in which a person asks for it: what the entity is, its fields and its
+text; what the caller may do with it; and each list of its facts in place, under the reading that says them. What is
+empty, and what only says that something holds, folds away. The page reads each of its lists as the caller who follows
+its link does (Commands.resource), so a list shows what the caller may see there. -/
+
+/-- The most entries of a list that stand in place, where none has a date. A longer list is a link away. -/
+def few : Nat := 8
+
+/-- Over a resource, the fields its facts say: ⟨label, value, the noun of the value, what the value is called⟩ of each fact of
+two roles, the value beside the entity's own name. A fact that fills the page's own text, date or names is not said twice, and what goes by the
+entity's own name says nothing beside it. -/
+private def factFields : Form :=
+  let index := Form.comp (.prim "theta:keyed") (.pair (num 1) (after 3))
+  -- Over ⟨⟨fact type, rows⟩, ⟨index, the entity, what the page shows of it⟩⟩.
+  let row := atF 1 (atF 2 (.sel 1))
+  let props := Form.comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (binary "theta:at_key" (atF 1 (.sel 1)) (atF 1 (.sel 2)))
+  let other := Form.cond (binary "eq" (.comp (.sel 1) row) (atF 2 (.sel 2))) (.comp (.sel 2) row) (.comp (.sel 1) row)
+  let line := listF [listF [.cond (binary "eq" (got "Text" props) (text "")) (atF 1 (.sel 1)) (got "Text" props), other, got "Noun" props, got "Called" props]]
+  let told := both (binary "eq" (.comp (.prim "length") row) (num 2)) (neg (binary "eq" other (atF 2 (.sel 2))))
+  let field := Form.cond told (.cond (binary "eq" (got "Fills" props) (text "")) line
+    (.cond (binary "member" other (.comp (.alpha (.sel 2)) (atF 3 (.sel 2)))) empty line)) empty
+  .comp (.prim "concat") (.comp (.alpha field) (binary "distr" (value 6) (listF [index, .comp (.sel 2) (value 3), itself])))
+
+/-- Over a resource, what its facts of one role say of the entity: `is accepted`. -/
+private def flags : Form :=
+  let index := Form.comp (.prim "theta:keyed") (.pair (num 1) (after 3))
+  let props := Form.comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (binary "theta:at_key" (atF 1 (.sel 1)) (.sel 2))
+  .comp (.alpha (.cond (binary "eq" (got "Text" props) (text "")) (atF 1 (.sel 1)) (got "Text" props)))
+    (.comp (.filter (binary "eq" (.comp (.prim "length") (atF 1 (atF 2 (.sel 1)))) (num 1))) (binary "distr" (value 6) index))
+
+/-- Over a resource, what it is called: an entity by its type and its own text, or by its type and its name, and a list by
+what it is a list of. -/
+def titleOf : Form :=
+  let named := join "  /  " (binary "apndl" (text "AREST") (value 3))
+  let type := got "Type" itself
+  let own := got "Text" itself
+  .cond (isEmpty (value 3)) (text "AREST") (.cond (binary "eq" type (text "")) named
+    (.cond (binary "eq" (value 2) (text "item"))
+      (join " " (.cond (binary "eq" own (text "")) (listF [type, .comp (.sel 2) (value 3)]) (listF [type, text "·", own]))) type))
+
+/-- Over fields ⟨label, value, noun, called⟩, each noun's value once: two facts may say the same of the entity. -/
+private def once : Form :=
+  let named := neg (binary "eq" (atF 3 (.sel 1)) (text ""))
+  let same := Form.comp (.filter (binary "eq" (.comp (.prim "tl") (.sel 1)) (.comp (.prim "tl") (.sel 2)))) (binary "distr" (.sel 2) (.sel 1))
+  .comp (.alpha (.sel 1)) (.comp (.filter (.cond named (binary "eq" (.sel 1) (atF 1 (atF 1 same))) (.const T)))
+    (binary "distr" (.prim "id") (.prim "id")))
+
+/-- Over ⟨fields ⟨label, value, noun, called⟩ …, the references ⟨label, address⟩ …⟩, the lines ⟨label, value⟩ of the fields,
+and the address of the entity that a value names where a reference leads to it. An entity is said by what it is called, and one
+that is called something in one field is not named by its identifier in another. The only field of a noun is called by it. -/
+private def fieldLines : Form :=
+  let field := Form.sel 1
+  let alike := Form.comp (.filter (binary "eq" (atF 3 (.sel 1)) (.sel 2))) (binary "distr" (atF 1 (.sel 2)) (atF 3 field))
+  let only := both (neg (binary "eq" (atF 3 field) (text ""))) (binary "eq" (.comp (.prim "length") alike) (num 1))
+  let refs := Form.comp (.alpha (atF 2 (.sel 1))) (.comp (.filter (.cond (binary "eq" (.comp (.prim "length") (atF 2 (.sel 1))) (num 2))
+      (binary "eq" (atF 2 (atF 2 (.sel 1))) (.sel 2)) (.const F)))
+    (binary "distr" (atF 2 (.sel 2)) (atF 2 field)))
+  let squeezed := join "" (.comp (.filter (neg (binary "eq" (.prim "id") (text " ")))) (.comp (.prim "chars") (atF 3 field)))
+  let exact := Form.comp (.filter (binary "eq" (atF 1 (.sel 1)) (.sel 2))) (binary "distr" refs squeezed)
+  let address := Form.comp (.cond (isEmpty (.sel 1)) (.cond (binary "eq" (.comp (.prim "length") (.sel 2)) (num 1)) (.sel 2) empty)
+    (listF [atF 1 (atF 1 (.sel 1))])) (.pair exact refs)
+  let bare := binary "eq" (atF 4 field) (text "")
+  let shown := Form.cond bare (atF 2 field) (atF 4 field)
+  let called := Form.comp (.filter (both (binary "eq" (atF 2 (.sel 1)) (atF 2 (.sel 2))) (neg (binary "eq" (atF 4 (.sel 1)) (text "")))))
+    (binary "distr" (atF 1 (.sel 2)) field)
+  let twice := Form.cond bare (.cond (isEmpty address) (.const F) (neg (isEmpty called))) (.const F)
+  .comp (.alpha (binary "cat" (.pair (.cond only (atF 3 field) (atF 1 field)) shown) address))
+    (.comp (.filter (neg twice)) (binary "distr" (.sel 1) (.prim "id")))
+
+/-- The forms among the lists ⟨entry, list⟩ of an entity, ⟨the page, the values its fields have already, the roles that
+are left⟩: where the caller may say a new fact about the entity. -/
+private def forms : Form :=
+  let list := Form.sel 2
+  let fields := atF 2 (atF 4 (atF 1 (.comp (value 10) list)))
+  let given := Form.comp (.alpha (.sel 3)) (.comp (.filter (neg (binary "eq" (.sel 3) (text "")))) fields)
+  let adds := Form.cond (.comp enters list) (binary "eq" (atF 2 (atF 1 (atF 1 (.comp (value 10) list)))) (text "create")) (.const F)
+  .comp (.alpha (.comp (listF [.sel 1, .sel 2, binary "theta:drop" (.sel 3) (.comp (.prim "length") (.sel 2))])
+    (listF [atF 1 (.comp (value 3) list), given, .comp (value 5) list]))) (.comp (.filter adds) (.prim "id"))
+
+/-- Over ⟨list, forms⟩: the entries of the list. A list of facts of three roles or more says of each entry something about
+the entity and it. Where the caller may say the same of the two themself, in a fact whose roles left to fill are the ones
+the list still has, an entry leads to the form for it, and else to its own page: a reply is held by a rule for a reason,
+and a person judges it to keep the rule for a reason. -/
+private def answered : Form :=
+  let left := binary "theta:drop" (.comp (value 5) (.sel 1)) (.comp (.prim "length") (.comp (.prim "tl") (.comp (value 3) (.sel 1))))
+  let fit := Form.comp (.alpha (.sel 1)) (.comp (.filter (binary "eq" (atF 3 (.sel 1)) (.sel 2))) (binary "distr" (.sel 2) left))
+  let wide := both (binary "gt" (.comp (.prim "length") left) (num 1)) (neg (.comp enters (.sel 1)))
+  -- Over ⟨entry, the form⟩.
+  let led := binary "cat" (listF [atF 1 (.sel 1), binary "apndr" (binary "apndl" (atF 1 (.sel 2)) (atF 2 (.sel 2))) (atF 1 (.sel 1))])
+    (.comp (.prim "tl") (.comp (.prim "tl") (.sel 1)))
+  .comp (.cond (isEmpty (.sel 2)) (.sel 1) (.comp (.alpha led) (binary "distr" (.sel 1) (atF 1 (.sel 2)))))
+    (.pair (.comp (entries true) (.sel 1)) (.cond wide fit empty))
+
+/-- Over ⟨an entry of a list, ⟨name, what it is called⟩ …⟩: the entry, called by that where no text of its own names it. So a
+request that is its own message goes by one name in its fields and in its thread. -/
+private def named_ : Form :=
+  let found := Form.comp (.filter (binary "eq" (atF 1 (.sel 1)) (.sel 2))) (binary "distr" (.sel 2) (atF 1 (.sel 1)))
+  .cond (.comp titled (.sel 1)) (.sel 1) (.cond (isEmpty found) (.sel 1)
+    (listF [atF 1 (.sel 1), atF 2 (.sel 1), binary "apndl" (.pair (text "Text") (atF 2 (atF 1 (atF 1 found))))
+      (.comp (.cond (binary "gt" (.prim "length") (num 2)) (.sel 3) empty) (.sel 1))]))
+
+/-- Over ⟨resource, ⟨entry, the list it leads to⟩ …⟩: the rows of an entity's page. -/
+def entityRows (action : Form) : Form :=
+  let page := fun (f : Form) => Form.comp f (.sel 1)
+  let given := fun (label : String) (name : String) =>
+    Form.comp (.cond (binary "eq" (.prim "id") (text "")) empty (listF [listF [text label, .prim "id", text label, text ""]])) (page (got name itself))
+  -- Over ⟨entry, list⟩. A page of the same entity, as another of its types, is no list.
+  let list := neg (binary "eq" (.comp (value 2) (.sel 2)) (text "item"))
+  let same := Form.comp (.filter (neg list)) (.sel 2)
+  let status := page (.cond hasState (listF [listF [text "Status", value 9, text "Status", text ""]]) empty)
+  let beside := Form.comp (.prim "concat") (.comp (.alpha (.comp factFields (.sel 2))) same)
+  -- The page's date is said as that, and not again by the fact that gives it to another of the entity's types.
+  let again := both (neg (binary "eq" (atF 3 (.sel 1)) (text "Date"))) (binary "eq" (atF 2 (.sel 1)) (.sel 2))
+  let fields := Form.comp (.alpha (.sel 1)) (.comp (.filter (neg again)) (binary "distr" (.comp once (.comp (.prim "dedup")
+    (.comp (.prim "concat") (listF [status, given "From" "From", given "To" "To", given "Date" "DateText", page factFields, beside]))))
+    (page (got "DateText" itself))))
+  let own_ := page (got "MessageText" itself)
+  let held := neg (isEmpty (.comp (value 4) (.sel 2)))
+  let enters := Form.comp enters (.sel 2)
+  -- From here on some rows are over ⟨⟨entry, list⟩, ⟨the forms, the entity's name, its date, its text, the texts that the
+  -- lists in the order of time say, what the entity and those its fields name are called⟩⟩.
+  let shown := Form.comp (.alpha (.comp (dressed (readButton caption)) named_))
+    (binary "distr" (.comp answered (.pair (atF 2 (.sel 1)) (atF 1 (.sel 2)))) (atF 6 (.sel 2)))
+  let names := Form.comp (.filter (neg (binary "eq" (.sel 2) (text ""))))
+    (binary "apndl" (page (.pair (.cond (isEmpty (value 3)) (text "") (atF 2 (value 3))) (got "Text" itself)))
+      (.comp (.alpha (.pair (.sel 2) (.sel 4))) fields))
+  -- A list whose one entry goes by the entity's own name is of the entity itself, as another of its types.
+  let itself_ := Form.comp (.cond (binary "eq" (.comp (.prim "length") (.sel 1)) (num 1)) (binary "eq" (atF 1 (atF 1 (.sel 1))) (.sel 2)) (.const F))
+    (.pair (.comp (value 4) (atF 2 (.sel 1))) (atF 2 (.sel 2)))
+  let says := Form.comp (.filter (neg (binary "eq" (.prim "id") (text "")))) (.comp (.alpha (got "MessageText" (.sel 2)))
+    (.comp (.filter (neg (binary "eq" (.sel 1) (text "")))) (.comp (after 3) (.sel 2))))
+  -- What happened at a time is read in its order, so its list stands whole and before the others.
+  let dated := neg (isEmpty (.comp (.filter (binary "member" (text "DateText") (.comp (.alpha (.sel 1)) (.sel 2)))) (.comp (after 3) (.sel 2))))
+  let chat := Form.comp (.prim "concat") (.comp (.alpha says) (.comp (.filter (both list dated)) (.sel 2)))
+  let lists := binary "distr" (.sel 2) (listF [.comp forms (.sel 2), atF 2 (page (value 3)), page (got "DateText" itself), own_, chat, names])
+  let ctx := fun (i : Nat) => atF i (.sel 2)
+  -- The text of an entity comes after what was said before it: what a reply answers is read first. A text that an entry
+  -- of a list says already is not said again, and neither is a list whose every entry is.
+  let whole := Form.comp (.cond (.cond (binary "eq" (.sel 1) (text "")) (.const T) (binary "member" (.sel 1) (.sel 2))) empty
+    (listF [content (.sel 1)])) (.pair own_ chat)
+  let first := Form.comp (.cond (.prim "null") (text "") (got "DateText" (atF 2 (.sel 1))))
+    (.comp (.filter (neg (binary "eq" (.sel 1) (text "")))) (.comp (after 3) (atF 2 (.sel 1))))
+  let earlier := Form.cond (binary "eq" (ctx 4) (text "")) (.const F)
+    (.cond (binary "eq" (ctx 3) (text "")) (.const T) (binary "gt" (ctx 3) first))
+  let again_ := Form.comp (.cond (isEmpty (.sel 1)) (.const F) (.cond (binary "eq" (.comp (.prim "length") (.sel 1)) (.sel 3))
+      (isEmpty (.comp (.filter (neg (binary "member" (.sel 1) (.sel 2)))) (binary "distr" (.sel 1) (.sel 2)))) (.const F)))
+    (listF [.comp says (.sel 1), ctx 5, .comp (.prim "length") (.comp (value 4) (atF 2 (.sel 1)))])
+  let count := Form.comp (.prim "length") (.comp (value 4) (.sel 2))
+  let long := both (neg dated) (binary "gt" count (num few))
+  let header := prop "sectionheader" (listF [prop "Text" (.comp caption (.sel 1))])
+  let section_ := binary "apndl" (.comp header (.sel 1)) shown
+  let counted := prop "button" (listF [prop "Title" (join " · " (listF [.comp caption (.sel 1), .comp (.prim "system:numtext") count])),
+    prop "NavigationLink" (atF 2 (.sel 1))])
+  let longer := Form.comp (.alpha counted) (.comp (.filter (both list long)) (.sel 2))
+  let sections := fun (pred : Form) => Form.comp (.prim "concat") (.comp (.alpha section_)
+    (.comp (.filter (both (both (.comp (both list held) (.sel 1)) pred) (neg itself_))) lists))
+  let link_ := Form.comp (readButton caption) (.sel 1)
+  let links := fun (pred : Form) => Form.comp (.alpha link_) (.comp (.filter (both list pred)) (.sel 2))
+  let lone := Form.comp (.alpha (.comp link_ (.sel 1))) (.comp (.filter (both (.comp (both list held) (.sel 1)) itself_)) lists)
+  -- A reference that a field leads to already is not said again, and one that goes by the entity's own name is folded away.
+  let linked := Form.comp fieldLines (.pair fields (page (after 1)))
+  let entity := binary "eq" (.comp (.prim "length") (atF 2 (.sel 1))) (num 2)
+  let own := Form.cond entity (binary "eq" (atF 2 (atF 2 (.sel 1))) (atF 2 (.sel 2))) (.const F)
+  let shownTo := binary "member" (atF 2 (.sel 1)) (atF 1 (.sel 2))
+  let refs := fun (pred : Form) => Form.comp (.alpha (readButton (.sel 1))) (.comp (.alpha (.sel 1)) (.comp (.filter pred)
+    (binary "distr" (page (after 1)) (.pair (.comp (.alpha (.sel 3)) (.comp (.filter (binary "gt" (.prim "length") (num 2))) linked))
+      (atF 2 (page (value 3)))))))
+  let said := Form.comp (.cond (.prim "null") empty (listF [content (join ", " (.prim "id"))])) (.comp (.prim "dedup")
+    (binary "cat" (page flags) (.comp (.prim "concat") (.comp (.alpha (.comp flags (.sel 2))) same))))
+  let at_ := fun (pred : Form) => Form.comp pred (.sel 1)
+  let repeated := Form.comp (.alpha (.comp counted (.sel 1))) (.comp (.filter (both (at_ (both (both list held) (neg dated))) again_)) lists)
+  .comp (.prim "concat") (listF [
+    linesCell linked, refs (both entity (both (neg own) (neg shownTo))), sections (both (at_ dated) earlier), whole,
+    sections (both (at_ dated) (neg earlier)), sections (both (at_ (both (neg dated) (neg long))) (neg again_)),
+    page (transitionRows action), groupRows "Add" (links enters) true, page commandRows,
+    groupRows "More" (.comp (.prim "concat") (listF [said, longer, repeated, lone, links (both (neg held) (neg enters)),
+      refs (.cond entity own (.const T)), page (appRows action)])) true,
+    page (groupRows "Derivation rules" (.comp (.alpha (content (.sel 2))) (after 2)) true)])
+
+/-- Over ⟨resource, ⟨entry, the list it leads to⟩ …⟩: the rows of any page. -/
+def pageRows : Form :=
+  .cond (binary "eq" (.comp (value 2) (.sel 1)) (text "item")) (entityRows actionRows) (.comp controls (.sel 1))
+
 private def parentControls : Form :=
-  let targets := binary "distr" (.comp entries (.sel 4)) (.comp (value 3) (.sel 1))
+  let targets := binary "distr" (.comp (entries) (.sel 4)) (.comp (value 3) (.sel 1))
   let chosen := Form.comp (.cond (binary "gt" (.comp (.prim "length") (.sel 1)) (num 2))
     (.pair (atF 1 (.sel 2)) (binary "cat" (atF 2 (.sel 2)) (.comp (.cond titled (.comp (.prim "tl") (.sel 3)) (.sel 3)) (.sel 1))))
     (.sel 2)) (.pair (.sel 1) (currentButton caption))
@@ -261,18 +540,18 @@ def parentTitle : Form :=
   .cond (.prim "null") (text "Collections")
     (.cond (isEmpty (.prim "tl")) (.sel 1) (join " / " (.prim "id")))
 
-/-- Place a listview and its controls over ⟨width, path, rows⟩.
+/-- Place a listview and its controls over ⟨width, path, rows, title, the pages before it, what the last of them is called⟩.
 The controls occupy the content area below the platform's own chrome. -/
 def placeWith (profile : Layout.Profile) : Form :=
   let path := Form.sel 2
-  let title := join "  /  " (binary "apndl" (text "AREST") path)
-  let back := Form.cond (isEmpty path) empty (link (parent path))
-  let backTitle := Form.cond (isEmpty path) (text "") (.comp parentTitle (parent path))
+  let before := Form.comp (.cond (isEmpty (.prim "id")) (listF [empty, text ""])
+    (.comp (listF [link (.prim "id"), parentTitle]) (.prim "theta:last"))) (.sel 5)
   let height := Form.comp (contentHeight profile) (.sel 3)
   let identity := Form.cond (isEmpty path) (text "root")
     (join "/" (listF [atF 1 path, .comp (.prim "system:numtext") (.comp (.prim "length") path)]))
   let view := listF [text "listview", num 0, num 0, .sel 1, height,
-    listF [prop "Title" title, prop "BackLink" back, prop "BackTitle" backTitle,
+    listF [prop "Title" (.sel 4), prop "BackLink" (atF 1 before),
+      prop "BackTitle" (.cond (binary "eq" (.sel 6) (text "")) (atF 2 before) (.sel 6)),
       prop "Layout" (text "Flow"), prop "Path" path, prop "StackID" identity]]
   binary "apndl" view (placeRows profile)
 
@@ -286,20 +565,31 @@ private def width (i : Nat) : Form :=
 /-- Whether a screen starts with the resource: it is given as its own parent. -/
 private def first : Form := binary "eq" (.comp (value 3) (.sel 4)) (.comp (value 3) (.sel 1))
 
-/-- Over ⟨current resource, widths, registered, parent resource⟩. A wide
-screen keeps the parent visible. On a single pane BackLink serves that role. -/
+/-- Over ⟨the pages before one, what the values of its address are called⟩: what the last of them is called, where it is the
+page of an entity that the address names. -/
+private def calledBefore : Form :=
+  let key := Form.comp (.cond (.prim "null") (text "") (.comp (.cond (binary "eq" (.prim "length") (num 2)) (.sel 2) (text ""))
+    (.prim "theta:last"))) (.sel 1)
+  .comp (.cond (.prim "null") (text "") (atF 2 (atF 1 (.sel 1))))
+    (.comp (.filter (binary "eq" (atF 1 (.sel 1)) (.sel 2))) (binary "distr" (.sel 2) key))
+
+/-- Over ⟨current resource, widths, registered, parent resource, receipt, the App's lists, the lists of an entity, the
+stacks⟩. A wide screen keeps the list that the page was opened from visible. On a single pane BackLink serves that role. -/
 private def panes (profile : Layout.Profile) : Form :=
   let place := placeWith profile
-  let screen (i : Nat) (resource rows : Form) := Form.comp place
-    (listF [width i, .comp (value 3) resource, rows])
-  let intro := Form.comp place (listF [width 2, empty,
+  let before (i : Nat) := Form.comp (.cond (.prim "null") empty (.prim "theta:butlast")) (atF i (.sel 8))
+  let screen (i : Nat) (resource rows before : Form) := Form.comp place
+    (listF [width i, .comp (value 3) resource, rows, .comp titleOf resource, before,
+      .comp calledBefore (.pair before (.comp (saidOf "Given") resource))])
+  -- What stands on the right before an entry is opened belongs to the same page, so reading it anew stays there.
+  let intro := Form.comp place (listF [width 2, .comp (value 3) (.sel 1),
     listF [content (.cond (isEmpty (.comp (value 3) (.sel 1))) (text "Choose a collection to see its entries.")
-      (text "Choose an entry to see what it holds."))]])
-  let current := Form.comp controls (.sel 1)
-  let master := prop "master" (screen 1 (.sel 1) current)
+      (text "Choose an entry to see what it holds."))], text "", empty, text ""])
+  let current := Form.comp pageRows (.pair (.sel 1) (.sel 7))
+  let master := prop "master" (screen 1 (.sel 1) current (before 1))
   .cond (isEmpty (.comp (.prim "tl") (.sel 2))) (listF [master])
     (.cond first (listF [master, prop "detail" intro])
-      (listF [prop "master" (screen 1 (.sel 4) parentControls), prop "detail" (screen 2 (.sel 1) current)]))
+      (listF [prop "master" (screen 1 (.sel 4) parentControls (before 1)), prop "detail" (screen 2 (.sel 1) current (before 2))]))
 
 /-- Return each control kind the platform cannot draw. Include the alert,
 which is an unplaced row with the same property representation. -/
@@ -398,7 +688,7 @@ def trail : Form :=
   binary "apndl" empty entries
 
 /-- A pane of tabs over ⟨links, path, width⟩: one projection of what an App starts with. Each tab leads to one of those lists,
-and the one whose list or entry is open is selected. Tabs are a view with its items (iFactr's ITabView and ITabItem),
+and the one where the way to the open page began is selected. Tabs are a view with its items (iFactr's ITabView and ITabItem),
 drawn above the other panes by a platform that registers them. -/
 def tabs : Form :=
   let open_ := Form.cond (isEmpty (.sel 2)) (.const F) (binary "eq" (atF 1 (atF 2 (.sel 1))) (atF 1 (.sel 2)))
@@ -409,20 +699,14 @@ def tabs : Form :=
 
 def frameWith (plan : SurfacePlan.Plan) : Form :=
   let path := Form.comp (value 3) (.sel 1)
-  -- A tab has a stack of its own, which begins at its list and not at the root.
-  let stack := fun (p : Form) => Form.cond (.cond (isEmpty p) (.const F)
-      (binary "member" (listF [atF 1 p]) (.comp (.alpha (.sel 2)) (.sel 6))))
-    (.comp (.prim "tl") (.comp trail p)) (.comp trail p)
-  let master := prop "master" (stack path)
-  let split := listF [prop "master" (stack (.comp (value 3) (.sel 4))),
-    prop "detail" (.cond first empty (listF [path]))]
-  let stacks := Form.cond (isEmpty (.comp (.prim "tl") (.sel 2))) (listF [master]) split
+  let stacks := Form.cond (isEmpty (.comp (.prim "tl") (.sel 2))) (listF [prop "master" (atF 1 (.sel 8))])
+    (listF [prop "master" (atF 1 (.sel 8)), prop "detail" (atF 2 (.sel 8))])
   let error := binary "eq" (.comp (value 2) (.sel 1)) (text "error")
   let alert := Form.cond error (prop "alert" (listF [prop "Title" (text "Resource unavailable"),
     prop "Message" (join " " (listF [text "Status", .comp (value 1) (.sel 1)]))]))
     (.comp feedback (.pair (.sel 5) (.sel 1)))
   let shown := Form.cond (isEmpty (.sel 6)) (panes listProfile)
-    (binary "apndl" (.comp tabs (listF [.sel 6, path, .cond (isEmpty (.comp (.prim "tl") (.sel 2))) (width 1)
+    (binary "apndl" (.comp tabs (listF [.sel 6, .cond (isEmpty (atF 1 (.sel 8))) path (atF 1 (atF 1 (.sel 8))), .cond (isEmpty (.comp (.prim "tl") (.sel 2))) (width 1)
       (binary "+" (width 1) (width 2))])) (panes listProfile))
   .comp (listF [.sel 4, .const plan.style, .sel 1, unpaired, .sel 3])
     (listF [shown, .sel 3, alert, stacks])
@@ -433,6 +717,17 @@ def frame := frameWith {}
 def openedAt : Form :=
   .cond (binary "gt" (.comp (.prim "length") (.sel 3)) (num 6)) (.cond (isEmpty (argF 7)) (text "") (argF 7)) (text "")
 
+/-- Over ⟨a stack of addresses, an address⟩: the stack with that address on top. An address that is on it already is
+returned to, as in PaneProgram, and what stood above it is gone. -/
+def pushed : Form :=
+  let depths := Form.comp (.prim "theta:iota") (.comp (.prim "length") (.sel 1))
+  let parts := Form.comp (eachF (.prim "theta:take")) (.pair (.sel 1) depths)
+  let back := Form.comp (.filter (binary "eq" (.comp (.prim "theta:last") (.sel 1)) (.sel 2))) (binary "distr" parts (.sel 2))
+  .cond (binary "member" (.sel 2) (.sel 1)) (atF 1 (.comp (.sel 1) back)) (binary "apndr" (.sel 1) (.sel 2))
+
+/-- The resources of a screen. The page that an address was opened from stays beside it: the list on the left, and a list
+that was open on the right moves to the left when one of its entries is opened. A client's stacks only say where the
+person came from. Each page is read anew, as far as the caller may see it. -/
 def resourcesWith (singleOnly : Bool) : Form :=
   let lists := Form.cond (binary "member" (text "render:tabitem") (argF 4))
     (.comp (.prim "app:lists") (listF [dbF, .sel 2, listF [empty, openedAt]])) empty
@@ -442,16 +737,44 @@ def resourcesWith (singleOnly : Bool) : Form :=
   let path := Form.cond (isEmpty given) (.cond (isEmpty (.sel 2)) empty (atF 2 (atF 1 (.sel 2)))) given
   let read (p : Form) := Form.comp (.prim "verb:resource") (listF [ofCall dbF, atF 2 (.sel 1), listF [p, ofCall openedAt]])
   let widths := if singleOnly then listF [ofCall (atF 1 (argF 3))] else ofCall (argF 3)
-  let single := isEmpty (.comp (.prim "tl") widths)
-  let starts := Form.cond (isEmpty path) (.const T) (binary "member" path (.comp (.alpha (.sel 2)) (.sel 2)))
-  let above := Form.cond single empty (.cond starts empty (read (parent path)))
-  -- Share the root result between the two panes.
+  -- ⟨the pane that the address was opened from, the stack of the left pane, the stack of the right one⟩, or nothing.
+  let stack := fun (pane : String) => Form.comp (.cond (.prim "null") empty (atF 2 (.sel 1)))
+    (.comp (.filter (binary "eq" (.sel 1) (text pane))) (argF 1))
+  let came := ofCall (.cond (binary "gt" (.comp (.prim "length") (.sel 3)) (num 5)) (.cond (isEmpty (argF 6)) empty
+    (.comp (.cond (isEmpty (.sel 2)) empty (.prim "id")) (listF [argF 6, stack "master", stack "detail"]))) empty)
+  -- From here over ⟨the call, those lists, the address, the widths, where the person came from⟩.
+  let p := Form.sel 3
+  let single := isEmpty (.comp (.prim "tl") (.sel 4))
+  let starts := Form.cond (isEmpty p) (.const T) (binary "member" p (.comp (.alpha (.sel 2)) (.sel 2)))
+  let last := fun (i : Nat) => Form.comp (.prim "theta:last") (atF i (.sel 5))
+  let push := fun (xs x : Form) => Form.comp pushed (.pair xs x)
+  -- A tab has a stack of its own, which begins at its list and not at the root.
+  let canonical := fun (p : Form) => Form.cond (.cond (isEmpty p) (.const F)
+      (binary "member" (listF [atF 1 p]) (.comp (.alpha (.sel 2)) (.sel 2)))) (.comp (.prim "tl") (.comp trail p)) (.comp trail p)
+  -- What stands beside the page: ⟨the resource on the left, ⟨the left stack, the right stack⟩⟩.
+  let fromRight := both (binary "eq" (atF 1 (.sel 5)) (text "detail")) (neg (isEmpty (atF 3 (.sel 5))))
+  let isList := binary "member" (.comp (value 2) (.sel 2)) (.const (.q [.a "collection", .a "prefix"]))
+  let stays := listF [read (last 2), listF [atF 2 (.sel 5), .cond fromRight (push (atF 3 (.sel 5)) p) (listF [p])]]
+  let moves := Form.comp (.cond isList (listF [.sel 2, .sel 3]) (.sel 4))
+    (listF [.sel 1, read (last 3), listF [push (atF 2 (.sel 5)) (last 3), listF [p]], stays])
+  let beside := Form.cond single (listF [empty, listF [.cond (isEmpty (.sel 5)) (canonical p) (push (atF 2 (.sel 5)) p), empty]])
+    (.cond (isEmpty (.sel 5)) (listF [read (parent p), listF [canonical (parent p), listF [p]]])
+      (.cond (binary "eq" p (last 2)) (listF [empty, listF [atF 2 (.sel 5), empty]])
+        (.cond (both fromRight (neg (binary "member" p (atF 3 (.sel 5))))) moves stays)))
+  let left := Form.cond starts (listF [empty, listF [canonical p, empty]]) beside
   let receipt := Form.cond (binary "gt" (ofCall (.prim "length")) (num 3)) (atF 4 (.sel 1)) empty
-  .comp (listF [.sel 1, .sel 2, .sel 3, .cond (isEmpty (.sel 4)) (.sel 1) (.sel 4), .sel 5, .sel 6])
+  -- Over ⟨the call, the page⟩: ⟨entry, the list it leads to⟩ of each list of an entity.
+  let follow := Form.pair (.sel 2) (.comp (.prim "verb:resource") (listF [ofCall dbF, atF 2 (.sel 1),
+    listF [atF 2 (.sel 2), ofCall openedAt]]))
+  let held := Form.cond (binary "eq" (.comp (value 2) (.sel 2)) (text "item"))
+    (.comp (.alpha follow) (binary "distl" (.sel 1) (.comp (.filter (neg (isEmpty (.sel 2)))) (.comp (entries) (.sel 2))))) empty
+  .comp (listF [.sel 1, .sel 2, .sel 3, .cond (isEmpty (atF 1 (.sel 4))) (.sel 1) (atF 1 (.sel 4)), .sel 5, .sel 6,
+      .comp held (.pair (.sel 7) (.sel 1)), atF 2 (.sel 4)])
     -- Only the host can supply the already authorized post-submit
     -- projection. Client arguments are nested under operand three.
-    (.comp (listF [.cond (binary "gt" (ofCall (.prim "length")) (num 4)) (atF 5 (.sel 1)) (read path),
-      widths, ofCall (argF 4), above, receipt, .sel 2]) (.pair (.prim "id") lists))
+    (.comp (listF [.cond (binary "gt" (ofCall (.prim "length")) (num 4)) (atF 5 (.sel 1)) (read p),
+        .sel 4, ofCall (argF 4), left, receipt, .sel 2, .sel 1])
+      (.comp (listF [.sel 1, .sel 2, path, widths, came]) (.pair (.prim "id") lists)))
 
 def resources := resourcesWith false
 

@@ -156,8 +156,9 @@ public class Router {
     // browser's session in, a request to the HTTP listener that carries it is asked as the user the provider names for
     // it: the cookie of that name (and its numbered parts, "<name>.0", ...) is sent to AREST_LOGIN_URL as the request's
     // Cookie header and nothing else of the request is, and the answer is taken for ten minutes, as a login's is. So a
-    // person at the browser acts as themselves beside an agent whose calls are the server's login. A request without
-    // the cookie, or with one the provider vouches for no one by, is asked as the server's login, as before.
+    // person at the browser acts as themselves beside an agent whose calls are the server's login. Where people can sign
+    // in (AREST_LOGIN_URL), a request that signs nobody in is nobody's, so a page shows nothing of what the agent may
+    // see until a person signs in. Where they can't, a request on this machine is the server's login's.
     static final ConcurrentHashMap<String, Object[]> SESSIONS = new ConcurrentHashMap<String, Object[]>();
     //
     // AND A CLIENT SIGNS IN BY ITS OWN CREDENTIAL. A request that carries an Authorization header is asked as the user
@@ -175,9 +176,11 @@ public class Router {
     static boolean shared() { return !Reader.path("AREST_HTTP_HOST", "").isEmpty(); }
     // Cookies of one host are shared by its ports, so the name says the port; a published host has the name to itself.
     static String cookie() { return shared() ? "__Host-arest-session" : "arest-session-" + HttpTransport.port; }
+    // A value may stand in quotes (RFC 6265, 4.1.1), as the windows' own Java client sends it.
     static String token(String cookies) {
         String name = cookie() + "=";
-        if (cookies != null) for (String part : cookies.split(";")) if (part.trim().startsWith(name)) return part.trim().substring(name.length());
+        if (cookies != null) for (String part : cookies.split(";")) if (part.trim().startsWith(name))
+            return part.trim().substring(name.length()).replaceAll("^\"(.*)\"$", "$1");
         return "";
     }
     static String signedIn(String cookies) {
@@ -245,7 +248,7 @@ public class Router {
         }
         String id = mine.length() == 0 ? "" : session("Cookie", mine.toString());
         if (!id.isEmpty()) return new String[] { id, "1" };
-        return shared ? new String[] { "", "1" } : new String[] { login(), "" };
+        return shared ? new String[] { "", "1" } : new String[] { loginUrl.isEmpty() ? login() : "", "" };
     }
     static String session(String header, String raw) {
         String key = header + "\n" + raw;

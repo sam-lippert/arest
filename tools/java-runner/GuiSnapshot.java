@@ -46,7 +46,7 @@ public class GuiSnapshot {
             step(p, out, "0-root", new Object[0], null);
             for (int i = 1; i < args.length; i++) {
                 int at = args[i].indexOf('@');
-                if (at > 0 && args[i].charAt(0) != '[') {
+                if (at > 0 && args[i].substring(0, at).matches("\\w+")) {
                     String pane = args[i].substring(0, at), title = args[i].substring(at + 1);
                     int typed = title.indexOf('{');
                     Map<?, ?> values = typed < 0 ? Map.of() : (Map<?, ?>) Gui.Json.parse(title.substring(typed));

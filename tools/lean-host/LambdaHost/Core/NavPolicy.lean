@@ -11,6 +11,8 @@ abbrev Types := List (String × List Words)
 def auth := "UserIsAuthenticated"
 def grants := "UserIsAuthorizedForPermissionOnFunction"
 def publicGrant := "ObjectTypeHasPermission"
+def roleGrant := "AccessRoleIsAuthorizedForPermissionOnFunction"
+def organizationGrant := "OrganizationIsAuthorizedForPermissionOnFunction"
 
 /-- An app names here the fact type that answers whether a caller may follow a link. One of a user alone permits the
 users it holds every operation on every resource. -/
@@ -40,7 +42,7 @@ private def witness (m : Bootstrap.Mapping) (fts : Types) (k aliasName : String)
 
 /-- The fact types that say who may. -/
 def policies : List String := [auth, grants, publicGrant, "UserHasAccessRole",
-  "AccessRoleIsAuthorizedForPermissionOnFunction", "OrganizationIsAuthorizedForPermissionOnFunction"]
+  roleGrant, organizationGrant]
 
 /-- The activation check is global, but needs only a witness. A package
 that imports the vocabulary need not have its own users, and one whose
@@ -66,12 +68,16 @@ def authenticated (m : Bootstrap.Mapping) (fts : Types) : String :=
 
 /-- A user-specific grant and a public grant both give permission.
 Even a different user's grant reserves a field or trigger against the
-fallback permission of its table. Probe by function and operation first.
+fallback permission of its table, and so does the grant of a role or an
+organization that nobody is in yet. Probe by function and operation first.
 At most two rows can be returned for each requested spelling. -/
 def permissions (m : Bootstrap.Mapping) (fts : Types) : String :=
   let named := fun (mine : Bool) => witness m fts grants "g" fun cs => do
     let [id, op, fn] := cs | none
     return [fn ++ " = w.raw", op ++ " = w.op"] ++ (if mine then [id ++ " = ?1"] else [])
+  let shared := fun (k : String) => witness m fts k "r" fun cs => do
+    let [_, op, fn] := cs | none
+    return [fn ++ " = w.raw", op ++ " = w.op"]
   let general := witness m fts publicGrant "p" fun cs => do
     let [fn, op] := cs | none
     return [fn ++ " = w.raw", op ++ " = w.op"]
@@ -81,7 +87,8 @@ def permissions (m : Bootstrap.Mapping) (fts : Types) : String :=
     "SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]'), json_extract(value,'$[2]') " ++
     "FROM json_each(?2) UNION ALL SELECT ?3, ?3, 'read' WHERE ?2 = '{}' AND ?3 <> '') " ++
     "SELECT 'allow', w.op, w.target FROM wanted AS w WHERE " ++ named true ++ " OR " ++ general ++
-    " UNION ALL SELECT 'specific', w.op, w.target FROM wanted AS w WHERE " ++ named false
+    " UNION ALL SELECT 'specific', w.op, w.target FROM wanted AS w WHERE " ++ named false ++
+    " OR " ++ shared roleGrant ++ " OR " ++ shared organizationGrant
 
 /-- The inverse of the grant-name resolver, including a literal when
 it resolves to itself. Ambiguous readings cannot grant either candidate. -/

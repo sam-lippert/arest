@@ -163,7 +163,8 @@ fn answered(p: &Request, db: &str, caller: &str) -> Result<Answer, String> {
     let out = app::invoke(db, "verb:resource", caller, q(vec![q(path)]))?;
     let code = status(&out);
     if !(200..=599).contains(&code) { return Ok(error(500)); }
-    if code == 200 && wants_html(p.accept) { return Ok(Answer { status: 200, kind: HTML, body: viewer() }); }
+    // What may not be read, or is not there, is a page too: it says so, and a person can sign in on it.
+    if [200, 401, 403, 404].contains(&code) && wants_html(p.accept) { return Ok(Answer { status: code, kind: HTML, body: viewer() }); }
     Ok(json(code, object(&out)?))
 }
 

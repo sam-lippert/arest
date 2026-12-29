@@ -190,6 +190,7 @@ REQUESTS = [
     ("GET", "/SupportCase/SC-1042", {"Accept": "application/json, text/html;q=0"}, None),
     ("GET", "/SupportCase/SC-1042", {"Accept": "text/html"}, None),
     ("GET", "/SupportCase/none", {}, None),
+    ("GET", "/SupportCase/none", {"Accept": "text/html"}, None),
     ("GET", "/SupportCase//x", {}, None),
     ("GET", "/SupportCase/%0A", {}, None),
     ("GET", "/NoSuchType", {}, None),

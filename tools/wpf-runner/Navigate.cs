@@ -15,6 +15,7 @@ namespace Arest.Wpf
         public readonly List<KeyValuePair<string, object[]>> Panes = new List<KeyValuePair<string, object[]>>();
         public readonly List<string> Unpaired = new List<string>();
         public object[] Alert;
+        public object[] Tabs;
         public int Status;
 
         public static Frame From(object answer, int status, object address = null)
@@ -25,7 +26,8 @@ namespace Arest.Wpf
             if (a.Length > 1 && a[1] is object[] style) f.Style = style;
             if (a.Length > 2 && a[2] is object[] panes)
                 foreach (var e in panes.OfType<object[]>().Where(e => e.Length >= 2))
-                    f.Panes.Add(new KeyValuePair<string, object[]>(Rows.Text(e[0]), e[1] as object[] ?? new object[0]));
+                    if (Rows.Text(e[0]) == "tabs" && Rows.NonEmpty(e[1])) f.Tabs = (object[])e[1];
+                    else f.Panes.Add(new KeyValuePair<string, object[]>(Rows.Text(e[0]), e[1] as object[] ?? new object[0]));
             if (a.Length > 3 && a[3] is object[] unpaired) f.Unpaired.AddRange(unpaired.Select(Rows.Text));
             f.Alert = a.Length > 4 && Rows.NonEmpty(a[4]) ? (object[])a[4] : null;
             if (f.Unpaired.Count == 0) f.RestoreFields(address);
@@ -87,6 +89,7 @@ namespace Arest.Wpf
         public object Stacks;
         public readonly List<KeyValuePair<string, object[]>> Placed = new List<KeyValuePair<string, object[]>>();
         public object[] Alert;
+        public object[] Tabs;
         public List<string> Unpaired = new List<string>();
         public int Status;
 
@@ -130,8 +133,11 @@ namespace Arest.Wpf
             // Send usable canvas widths. Keep the supplied rectangles intact
             // even when one pane needs a vertical scroll bar.
             var widths = PaneNames.Select((p, i) => (object)new object[] { p, Math.Max(32, PaneWidth(i) - paneChrome) }).ToArray();
-            return new object[] { Stacks, address, widths, Registered.ToArray(), Registry.PlatformDefaults(),
-                                  from == null ? (object)new object[0] : from };
+            var request = new object[] { Stacks, address, widths, Registered.ToArray(), Registry.PlatformDefaults(),
+                                         from == null ? (object)new object[0] : from };
+            // The App this container was opened at, by its id: lambda roots every navigation there and its lists are the tabs.
+            var app = Environment.GetEnvironmentVariable("AREST_APP");
+            return string.IsNullOrEmpty(app) ? request : request.Append(app).ToArray();
         }
 
         internal static Frame Fetch(object[] body, System.Threading.CancellationToken cancel = default)
@@ -162,6 +168,35 @@ namespace Arest.Wpf
                 if (at >= 0) Placed[at] = pane; else Placed.Add(pane);
             }
             Alert = f.Alert;
+            Tabs = f.Tabs;
+        }
+
+        /// <summary>
+        /// Who the serving host has signed this window in as (Router.session), or null where it has no sign-in: with a key,
+        /// sign in with it, with an empty one, sign out, and with none, ask. The key is sent once and kept nowhere. The host
+        /// answers with a cookie, which this process holds until the window closes.
+        /// </summary>
+        internal static Dictionary<string, object> Session(string key)
+        {
+            var at = new Uri(ServeBase()).GetLeftPart(UriPartial.Authority) + "/session";
+            using var request = new HttpRequestMessage(key == null ? HttpMethod.Get : HttpMethod.Post, at);
+            request.Headers.Accept.ParseAdd("application/json");
+            if (key != null) request.Content = new StringContent(
+                JsonSerializer.Serialize(new Dictionary<string, string> { ["key"] = key }), Encoding.UTF8, "application/json");
+            using var response = Http.Send(request);
+            if ((int)response.StatusCode == 401) throw new InvalidOperationException("No one was found for this key.");
+            if (!response.IsSuccessStatusCode)
+                return key == null ? null : throw new InvalidOperationException("Signing in answered " + (int)response.StatusCode + ".");
+            using var said = response.Content.ReadAsStream();
+            try
+            {
+                using var answer = JsonDocument.Parse(said);
+                if (answer.RootElement.ValueKind != JsonValueKind.Object || !answer.RootElement.TryGetProperty("signIn", out var may) ||
+                    may.ValueKind != JsonValueKind.True) return null;
+                return answer.RootElement.EnumerateObject().ToDictionary(p => p.Name,
+                    p => p.Value.ValueKind == JsonValueKind.String ? (object)p.Value.GetString() : "");
+            }
+            catch (JsonException) { return null; }
         }
     }
 

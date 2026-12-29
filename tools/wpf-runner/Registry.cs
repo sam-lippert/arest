@@ -25,7 +25,7 @@ namespace Arest.Wpf
         {
             "listview", "sectionheader", "gridcell", "label", "richcontentcell", "textbox",
             "passwordbox", "textarea", "datepicker", "timepicker", "selectlist", "switch",
-            "slider", "image", "button", "menu", "menubutton", "searchbox", "alert",
+            "slider", "image", "button", "menu", "menubutton", "searchbox", "alert", "tabview", "tabitem",
         };
 
         /// <summary>register(control, impl) IS the pairing (iFactr's IPairable): a row to its element.</summary>
@@ -52,6 +52,8 @@ namespace Arest.Wpf
             ["render:menubutton"] = Controls.MenuButton,
             ["render:searchbox"] = Controls.SearchBox,
             ["render:alert"] = Controls.Alert,
+            ["render:tabview"] = Controls.TabView,
+            ["render:tabitem"] = Controls.TabItem,
         };
 
         static Registry()

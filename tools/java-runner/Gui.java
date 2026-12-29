@@ -8,7 +8,6 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
@@ -210,17 +209,39 @@ public class Gui {
         } catch (java.time.DateTimeException e) { return v; }
     }
 
-    /** An IButton with what an iFactr item shows: a DateText beside its Title, and a Subtext and a MessageText under it. */
-    static final class ItemButton extends JButton {
+    /** Text in lines no wider than a width, its own line breaks kept, and what is past the last of them left out. */
+    static List<String> wrapped(String text, java.awt.FontMetrics fm, int width, int most) {
+        List<String> out = new ArrayList<String>();
+        for (String line : text.strip().split("\\R")) {
+            StringBuilder now = new StringBuilder();
+            for (String word : line.split(" ")) {
+                if (now.length() > 0 && fm.stringWidth(now + " " + word) > width) { out.add(now.toString()); now.setLength(0); }
+                if (now.length() > 0) now.append(' ');
+                now.append(word);
+            }
+            out.add(now.toString());
+        }
+        if (out.size() <= most) return out;
+        List<String> shown = new ArrayList<String>(out.subList(0, most));
+        shown.set(most - 1, shown.get(most - 1) + " …");
+        return shown;
+    }
+
+    /** An IButton with what an iFactr item shows: a DateText beside its Title, and a Subtext and a MessageText under it. A
+     *  MessageText that is one line cut short takes two lines at most, and one that is whole takes what it needs. */
+    static final class ItemButton extends JButton implements Measured {
         final String date;
         final List<String> under = new ArrayList<String>();
+        final String message;
 
         ItemButton(Map<String, Object> p) {
             putClientProperty("html.disable", true);
             setText(text(p.get("Title")));
             date = dateText(text(p.get("DateText")));
-            for (String k : new String[] { "Subtext", "MessageText" }) if (!text(p.get(k)).isEmpty()) under.add(text(p.get(k)));
-            getAccessibleContext().setAccessibleDescription(String.join(", ", under) + (date.isEmpty() ? "" : ", " + date));
+            if (!text(p.get("Subtext")).isEmpty()) under.add(text(p.get("Subtext")));
+            message = text(p.get("MessageText"));
+            getAccessibleContext().setAccessibleDescription(String.join(", ", under) + (message.isEmpty() ? "" : ", " + message)
+                + (date.isEmpty() ? "" : ", " + date));
         }
         static boolean shown(Map<String, Object> p) {
             return p.containsKey("Subtext") || p.containsKey("DateText") || p.containsKey("MessageText");
@@ -228,9 +249,19 @@ public class Gui {
         Font small() { return getFont().deriveFont(Font.PLAIN, getFont().getSize2D() - 2f); }
         int line(Font f) { return getFontMetrics(f).getHeight() + 2; }
 
-        @Override public Dimension getPreferredSize() {
+        List<String> message(int width) {
+            if (message.isEmpty()) return new ArrayList<String>();
+            boolean whole = message.length() > 160 || message.indexOf('\n') >= 0;
+            return wrapped(message, getFontMetrics(small()), Math.max(40, width), whole ? 60 : 2);
+        }
+        public int heightFor(int width) {
             java.awt.Insets in = getInsets();
-            return new Dimension(super.getPreferredSize().width, in.top + in.bottom + 14 + line(getFont()) + under.size() * line(small()));
+            int lines = under.size() + message(width - in.left - in.right).size();
+            return Math.max(52, in.top + in.bottom + 14 + line(getFont()) + lines * line(small()));
+        }
+        @Override public Dimension getPreferredSize() {
+            int width = super.getPreferredSize().width;
+            return new Dimension(width, heightFor(getWidth() > 0 ? getWidth() : Math.max(width, 600)));
         }
         @Override protected void paintComponent(Graphics g) {
             java.awt.Graphics2D d = (java.awt.Graphics2D) g.create();
@@ -247,6 +278,10 @@ public class Gui {
             y += getFontMetrics(getFont()).getDescent() + 2;
             for (String text : under) {
                 draw(d, text, small, quiet, in.left, y + getFontMetrics(small).getAscent(), width);
+                y += line(small);
+            }
+            for (String text : message(width)) {
+                draw(d, text, small, new Color(0x33424F), in.left, y + getFontMetrics(small).getAscent(), width);
                 y += line(small);
             }
             if (isFocusOwner()) {
@@ -449,6 +484,110 @@ public class Gui {
 
     // ---- THE WIDGETS: one per iFactr interface ----------------------------
 
+    /** A control whose height depends on the width that it is given. */
+    interface Measured { int heightFor(int width); }
+
+    /**
+     * An IRichContentCell of Lines, each a label with its value beside it. A value is wrapped text, which a person can
+     * select and copy, and a moment is shown in the reader's own time. A value with an address is a link to its page.
+     */
+    static final class LinesCell extends JPanel implements Measured {
+        static final int GAP = 6;
+        final List<JLabel> labels = new ArrayList<JLabel>();
+        final List<JTextArea> values = new ArrayList<JTextArea>();
+
+        LinesCell(Object[] lines, Font font, Pane pane) {
+            super(null);
+            setOpaque(false);
+            setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            for (Object line : lines) {
+                Object[] pair = (Object[]) line;
+                JLabel label = plainLabel(text(pair[0]));
+                label.setFont(font.deriveFont(Font.PLAIN, 14f));
+                label.setForeground(new Color(0x5B6B78));
+                label.setToolTipText(label.getText());
+                JTextArea value = new JTextArea(dateText(text(pair[1])));
+                value.setEditable(false);
+                value.setLineWrap(true);
+                value.setWrapStyleWord(true);
+                value.setOpaque(false);
+                value.setBorder(null);
+                value.setFont(font.deriveFont(15f));
+                value.setForeground(new Color(0x1D3346));
+                value.getAccessibleContext().setAccessibleName(label.getText());
+                if (pair.length > 2 && nonEmpty(pair[2])) {
+                    value.setForeground(new Color(0x145A96));
+                    value.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                    value.addMouseListener(new MouseAdapter() {
+                        @Override public void mouseClicked(MouseEvent e) {
+                            if (value.getSelectedText() == null) follow(pair[2], pane);
+                        }
+                    });
+                    value.getInputMap().put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "follow");
+                    value.getActionMap().put("follow", new javax.swing.AbstractAction() {
+                        @Override public void actionPerformed(java.awt.event.ActionEvent e) { follow(pair[2], pane); }
+                    });
+                }
+                labels.add(label);
+                values.add(value);
+                add(label);
+                add(value);
+            }
+        }
+        /** The labels share one column, as wide as the widest of them and no wider than two fifths of the page. */
+        int column(int inner) {
+            int widest = 0;
+            for (JLabel label : labels) widest = Math.max(widest, label.getPreferredSize().width);
+            return Math.min(widest, inner * 2 / 5) + 16;
+        }
+        int measure(int width, boolean arrange) {
+            java.awt.Insets in = getInsets();
+            int inner = Math.max(1, width - in.left - in.right), column = column(inner), y = in.top;
+            for (int i = 0; i < values.size(); i++) {
+                int beside = Math.max(1, inner - column), h = Math.max(textHeight(values.get(i), beside), labels.get(i).getPreferredSize().height);
+                if (arrange) {
+                    labels.get(i).setBounds(in.left, y, column - 16, labels.get(i).getPreferredSize().height);
+                    values.get(i).setBounds(in.left + column, y, beside, h);
+                }
+                y += h + GAP;
+            }
+            return y - (values.isEmpty() ? 0 : GAP) + in.bottom;
+        }
+        public int heightFor(int width) { return measure(width, false); }
+        @Override public void doLayout() { measure(getWidth(), true); }
+        @Override public Dimension getPreferredSize() { return new Dimension(200, heightFor(getWidth() > 0 ? getWidth() : 600)); }
+    }
+
+    /** The height of a wrapped text at a width. */
+    static int textHeight(JTextArea text, int width) {
+        java.awt.Insets insets = text.getInsets();
+        javax.swing.text.View lines = text.getUI().getRootView(text);
+        lines.setSize(Math.max(1, width - insets.left - insets.right), Integer.MAX_VALUE);
+        return insets.top + (int) Math.ceil(lines.getPreferredSpan(javax.swing.text.View.Y_AXIS)) + insets.bottom;
+    }
+
+    /** The rows under a section header that shows its header alone until a person opens it. */
+    static final class Fold {
+        final JButton header;
+        final String title;
+        final List<JComponent> rows = new ArrayList<JComponent>();
+        boolean open;
+        Fold(JButton header) {
+            this.header = header;
+            this.title = (String) header.getClientProperty("fold");
+            header.addActionListener(e -> show(!open));
+            show(false);
+        }
+        void add(JComponent row) { rows.add(row); row.setVisible(open); }
+        void show(boolean open) {
+            this.open = open;
+            header.setText((open ? "\u25BE  " : "\u25B8  ") + title);
+            header.getAccessibleContext().setAccessibleDescription(open ? "Open" : "Closed");
+            for (JComponent row : rows) row.setVisible(open);
+            if (header.getParent() != null) { header.getParent().revalidate(); header.getParent().repaint(); }
+        }
+    }
+
     /**
      * A Flow frame supplies minimum rectangles. Preserve each inset and gap,
      * adding only the excess of the native measured height over the minimum
@@ -481,12 +620,9 @@ public class Gui {
                 int w = Math.max(0, r.width + available - width);
                 int h = r.height;
                 if (c instanceof JTextArea) {
-                    JTextArea text = (JTextArea) c;
-                    java.awt.Insets insets = text.getInsets();
-                    javax.swing.text.View lines = text.getUI().getRootView(text);
-                    lines.setSize(Math.max(1, w - insets.left - insets.right), Integer.MAX_VALUE);
-                    int desired = (int) Math.ceil(lines.getPreferredSpan(javax.swing.text.View.Y_AXIS));
-                    h = Math.max(h, insets.top + desired + insets.bottom);
+                    h = Math.max(h, textHeight((JTextArea) c, w));
+                } else if (c instanceof Measured) {
+                    h = ((Measured) c).heightFor(w);
                 } else {
                     h = Math.max(h, c.getPreferredSize().height);
                 }
@@ -515,6 +651,7 @@ public class Gui {
         final String page;
         final JPanel north = new JPanel();
         LinkPages pages;
+        final List<Fold> folds = new ArrayList<Fold>();
         Pane source;
         Object[] rows;
         JButton current;
@@ -529,6 +666,8 @@ public class Gui {
          * themselves so a removed field counts without copying its value. */
         boolean restoreDrafts(ViewPanel prior) {
             if (!page.equals(prior.page)) return prior.source.hasEdits();
+            for (Fold fold : folds)
+                for (Fold old : prior.folds) if (old.open && old.title.equals(fold.title)) fold.show(true);
             java.util.Set<JComponent> pending = new java.util.HashSet<>();
             for (Object[] field : prior.source.submits)
                 if (Pane.edited(field)) pending.add((JComponent) field[1]);
@@ -734,8 +873,22 @@ public class Gui {
     /** ISectionHeader. */
     static JComponent sectionHeader(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
-        JLabel l = plainLabel(text(p.get("Text")).toUpperCase());
-        l.setFont(font(p.get("Font"), l.getFont()));
+        if (pane != null && pane.flow && flag(p.get("Collapsed"))) {
+            JButton b = linkButton(text(p.get("Text")));
+            b.putClientProperty("fold", text(p.get("Text")));
+            b.setHorizontalAlignment(JButton.LEADING);
+            b.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            b.setFont(font(p.get("Font"), b.getFont().deriveFont(Font.BOLD, 14f)));
+            b.setForeground(new Color(0x5B6B78));
+            b.setFocusPainted(true);
+            return b;
+        }
+        JLabel l = plainLabel(text(p.get("Text")));
+        l.setFont(font(p.get("Font"), l.getFont().deriveFont(Font.BOLD, 14f)));
+        if (pane != null && pane.flow) {
+            l.setVerticalAlignment(JLabel.BOTTOM);
+            l.setBorder(BorderFactory.createEmptyBorder(8, 8, 6, 8));
+        }
         Color fg = color(p.get("ForegroundColor")), bg = color(p.get("BackgroundColor"));
         if (fg != null) l.setForeground(fg);
         if (bg != null) { l.setOpaque(true); l.setBackground(bg); }
@@ -788,6 +941,8 @@ public class Gui {
     /** IRichContentCell: a block of text, wrapped and scrollable. */
     static JComponent richContentCell(Object[] row, Pane pane) {
         Map<String, Object> p = props(row);
+        if (pane != null && pane.flow && nonEmpty(p.get("Lines")))
+            return new LinesCell((Object[]) p.get("Lines"), font(p.get("Font"), UIManager.getFont("TextArea.font")), pane);
         JTextArea t = new JTextArea(text(p.get("Text")));
         t.setEditable(false);
         t.setLineWrap(true);
@@ -983,10 +1138,16 @@ public class Gui {
             b.setHorizontalAlignment(submit ? JButton.CENTER : JButton.LEADING);
             b.setContentAreaFilled(false);
             b.setOpaque(true);
-            b.setForeground(new Color(delete ? 0x962D2A : submit ? 0xFFFFFF : selected ? 0x103D6D : 0x15548B));
-            b.setBackground(new Color(delete ? 0xFFF7F6 : submit ? 0x145B95 : selected ? 0xDFEEFC : 0xFFFFFF));
+            // What an action looks like is the readings' to say: the one a page is for, one to think about, one beside it.
+            String style = submit ? text(p.get("Style")) : "";
+            boolean quiet = style.equals("neutral") || style.equals("secondary");
+            int filled = style.equals("danger") ? 0xA3312D : style.equals("warning") ? 0x8A5A00 :
+                style.equals("success") ? 0x1F6B45 : 0x145B95;
+            b.setForeground(new Color(delete ? 0x962D2A : submit && !quiet ? 0xFFFFFF : selected ? 0x103D6D : 0x15548B));
+            b.setBackground(new Color(delete ? 0xFFF7F6 : submit && !quiet ? filled : selected ? 0xDFEEFC : 0xFFFFFF));
             b.setBorder(BorderFactory.createCompoundBorder(
                 delete ? BorderFactory.createLineBorder(new Color(0xC86865)) :
+                quiet ? BorderFactory.createLineBorder(new Color(0x8FA9BE)) :
                 BorderFactory.createMatteBorder(0, selected ? 4 : 0, submit ? 0 : 1, 0,
                     new Color(selected ? 0x145B95 : 0xE1E7EC)),
                 BorderFactory.createEmptyBorder(0, selected ? 8 : 12, 0, 12)));
@@ -1092,10 +1253,40 @@ public class Gui {
 
     /** ITabView: the App's own lists in one row above the panes. */
     static JComponent tabView(Object[] row, Pane pane) {
-        JPanel t = new JPanel(new GridLayout(1, 0));
+        JPanel t = new JPanel(new TabRow());
         t.setBackground(new Color(0xF4F7FA));
         t.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0xC9D3DC)));
         return t;
+    }
+
+    /** Tabs side by side over the whole width, each as wide as its title needs and an equal share of what is left over. */
+    static final class TabRow implements java.awt.LayoutManager {
+        public void addLayoutComponent(String name, Component c) { }
+        public void removeLayoutComponent(Component c) { }
+        public Dimension preferredLayoutSize(Container row) {
+            int w = 0, h = 0;
+            for (Component c : row.getComponents()) {
+                Dimension d = c.getPreferredSize();
+                w += d.width;
+                h = Math.max(h, d.height);
+            }
+            java.awt.Insets in = row.getInsets();
+            return new Dimension(w + in.left + in.right, h + in.top + in.bottom);
+        }
+        public Dimension minimumLayoutSize(Container row) { return new Dimension(0, preferredLayoutSize(row).height); }
+        public void layoutContainer(Container row) {
+            java.awt.Insets in = row.getInsets();
+            int count = row.getComponentCount(), inner = row.getWidth() - in.left - in.right, wanted = 0, x = in.left;
+            for (Component c : row.getComponents()) wanted += c.getPreferredSize().width;
+            for (int i = 0; i < count; i++) {
+                Component c = row.getComponent(i);
+                int own = c.getPreferredSize().width;
+                int w = i == count - 1 ? in.left + inner - x :
+                    wanted <= inner ? own + (inner - wanted) / count : (int) ((long) own * inner / wanted);
+                c.setBounds(x, in.top, w, row.getHeight() - in.top - in.bottom);
+                x += w;
+            }
+        }
     }
 
     /** ITabItem: a tab, which leads to its list; the open one is marked. */
@@ -1150,11 +1341,16 @@ public class Gui {
         v.source = pane;
         v.rows = placed;
         List<JButton> links = new ArrayList<>();
+        Fold fold = null;
         for (Object r : placed) {
             if (r == view || !(r instanceof Object[])) continue;
             JComponent control = draw((Object[]) r, pane);
             if (control instanceof JButton && ((JButton) control).isSelected()) v.current = (JButton) control;
-            if (v.content instanceof FlowPanel && control instanceof JButton) {
+            if (v.content instanceof FlowPanel && "sectionheader".equals(kindOf((Object[]) r))) {
+                fold = control.getClientProperty("fold") == null ? null : new Fold((JButton) control);
+                if (fold != null) v.folds.add(fold);
+            } else if (fold != null) fold.add(control);
+            else if (v.content instanceof FlowPanel && control instanceof JButton) {
                 Map<String, Object> p = props((Object[]) r);
                 if (!"Submit".equals(p.get("Action")) && nonEmpty(p.get("NavigationLink"))) links.add((JButton) control);
             }
@@ -1328,6 +1524,106 @@ public class Gui {
             try (java.io.OutputStream stream = c.getOutputStream()) { stream.write(bytes); }
             int status = c.getResponseCode();
             return new Answer(status, read(status < 400 ? c.getInputStream() : c.getErrorStream()));
+        }
+    }
+
+    /**
+     * Who the serving host has signed this window in as (Router.session), or null where it has no sign-in: with a key,
+     * sign in with it, with an empty one, sign out, and with none, ask. The key is sent once and kept nowhere. The host
+     * answers with a cookie, which this process holds until the window closes.
+     */
+    static Map<?, ?> session(String base, String key) throws java.io.IOException {
+        java.net.URI at = java.net.URI.create(base);
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+            new java.net.URL(at.getScheme() + "://" + at.getRawAuthority() + "/session").openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(3000);
+        c.setReadTimeout(30000);
+        c.setRequestProperty("Accept", "application/json");
+        if (key != null) {
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("content-type", "application/json");
+            Map<String, Object> body = new LinkedHashMap<String, Object>();
+            body.put("key", key);
+            try (java.io.OutputStream stream = c.getOutputStream()) {
+                stream.write(Json.write(body).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        int status = c.getResponseCode();
+        String text = read(status < 400 ? c.getInputStream() : c.getErrorStream());
+        if (status == 401) throw new java.io.IOException("No one was found for this key.");
+        if (status != 200) {
+            if (key != null) throw new java.io.IOException("Signing in answered " + status + ".");
+            return null;
+        }
+        Object answer = null;
+        try { answer = Json.parse(text); } catch (RuntimeException e) { }
+        return answer instanceof Map && Boolean.TRUE.equals(((Map<?, ?>) answer).get("signIn")) ? (Map<?, ?>) answer : null;
+    }
+
+    /** The strip that says who is signed in, or takes a person's own key. It is empty where the host has no sign-in. */
+    static final class SignIn extends JPanel {
+        final String base;
+        final Runnable changed;
+        SignIn(String base, Runnable changed) {
+            super(new BorderLayout(8, 0));
+            this.base = base;
+            this.changed = changed;
+            setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0xE1E7EC)),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
+            setVisible(false);
+        }
+        void ask(String key) {
+            LiveFrames.background(() -> {
+                Map<?, ?> found = null;
+                String why = "";
+                try { found = session(base, key); }
+                catch (java.io.IOException | RuntimeException e) {
+                    why = String.valueOf(e.getMessage());
+                    try { found = session(base, null); } catch (java.io.IOException | RuntimeException again) { }
+                }
+                Map<?, ?> answer = found;
+                String refused = key == null ? "" : why;
+                SwingUtilities.invokeLater(() -> { show(answer, refused); changed.run(); });
+            });
+        }
+        void show(Map<?, ?> answer, String refused) {
+            removeAll();
+            setVisible(answer != null);
+            if (answer != null && !text(answer.get("user")).isEmpty()) {
+                JButton out = linkButton("Sign out");
+                out.addActionListener(e -> { out.setEnabled(false); ask(""); });
+                add(plainLabel("Signed in as " + text(answer.get("name"))), BorderLayout.CENTER);
+                add(out, BorderLayout.EAST);
+            } else if (answer != null) {
+                JPasswordField key = new JPasswordField();
+                JButton in = plainButton("Sign in");
+                JLabel caption = plainLabel("Your " + text(answer.get("provider")) + " key");
+                caption.setLabelFor(key);
+                key.getAccessibleContext().setAccessibleName(caption.getText());
+                Runnable go = () -> {
+                    char[] typed = key.getPassword();
+                    String value = new String(typed).trim();
+                    java.util.Arrays.fill(typed, ' ');
+                    key.setText("");
+                    if (value.isEmpty()) return;
+                    in.setEnabled(false);
+                    ask(value);
+                };
+                key.addActionListener(e -> go.run());
+                in.addActionListener(e -> go.run());
+                add(caption, BorderLayout.WEST);
+                add(key, BorderLayout.CENTER);
+                add(in, BorderLayout.EAST);
+                if (!refused.isEmpty()) {
+                    JLabel note = plainLabel(refused);
+                    note.setForeground(new Color(0x962D2A));
+                    add(note, BorderLayout.SOUTH);
+                }
+            }
+            revalidate();
+            repaint();
         }
     }
 
@@ -1608,13 +1904,19 @@ public class Gui {
 
     static void open() {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception e) { /* the cross-platform one */ }
+        // The serving host's session cookie, for this window alone.
+        java.net.CookieHandler.setDefault(new java.net.CookieManager());
         final Platform platform = new Platform(1100, registeredNames());
         final JFrame frame = new JFrame("AREST");
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         final JPanel alertHolder = new JPanel(new BorderLayout());
         final JPanel panes = new JPanel();
         panes.setLayout(new BoxLayout(panes, BoxLayout.X_AXIS));
-        frame.getContentPane().add(alertHolder, BorderLayout.NORTH);
+        final JPanel top = new JPanel(new BorderLayout());
+        final SignIn signIn = new SignIn(serveBase(), () -> NAVIGATOR.go(new Object[0], null));
+        top.add(signIn, BorderLayout.NORTH);
+        top.add(alertHolder, BorderLayout.SOUTH);
+        frame.getContentPane().add(top, BorderLayout.NORTH);
         frame.getContentPane().add(panes, BorderLayout.CENTER);
         frame.setMinimumSize(new Dimension(670, 360));
         frame.setSize(platform.width, 760);
@@ -1669,7 +1971,8 @@ public class Gui {
             }).start();
         };
         frame.setVisible(true);
-        NAVIGATOR.go(new Object[0], null);           // MonoCross's NavigateOnLoad: the root
+        if (transportOf() instanceof RemoteTransport) signIn.ask(null);   // and then the root, as whoever that is
+        else NAVIGATOR.go(new Object[0], null);      // MonoCross's NavigateOnLoad: the root
     }
 
     static void redraw(Platform platform, JPanel alertHolder, JPanel panes, JFrame frame, boolean live) {

@@ -333,23 +333,30 @@ def filedRule (d : Said) : Verbalization.Obj :=
 def upRule (d : Said) (s : Words) : Verbalization.Obj :=
   .drule false ⟨isReading d.sup d.sub, [{}, {}]⟩ [(false, ⟨isReading d.sup s, [{ q := .that }, { q := .some }]⟩)]
 
+/-- Whether the definitions draw every member of a subtype from another, or from one below it: `* Each Open Case is a Case
+that is unanswered`. Who is an Open Case is a Case before the rule applies, so its members make no Case, and a rule that
+said so would lead a Case back to what is said of it. -/
+def drawnFrom (sp : List (Words × Words)) (ds : List Said) (e s : Words) : Bool :=
+  ds.all fun d => d.sub != e || !d.some && (d.sup == s || isSubOf sp sp.length d.sup s)
+
 /-- What the subtypes with members said add to the sentences: each one's fact type, declared derived, and, of one whose
 rules say only some of its members, the rules that those filed under it are, and the members of its subtypes with
-members said. -/
+members said, but for a subtype whose members are drawn from it. -/
 def memberObjs (sp : List (Words × Words)) (ds : List Said) : List Verbalization.Obj :=
   let ss := saidOf sp ds
   ss.map (fun d => .factType (isReading d.sup d.sub) true) ++
     (ss.filter (·.some)).flatMap fun d => filedRule d ::
-      (ss.filter fun e => e.sub != d.sub && isSubOf sp sp.length e.sub d.sub).map fun e => upRule d e.sub
+      (ss.filter fun e => e.sub != d.sub && isSubOf sp sp.length e.sub d.sub && !drawnFrom sp ds e.sub d.sub).map fun e =>
+        upRule d e.sub
 
 /-- What is added is each such subtype's fact type, its filed instances' rule and its subtypes' rules, and nothing
 else. -/
 theorem mem_memberObjs {sp : List (Words × Words)} {ds : List Said} {o : Verbalization.Obj} :
     o ∈ memberObjs sp ds ↔ ∃ d ∈ saidOf sp ds, o = .factType (isReading d.sup d.sub) true ∨
-      (d.some = true ∧ (o = filedRule d ∨ ∃ e ∈ saidOf sp ds, e.sub ≠ d.sub ∧
-        isSubOf sp sp.length e.sub d.sub = true ∧ o = upRule d e.sub)) := by
+      (d.some = true ∧ (o = filedRule d ∨ ∃ e ∈ saidOf sp ds, (e.sub ≠ d.sub ∧
+        isSubOf sp sp.length e.sub d.sub = true) ∧ drawnFrom sp ds e.sub d.sub = false ∧ o = upRule d e.sub)) := by
   simp only [memberObjs, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_filter, List.mem_cons,
-    Bool.and_eq_true, bne_iff_ne, ne_eq]
+    Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true']
   constructor
   · rintro (⟨d, hd, rfl⟩ | ⟨d, ⟨hd, hs⟩, rfl | ⟨e, ⟨he, hn, hsub⟩, rfl⟩⟩)
     · exact ⟨d, hd, Or.inl rfl⟩

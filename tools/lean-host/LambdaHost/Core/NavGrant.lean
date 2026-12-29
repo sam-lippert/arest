@@ -52,11 +52,14 @@ reservation to block fallback. -/
 def allowed (P : List Fact) (caller op raw : String) : Prop :=
   (grants, [caller,op,raw]) ∈ P ∨ (publicGrant, [raw,op]) ∈ P
 
+/-- Whether anyone is granted this by name: a user, a role or an organization. -/
 def specific (P : List Fact) (op raw : String) : Prop :=
-  ∃ u, (grants, [u,op,raw]) ∈ P
+  (∃ u, (grants, [u,op,raw]) ∈ P) ∨ (∃ r, (roleGrant, [r,op,raw]) ∈ P) ∨
+    ∃ o, (organizationGrant, [o,op,raw]) ∈ P
 
 /-- The reservation applies even when only a different user has the
-specific permission. A table grant can then no longer authorize it. -/
+specific permission, or a role that no user has. A table grant can
+then no longer authorize it. -/
 def projected (rows : List Request) (P : List Fact) (caller op k : String) (fallback : Prop) : Prop :=
   (∃ r, (r,k,op) ∈ rows ∧ allowed P caller op r) ∨
     (fallback ∧ ¬ ∃ r, (r,k,op) ∈ rows ∧ specific P op r)

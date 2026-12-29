@@ -159,6 +159,10 @@ def wire (d : Design) : Obj := .q (properties d)
 def descriptor (facts : List Fact) (noun : String) (flag := false) (submitKey := "") : Obj :=
   wire (design facts noun flag submitKey)
 
+/-- The design of a role that only the writer fills: one choice, which the form that is offered names. -/
+def own (facts : List Fact) (noun : String) : Obj :=
+  wire { design facts noun with widget := .choices, items := [] }
+
 private def atF (i : Nat) (f : Form) : Form := .comp (.sel i) f
 private def valueAt (i : Nat) (f : Form) := atF 2 (atF i f)
 private def literal (s : String) := Form.const (.a s)
