@@ -764,7 +764,7 @@ def loadedF (A : App) : Form :=
   let held := Form.comp (.prim "app:roleSets") (listF [.sel 1, .const (.q [.q [.a A.kept, .n 1]]), ids])
   let all_ := fun f => Form.comp (followsF A) f
   let changed := catF [.sel 2, .sel 3, minusF (.sel 4) (.sel 6), minusF (.sel 5) (.sel 4)]
-  let state := listF [.sel 1, .const (.q []), .const (.q [])]
+  let state := Change.stateF (.sel 1) (.const (.q [])) (.const (.q []))
   let players := Form.comp (.prim "dedup") (.comp (.alpha (.sel 2)) (appendF (.sel 7) (.comp (typeF A.cur) (.sel 2))))
   let standing := [A.cur, A.passed].filter (· != "")
   let stands := if standing.isEmpty then Form.const (.q []) else
@@ -814,7 +814,7 @@ facts, with those that hold now, is a state (Change): the edit is a change of it
 takes, and what that loses of the store joins the old. -/
 def followedF : Form :=
   let out := Form.comp (.prim "change:follow")
-    (listF [listF [.sel 1, .sel 2, .sel 3], minusF (.sel 3) (.sel 4), minusF (.sel 4) (.sel 3)])
+    (listF [Change.stateF (.sel 1) (.sel 2) (.sel 3), minusF (.sel 3) (.sel 4), minusF (.sel 4) (.sel 3)])
   let (lost, gained) := (Form.comp (.sel 1) (.sel 4), Form.comp (.sel 2) (.sel 4))
   .comp (listF [.sel 1, appendF (.sel 2) (minusF lost (.sel 3)), appendF (minusF (.sel 3) lost) gained])
     (listF [.sel 1, .sel 2, .sel 3, out])
@@ -1093,7 +1093,8 @@ def weighF (A : App) : Form :=
   let drops := if concluded then .comp (.prim "dedup") (appendF (.comp (storedF A) (.sel 3)) (.comp (typeF A.ik) (.sel 3)))
     else .comp (storedF A) (.sel 3)
   -- ⟨that, the violations the change adds to each constraint that reads a changed fact, beside its name⟩
-  let edit := listF [listF [.sel 1, .const (.q []), .const (.q [])], listF [.sel 1, .sel 4, .sel 5], .sel 3, .sel 2]
+  let edit := listF [Change.stateF (.sel 1) (.const (.q [])) (.const (.q [])), Change.stateF (.sel 1) (.sel 4) (.sel 5),
+    .sel 3, .sel 2]
   let judged := .pair (.prim "id") (.comp (.prim "change:breaks") edit)
   -- a deontic constraint warns and the change stands, so it is asked only where nothing refuses the change
   let warned := Form.comp (.prim "change:warns") edit
@@ -1807,7 +1808,7 @@ def namesF : Form :=
 /-- Over ⟨database, an id, its facts⟩: each constraint those facts break, refused or warned of, with its violations that
 name the id. They are what the facts add to the store without them, so a subject is checked as a write is. -/
 def aboutF : Form :=
-  let state := fun lost => listF [.sel 1, lost, .const (.q [])]
+  let state := fun lost => Change.stateF (.sel 1) lost (.const (.q []))
   let change := listF [state (.sel 3), state (.const (.q [])), .const (.q []), .sel 3]
   let own := Form.comp (.alpha (.sel 1)) (.comp (.filter namesF) (.comp (.prim "distr") (.pair (.comp (.sel 2) (.sel 1)) (.sel 2))))
   .comp (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 2))))

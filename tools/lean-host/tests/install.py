@@ -502,6 +502,28 @@ Courier rides for Depot.
         for name in ("app.lam", "app.lam.said", "store.db"):
             self.assertEqual((self.store / name).read_bytes(), before[name])
 
+    def test_a_mandatory_role_and_a_role_that_comes_to_count(self):
+        # Of a mandatory role that was one before, only the players of the roles that now count beside it are asked.
+        model = defaults.MODEL + """
+Each Parcel is at some Depot.
+Letter(.id) is an entity type.
+Letter is stamped.
+"""
+        said, compiled = self.compile(model)
+        self.assertTrue(compiled, said[-1500:])
+        self.write("assert", ["LetterIsStamped", "l1"])
+        self.stop_host()
+        for more, player in (("Letter is a subtype of Parcel.", "l1"), ("Parcel is bulky.\nParcel 'p7' is bulky.", "p7")):
+            with self.subTest(more=more):
+                before = {f.name: f.read_bytes() for f in self.store.iterdir()}
+                said, compiled = self.compile(model + "\n" + more + "\n")
+                self.assertFalse(compiled, said[-1500:])
+                self.assertIn(player, said)
+                for name in ("app.lam", "app.lam.said", "store.db"):
+                    self.assertEqual((self.store / name).read_bytes(), before[name])
+        self.install(model + "\nParcel is bulky.\nParcel 'p1' is bulky.\n")
+        self.assertIn("ParcelIsBulky", self.facts("p1"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

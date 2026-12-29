@@ -74,24 +74,26 @@ A fact type read from another role has the fields of its table's page, in
 the order of its own page's address. -/
 def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (declared entities reserved : List String) (design : List Fact := []) : Form :=
-  let metadata := A.S.lits ++ design
+  -- what the fields' designs read, taken once (FieldDesign.design_asked)
+  let metadata := FieldDesign.asked (A.S.lits ++ design)
   let names := withheld A
   let allowed := eligibleIn names A
   let writable := fun (k : String) => declared.contains k && !reserved.contains k && allowed k
-  let own := (Sql.ownFts m.group fts).map fun (k,_) => (m.own k, k)
+  let own := Std.HashMap.ofList ((Sql.ownFts m.group fts).map fun (k,_) => (m.own k, k)).reverse
+  let players := Std.HashMap.ofList fts.reverse
   let across := (m.turned fts).foldl (fun h c =>
     if c.columns.isEmpty || c.holder.isSome then h else h.insert c.own ((c.name, c.roles) :: h.getD c.own []))
     ({} : Std.HashMap String (List (String × List Nat)))
   let paged := Bootstrap.items m.tables
   let rows := m.tables.flatMap fun (table,cs,ks) => Option.getD (dflt := []) do
     let entity := cs.head? == some table && ks == [table]
-    let ft := (own.lookup table).getD ""
+    let ft := own.getD table ""
     let ref := (A.independent.find? (fun n => n.replace " " "" == table)).getD ""
     let noun := (entities.find? (fun n => n.replace " " "" == table)).getD table
     let editable := cs.tail.filter fun k => writable k && !A.signed.any (·.1 == k)
     guard (if entity then !editable.isEmpty || (ref != "" && entities.contains ref) else writable ft)
     let fields := if entity then editable.filterMap fun k => do
-        let ns ← fts.lookup k
+        let ns ← players[k]?
         let j ← m.group k ns
         -- a subtype in its supertype's table needs its own facts, and an instance of the supertype may be none of it
         let required := A.S.mcs.any (·.2 == (k,j)) && (ns[j]?).any (String.join · == table)
@@ -115,7 +117,7 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     let order := if entity then [] else (List.range fields.length).map fun i => Obj.a (toString (i+1))
     -- the object type whose instance a page of the fact type begins with, where it has a page
     let of_ := fun (i : Nat) => if entity then "" else
-      let t := m.player ((fts.lookup ft).getD []) i
+      let t := m.player (players.getD ft []) i
       if paged.contains t then t else ""
     let row := fun (page : String) (fields : List Obj) (of_ : String) => Obj.q [.a page, .q [.a ft, .q fields, .a ref,
       .q (targets.map .a), .a blocked, .a duplicate, .a noun, FieldDesign.descriptor metadata noun, .a table, .q order, .a of_]]

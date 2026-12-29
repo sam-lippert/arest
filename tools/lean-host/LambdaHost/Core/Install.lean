@@ -368,9 +368,16 @@ def drafted (o n : Side) : Except String Plan := do
   let anew := fun (r : Join.JRule) => r.legs.any (stated.contains ·.ft) || moves r
   let sign := fun (r : Join.JRule) => r.head ++ "\t" ++ "\t".intercalate (r.legs.map (·.ft))
   let joins (before now : List Join.JRule) := fresh sign (before.filter (!anew ·)) now
+  -- a mandatory role that was one before is asked of the roles that now count beside those that did: the players of
+  -- the others play it already
+  let roleKey := fun (ft : String) (k : Nat) => s!"{k} {ft}"
+  let played : Std.HashMap String (Std.HashSet (String × Nat)) := o.S.mcs.foldl (fun h (plays, ft, k) =>
+    h.insert (roleKey ft k) ((h.getD (roleKey ft k) {}).insertMany plays)) {}
   let checks : CSchema := {
     ucs := fresh Prod.fst o.S.ucs n.S.ucs
-    mcs := fresh (·.2.1) o.S.mcs n.S.mcs
+    mcs := (fresh (·.2.1) o.S.mcs n.S.mcs).filterMap fun (plays, ft, k) =>
+      let more := plays.filter fun x => !(played.getD (roleKey ft k) {}).contains x
+      if more.isEmpty then none else some (more, ft, k)
     rules := []
     tests := joins o.S.tests n.S.tests
     lits := n.S.lits

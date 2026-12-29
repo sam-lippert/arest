@@ -100,26 +100,81 @@ def wanted (names : List String) (aliases : List (String × String))
     (op : String) (targets : List String) : List (String × String × String) :=
   targets.eraseDups.flatMap fun k => (spellings names aliases k).map fun r => (r,k,op)
 
+/-- What each key of xs comes with, in the order of xs. -/
+def gathered {α β : Type} (key : α → String) (val : α → β) (xs : List α) : Std.HashMap String (List β) :=
+  xs.foldr (fun x h => h.insert (key x) (val x :: h.getD (key x) [])) {}
+
+theorem gathered_getD {α β : Type} (key : α → String) (val : α → β) (xs : List α) (k : String) :
+    (gathered key val xs).getD k [] = (xs.filter (key · == k)).map val := by
+  unfold gathered
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    rw [List.foldr_cons, Std.HashMap.getD_insert]
+    by_cases h : (key x == k) = true
+    · have e : key x = k := by simpa using h
+      rw [ite_eq_left h, List.filter_cons_of_pos (p := (key · == k)) h, List.map_cons, ← ih, e]
+    · rw [ite_eq_right h, List.filter_cons_of_neg (p := (key · == k)) h, ih]
+
+/-- What the spellings of a target are read from: the names, and the readings by what they name and by what they say. -/
+structure Spelled where
+  names : Std.HashSet String
+  said : Std.HashMap String (List String)
+  meant : Std.HashMap String (List String)
+
+def Spelled.of (names : List String) (aliases : List (String × String)) : Spelled :=
+  { names := .ofList names, said := gathered Prod.fst Prod.snd aliases, meant := gathered Prod.snd Prod.fst aliases }
+
+/-- resolveEvent, asked of the index. -/
+def Spelled.resolve (s : Spelled) (event : String) : Option String :=
+  if s.names.contains event then some event else
+    match (s.said.getD event []).eraseDups with
+    | [k] => some k
+    | _ => none
+
+theorem Spelled.resolve_eq (names : List String) (aliases : List (String × String)) (event : String) :
+    (Spelled.of names aliases).resolve event = resolveEvent names aliases event := by
+  simp only [Spelled.resolve, Spelled.of, gathered_getD, Std.HashSet.contains_ofList, resolveEvent]
+  by_cases h : names.contains event = true
+  · simp only [h, ite_true]; rfl
+  · simp only [h]
+    generalize ((aliases.filter (·.1 == event)).map Prod.snd).eraseDups = ks
+    match ks with
+    | [] => rfl
+    | [_] => rfl
+    | _ :: _ :: _ => rfl
+
+/-- wanted, asked of the index. -/
+def Spelled.wanted (s : Spelled) (op : String) (targets : List String) : List (String × String × String) :=
+  (eraseDupsH targets).flatMap fun k =>
+    ((k :: s.meant.getD k []).eraseDups.filter fun r => (s.resolve r).getD r == k).map fun r => (r,k,op)
+
+theorem Spelled.wanted_eq (names : List String) (aliases : List (String × String)) (op : String) (ts : List String) :
+    (Spelled.of names aliases).wanted op ts = NavPolicy.wanted names aliases op ts := by
+  simp only [Spelled.wanted, NavPolicy.wanted, spellings, Spelled.resolve_eq, eraseDupsH_eq]
+  simp only [Spelled.of, gathered_getD]
+
 /-- For each collection, the raw grant spellings to probe together with
 the canonical name to return. Resource paths and direct action requests
 have different footprints, including at the empty path. -/
 def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × String)) (names : List String)
     (aliases : List (String × String)) : List ((String × String) × List (String × String × String)) := Id.run do
-  let tops := ((fts.flatMap Prod.snd).eraseDups.map fun n =>
+  let spelled := Spelled.of names aliases
+  let tops := ((eraseDupsH (fts.flatMap Prod.snd)).map fun n =>
     (" ".intercalate n, String.join (m.top n)))
   let related := (Sql.ownFts m.group fts).filterMap fun (k, ns) => do
     let n ← ns.head?
     return (String.join (m.top n), m.own k)
-  let tableNames := fun n => n :: tops.filterMap fun (name, top) =>
-    if top == n && name.replace " " "" == n then some name else none
+  let nouns := gathered Prod.snd Prod.fst (tops.filter fun (name, top) => name.replace " " "" == top)
+  let tableNames := fun n => n :: nouns.getD n []
   let entry := fun (kind table : String) (reads writes : List String) =>
     let ops := if kind == "resource" then ["create","update","delete"] else ["create"]
-    ((kind, table), wanted names aliases "read" reads ++
-      (if kind == "resource" then wanted names aliases "list" reads else []) ++
-      ops.flatMap fun op => wanted names aliases op writes)
+    ((kind, table), spelled.wanted "read" reads ++
+      (if kind == "resource" then spelled.wanted "list" reads else []) ++
+      ops.flatMap fun op => spelled.wanted op writes)
+  let triggers := gathered Prod.fst Prod.snd routes
   let menus := (routes.map Prod.fst).eraseDups.map fun table =>
-    let ts := (routes.filter (·.1 == table)).map Prod.snd
-    entry "actions" table (tableNames table) (tableNames table ++ ts)
+    entry "actions" table (tableNames table) (tableNames table ++ triggers.getD table [])
   let allNames := (routes.map Prod.fst).eraseDups.flatMap tableNames
   let menus := entry "actions" "" allNames (allNames ++ routes.map Prod.snd) :: menus
   -- a fact type read from another role is granted by its own name, or with the object type whose table holds it
@@ -131,24 +186,26 @@ def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × S
     ({} : Std.HashMap String (List String))
   let parts := fun (page : String) => (branches.getD page []).flatMap fun p =>
     p :: ((named[p]?).map granted).getD (tableNames p)
-  let own := (Sql.ownFts m.group fts).map fun (k, ns) => (m.own k, ns)
-  let objects := m.tables.filterMap fun (t,cols,ks) =>
-    if ks == [t] && cols.head? == some t then some t else none
+  let own := Std.HashMap.ofList ((Sql.ownFts m.group fts).map fun (k, ns) => (m.own k, ns)).reverse
+  let players := Std.HashMap.ofList fts.reverse
+  let objects := Std.HashSet.ofList (m.tables.filterMap fun (t,cols,ks) =>
+    if ks == [t] && cols.head? == some t then some t else none)
   -- an entity's page links to its pages as a supertype or a subtype (Resource.alike)
-  let kin := Resource.kin m
+  let kin := gathered Prod.fst Prod.snd (Resource.kin m)
   -- an entry of a list shows what its own page shows (ListItem)
   let shows := ListItem.shows m fts
+  let links := gathered Prod.fst Prod.snd related
+  let turns := gathered Bootstrap.Turned.player id turned
   let views := m.tables.map fun (table, cs, ks) =>
     let fields := if cs.head? == some table && ks == [table] then cs.tail else []
-    let links := (related.filter (·.1 == table)).map Prod.snd
-    let roles := (own.lookup table).getD [] ++ fields.flatMap fun k => (fts.lookup k).getD []
+    let roles := own.getD table [] ++ fields.flatMap fun k => players.getD k []
     let refs := (roles.map fun n => String.join (m.top n)).eraseDups.filter objects.contains
-    let across := (turned.filter (·.player == table)).flatMap granted
-    let others := (kin.filter (·.1 == table)).map Prod.snd
-    entry "resource" table (fields ++ (table :: links ++ refs ++ others).eraseDups.flatMap tableNames ++ across ++ parts table ++ shows.getD table [])
+    let across := (turns.getD table []).flatMap granted
+    entry "resource" table (fields ++ (eraseDupsH (table :: links.getD table [] ++ refs ++ kin.getD table [])).flatMap tableNames ++
+      across ++ parts table ++ shows.getD table [])
       (fields ++ tableNames table)
   let across := turned.map fun c =>
-    let refs := (((fts.lookup c.fact).getD []).map fun n => String.join (m.top n)).eraseDups.filter objects.contains
+    let refs := ((players.getD c.fact []).map fun n => String.join (m.top n)).eraseDups.filter objects.contains
     -- a fact is entered in an entity's list by the grants of its fact type
     entry "resource" c.name (granted c ++ refs.flatMap tableNames ++ parts c.name ++ shows.getD c.name [])
       (if c.holder.isNone then [c.own, c.fact].eraseDups else [])

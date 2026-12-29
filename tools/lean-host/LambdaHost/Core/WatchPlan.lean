@@ -41,7 +41,8 @@ private def pushAt {α : Type} (h : Std.HashMap String (Array α)) (k : String) 
 
 /-- What the routes' dependencies read, formed once for every route: the fact types grouped into each object type's
 table with the role that keys them, the own fact types whose first role each table plays, each table's role plays, the
-fact types each own table holds, each fact type's grouping, and the tables of the machines' object types. -/
+fact types each own table holds, each fact type's grouping, the tables of the machines' object types, and the policy
+relations that every route reads. -/
 structure Shared where
   rows : Std.HashMap String (Array (String × Nat))
   links : Std.HashMap String (Array String)
@@ -51,6 +52,7 @@ structure Shared where
   machines : List String
   turned : Std.HashMap String String
   values : List String
+  policy : List Probe
 
 def shared (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Shared :=
   let owns := Sql.ownFts m.group fts
@@ -67,7 +69,8 @@ def shared (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) : Shared :=
     groups := fts.foldl (fun h (k, ns) => if h.contains k then h else h.insert k (m.group k ns)) {}
     machines := A.ms.filterMap fun sm => A.pl.tops.lookup sm.ty
     turned := .ofList ((m.turned fts).map fun c => (c.name, c.fact))
-    values := m.values.map String.join }
+    values := m.values.map String.join
+    policy := policy A }
 
 /-- What tells of an instance beside its own row (Mapping.wide): the memberships of the instance, or of any. -/
 private def known (A : App) (probe : Probe) : List Probe := if A.ik.isEmpty then [] else [probe]
@@ -88,7 +91,7 @@ private def item (A : App) (sh : Shared) (table : String) (grouped : List (Strin
   eraseDupsH (probe A.cur 1 :: known A (probe A.ik 1) ++ own ++ links ++ blockers ++ decisions)
 
 def dependencies (A : App) (sh : Shared) (route : Resource.Route) : List Probe :=
-  let base := policy A
+  let base := sh.policy
   let rows := (sh.rows.getD route.table #[]).toList
   if route.kind == "item" then
     base ++ item A sh route.table rows

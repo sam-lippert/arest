@@ -185,30 +185,79 @@ theorem written_means (st : Sharing) (name : String) (v : V) (hI : st.Inv) :
   · rw [Den_def defs reg (hd (name, (shareV false st v).2) (by simp))]
     exact h3 defs reg hp fun q hq => hd q (by simp only [Array.toList_push, List.mem_append]; exact .inl hq)
 
+/-- What is said of a name, written after others with its lists of functions one construction each, means by that name
+what is said. -/
+theorem writtenOf_means (st : Sharing) (p : String × (Unit → V)) (hI : st.Inv) :
+    (writtenOf st p).Inv ∧ (∃ l, (writtenOf st p).defs.toList = st.defs.toList ++ l) ∧
+    ∀ (defs : Defs) (reg : Reg), Plain defs → HoldsAll defs (writtenOf st p).defs.toList →
+      Den defs reg (.s p.1) = Den defs reg (p.2 ()) := by
+  obtain ⟨h1, h2, h3⟩ := written_means st p.1 ((relisted 1000000 (p.2 ())).getD (p.2 ())) hI
+  refine ⟨h1, h2, fun defs reg hp hd => ?_⟩
+  rw [h3 defs reg hp hd, relisted_eq]
+  exact Den_listed defs reg hp.toBase hp.insert hp.while_ hp.apndl 1000000 (p.2 ())
+
 /-- THE DEFINITIONS WRITTEN MEAN THE DEFINITIONS SAID, whatever values a form is left with and however often two forms'
 hashes agree: each written after others, with the forms these named. -/
-theorem fold_means (u : V → V) : ∀ (said : List (String × (Unit → V))) (st : Sharing), st.Inv →
-    (∃ l, (said.foldl (fun st p => written st p.1 (u (p.2 ()))) st).defs.toList = st.defs.toList ++ l) ∧
-    ∀ (defs : Defs) (reg : Reg), Plain defs →
-      HoldsAll defs (said.foldl (fun st p => written st p.1 (u (p.2 ()))) st).defs.toList →
-        ∀ p ∈ said, Den defs reg (.s p.1) = Den defs reg (u (p.2 ()))
+theorem fold_means : ∀ (said : List (String × (Unit → V))) (st : Sharing), st.Inv →
+    (∃ l, (said.foldl writtenOf st).defs.toList = st.defs.toList ++ l) ∧
+    ∀ (defs : Defs) (reg : Reg), Plain defs → HoldsAll defs (said.foldl writtenOf st).defs.toList →
+      ∀ p ∈ said, Den defs reg (.s p.1) = Den defs reg (p.2 ())
   | [], _, _ => ⟨⟨[], by simp⟩, fun _ _ _ _ _ h => by simp at h⟩
   | d :: said, st, hI => by
-    obtain ⟨h1, h2, h3⟩ := written_means st d.1 (u (d.2 ())) hI
-    obtain ⟨g2, g3⟩ := fold_means u said (written st d.1 (u (d.2 ()))) h1
+    obtain ⟨h1, h2, h3⟩ := writtenOf_means st d hI
+    obtain ⟨g2, g3⟩ := fold_means said (writtenOf st d) h1
     refine ⟨prefix_trans h2 g2, fun defs reg hp hd p hm => ?_⟩
     rcases List.mem_cons.mp hm with rfl | hm
     · exact h3 defs reg hp (holds_of_prefix g2 hd)
     · exact g3 defs reg hp hd p hm
 
+/-- Definitions put together hold each of them. -/
+theorem joined_mem : ∀ (ds : List (String × V)) (seen : Std.HashMap String V) (out all : Array (String × V)),
+    (∀ k v, seen[k]? = some v → (k, v) ∈ out.toList) → joined seen out ds = some all →
+      (∀ d ∈ out.toList, d ∈ all.toList) ∧ ∀ d ∈ ds, d ∈ all.toList
+  | [], _, _, _, _, h => by
+    rw [joined, Option.some.injEq] at h
+    subst h
+    exact ⟨fun _ hd => hd, fun _ hd => by simp at hd⟩
+  | d :: ds, seen, out, all, hs, h => by
+    rw [joined] at h
+    split at h
+    · rename_i v hv
+      split at h
+      · rename_i he
+        obtain ⟨h1, h2⟩ := joined_mem ds seen out all hs h
+        refine ⟨h1, fun e hm => ?_⟩
+        rcases List.mem_cons.mp hm with rfl | hm
+        · have := h1 _ (hs _ v hv)
+          rwa [eq_of_veq _ _ he] at this
+        · exact h2 e hm
+      · cases h
+    · obtain ⟨h1, h2⟩ := joined_mem ds _ _ all (fun k v hk => by
+        rw [Std.HashMap.getElem?_insert] at hk
+        simp only [Array.toList_push, List.mem_append, List.mem_singleton]
+        split at hk
+        · rename_i e
+          rw [beq_iff_eq] at e
+          rw [Option.some.injEq] at hk
+          exact .inr (by rw [← e, ← hk])
+        · exact .inl (hs k v hk)) h
+      refine ⟨fun e hm => h1 e (by simp [hm]), fun e hm => ?_⟩
+      rcases List.mem_cons.mp hm with rfl | hm
+      · exact h1 _ (by simp)
+      · exact h2 e hm
+
 /-- Under a table that holds each definition written, each definition said, called by its name, means the value said. -/
 theorem rows_mean (cut : Nat) (said : List (String × (Unit → V))) (defs : Defs) (reg : Reg) (hp : Plain defs)
     (hd : HoldsAll defs (rows cut said)) : ∀ p ∈ said, Den defs reg (.s p.1) = Den defs reg (p.2 ()) := by
+  have none_named : Sharing.Inv { cut } := fun _ q hq => by simp at hq
   intro p hm
-  rw [(fold_means (fun v => (relisted 1000000 v).getD v) said { cut } (fun _ q hq => by simp at hq)).2 defs reg hp hd p hm]
-  show Den defs reg ((relisted 1000000 (p.2 ())).getD (p.2 ())) = _
-  rw [relisted_eq]
-  exact Den_listed defs reg hp.toBase hp.insert hp.while_ hp.apndl 1000000 (p.2 ())
+  rw [rows] at hd
+  split at hd
+  · rename_i all hj
+    refine (writtenOf_means { cut } p none_named).2.2 defs reg hp fun d hm' => hd d ?_
+    refine (joined_mem _ {} #[] all (fun k v hk => by simp at hk) hj).2 d ?_
+    exact List.mem_flatMap.mpr ⟨_, List.mem_map.mpr ⟨p, hm, rfl⟩, hm'⟩
+  · exact (fold_means said { cut } none_named).2 defs reg hp hd p hm
 
 /-! ## The table a host reads -/
 

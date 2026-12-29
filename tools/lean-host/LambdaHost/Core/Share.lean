@@ -521,10 +521,28 @@ def written (st : Sharing) (name : String) (v : V) : Sharing :=
   match shareV false st v with
   | (st, v) => { st with defs := st.defs.push (name, v) }
 
-/-- The definitions an app is served as: each said, its lists of functions one construction each (listed), and the forms
-they are written with, each a definition of its own. A form's name is the hash of what it stands for, so a definition is
-written alike in every compile that says it so. One pass over what is said. -/
+/-- What is said of one name, its lists of functions one construction each (listed), written after the others. -/
+def writtenOf (st : Sharing) (p : String × (Unit → V)) : Sharing :=
+  let v := p.2 ()
+  written st p.1 ((relisted 1000000 v).getD v)
+
+/-- The definitions of one name: the forms that it is written with, each a definition of its own, and its own. -/
+def rowsOf (cut : Nat) (p : String × (Unit → V)) : List (String × V) := (writtenOf { cut } p).defs.toList
+
+/-- Definitions put together, each name's once and where it stands first, or none where a name has two bodies. -/
+def joined (seen : Std.HashMap String V) (out : Array (String × V)) : List (String × V) → Option (Array (String × V))
+  | [] => some out
+  | d :: ds => match seen[d.1]? with
+    | some v => if veq v d.2 then joined seen out ds else none
+    | none => joined (seen.insert d.1 d.2) (out.push d) ds
+
+/-- The definitions an app is served as. A form's name is the hash of what it stands for, so a definition is written
+alike in every compile that says it so, and whatever is written beside it: each is written on its own, side by side with
+the others. Where two forms have one hash they are written one after the other, so that the second has another name. -/
 def rows (cut : Nat) (said : List (String × (Unit → V))) : List (String × V) :=
-  (said.foldl (fun st p => let v := p.2 (); written st p.1 ((relisted 1000000 v).getD v)) { cut }).defs.toList
+  let parts := said.map fun p => Task.spawn fun _ => rowsOf cut p
+  match joined {} #[] (parts.flatMap Task.get) with
+  | some ds => ds.toList
+  | none => (said.foldl writtenOf { cut }).defs.toList
 
 end Core

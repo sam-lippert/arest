@@ -9,8 +9,9 @@ changed fact calls those of its own type by name: what is concluded from it (fro
 fact, and what the schema holds besides has no part in the count: a definition is found by its name, not among the
 others.
 
-A population is a state ⟨database, lost, gained⟩: what the store holds, less the facts lost, with the facts gained. A
-join starts from the facts it is given and reads each leg after them from the state, by a role whose value is known. -/
+A population is a state ⟨database, lost, gained⟩: what the store holds, less the facts lost, with the facts gained,
+which it has by their fact types too. A join starts from the facts it is given and reads each leg after them from the
+state, by a role whose value is known. -/
 namespace Core.Change
 open Mu Algebra
 open Reach (op bin each nilF)
@@ -29,11 +30,24 @@ def askF : Form :=
   .cond (op "null" (.sel 1)) nilF (.comp (.alpha (.prim "apndl")) (.comp (.prim "distl") (.pair (.sel 3)
     (.comp (.prim "sqlite:query") (Core.listF [.sel 2, .sel 4, Core.listF [Sql.listTextF (.sel 1)]])))))
 
+/-- Facts to the function from a fact type to its facts among them, each run of neighbours of one fact type a row. -/
+def byTypeF : Form :=
+  ifAny (.prim "id") (op "theta:keyed" (.pair (.const (.n 1)) (each (.pair (.comp (.sel 1) (.sel 1)) (each (.sel 2) (.prim "id")))
+    (op "rmap:runs" (each (.pair (.sel 1) (.prim "id")) (.prim "id"))))))
+
+/-- A state: the database, the facts lost and the facts gained, and each of the two by fact type. A read of one fact type
+finds what the change holds of it by its name, not among the facts. -/
+def stateF (db lost gained : Form) : Form :=
+  .comp (Core.listF [.sel 1, .sel 2, .sel 3, .comp byTypeF (.sel 2), .comp byTypeF (.sel 3)])
+    (Core.listF [db, lost, gained])
+
 /-- Over ⟨state, fact type, facts of it that the store holds⟩: those the state has not lost, and those it gained. -/
 def heldF : Form :=
-  let kept := Form.cond (op "null" (.comp (.sel 2) (.sel 1))) (.sel 3) (minus (.sel 3) (.comp (.sel 2) (.sel 1)))
-  let mine := each (.sel 1) (those (bin "eq" (.comp (.sel 1) (.sel 1)) (.sel 2)) (bin "distr" (.comp (.sel 3) (.sel 1)) (.sel 2)))
-  .cond (op "null" (.comp (.sel 3) (.sel 1))) kept (join kept mine)
+  let ofIt := fun (n : Nat) => ifAny (.comp (.sel n) (.sel 1)) (op "concat" (each (.sel 2)
+    (bin "theta:at_key" (.sel 2) (.comp (.sel n) (.sel 1)))))
+  -- over ⟨the facts, those lost of it, those gained⟩
+  let kept := Form.cond (op "null" (.sel 2)) (.sel 1) (minus (.sel 1) (.sel 2))
+  .comp (.cond (op "null" (.sel 3)) kept (join kept (.sel 3))) (Core.listF [.sel 3, ofIt 4, ofIt 5])
 
 /-- Over ⟨values, state⟩: the facts of a fact type in the state that hold one of the values at a role, or all of them.
 What the state gained of the fact type is there whatever its values, since the leg that reads them tells. -/
@@ -48,8 +62,8 @@ def atF (k : String) (j : Option Nat) : Form :=
 /-- ⟨state, lost, gained⟩ to the state after. -/
 def shiftF : Form :=
   let less := fun i j => Form.cond (op "null" j) i (minus i j)
-  Core.listF [.comp (.sel 1) (.sel 1), join (.comp (.sel 2) (.sel 1)) (.sel 2),
-    join (less (.comp (.sel 3) (.sel 1)) (.sel 2)) (.sel 3)]
+  stateF (.comp (.sel 1) (.sel 1)) (join (.comp (.sel 2) (.sel 1)) (.sel 2))
+    (join (less (.comp (.sel 3) (.sel 1)) (.sel 2)) (.sel 3))
 
 /-! ## A join from facts it is given -/
 
@@ -146,7 +160,7 @@ def cellF (apart : List String) (p : String) : Form :=
 
 /-- Over ⟨facts, more⟩: what the definitions the facts name, under p, say of them, each given its own facts. Facts come
 by their types, so neighbours of one name are kept together (rmap:runs, a step for each fact, where ordering them would
-take many), and only where a name comes back are its groups looked for among the others. -/
+take many), and only where a name comes back are its groups looked for among the others, by key where they are many. -/
 def callF (apart : List String) (p : String) : Form :=
   let groups := each (.pair (.comp (.sel 1) (.sel 1)) (each (.sel 2) (.prim "id")))
     (op "rmap:runs" (each (.pair (cellF apart p) (.prim "id")) (.sel 1)))
@@ -156,8 +170,11 @@ def callF (apart : List String) (p : String) : Form :=
   let mine := op "concat" (each (.comp (.sel 2) (.sel 2))
     (.comp (.filter (bin "eq" (.sel 1) (.comp (.sel 1) (.sel 2)))) (.prim "distl")))
   -- over ⟨names, groups⟩
+  let scanned := Form.comp (.alpha (.pair (.sel 1) mine)) (.prim "distr")
+  let looked := Form.comp (.alpha (.pair (.sel 1) (op "concat" (each (.sel 2) (.prim "theta:at_key")))))
+    (bin "distr" (.sel 1) (op "theta:keyed" (.pair (.const (.n 1)) (.sel 2))))
   let gathered := Form.cond (bin "eq" (op "length" (.sel 1)) (op "length" (.sel 2))) (.sel 2)
-    (.comp (.alpha (.pair (.sel 1) mine)) (.prim "distr"))
+    (.cond (bin "gt" (op "length" (.sel 2)) (.const (.n 32))) looked scanned)
   .cond (op "null" (.sel 1)) nilF (op "concat" (each one (op "distr"
     (.pair (.comp gathered (.comp (.pair (uniq (each (.sel 1) (.prim "id"))) (.prim "id")) groups)) (.sel 2)))))
 

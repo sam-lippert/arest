@@ -262,7 +262,7 @@ def judgeF (P : List (String × Nat)) : Form :=
   let follow := each (.sel 1) (keep holds (bin "distr" (of 2 ctx) (listF [puts, of 3 ctx, drops])))
   let consistent := bin "eq" (of 1 (.sel 2)) (tag "committed")
   -- the inferences are read from the model the events leave: the store, less what the change takes, with what it puts
-  let inferred := op "change:why" (.pair follow (listF [of 1 ctx, drops, puts]))
+  let inferred := op "change:why" (.pair follow (Change.stateF (of 1 ctx) drops puts))
   .comp (.cond consistent (listF [events, .const T, follow, minus (minus puts events) (of 2 ctx), inferred])
     (listF [events, .const F, none_, of 2 (.sel 2), none_])) (.pair (.prim "id") verdict)
 

@@ -167,7 +167,7 @@ def unasked (asks : List (String × Option Nat)) (many whole : List Obj) : List 
 /-- Both publishers emit the very same parameterized operations. Initialization,
 external calls and raw maintenance verbs belong to the original host alone. -/
 def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
-    (ix : Obj) (served : List (String × Form)) (wording : List (Join.JRule × String) := []) : Definitions :=
+    (ix : Obj) (served : List String) (wording : List (Join.JRule × String) := []) : Definitions :=
   let sch := A.whole
   let asked := Bootstrap.withKept mapping.group fts
   [
@@ -181,27 +181,31 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         ("app:read", fun _ => (Core.Sql.readF ix).toV),
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
-        ("app:tools", fun _ => (Core.Serve.toolsF (served.map (·.1))).toV),
+        ("app:tools", fun _ => (Core.Serve.toolsF served).toV),
         ("app:checked", fun _ =>
-          (Core.Serve.toolsF ((served.map (·.1)).filter Core.Serve.checkedVerbs.contains)).toV)] ++
+          (Core.Serve.toolsF (served.filter Core.Serve.checkedVerbs.contains)).toV)] ++
   (Sql.roleDefs Sql.oneAt (Sql.roleRows mapping.top mapping.own mapping.group asked) ++
     Sql.roleDefs Sql.manyAt (roleSetRows mapping asked) ++
     Sql.planDefs (mapping.statements fts ++ [Sql.sinceRow])).map
       (fun (x : String × Form) => (x.1, fun (_ : Unit) => x.2.toV)) ++
   (Change.sourceOf A wording).definitions ++ Change.kindsOf A
 
+/-- What a host asks beside the verbs, each formed where it is written (Share.rowsOf). -/
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
-    (appUsers armed : Bool) (aliases : List (String × String)) (edits : Form) :
-    List (String × Form) :=
-      [("app:access", Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases),
-       ("app:lists", Core.Serve.Commands.listed mapping fts)] ++
-      [("app:watchPlan", Core.WatchPlan.plan mapping fts A), ("app:watchWrites", Core.WatchPlan.writes mapping fts),
-       ("app:editPlan", edits), ("app:menu", Core.Serve.Crud.menu),
-       ("app:offers", Core.Serve.Commands.offers mapping fts),
-       ("app:edit", if armed then Core.Calls.afterF (Core.Serve.Crud.edit A) (.prim "app:effects")
-          else Core.Serve.Crud.edit A)] ++
-      [("app:weigh", Core.Serve.weighF A), ("app:suppose", Core.Serve.changeF A), ("app:unplaced", Core.Serve.unplacedF A),
-       ("app:change", Core.Serve.commitF A)]
+    (appUsers armed : Bool) (aliases : List (String × String)) (edits : Unit → Form) : Definitions :=
+  [("app:access", fun _ => (Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases).toV),
+   ("app:lists", fun _ => (Core.Serve.Commands.listed mapping fts).toV),
+   ("app:watchPlan", fun _ => (Core.WatchPlan.plan mapping fts A).toV),
+   ("app:watchWrites", fun _ => (Core.WatchPlan.writes mapping fts).toV),
+   ("app:editPlan", fun _ => (edits ()).toV),
+   ("app:menu", fun _ => Core.Serve.Crud.menu.toV),
+   ("app:offers", fun _ => (Core.Serve.Commands.offers mapping fts).toV),
+   ("app:edit", fun _ => (if armed then Core.Calls.afterF (Core.Serve.Crud.edit A) (.prim "app:effects")
+      else Core.Serve.Crud.edit A).toV),
+   ("app:weigh", fun _ => (Core.Serve.weighF A).toV),
+   ("app:suppose", fun _ => (Core.Serve.changeF A).toV),
+   ("app:unplaced", fun _ => (Core.Serve.unplacedF A).toV),
+   ("app:change", fun _ => (Core.Serve.commitF A).toV)]
 
 def taken (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (p : List Fact) : List String :=
   Crud.taken mapping fts A (targets p factInput)
@@ -234,7 +238,7 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let ix := Sql.keyed (whole.statements stored)
   unless (unasked (Change.asked A) (roleSetRows whole (Bootstrap.withKept whole.group stored)) whole.plans).isEmpty do
     throw "what a change reaches is not certain"
-  let edits := editPlan mapping fts A p
+  let edits := fun (_ : Unit) => editPlan mapping fts A p
   let users := !p.contains (anonymous, ["submit"])
   let rules ← notes (explainable m A) p
   let resource := Commands.resourceWith "app:say" mapping fts ms true true A.cur rules (captions A.says.rd) A.sealed
@@ -242,11 +246,10 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
     ("panes", PaneProgram.verb), ("actions", Commands.actionsFor A),
     ("submit", Commands.submitWith A "app:submitAssert")]
-  let internal := controls mapping fts A users false m.aliases edits ++
-    [("app:submitAssert", assertF A), ("app:say", sayF m)] ++ routeDefs
-  let defs : List (String × Form) := (served.map fun (k,v) => ("verb:" ++ k,v)) ++ internal
-  let forms : Definitions := defs.map fun (k,v) => (k, fun _ => v.toV)
-  return operations whole stored A ix served ++ forms
+  let formed (defs : List (String × Form)) : Definitions := defs.map fun (k,v) => (k, fun _ => v.toV)
+  return operations whole stored A ix (served.map (·.1)) ++ formed (served.map fun (k,v) => ("verb:" ++ k,v)) ++
+    controls mapping fts A users false m.aliases edits ++
+    formed ([("app:submitAssert", assertF A), ("app:say", sayF m)] ++ routeDefs)
 
 /-- Reconstructing the service is a pure operation. It neither reads nor
 initializes the store that will later supply grants and application data. -/

@@ -109,6 +109,26 @@ public class Arest {
         return true;
     }
 
+    // rmap:vtext of a plain value
+    static void vtext(Object o, StringBuilder b) {
+        if (o instanceof String) {
+            String s = (String) o;
+            b.append('s').append(s.codePointCount(0, s.length())).append(':').append(s);
+        } else if (o instanceof Long) {
+            b.append('n').append(o).append(';');
+        } else {
+            Object[] a = (Object[]) o;
+            b.append('q').append(a.length).append(':');
+            for (Object e : a) vtext(e, b);
+        }
+    }
+    // theta:tree of the n leaves from the place at, counted from 1
+    static Object tree(Object[] leaves, int at, int n) {
+        if (n == 1) return leaves[at - 1];
+        int half = n / 2;
+        return new Object[] { "COND", new Object[] { "theta:past", ((Object[]) leaves[at + half - 1])[1] },
+            tree(leaves, at + half, n - half), tree(leaves, at, half) };
+    }
     static int drainCount(Object[] l, Object nO) {
         long n = (Long) nO;
         return n == 0 ? 0 : (n < 0 ? l.length : (int) Math.min(l.length, n));
@@ -300,6 +320,64 @@ public class Arest {
                 }
             }
             return Ev(DEFS.get("rmap:msort"), x); });
+        // THE FUNCTION FROM A KEY TO ITS ROWS. theta:keyed gives each row the text of its key (rmap:vtext), orders the rows
+        // by it (rmap:msort), takes each text's rows together (rmap:runs) and makes of them a condition on the text
+        // halved at each step (theta:tree), which theta:at_key applies to a key's text. Each twin answers what its DEF
+        // answers: rmap:vtext of a number, a text or a sequence of them; rmap:runs of members that all have a first;
+        // theta:tree of places the leaves have, each leaf with a text; theta:at_key by the same conditions. Anything
+        // else runs the DEF, which throws where a primitive does.
+        // MEASURED on a large app's change of its readings: a third of the store's part of it was inside rmap:vtext.
+        FASTPRIMS.put("rmap:vtext", x -> {
+            if (!plain(x)) return Ev(DEFS.get("rmap:vtext"), x);
+            StringBuilder b = new StringBuilder();
+            vtext(x, b);
+            return b.toString(); });
+        FASTPRIMS.put("rmap:runs", x -> {
+            if (x instanceof Object[]) {
+                Object[] l = (Object[]) x;
+                if (l.length == 0) return new Object[0];
+                if (l.length == 1) return new Object[] { l };
+                boolean ok = true;
+                for (Object m : l) if (!(m instanceof Object[]) || ((Object[]) m).length == 0) { ok = false; break; }
+                if (ok) {
+                    List<Object> out = new ArrayList<Object>();
+                    int from = 0;
+                    for (int i = 1; i <= l.length; i++)
+                        if (i == l.length || !deepEq(((Object[]) l[i - 1])[0], ((Object[]) l[i])[0])) { out.add(slice(l, from, i)); from = i; }
+                    return out.toArray();
+                }
+            }
+            return Ev(DEFS.get("rmap:runs"), x); });
+        FASTPRIMS.put("theta:tree", x -> {
+            if (x instanceof Object[] && ((Object[]) x).length >= 3) {
+                Object[] a = (Object[]) x;
+                if (a[0] instanceof Object[] && a[1] instanceof Long && a[2] instanceof Long) {
+                    Object[] leaves = (Object[]) a[0];
+                    long at = (Long) a[1], n = (Long) a[2];
+                    boolean ok = at >= 1 && n >= 1 && at + n - 1 <= leaves.length;
+                    for (long i = at; ok && i < at + n; i++) ok = leaves[(int) i - 1] instanceof Object[] && ((Object[]) leaves[(int) i - 1]).length >= 2;
+                    if (ok) return tree(leaves, (int) at, (int) n);
+                }
+            }
+            return Ev(DEFS.get("theta:tree"), x); });
+        FASTPRIMS.put("theta:at_key", x -> {
+            if (x instanceof Object[] && ((Object[]) x).length >= 2 && plain(((Object[]) x)[0])) {
+                StringBuilder b = new StringBuilder();
+                vtext(((Object[]) x)[0], b);
+                String t = b.toString();
+                Object f = ((Object[]) x)[1];
+                while (f instanceof Object[]) {
+                    Object[] g = (Object[]) f;
+                    if (g.length == 4 && "COND".equals(g[0]) && g[1] instanceof Object[]) {
+                        Object[] p = (Object[]) g[1];
+                        if (p.length != 2 || !"theta:past".equals(p[0]) || !(p[1] instanceof String)) break;
+                        f = order((String) p[1], t) <= 0 ? g[2] : g[3];
+                    } else if (g.length == 3 && "theta:leaf".equals(g[0]) && g[1] instanceof String) return t.equals(g[1]) ? g[2] : new Object[0];
+                    else if (g.length == 2 && "CONST".equals(g[0])) return g[1];
+                    else break;
+                }
+            }
+            return Ev(DEFS.get("theta:at_key"), x); });
         // CONS and CONST are lambda's own definitions of construction and constant (Backus 13.3.2): alpha apply o tl o
         // distr over <<CONS, f1..fn>, x>, and 2 o 1. Each construction so makes n + 2 sequences to throw away. The twins
         // apply f1..fn to x in that order and take the constant.
@@ -671,6 +749,9 @@ public class Arest {
     static volatile Thread PTHREAD = null;
     static final boolean PALLOC = System.getenv("AREST_PROFILE_ALLOC") != null;
     static final Map<String, long[]> ALLOCS = new HashMap<String, long[]>();
+    // the name whose askers the profile also shows (AREST_PROFILE_OF), and the samples of it by the names above it
+    static final String PROFILE_OF = System.getenv("AREST_PROFILE_OF");
+    static final Map<String, Long> WAYS = new HashMap<String, Long>();
     static {
         if (PROFILE) {
             final Map<String, long[]> counts = new HashMap<String, long[]>();
@@ -705,6 +786,12 @@ public class Arest {
                             if (n != null && seen.add(n)) count(counts, n, 1);
                         }
                         if (s[sp - 1] != null) count(counts, s[sp - 1], 0);
+                        if (PROFILE_OF != null && PROFILE_OF.equals(s[sp - 1])) {
+                            StringBuilder way = new StringBuilder();
+                            for (int i = sp - 2, n = 0; i >= 0 && n < 6; i--)
+                                if (s[i] != null && !s[i].equals(s[i + 1]) && !"CONS".equals(s[i])) { way.append(n++ == 0 ? "" : " < ").append(s[i]); }
+                            WAYS.merge(way.toString(), 1L, Long::sum);
+                        }
                     }
                 }
             });
@@ -739,6 +826,13 @@ public class Arest {
                 b.append(by == 0 ? "-- self\n" : "-- inclusive\n");
                 for (int i = 0; i < Math.min(PROFILE_ROWS, es.size()); i++)
                     b.append(String.format("%6.2f%%  %s%n", 100.0 * es.get(i).getValue()[by] / Math.max(1, total[0]), es.get(i).getKey()));
+            }
+            if (PROFILE_OF != null) {
+                List<Map.Entry<String, Long>> es = new ArrayList<Map.Entry<String, Long>>(WAYS.entrySet());
+                es.sort((p, q) -> Long.compare(q.getValue(), p.getValue()));
+                b.append("-- what asks for ").append(PROFILE_OF).append("\n");
+                for (int i = 0; i < Math.min(PROFILE_ROWS, es.size()); i++)
+                    b.append(String.format("%6.2f%%  %s%n", 100.0 * es.get(i).getValue() / Math.max(1, total[0]), es.get(i).getKey()));
             }
             if (PALLOC) for (int k = 0; k < 2; k++) {
                 final int by = k;

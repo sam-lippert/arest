@@ -58,7 +58,7 @@ private theorem said_of {p : String} {rows : List Obj}
 
 section
 variable {defs : Defs} {reg : Reg} {mapping : Bootstrap.Mapping} {fts : NavPolicy.Types} {A : App} {ix : Obj}
-  {served : List (String × Form)} (h : Stand defs reg (operations mapping fts A ix served))
+  {served : List String} (h : Stand defs reg (operations mapping fts A ix served))
 include h
 
 private theorem first {d : String × (Unit → V)} (hd : d ∈ (operations mapping fts A ix served).take 12) :
@@ -132,8 +132,8 @@ theorem stand_steps {T : List (String × Sql.Plan)} (plans : mapping.statements 
 theorem stand_operations :
     Reach.Stands defs reg "app:put_steps" Sql.putStepsF ∧ Reach.Stands defs reg "app:drop_steps" Sql.dropStepsF ∧
       Reach.Stands defs reg "app:query" (Ask.queryF ix) ∧ Reach.Stands defs reg "app:read_sql" (Sql.readSqlF ix) ∧
-      Reach.Stands defs reg "app:read" (Sql.readF ix) ∧ Reach.Stands defs reg "app:tools" (toolsF (served.map (·.1))) ∧
-      Reach.Stands defs reg "app:checked" (toolsF ((served.map (·.1)).filter checkedVerbs.contains)) ∧
+      Reach.Stands defs reg "app:read" (Sql.readF ix) ∧ Reach.Stands defs reg "app:tools" (toolsF served) ∧
+      Reach.Stands defs reg "app:checked" (toolsF (served.filter checkedVerbs.contains)) ∧
       Den defs reg (.s "app:model") = Den defs reg (closeStrataAV (strataA A.whole)) := by
   have at_ : ∀ (i : Nat) (d : String × (Unit → V)), ((operations mapping fts A ix served).take 12)[i]? = some d →
       Den defs reg (.s d.1) = Den defs reg (d.2 ()) := fun i d hd => first h (List.mem_of_getElem? hd)

@@ -2117,6 +2117,28 @@ def designRows (objs : List Obj) (fts : List (String × List Words)) (ucs : List
       (fun n v => modes.contains (n, v)))]
   rows.filterMap fun (k, ks) => if ks.isEmpty then none else some (said k, ks.eraseDups)
 
+/-- What the compile before said, by its account: the facts of one of its lists. -/
+def factsIn (account : Option Lean.Json) (k : String) : Except String (List Core.Fact) := do
+  let some j := account | return []
+  let rows : List (List String) ← j.getObjValAs? _ k
+  return rows.filterMap fun | k :: vs => some (k, vs) | [] => none
+
+/-- What the compile before left of itself (Core.Install), where its account is of the program served, or why it is not
+to be changed into this one: the .env has other values, or the account's declarations would be read another way. -/
+def sideBefore (served compiler env : String) (account : Option Lean.Json) :
+    IO (Except String Core.Serve.Install.Side) := do
+  let some j := account | return .error "the compile before left no account of what it said"
+  let was (k : String) := (j.getObjValAs? String k).toOption
+  if was "env" != some env then return .error "the .env changed"
+  if !(← System.FilePath.pathExists (served ++ ".ddl")) || was "program" != some (← digestOf served) then
+    return .error "the account is of another program than the one served"
+  let ddl := ((← IO.FS.readFile (served ++ ".ddl")).splitOn ";\n").filter (· != "")
+  return do
+    let (m, S) ← Core.Bootstrap.replay (Core.Bootstrap.declarations (← factsIn account "schema"))
+    let o := Core.Serve.Install.Side.of m S (← factsIn account "said") ddl
+    if was "compiler" == some compiler || was "reads" == some o.mark then return o
+    throw "the compiler reads its declarations another way"
+
 /-- The design's rows as the store's unmet obligations are answered, each with a row for each fact type. -/
 def designV (rows : List (String × List String)) : Core.Obj :=
   .q (rows.map fun (s, ks) => .q [.a s, .q (ks.map fun k => .q [.a k])])
@@ -2197,6 +2219,17 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     envBytes := text.toUTF8
     IO.println (s!"env: {ss.length} sentences of the package's .env read with their values masked, {skipped} " ++
       "lines that are not sentences left unread")
+  let (compiler, env) := (← digestOf (← IO.appPath), toString (hash envBytes))
+  -- the compile before is read beside this one: its account, and what the store it serves was made from (sideBefore)
+  let servedNow ← IO.getEnv "CENSUS_BEFORE"
+  let account ← IO.asTask (do
+    let some path := servedNow | return none
+    unless ← System.FilePath.pathExists (path ++ ".said") do return none
+    return (Lean.Json.parse (← IO.FS.readFile (path ++ ".said"))).toOption)
+  let installs := (← IO.getEnv "CENSUS_EMIT").isSome && service.isNone
+  let earlier ← IO.mapTask (t := account) fun j => do
+    let some path := servedNow | return .error "there is no compile before"
+    if installs then sideBefore path compiler env (← IO.ofExcept j) else return .error "nothing is installed"
   let (wordings, worded) := Wordings.read raws.toList
   let mut sents := worded
   let vocab : List Words :=
@@ -2441,17 +2474,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let pa := Core.playedAllIn (Core.roleTableAll sp nm objs.toList)
   let dsch := Core.Bootstrap.withDuties objs.toList sh (Core.deonticOfIn nm as sh pl pa jr objs.toList)
   -- what the compile before said, whose declarations keep their ordinals (Core.Bootstrap.placed)
-  let before : Option Lean.Json ← do
-    let some path ← IO.getEnv "CENSUS_BEFORE" | pure none
-    if ← System.FilePath.pathExists (path ++ ".said") then
-      pure (Lean.Json.parse (← IO.FS.readFile (path ++ ".said"))).toOption
+  let placed ← if installs then
+      (fun j => some ((factsIn j "schema").toOption.getD [])) <$> IO.ofExcept account.get
     else pure none
-  let factsBefore (k : String) : Except String (List Core.Fact) := do
-    let some j := before | return []
-    let rows : List (List String) ← j.getObjValAs? _ k
-    return rows.filterMap fun | k :: vs => some (k, vs) | [] => none
-  let installs := (← IO.getEnv "CENSUS_EMIT").isSome && service.isNone
-  let placed := if installs then some ((factsBefore "schema").toOption.getD []) else none
   let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored placed dsch)
   if let some b := boot then
     IO.println (s!"bootstrap: {b.model.schema.fts.length} fact types, {b.model.schema.ucs.length} keys, " ++
@@ -2990,6 +3015,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     planReport A whole mapping stored fts planRows (dump == some "reach") fun n => if timed then stamp "what changes reach" n else pure ()
     let ddl := storeDDL whole stored A
     if timed then stamp "ddl" ddl.length
+    -- what this compile leaves of itself for the next, beside the rest: its parts and the facts it said (Core.Install)
+    let nowSide := Task.spawn fun _ => boot.map fun b => Core.Serve.Install.Side.of b.model b.program said00 ddl
+    let listed (ps : List Core.Fact) : Task String :=
+      Task.spawn fun _ => (Lean.toJson (ps.map fun f => f.1 :: f.2)).compress
+    let saidText := listed (if installs then said00 else [])
+    let schemaText := listed (if installs then (boot.map (·.facts)).getD [] else [])
     if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
     -- Sources, owed calls and federated documents all use the same primary role bindings.
     let callModel := Core.Calls.model A planRows (boot.map (·.model.schema)) aliases
@@ -3083,13 +3114,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let mapping := { mapping with
       takes := Core.Publication.taken mapping fts A publication
       values := valueTypes.filter (!independent.contains ·) }
-    let edits := Core.Publication.editPlan mapping fts A publication
-    if timed then stamp "edits" (withPtrAddr edits (fun _ => 0) (fun _ _ => rfl))
+    let edits := fun (_ : Unit) => Core.Publication.editPlan mapping fts A publication
     let rules ← if boot.isSome then IO.ofExcept (Core.Publication.notes index publication)
       else pure (sourceRules.map fun (r, s) => (r.head,s))
     if timed then stamp "notes" rules.length
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model
-    let serve := (Core.Serve.verbs A targets).map fun (k, v) =>
+    let serve := Task.spawn fun _ => (Core.Serve.verbs A targets).map fun (k, v) =>
       if k == "actions" then (k, Core.Serve.Commands.actionsFor A)
       else if k == "declarations" then
         let available := if privateDesign then Core.SurfacePlan.relations else Core.Publication.extra
@@ -3098,26 +3128,30 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       else if armed && ["assert", "create", "replace", "retract"].contains k then
         (k, Core.Calls.afterF v (.prim "app:effects"))
       else (k, v)
-    if timed then stamp "serve" (withPtrAddr serve (fun _ => 0) (fun _ _ => rfl))
     for b in boot do
       unless Core.Serve.speakable b.model do throw (IO.userError "a reading does not visit its roles, so no store is made")
     let spoken := boot.toList.flatMap fun b =>
       [("say", Core.Serve.sayF b.model), ("consequences", Core.Serve.consequencesF b.model)]
     let impact := Core.impactOf A.whole (A.ik :: A.cur :: A.passed :: A.places.map Prod.fst)
     let backward : Core.Serve.Abduction.Over := { m := mapping, fts, A, impact }
-    let steps := backward.steps
+    let steps := Task.spawn fun _ => backward.steps
+    let resource := Task.spawn fun _ => Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
+      (Core.Publication.captions A.says.rd) A.sealed
+    let serve := serve.get
+    if timed then stamp "serve" serve.length
+    let steps := steps.get
     IO.println (s!"explain: {steps.length} ways back from the {(steps.map (·.head)).eraseDups.length} fact types " ++
       s!"that can follow from events, {(steps.map (·.sql.length)).sum} bytes of statements")
     if timed then stamp "ways back" steps.length
-    let explain := Core.Serve.Abduction.explainF A steps
-    let resource := Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
-      (Core.Publication.captions A.says.rd) A.sealed
-    if timed then stamp "resource" (withPtrAddr resource (fun _ => 0) (fun _ _ => rfl))
-    let navigate := Core.Serve.navigateWith (Core.SurfacePlan.resolve said0)
-    if timed then stamp "navigate" (withPtrAddr navigate (fun _ => 0) (fun _ _ => rfl))
-    let navigation := [("resource", resource), ("navigate", navigate), ("panes", Core.PaneProgram.verb),
-      ("submit", Core.Serve.Commands.submit A)]
-    let served := serve ++ spoken ++ [("explain", explain)] ++ navigation ++ if reads.isEmpty then [] else [("sync", Core.Fed.syncF reads held)]
+    -- each verb, formed where it is written (Share.rowsOf)
+    let ready : List (String × (Unit → Core.Form)) := (serve ++ spoken).map fun p => (p.1, fun (_ : Unit) => p.2)
+    let more : List (String × (Unit → Core.Form)) :=
+      if reads.isEmpty then [] else [("sync", fun (_ : Unit) => Core.Fed.syncF reads held)]
+    let served : List (String × (Unit → Core.Form)) := ready ++
+      [("explain", fun (_ : Unit) => Core.Serve.Abduction.explainF A steps),
+       ("resource", fun (_ : Unit) => resource.get),
+       ("navigate", fun (_ : Unit) => Core.Serve.navigateWith (Core.SurfacePlan.resolve said0)),
+       ("panes", fun (_ : Unit) => Core.PaneProgram.verb), ("submit", fun (_ : Unit) => Core.Serve.Commands.submit A)] ++ more
     let apart := Core.Sql.apartIn whole.top whole.own whole.group stored
     IO.println (s!"store: {whole.tables.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{apart}")
@@ -3139,7 +3173,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       for e in es do
         if e.1 == e.2 then IO.println s!"APART\tcolumn named as its table's key\t{e.1}"
     -- the app's DEFs, each formed and written on its own (Core.Share)
-    let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => v.2.toV)
+    let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => (v.2 ()).toV)
     -- what the host applies under its key to a value stored through a Function, and where the package is, whose .env may
     -- hold that key
     let through := said00.filter fun f => f.1 == "ObjectTypeIsStoredThroughFunction"
@@ -3163,12 +3197,14 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (reads.flatMap (·.spec.yields.map (·.1))).eraseDups
     let page := Core.Fed.refreshF refreshed
     let ingest := if calls.isEmpty then page else Core.Calls.afterF page (.prim "app:calls")
-    let internal := Core.Publication.controls mapping fts A appUsers armed aliases edits ++
+    let internal : List (String × Core.Form) :=
       (if !armed && reads.isEmpty then [] else [("app:assert", Core.Serve.enterF A)]) ++
       (if !armed then [] else [("app:claim", Core.Serve.claimF A), ("app:calls", hooks), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)]) ++
       [("route:verbs", Core.Serve.anyAppF (served.map (·.1)))]
-    let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix served sourceRules ++ ofHost ++ initDefs ++ verbDefs ++ (internal ++ Core.Serve.routeDefs).map fun (n, f) => (n, fun (_ : Unit) => f.toV)
+    let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix (served.map (·.1)) sourceRules ++
+      ofHost ++ initDefs ++ verbDefs ++ Core.Publication.controls mapping fts A appUsers armed aliases edits ++
+      (internal ++ Core.Serve.routeDefs).map fun (p : String × Core.Form) => (p.1, fun (_ : Unit) => p.2.toV)
     let cut := ((← IO.getEnv "CENSUS_SHARE").bind String.toNat?).getD formSize
     let h ← IO.FS.Handle.mk path .write
     let (nbytes, shared) ← writeDefs mk cut h.putStr stamp
@@ -3177,26 +3213,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     IO.println s!"wrote {mk.length} DEFs and {shared} forms of theirs, {nbytes} bytes, to {path}"
     IO.println s!"rules that say no leg: {(sch.rules.filter fun r => !r.legs.any (!·.neg)).length}"
     -- what this compile says, from which the next one reads it back, and the change from the one before (Core.Install)
-    if let some b := boot then
-      let now := Core.Serve.Install.Side.of b.model b.program said00 ddl
-      let (compiler, env) := (← digestOf (← IO.appPath), toString (hash envBytes))
-      IO.FS.writeFile (path ++ ".said") (Lean.Json.mkObj [("compiler", Lean.toJson compiler),
-        ("inputs", Lean.toJson inputs),
-        ("reads", Lean.toJson now.mark), ("env", Lean.toJson env), ("program", Lean.toJson (← digestOf path)),
-        ("schema", Lean.toJson (b.facts.map fun f => f.1 :: f.2)), ("said", Lean.toJson (said00.map fun f => f.1 :: f.2))]).compress
-      if let some served ← IO.getEnv "CENSUS_BEFORE" then
-        let read : Except String Core.Serve.Install.Side ← do
-          let some j := before | pure (.error "the compile before left no account of what it said")
-          let was (k : String) := (j.getObjValAs? String k).toOption
-          if was "env" != some env then pure (.error "the .env changed") else
-          if !(← System.FilePath.pathExists (served ++ ".ddl")) || was "program" != some (← digestOf served) then
-            pure (.error "the account is of another program than the one served") else
-          let ddl := ((← IO.FS.readFile (served ++ ".ddl")).splitOn ";\n").filter (· != "")
-          pure do
-            let (m, S) ← Core.Bootstrap.replay (Core.Bootstrap.declarations (← factsBefore "schema"))
-            let o := Core.Serve.Install.Side.of m S (← factsBefore "said") ddl
-            if was "compiler" == some compiler || was "reads" == some o.mark then return o
-            throw "the compiler reads its declarations another way"
+    if let some now := nowSide.get then
+      let fields := (Lean.Json.mkObj [("compiler", Lean.toJson compiler), ("inputs", Lean.toJson inputs),
+        ("reads", Lean.toJson now.mark), ("env", Lean.toJson env), ("program", Lean.toJson (← digestOf path))]).compress
+      IO.FS.withFile (path ++ ".said") .write fun h => do
+        for t in [(fields.dropEnd 1).toString, ",\"said\":", saidText.get, ",\"schema\":", schemaText.get, "}"] do h.putStr t
+      if servedNow.isSome then
+        let read ← IO.ofExcept earlier.get
         if timed then stamp "the compile before" ((read.toOption.map (·.said.length)).getD 0)
         match read.bind fun o => Core.Serve.Install.plan o now with
         | .error why => IO.println s!"install: the store is built from the start: {why}"

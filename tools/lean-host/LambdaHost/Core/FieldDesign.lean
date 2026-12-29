@@ -108,17 +108,16 @@ asks for. A format refines the JSON format of its declared base. A unary
 fact is asserted with T and withdrawn with a blank. A value role with a
 Boolean representation can have a different literal vocabulary. -/
 def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "") : Design :=
-  let prop := fun k id => unique facts k id
-  let fmt := prop "ObjectTypeHasFormat" noun
-  let base := fallback (prop "FormatIsBuiltOnConceptualDataType" fmt)
-    (prop "ObjectTypeHasConceptualDataType" noun)
-  let jt := prop "ConceptualDataTypeHasJSONType" base
-  let jf := fallback (prop "FormatHasJSONFormat" fmt) (prop "ConceptualDataTypeHasJSONFormat" base)
+  let fmt := unique facts "ObjectTypeHasFormat" noun
+  let base := fallback (unique facts "FormatIsBuiltOnConceptualDataType" fmt)
+    (unique facts "ObjectTypeHasConceptualDataType" noun)
+  let jt := unique facts "ConceptualDataTypeHasJSONType" base
+  let jf := fallback (unique facts "FormatHasJSONFormat" fmt) (unique facts "ConceptualDataTypeHasJSONFormat" base)
   let control := unique facts "AbstractControlHasSubmitKey" submitKey true
-  let interface := prop "AbstractControlImplementsInterface" control
+  let interface := unique facts "AbstractControlImplementsInterface" control
   let items := if flag then ["T"] else choices facts noun
-  let lo := prop "SliderHasMinValue" control
-  let hi := prop "SliderHasMaxValue" control
+  let lo := unique facts "SliderHasMinValue" control
+  let hi := unique facts "SliderHasMaxValue" control
   let widget : Widget :=
     if flag then .toggle
     else if !items.isEmpty then .choices
@@ -128,9 +127,9 @@ def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "")
     else if interface == "timepicker" || interface.isEmpty && jf == "time" then .time
     else if interface == "textarea" || interface.isEmpty && base == "largeText" then .multiline
     else .text
-  let own := fun member => prop (widget.type ++ "Has" ++ member) control
+  let own := fun member => unique facts (widget.type ++ "Has" ++ member) control
   let requested := own "KeyboardType"
-  let completion := (every facts (widget.type ++ "HasTextCompletion") control).filter
+  let completion := (every facts (widget.type ++ "Has" ++ "TextCompletion") control).filter
     ["offer-suggestions", "auto-capitalize"].contains
   let alignment := own "TextAlignment"
   { widget, items, conceptual := base, jsonType := jt, jsonFormat := jf, format := fmt
@@ -139,8 +138,76 @@ def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "")
     completion := fallback (" ".intercalate completion) "disabled"
     alignment := if ["left", "center", "right", "justified"].contains alignment then alignment else ""
     placeholder := own "Placeholder"
-    expression := fallback (own "Expression") (prop "FormatHasPattern" fmt)
+    expression := fallback (own "Expression") (unique facts "FormatHasPattern" fmt)
     minimum := lo, maximum := hi }
+
+/-- Whether a design reads facts of this fact type. -/
+def asks (k : String) : Bool :=
+  ["VC ", "TextBoxHas", "TextAreaHas", "PasswordBoxHas", "SliderHas", "Has"].any (·.toList.isPrefixOf k.toList) ||
+  ["ObjectTypeHasFormat", "FormatIsBuiltOnConceptualDataType", "ObjectTypeHasConceptualDataType",
+    "ConceptualDataTypeHasJSONType", "FormatHasJSONFormat", "ConceptualDataTypeHasJSONFormat", "FormatHasPattern",
+    "AbstractControlHasSubmitKey", "AbstractControlImplementsInterface"].contains k
+
+/-- The facts that a design reads, taken once for every field. -/
+def asked (facts : List Fact) : List Fact := facts.filter (asks ·.1)
+
+private theorem picked {β : Type} (facts : List Fact) (g : Fact → Option β)
+    (h : ∀ f, asks f.1 = false → g f = none) : (asked facts).filterMap g = facts.filterMap g := by
+  unfold asked
+  rw [List.filterMap_filter]
+  congr 1
+  funext f
+  cases e : asks f.1 with
+  | true => simp
+  | false => simp [h f e]
+
+private theorem unique_asked (facts : List Fact) {relation : String} (h : asks relation = true) (key : String)
+    (reverse : Bool) : unique (asked facts) relation key reverse = unique facts relation key reverse := by
+  unfold unique
+  rw [picked]
+  rintro ⟨k, row⟩ no
+  have ne : ¬ (relation == k) = true := by
+    intro e
+    rw [← (by simpa using e : relation = k)] at no
+    exact absurd (h.symm.trans no) (by decide)
+  simp [guard, ne]
+
+private theorem every_asked (facts : List Fact) {relation : String} (h : asks relation = true) (key : String) :
+    every (asked facts) relation key = every facts relation key := by
+  unfold every
+  rw [picked]
+  rintro ⟨k, row⟩ no
+  have ne : ¬ (relation == k) = true := by
+    intro e
+    rw [← (by simpa using e : relation = k)] at no
+    exact absurd (h.symm.trans no) (by decide)
+  simp [guard, ne]
+
+private theorem choices_asked (facts : List Fact) (noun : String) : choices (asked facts) noun = choices facts noun := by
+  have yes : asks ("VC " ++ noun) = true := by simp [asks]
+  have same : (fun f : Fact => f.1 == "VC " ++ noun && asks f.1) = (fun f => f.1 == "VC " ++ noun) := by
+    funext f
+    cases e : f.1 == "VC " ++ noun with
+    | false => rfl
+    | true => rw [(by simpa using e : f.1 = "VC " ++ noun), yes]; rfl
+  unfold choices ofType asked
+  rw [List.filter_filter, same]
+
+private theorem asks_own (w : Widget) (member : String) : asks (w.type ++ "Has" ++ member) = true := by
+  cases w <;> simp [asks, Widget.type]
+
+theorem design_asked (facts : List Fact) (noun : String) (flag : Bool) (submitKey : String) :
+    design (asked facts) noun flag submitKey = design facts noun flag submitKey := by
+  have u : ∀ {r : String}, asks r = true → ∀ k v, unique (asked facts) r k v = unique facts r k v :=
+    fun h k v => unique_asked facts h k v
+  unfold design
+  simp (config := { zeta := false, zetaDelta := false }) only [
+    u (r := "ObjectTypeHasFormat") (by simp [asks]), u (r := "FormatIsBuiltOnConceptualDataType") (by simp [asks]),
+    u (r := "ObjectTypeHasConceptualDataType") (by simp [asks]), u (r := "ConceptualDataTypeHasJSONType") (by simp [asks]),
+    u (r := "FormatHasJSONFormat") (by simp [asks]), u (r := "ConceptualDataTypeHasJSONFormat") (by simp [asks]),
+    u (r := "FormatHasPattern") (by simp [asks]), u (r := "AbstractControlHasSubmitKey") (by simp [asks]),
+    u (r := "AbstractControlImplementsInterface") (by simp [asks]), u (r := "SliderHasMinValue") (by simp [asks]),
+    u (r := "SliderHasMaxValue") (by simp [asks]), choices_asked, u (asks_own _ _), every_asked facts (asks_own _ _)]
 
 private def attr (k v : String) : Obj := .q [.a k, .a v]
 
