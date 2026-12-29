@@ -82,9 +82,14 @@ function durableBind(ps, hashIsNull) {
 function fileStorage(kept) {
   const fs = require("fs");
   const { Database } = require("./sqlite.js");
-  const open = (p, readOnly) => readOnly
-    ? new Database(p, { readonly: true, safeIntegers: true })
-    : new Database(p, { readwrite: true, create: true, safeIntegers: true });
+  // Another process can be writing to the same store: a statement waits that long for it, on every host alike.
+  const open = (p, readOnly) => {
+    const db = readOnly
+      ? new Database(p, { readonly: true, safeIntegers: true })
+      : new Database(p, { readwrite: true, create: true, safeIntegers: true });
+    db.exec("pragma busy_timeout = 30000");
+    return db;
+  };
   const connection = (db) => ({
     rows: (statement, ps, hashIsNull) => db.query(statement).values(...bind(ps, hashIsNull)).map((r) => r.map(fileText)),
     exec: (statement, ps, hashIsNull = true) => { if (ps && ps.length > 0) db.query(statement).run(...bind(ps, hashIsNull)); else db.exec(statement); },
@@ -156,7 +161,7 @@ function fileStorage(kept) {
       if (p !== kept) return ask();
       release();
       const db = writing();
-      db.exec("pragma busy_timeout = 30000; begin immediate");
+      db.exec("begin immediate");
       held = true;
       try { return ask(); } finally { if (held) { held = false; db.exec("rollback"); } }
     },

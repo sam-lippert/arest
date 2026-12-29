@@ -458,6 +458,8 @@ public static class Registrations
         int flags = readOnly ? raw.SQLITE_OPEN_READONLY : raw.SQLITE_OPEN_READWRITE | raw.SQLITE_OPEN_CREATE;
         int rc = raw.sqlite3_open_v2(p, out db, flags, null);
         if (rc != raw.SQLITE_OK) { var m = raw.sqlite3_errmsg(db).utf8_to_string(); raw.sqlite3_close_v2(db); throw new Exception("sqlite: cannot open " + p + ": " + m); }
+        // another process can be writing to the same store: a statement waits that long for it, on every host alike
+        raw.sqlite3_busy_timeout(db, 30000);
         return db;
     }
 

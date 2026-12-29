@@ -694,6 +694,8 @@ public final class Registrations {
         Properties p = new Properties();
         // SQLITE_OPEN_READONLY, or SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
         p.setProperty("open_mode", readOnly ? "1" : "6");
+        // another process can be writing to the same store: a statement waits that long for it, on every host alike
+        p.setProperty("busy_timeout", "30000");
         return DriverManager.getConnection("jdbc:sqlite:" + path, p);
     }
 

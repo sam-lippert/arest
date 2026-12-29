@@ -723,13 +723,13 @@ def normPath (p : String) : String :=
     else if s == ".." && !acc.isEmpty && acc.getLast! != ".." then acc.dropLast
     else acc ++ [s]) [])
 
-/-- The reading files of a directory: the names holding ".md" but README.md and CLAUDE.md, core.md first and the rest
+/-- The reading files of a directory: the names ending in ".md" but README.md and CLAUDE.md, core.md first and the rest
 in order of name. -/
 def readingsIn (d : String) : IO (List String) := do
   if !(← System.FilePath.isDir d) then return []
   let mut ns : List String := []
   for e in ← System.FilePath.readDir d do
-    if (e.fileName.splitOn ".md").length > 1 && e.fileName != "README.md" && e.fileName != "CLAUDE.md" &&
+    if e.fileName.endsWith ".md" && e.fileName != "README.md" && e.fileName != "CLAUDE.md" &&
         !(← e.path.isDir) then
       ns := ns ++ [e.fileName]
   let rest := ((ns.filter (· != "core.md")).toArray.qsort (· < ·)).toList

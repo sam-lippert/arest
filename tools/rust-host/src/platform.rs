@@ -252,7 +252,10 @@ fn fetch(x: &V, key: Option<String>) -> R {
 
 fn open(p: &str, read_only: bool) -> Result<Connection, String> {
     let flags = if read_only { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE };
-    Connection::open_with_flags(p, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_URI).map_err(|e| format!("sqlite: cannot open {}: {}", p, e))
+    let db = Connection::open_with_flags(p, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_URI).map_err(|e| format!("sqlite: cannot open {}: {}", p, e))?;
+    // another process can be writing to the same store: a statement waits that long for it, on every host alike
+    db.busy_timeout(std::time::Duration::from_secs(30)).map_err(err)?;
+    Ok(db)
 }
 
 // JavaScript's Number.prototype.toPrecision(15), then SQLite's %!.15g spelling, as the JS host writes a real
