@@ -289,7 +289,10 @@ def drafted (o n : Side) : Except String Plan := do
     | _ => true
   -- the facts said
   let key := fun (f : Fact) => f.1 ++ "\t" ++ f.2.headD ""
-  let again := Std.HashSet.ofList restated
+  -- What is entered of a derived fact type is a fact type of its own, which goes with the last of its rules. What the
+  -- readings said of it is withdrawn there, with what followed from it, and is said of the fact type itself again.
+  let whose := Std.HashMap.ofList (n.fts.map fun x => ("entered " ++ x.1, x.1))
+  let again := Std.HashSet.ofList (restated ++ lost.filterMap fun x => whose[x.1]?)
   let ik := n.walked.headD ""
   let (off, stays) := o.said.partition fun f => left.contains f.1 || again.contains f.1 ||
     (f.1 == ik && (f.2[1]?).any ceased.contains)
@@ -402,8 +405,6 @@ def drafted (o n : Side) : Except String Plan := do
     lits := n.S.lits
     xucs := joins o.S.xucs n.S.xucs
     subs := fresh (fun s => sign s.1) (o.S.subs.filter fun s => !anew s.1 && !anew s.2) n.S.subs }
-  -- what is entered of a derived fact type is a fact type of its own, which goes with the last of its rules
-  let whose := Std.HashMap.ofList (n.fts.map fun x => ("entered " ++ x.1, x.1))
   return {
     first
     gone := (lost.filter (eo.contains ·.1)).map fun (k, read) => (match whose[k]? with

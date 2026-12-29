@@ -231,10 +231,23 @@ Depot 'south' feeds Depot 'west'.
         self.assertTrue(compiled, said[-1500:])
         self.assertIn(["north", "west"], self.facts("north")["DepotFeedsDepot"])
         self.stop_host()
+        # What the readings said of it is theirs again, and what the rule gave goes with the rule.
+        self.install(defaults.MODEL + ring)
+        self.assertEqual(self.facts("north")["DepotFeedsDepot"], [["north", "south"]])
+        self.assertEqual(self.facts("west")["DepotFeedsDepot"], [["south", "west"]])
+
+    def test_a_rule_that_goes_over_what_was_entered(self):
+        ring = "\nDepot feeds Depot. +\nDepot 'north' feeds Depot 'south'.\n"
+        rule = "+ Depot1 feeds Depot3 if that Depot1 feeds some Depot2 and that Depot2 feeds that Depot3.\n"
+        self.install(defaults.MODEL + ring + rule)
+        self.write("assert", ["DepotFeedsDepot", "south", "west"])
+        self.assertIn(["north", "west"], self.facts("north")["DepotFeedsDepot"])
+        self.stop_host()
         said, compiled = self.compile(defaults.MODEL + ring)
         self.assertTrue(compiled, said[-1500:])
         self.assertIn("what was entered of DepotFeedsDepot", said)
         self.assertEqual(self.facts("north")["DepotFeedsDepot"], [["north", "south"]])
+        self.assertEqual(self.facts("west")["DepotFeedsDepot"], [["south", "west"]])
 
     def test_a_fact_of_the_env(self):
         env = self.root / "package" / ".env"
