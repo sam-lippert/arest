@@ -656,6 +656,40 @@ Constraint 'depot-word' spans Role 'ParcelIsAtDepot.1'.
         self.assertNotIn(ALONE, said)
         self.assertNotIn(INSURED, self.facts("p8"))
 
+    def test_a_rule_that_goes_with_what_was_entered_about_it(self):
+        def rule(name):
+            return f"""
+Constraint '{name}' has Text 'It is forbidden that a Depot promises a Weekday'.
+Constraint '{name}' is of Constraint Type 'DF_owa'.
+Constraint '{name}' has modality of Modality Type 'Deontic'.
+Constraint '{name}' spans Role 'ParcelIsAtDepot.1'.
+"""
+        model = defaults.MODEL + "\nParcel keeps Constraint.\nParcel is praised. *\n* Parcel is praised iff that Parcel keeps some Constraint.\n"
+        self.install(model + rule("one-word") + rule("two-words"))
+        self.write("assert", ["ParcelKeepsConstraint", "p1", "one-word"], ["ParcelKeepsConstraint", "p1", "two-words"],
+                   ["ParcelKeepsConstraint", "p2", "one-word"],
+                   *(["ParcelKeepsConstraint", "p3", rule_] for rule_ in ("DepotPostsNotice.duty.1", "DepotPostsNotice.duty.2",
+                                                                          "LetterBreaksStyleRule.duty.1")))
+        self.stop_host()
+        # The verdicts on a rule go with it, whether the rule alone is withdrawn or the store is built anew (install).
+        self.install(model + rule("two-words"))
+        self.assertIn(ALONE, self.told)
+        self.assertIn("obligations no longer declared, with what was entered about them: one-word\n", self.told)
+        self.assertEqual(self.facts("p1")["ParcelKeepsConstraint"], [["p1", "two-words"]])
+        self.assertNotIn("ParcelIsPraised", self.facts("p2"))
+        self.assertNotIn("one-word", str(self.call("facts")))
+        self.assertEqual(len(self.facts("p3")["ParcelKeepsConstraint"]), 3)
+        self.stop_host()
+        # So they do where the schema changes too. A sentence has a number for a name, and where another has that number
+        # now, it is another rule.
+        first = "It is obligatory that each Depot posts at most one Notice.\n"
+        self.assertIn(first, model)
+        self.install(model.replace(first, "") + "\nParcel is bulky.\n")
+        self.assertNotIn(ALONE, self.told)
+        self.assertNotIn("ParcelKeepsConstraint", self.facts("p1"))
+        self.assertEqual(self.facts("p3")["ParcelKeepsConstraint"], [["p3", "LetterBreaksStyleRule.duty.1"]])
+        self.assertNotIn("two-words", str(self.call("facts")))
+
     def test_a_mandatory_role_and_a_role_that_comes_to_count(self):
         # Of a mandatory role that was one before, only the players of the roles that now count beside it are asked.
         model = defaults.MODEL + """

@@ -50,11 +50,12 @@ deriving instance Hashable for Verbalization.Quant, Verbalization.Ring, Verbaliz
 def name : String := "app:loose"
 
 /-- The change that enters and withdraws facts, and is no other. What is entered of a derived fact type is kept under
-another name as well, given for each such fact type. -/
+another name as well, given for each such fact type. A constraint is declared by such facts where a judge asks it. -/
 def ofFacts (entered : List (String × String)) (before now : List Fact) : Serve.Install.Plan :=
   let key := fun (f : Fact) => f.1 ++ "\t" ++ f.2.headD ""
   let twins := fun (fs : List Fact) => fs ++ fs.filterMap fun f => (entered.lookup f.1).map (·, f.2)
-  { adds := twins (Serve.Install.fresh key before now), drops := twins (Serve.Install.fresh key now before) }
+  { adds := twins (Serve.Install.fresh key before now), drops := twins (Serve.Install.fresh key now before)
+    unruled := Serve.Install.unruled before now }
 
 /-- Such a change moves no fact type, so it is held to what makes a plan exact wherever the schema is the same. -/
 theorem ofFacts_holds {o n : Serve.Install.Side} (h : o.S = n.S) (entered : List (String × String))

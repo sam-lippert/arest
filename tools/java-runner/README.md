@@ -98,7 +98,8 @@ withdrawn, each fact type whose
 rules changed is derived anew from the facts its rules read, and each new
 constraint is asked of the whole population (`Core.Serve.Install`). What the
 readings said of a fact type or an object type that is gone is withdrawn before
-that, by the DEFs that have it (`app:install_withdraw`). A
+that, by the DEFs that have it (`app:install_withdraw`), and so is what was
+entered about a constraint that is gone, which the census names. A
 declaration keeps its Declaration Order, and a new one takes an ordinal between
 those of its neighbors, so a sentence in the middle of the readings changes no
 fact of the others.
@@ -108,7 +109,8 @@ constraint the facts break and another compiler are no extension of what was
 said. The census or the install names which it is, and the store is built from
 the start: from the DEFs (`app:init`), with the facts written to the store it
 replaces (the verb `facts`, answered over the DEFs that store was built from)
-asserted into it as one write the readings judge. A census that fails or a write
+asserted into it as one write the readings judge, less those about a constraint
+that is gone (`app:carry`). A census that fails or a write
 the readings refuse replaces nothing. What was served is kept as `app.lam.prev`
 and `store.db.prev`; a store with no DEFs beside it was not built by the core,
 and is kept as `store.db.lambda` with none of its facts carried. Rules that lead

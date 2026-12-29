@@ -80,6 +80,8 @@ structure Plan where
   /-- What the readings said of a fact type or an object type that is no longer declared, or of a fact type that files
   its players otherwise now. The program of the compile before withdraws it first: it knows what followed from it. -/
   first : List Fact := []
+  /-- The constraints the readings declare no longer. What was entered about them goes with them, first as well. -/
+  unruled : List String := []
   /-- For each fact type no longer said that could be entered, what its facts are and the statement that reads them. None
   may hold one. One that was only derived holds nothing entered and files nobody, so nothing is asked of it. -/
   gone : List (String × String) := []
@@ -226,6 +228,17 @@ def Side.mark (s : Side) : String :=
     hash (toString (repr s.ms), s.walked, s.types, s.up, s.marks)])
 
 private def masked (f : Fact) : Bool := f.2.any fun v => (v.splitOn "⟦env:").length > 1
+
+/-- The constraints that the facts before declare and those now do not. A sentence that gives its constraint no name has
+one from the compile, which numbers those of a fact type. So where another sentence has that name now, the constraint
+is another. One that the readings name is the same whatever its text. -/
+def unruled (before now : List Fact) : List String :=
+  let texts := fun (p : List Fact) => Std.HashMap.ofList ((ofType p "ConstraintHasText").filterMap fun
+    | [c, text] => some (c, text)
+    | _ => none)
+  let rules := fun (p : List Fact) => (ofType p classified).filterMap List.head?
+  let (then_, now_, here) := (texts before, texts now, Std.HashSet.ofList (rules now))
+  ((rules before).filter fun c => !here.contains c || (c.contains '.' && then_[c]? != now_[c]?)).eraseDups
 
 /-- The change from one compile to the next, or what stands in its way. Both were made over one .env, so a value of it
 is its place there. -/
@@ -407,6 +420,7 @@ def drafted (o n : Side) : Except String Plan := do
     subs := fresh (fun s => sign s.1) (o.S.subs.filter fun s => !anew s.1 && !anew s.2) n.S.subs }
   return {
     first
+    unruled := unruled o.said n.said
     gone := (lost.filter (eo.contains ·.1)).map fun (k, read) => (match whose[k]? with
       | some k => s!"what was entered of {k}"
       | none => s!"facts of {k}, which is no longer declared", read)
@@ -576,20 +590,28 @@ def installF (ik : String) (player : String → Nat → String) (say : List Fact
   clearOf p.gone (clearOf p.clear go)
 
 /-- What a program says for an install: the change of facts that one of its own makes, the same with nothing asked, and
-the withdrawal that the next compile's asks of it first (Plan.first). No constraint is asked of that, as the next compile
-has others: the store it leaves is the one its own readings give without those facts. -/
+the withdrawal that the next compile's asks of it first (Plan.first), with what was entered about the constraints that
+it declares no longer (Plan.unruled). No constraint is asked of that, as the next compile has others: the store it
+leaves is the one its own readings give without those facts. -/
 def serves (A : App) : List (String × (Unit → V)) :=
-  let withdraw := op putName (listF [.prim "id", nilF, .prim firstName])
+  let about := Form.comp (.alpha (.sel 1)) (.comp (.filter (namesRuleF (rulePlaces A.places A.fts A.up) true))
+    (bin "distr" Sql.sinceFactsF (rulesF (.prim unruledName))))
+  let withdraw : Form := .comp (commitF A "app:install_weigh") (listF [.prim "id", nilF,
+    op "dedup" (bothF A (append (.prim firstName) (.cond (op "null" (.prim unruledName)) nilF about)))])
   [(change, fun _ => (commitF A "app:weigh" (since := false)).toV),
    ("app:install_weigh", fun _ => (weighF A (judge := false)).toV),
    (putName, fun _ => (commitF A "app:install_weigh" (since := false)).toV), ("app:install_withdraw", fun _ => withdraw.toV)]
+
+/-- What a compile says beside its program of the constraints that are others now (unruled). -/
+def unruledDef (rules : List String) : String × (Unit → V) :=
+  (unruledName, fun _ => (Form.const (.q (rules.map fun c => .q [.a c]))).toV)
 
 /-- The definitions an install is run by, beside those of the program it installs. -/
 def definitions (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan)
     (await : List String × CSchema := ([], { ucs := [], mcs := [], rules := [] })) : List (String × (Unit → V)) :=
   (if p.read.isEmpty then [] else [(readName, fun _ => (Sql.loadF (Sql.keyed p.read)).toV)]) ++
   (if p.heads.isEmpty then [] else [(modelName, fun _ => closeStrataAV (strataA p.rules))]) ++
-  (if p.first.isEmpty then [] else [(firstName, fun _ => (Form.const (popObj p.first)).toV)]) ++
+  (if p.first.isEmpty && p.unruled.isEmpty then [] else [(firstName, fun _ => (Form.const (popObj p.first)).toV)]) ++ [unruledDef p.unruled] ++
   [("app:install", fun _ => (installF ik player say p await).toV)]
 
 /-! ## The statement -/

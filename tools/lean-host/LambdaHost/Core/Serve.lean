@@ -1210,13 +1210,47 @@ def writeF (A : App) (places : List (String × Nat) := A.P) : Form :=
 /-- Facts entered for the store and no caller, as what a call answers is. -/
 def enterF (A : App) : Form := .comp (writeF A A.places) (.pair dbF (argF 1))
 
+/-! ### What is entered about a rule
+
+A constraint is declared by the readings, and a fact that is entered can name one, as a verdict of a judge does. Such a
+fact is about the rule, so it goes with the rule: once the readings declare the constraint no longer, nothing they say
+would tell what the fact was about. Which those are is what a compile says of the one before (Install.unruled). -/
+
+def unruledName : String := "app:install_unruled"
+
+/-- The roles of the fact types that are entered in which a constraint plays, counted from 0. -/
+def rulePlaces (P : List (String × Nat)) (fts : List (String × List String)) (up : Membership.Links) : List (String × Nat) :=
+  let players := Std.HashMap.ofList fts
+  P.flatMap fun (k, _) => ((players.getD k []).mapIdx fun i n => (i, n)).filterMap fun (i, n) =>
+    if n == "Constraint" || (Membership.above up n).contains "Constraint" then some (k, i) else none
+
+/-- Names of constraints, each a row of its own, by their texts. -/
+def rulesF (rows : Form) : Form := .comp (.prim "theta:keyed") (.pair (.const (.n 1)) rows)
+
+/-- Whether ⟨fact, constraints by their names (rulesF)⟩ names in one of these roles a constraint that is among them, or,
+where among is false, one that is not. -/
+def namesRuleF (roles : List (String × Nat)) (among : Bool) : Form :=
+  let named := (roles.map (·.1)).eraseDups.foldr (fun k (rest : Form) =>
+    .cond (.comp (.prim "eq") (.pair (.sel 1) (.const (.a k)))) (listF ((roles.filter (·.1 == k)).map fun x => .sel (x.2 + 2))) rest) (.const (.q []))
+  let has := Form.prim "theta:has_key"
+  .comp (.prim "not") (.comp (.prim "null") (.comp (.filter (if among then has else .comp (.prim "not") has))
+    (.comp (.prim "distr") (.pair (.comp named (.sel 1)) (.sel 2)))))
+
 /-- Facts carried from the store a compile replaces, written in one judged step (factsVerbF). They say the Status of
-the instances their triggers moved there, so none is moved again (Motion.model). -/
+the instances their triggers moved there, so none is moved again (Motion.model). One about a constraint that neither the
+readings nor these facts declare, or that is another now (Install.unruled), is left behind. -/
 def carryF (A : App) : Form :=
   let unfit := Form.comp (.filter (unfitTF (A.places ++ ([A.cur, A.passed].filter (· != "")).map (·, 2)))) (.sel 2)
+  let roles := rulePlaces A.places A.fts A.up
+  let declared := rulesF (.comp (.alpha (.prim "tl")) (appendF
+    (.comp loadFactsF (.pair dbF (.const (.q [.a classified])))) (.comp (typeF classified) (argF 1))))
+  let facts := if roles.isEmpty || !(A.fts.any (·.1 == classified)) then argF 1 else
+    let but := fun (among : Bool) (rules facts : Form) => Form.comp (.alpha (.sel 1))
+      (.comp (.filter (.comp (.prim "not") (namesRuleF roles among))) (.comp (.prim "distr") (.pair facts rules)))
+    but true (rulesF (.prim unruledName)) (but false declared (argF 1))
   .comp (.cond (.comp (.prim "null") unfit) (.comp (commitF A "app:weigh") (listF [.sel 1, bothF A (.sel 2), .sel 3]))
     (.comp (.prim "app:unplaced") unfit))
-    (listF [dbF, argF 1, .const (.q [])])
+    (listF [dbF, facts, .const (.q [])])
 
 /-- assert [facts]: each fact a fact type's name and its values in role order, written in one judged step. As create,
 replace and retract, it is refused where one of the facts it names holds another than the caller in a role that only

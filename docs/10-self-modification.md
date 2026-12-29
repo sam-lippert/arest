@@ -21,6 +21,7 @@ Where the new readings only extend or adjust the old ones, the store is changed 
 - **A changed rule** derives its facts again.
 - **A status** is stored, so it stays. No past event is applied again.
 - **A fact type or an object type you remove** goes with what the readings said of it. While the store holds a fact or an instance of it that somebody entered, the compile names it and replaces nothing, so withdraw such facts first. A rename is an addition and a removal: declare the new fact type, enter the facts under it, withdraw the old ones, and then remove the old.
+- **A rule you remove** goes with what was entered about it, such as a judge's verdicts on it. The compile names each such rule. A rule under a new name is a new rule, and is judged afresh. An obligation written as a sentence has a number for a name, so where its wording changes, or a sentence before it goes, it is a new rule too.
 
 To go back, put the files kept as `.prev` in place of the current ones. Facts entered since the compile are then lost.
 

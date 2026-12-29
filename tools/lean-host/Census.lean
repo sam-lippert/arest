@@ -2184,6 +2184,15 @@ def mayBeFact (s : String) : Bool :=
 def looseDef (loose : List Core.Fact) : Core.Publication.Definitions :=
   [(Core.Loose.name, fun _ => (Core.Form.const (Core.popObj loose)).toV)]
 
+/-- What a compile says of the obligations that the facts before declared and those now do not (Install.unruled): a
+verdict is on one of these. -/
+def unruledNote (before now : List Core.Fact) : List String :=
+  let duties := Std.HashSet.ofList (before.filterMap fun
+    | (k, [c, "Deontic"]) => if k == Core.modality then some c else none
+    | _ => none)
+  let gone := (Core.Serve.Install.unruled before now).filter duties.contains
+  if gone.isEmpty then [] else [s!"obligations no longer declared, with what was entered about them: {", ".intercalate gone}"]
+
 /-- A compile whose readings differ from those of the one before in loose facts alone (Core.Loose): the program served,
 but the definition that says those facts, and the change of the store that they are. Answers what it says of the change,
 or nothing where the account is not of the program served. -/
@@ -2205,7 +2214,8 @@ def factsAlone (path served : String) (a : Account) (loose : List Core.Fact) (fi
   let h ← IO.FS.Handle.mk (path ++ ".install") .write
   let _ ← writeDefs (Core.Serve.Install.definitions "" (fun _ _ => "") (Core.Form.const ∘ Core.popObj) p) 0 h.putStr
   h.flush
-  return some s!"install: 0 statements change the tables; {p.adds.length} facts said, {p.drops.length} withdrawn; 0 fact types derived anew; new constraints asked: false"
+  return some ("\n".intercalate (unruledNote (← IO.ofExcept (a.facts "loose")) loose ++ [s!"install: 0 statements change the tables; " ++
+    s!"{p.adds.length} facts said, {p.drops.length} withdrawn; 0 fact types derived anew; new constraints asked: false"]))
 
 /-- The design's rows as the store's unmet obligations are answered, each with a row for each fact type. -/
 def designV (rows : List (String × List String)) : Core.Obj :=
@@ -3360,8 +3370,15 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           | some t => IO.ofExcept t.get
           | none => readBefore
         if timed then stamp "the compile before" ((read.toOption.map (·.said.length)).getD 0)
+        let saidBefore := (account.bind (·.said.toOption)).getD []
+        for note in unruledNote saidBefore now.said do IO.println note
         match read.bind fun o => Core.Serve.Install.plan o now with
-        | .error why => IO.println s!"install: the store is built from the start: {why}"
+        | .error why =>
+          IO.println s!"install: the store is built from the start: {why}"
+          -- the facts carried into it are told apart by the same constraints
+          let h ← IO.FS.Handle.mk (path ++ ".install") .write
+          let _ ← writeDefs [Core.Serve.Install.unruledDef (Core.Serve.Install.unruled saidBefore now.said)] 0 h.putStr
+          h.flush
         | .ok p =>
           if timed then stamp "the change" p.adds.length
           IO.println (s!"install: {p.steps.length} statements change the tables; {p.adds.length} facts said, " ++

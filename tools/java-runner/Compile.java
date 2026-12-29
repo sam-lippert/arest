@@ -70,8 +70,9 @@ public class Compile {
         String base = basePath();
         Reader.load(base);
         Reader.loadDefs(blam);
-        boolean installed = false, change = new File(blam + ".install").isFile();
-        if (change) Reader.loadDefs(blam + ".install");
+        boolean installed = false;
+        if (new File(blam + ".install").isFile()) Reader.loadDefs(blam + ".install");
+        boolean change = Arest.DEFS.containsKey("app:install");
         Registrations.register(base);
         mark("compile: definitions loaded");
         java.sql.Connection since = ours ? Registrations.open(db, false) : null;
@@ -290,8 +291,8 @@ public class Compile {
         return pb.start();
     }
 
-    // What the readings said and say no more of a fact type that goes, withdrawn from a copy of the store by the program
-    // that has the fact type, in a process of its own (app:install_withdraw). Where that program has no such step or it
+    // What the readings said and say no more of a fact type that goes, and what was entered about a constraint they declare
+    // no longer, withdrawn from a copy of the store by the program that has them, in a process of its own (app:install_withdraw). Where that program has no such step or it
     // withdraws nothing, the facts are there still, and the change (app:install) says so.
     static Process withdraw(String lam, String change, String db) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(jvm(), "-Xmx" + heap(), "-Xss512m", "-cp", System.getProperty("java.class.path"),
