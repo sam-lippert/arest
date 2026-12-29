@@ -135,7 +135,8 @@ Prefer a transition over a bare write where one is offered. The link is already 
 
 `submit` answers the updated resource, with the status 409 where the link was no longer offered. The other verbs answer the outcome first:
 
-- `committed`, with the facts that were added and those taken back, which include what the rules derived. Where the write
+- `committed`, with the facts that were added and those taken back, which include what the rules derived, but for a fact
+  type that the readings say is [for a call alone](08-federation.md#calling-a-service). Where the write
   breaks a deontic constraint it stands, and the answer ends with `["warnings", …]`: each such constraint's sentence,
   with the facts that violate it.
 - `refused`, where an alethic constraint is violated. Nothing is stored. Each violation names its constraint by the sentence that says it, with the facts that make it:
@@ -183,7 +184,7 @@ Each row is `"explains"`, the events, the observed facts that follow from them, 
 | Verb | `args` | Effect |
 | --- | --- | --- |
 | `drive` | `[{"operation": name, "subject": id}]` | Answers the question that a model or a person is asked about the subject. The same with `facts` and the completion asserts the answer. |
-| `sync` | `[source]` or `[[source, {key: value}]]` | Reads a Source through its Connector and asserts what each page yields. A host lists it only where the app's readings declare a Source to read, and the router always. |
+| `sync` | `[source]` or `[[source, {key: value}]]` | Reads a Source through its Connector and asserts what each page yields. With several `[source, {key: value}]` it reads each in turn and answers a list. A host lists it only where the app's readings declare a Source to read, and the router always. |
 
 What a commit owes to the outside, such as a message to send, is sent by the host after the commit, through the connector the readings name. See [Federation](08-federation.md).
 

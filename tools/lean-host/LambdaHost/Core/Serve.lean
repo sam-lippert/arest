@@ -457,6 +457,8 @@ structure App where
   /-- What a fact calls, ⟨fact type, position from 0, Predicate⟩: the Predicate the fact type is activated by, for the
   player of that role (Calls.activations). -/
   calls : List (String × Nat × String) := []
+  /-- The fact types that are for a call alone (metamodel/federation.md): what a write or get answers leaves them out. -/
+  briefs : List String := []
 
 /-- The calls that are to be made and those that were made (instances.md). -/
 def owed := "PredicateIsOwedForObjectTypeInstance"
@@ -534,6 +536,11 @@ def shownF (A : App) : Form := .filter (.comp (.prim "not") (isKeptF A))
 
 /-- Facts as they are answered: those shown, without the names what is entered is kept under. -/
 def toldF (A : App) : Form := if A.enters.isEmpty then shownF A else .comp (plainF A.enters) (shownF A)
+
+/-- Facts, or fact types with their rows, without those that are for a call alone. -/
+def briefedF (A : App) (f : Form) : Form :=
+  if A.briefs.isEmpty then f else
+    .comp (.filter (.comp (.prim "not") (.comp (.prim "member") (.pair (.sel 1) (.const (.q (A.briefs.map .a))))))) f
 
 /-- Facts as they are stored: of the memberships the kept ones alone, by the fact type's name. -/
 def storedF (A : App) : Form :=
@@ -1070,7 +1077,8 @@ def weighF (A : App) : Form :=
   -- ⟨⟨the delta, the added violations by constraint⟩, ⟨the delta, the change⟩⟩
   let given := Form.comp (.sel 1) (.sel 1)
   .comp (.cond (.comp (.prim "null") (.comp (.sel 2) (.sel 1)))
-      (listF [.const (.a "committed"), .comp (toldF A) (.comp (.sel 2) given), .comp (toldF A) (.comp (.sel 3) given),
+      (listF [.const (.a "committed"), briefedF A (.comp (toldF A) (.comp (.sel 2) given)),
+        briefedF A (.comp (toldF A) (.comp (.sel 3) given)),
         .comp (.pair puts drops) given, .comp (standsF A) (.sel 2), .comp warned given])
       (listF [.const (.a "refused"), .comp (.sel 2) (.sel 1)]))
     (.comp (.pair (.comp judged (.sel 1)) (.prim "id")) (.pair (.comp delta model) (.prim "id")))
@@ -1880,7 +1888,7 @@ def sayF (m : Bootstrap.Model) : Form :=
 /-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩. -/
 def verbs (A : App) (targets : List String := []) : List (String × Form) :=
   [("query", queryF), ("assert", assertF A), ("create", createF A), ("cells", cellLinksF A.shown),
-    ("get", getF A.roles), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
+    ("get", briefedF A (getF A.roles)), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
     ("actions", actionsF A {}), ("facts", factsVerbF A), ("ask", askF A.shown), ("validate", validateVerbF A),
     ("verify", verifyF A), ("schema", schemaF A), ("rmap", rmapF A), ("nav", navF A), ("derive", deriveF A),
     ("propose", proposeF A), ("describe", describeIn A.names true targets), ("declarations", cellsF Bootstrap.exported),

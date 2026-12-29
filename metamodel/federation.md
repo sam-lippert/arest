@@ -160,6 +160,11 @@ Function sends Role to Header.
      sent mail`s Message-ID, read the moment the mail is sent, is not there yet. Such a read whose answer fills none of
      what it yields is read again after a pause, a few times, before it is taken, as only an idempotent Function is. -->
 Function is read again until its answer yields.
+<!-- A FACT TYPE CAN BE FOR A CALL ALONE. What a Body Template writes is facts of the subject, so what a call must be
+     told beside its subject, a list of prices or the text of a page, is derived as facts about it, and each is
+     something that has a page of its own. The answer of a write and of get leaves such facts out; query and a call
+     read them as any other. -->
+Fact Type is for a call alone.
 
 ### What came off the line
 

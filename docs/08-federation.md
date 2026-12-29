@@ -117,7 +117,9 @@ Function 'read payments' yields Fact Type 'Order was found in Source' with Role 
 Function 'read payments' yields Fact Type 'Order was found in Source' with Role 'OrderWasFoundInSource.2' from JSON Path '{@source}'.
 ```
 
-In a path, `{@source}` is the name of the source that is read.
+In a path, `{@source}` is the name of the source that is read. `{@path}` is what the caller gave as `path`, and `{path}` in the callback URI is replaced by it: `[["a page", {"path": "/guide"}]]`. Several are read in one call: `[["a page", {"path": "/guide"}], ["a page", {"path": "/prices"}]]`.
+
+An answer can be text, such as a Markdown page. Its rows are at `$`. One row has the whole page at `$.text`. Each line `**Last Updated:** May 1` is a row with `$.key` and `$.value`, and each line `- [Guide](https://example.com/guide): how to start` is a row with `$.title`, `$.url` and `$.description`.
 
 Each answer is recorded as a `Response` with its URL, status code and time. The body isn't kept.
 
@@ -148,6 +150,16 @@ Function 'send receipt' fills JSON Path 'archived' with Body Truth Value 'false'
 ```
 
 A call that lacks a value isn't sent, and its answer names the JSON path. Only a value that rules alone conclude may be absent: where a derived fact type (`*` or `**`) holds nothing for the order, the field is left out.
+
+A template can also write every fact that a fact type says of the order, one sentence to a line: `{#Order contains Item}`. What a call must be told beside the order itself, such as a price list, is derived as facts about it, and the readings can say that they are for nothing else:
+
+```forml2
+Order is quoted with Item at Price. *
+* Order is quoted with Item at Price iff that Order contains that Item and that Item has that Price.
+Fact Type 'Order is quoted with Item at Price' is for a call alone.
+```
+
+The answer of a write and of `get` leaves such facts out. `query` finds them.
 
 A callback URI can name a query parameter in braces, as `/orders/{id}` does. The value then stands in the path, and the query doesn't repeat it.
 

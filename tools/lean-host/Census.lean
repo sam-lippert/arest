@@ -2996,6 +2996,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- the facts by their fact type, gathered once: a declaration is read from some of forty of them
     let saidOf : Std.HashMap String (List (List String)) := said0.foldr (fun f h => h.insert f.1 (f.2 :: h.getD f.1 [])) {}
     let rowsOf (k : String) : List (List String) := saidOf.getD k []
+    let A := { A with briefs := (rowsOf "FactTypeIsForACallAlone").filterMap (·.head?.bind callModel.name) }
     let connOf (fn fed : String) := (Core.Calls.connection rowsOf fn fed).getD ""
     let (specs, unresolved) := fetchSpecs rowsOf callModel fts
     -- what rules alone give is not read, and the rest of a page is

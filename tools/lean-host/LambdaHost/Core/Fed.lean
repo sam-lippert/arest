@@ -196,13 +196,28 @@ def params (k : Nat) : String :=
 /-- The page a statement reads, ?1, as a JSON document: one that does not parse is read as null. -/
 def doc : String := "(CASE WHEN json_valid(?1) THEN ?1 ELSE 'null' END)"
 
+/-- The rows of a page of text, ?1, as a JSON array: the whole of it as text, and then each line that is a field,
+`**Key:** value`, as its key and value, and each that lists a link, `- [title](url): description`, as those three. -/
+def textRows : String :=
+  let lines := "json_each('[' || replace(replace(replace(replace(json_quote(?1), '\\\\', char(1)), '\\r', ''), " ++
+    "'\\n', '\",\"'), char(1), '\\\\') || ']')"
+  "(SELECT json_group_array(json(o)) FROM (SELECT json_object('text', ?1) AS o UNION ALL SELECT CASE " ++
+    "WHEN substr(v, 1, 2) = '**' AND substr(v, 1 + instr(substr(v, 3), '**'), 1) = ':' THEN " ++
+    "json_object('key', substr(v, 3, instr(substr(v, 3), '**') - 2), " ++
+    "'value', nullif(trim(substr(v, 4 + instr(substr(v, 3), '**'))), '')) " ++
+    "WHEN substr(v, 1, 3) = '- [' AND instr(v, '](') > 4 AND instr(u, ')') > 1 THEN " ++
+    "json_object('title', substr(v, 4, instr(v, '](') - 4), 'url', substr(u, 1, instr(u, ')') - 1), " ++
+    "'description', nullif(ltrim(substr(u, instr(u, ')') + 1), ': '), '')) END " ++
+    s!"FROM (SELECT value AS v, substr(value, instr(value, '](') + 2) AS u FROM {lines})) WHERE o IS NOT NULL)"
+
 /-- A Source's statements. A query parameter's value is a template filled from the bindings, the one the cursor pages
 by taking the cursor's value where there is one, and one the readings do not declare added for it; the address keeps
 a brace no binding fills, and the service refuses it by its own words. A row is each member of the array at the rows'
 path, or the object there; it is read where every condition holds, and a role it gives no value leaves a hole, so the
-row yields no fact of that type. More follow where the path saying so reads T, true or 1, or, where none is declared,
-where the cursor has a value; and none follow where no parameter carries the cursor. The Source binds its own name, as
-source, so what is read can say where: no caller gives it, and one that does changes nothing. -/
+row yields no fact of that type. An answer that is not JSON is text, and its rows are at the root (textRows). More follow
+where the path saying so reads T, true or 1, or, where none is declared, where the cursor has a value; and none follow
+where no parameter carries the cursor. The Source binds its own name, as source, so what is read can say where: no
+caller gives it, and one that does changes nothing. -/
 def compile (s : Spec) : Read := Id.run do
   let rowBinds := s.yields.flatMap fun y => y.2.flatMap fun p => bindsOf true (pieces p)
   let reqBinds := (s.address :: s.params.map (·.2)).flatMap fun t => bindsOf false (pieces t)
@@ -235,9 +250,10 @@ def compile (s : Spec) : Read := Id.run do
   let request := s!"SELECT json_object('method', {lit s.method}, 'address', {addr}, 'params', json({paramsJ}), " ++
     s!"'headers', json({headersJ}), 'body', {body}), {missing} FROM {params (slots.length + 1)}"
   let rp := lit (jpath s.rows)
+  let page := if s.rows == "$" then s!"(CASE WHEN json_valid(?1) THEN ?1 ELSE {textRows} END)" else doc
   let rowsQ := s!"SELECT CASE WHEN type IN ('object', 'array') THEN value ELSE json_quote(value) END AS value " ++
-    s!"FROM json_each({doc}, {rp}) WHERE json_type({doc}, {rp}) = 'array' " ++
-    s!"UNION ALL SELECT json_extract({doc}, {rp}) WHERE json_type({doc}, {rp}) = 'object'"
+    s!"FROM page, json_each(page.d, {rp}) WHERE json_type(page.d, {rp}) = 'array' " ++
+    s!"UNION ALL SELECT json_extract(page.d, {rp}) FROM page WHERE json_type(page.d, {rp}) = 'object'"
   let conds := s.conds.map fun (p, v) => match specAt ix "r.value" p with
     | some e => s!"{e} = {lit v}"
     | none => "0"
@@ -252,6 +268,7 @@ def compile (s : Spec) : Read := Id.run do
       let sel := ", ".intercalate (cs.mapIdx fun i c => s!"{c} AS c{i + 1}")
       let held := " AND ".intercalate (cs.mapIdx fun i _ => s!"c{i + 1} IS NOT NULL")
       yields := yields.push (ft,
+        s!"WITH page(d) AS MATERIALIZED (SELECT {page}) " ++
         s!"SELECT DISTINCT y.* FROM (SELECT {sel} FROM ({rowsQ}) AS r WHERE {whereC}) AS y, " ++
         s!"{params (slots.length + 1)} AS pz WHERE {held}")
   let next := match s.pagesFrom with
@@ -503,11 +520,15 @@ def answerF (r : Read) : Form :=
 def pagesPerCall : Nat := 16
 
 /-- sync: the Source the first argument names, read from its first state step by step; one no Source is named so
-refused. -/
+refused. Where the arguments are several [source, bindings], each is read in its turn, and the answer is each one's. -/
 def syncF (rs : List Read) (declared : List String) : Form :=
   let names := rs.map (·.spec.src)
-  rs.foldr (fun r rest => .cond (eqF (srcF names) (.const (.a r.spec.src)))
+  let one := rs.foldr (fun r rest => .cond (eqF (srcF names) (.const (.a r.spec.src)))
       (.comp (answerF r) (.comp (.iter (2 * pagesPerCall) (stepF r declared)) (initF r names))) rest)
     (listF [.const (.a "refused"), .const (.a "no Source is named so")])
+  let several := andF (.comp (.prim "gt") (.pair (.comp (.prim "length") (.sel 3)) (.const (.n 1))))
+    (notF (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 3)) (.const (.q (names.map .a))))))
+  let each := listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), listF [.sel 2]]
+  .cond several (.comp (.alpha (.comp one each)) (.comp (.prim "distl") (.pair (listF [.sel 1, .sel 2]) (.sel 3)))) one
 
 end Core.Fed

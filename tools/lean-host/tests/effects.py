@@ -55,6 +55,16 @@ def durable(name, store):
     return {"AREST_DURABLE_DB": str(Path(store) / "store.db")} if name == "durable" else {}
 
 
+PAGE = """# NAME
+**Last Updated:** May 1, 2026
+**Not** a field
+**Star:** a * b
+**Empty:**
+
+- [One](https://example.com/one): the "first", at C:\\new
+- [Two](https://example.com/two)
+- three
+"""
 READINGS = r"""
 Domain 'trial' has Description 'A parcel dispatched to a local depot.'.
 
@@ -212,6 +222,38 @@ Function 'read trays' yields Fact Type 'Tray was seen by Source' with Role 'Tray
 Function 'read trays' yields Fact Type 'Tray was seen by Source' with Role 'TrayWasSeenBySource.2' from JSON Path '{@source}'.
 Function 'read trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.1' from JSON Path 'id'.
 Function 'read trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.2' from JSON Path 'keeper'.
+Tray is described with Keeper Name. *
+* Tray is described with Keeper Name iff that Tray has that Keeper Name.
+Fact Type 'Tray is described with Keeper Name' is for a call alone.
+
+Page(.name) is an entity type.
+Link(.url) is an entity type.
+Page Text is a value type.
+Page Field is a value type.
+Field Text is a value type.
+Link Text is a value type.
+Page has Page Text. **
+  Each Page has at most one Page Text.
+Page Field reads Field Text. **
+  Each Page Field reads at most one Field Text.
+Page links to Link. **
+Link has Link Text. **
+  Each Link has at most one Link Text.
+Source 'page' has URL 'SERVER/pages'.
+Source 'page' uses Connector 'read page'.
+Connector 'read page' translates with Translator 'json'.
+Function 'read page' belongs to Domain 'trial'.
+Function 'read page' is backed by Federation 'inbox'.
+Function 'read page' has callback URI '/pages/{name}'.
+Function 'read page' is called with HTTP Method 'GET'.
+Function 'read page' yields Fact Type 'Page has Page Text' with Role 'PageHasPageText.1' from JSON Path '{@name}'.
+Function 'read page' yields Fact Type 'Page has Page Text' with Role 'PageHasPageText.2' from JSON Path '$.text'.
+Function 'read page' yields Fact Type 'Page Field reads Field Text' with Role 'PageFieldReadsFieldText.1' from JSON Path '$.key'.
+Function 'read page' yields Fact Type 'Page Field reads Field Text' with Role 'PageFieldReadsFieldText.2' from JSON Path '$.value'.
+Function 'read page' yields Fact Type 'Page links to Link' with Role 'PageLinksToLink.1' from JSON Path '{@name}'.
+Function 'read page' yields Fact Type 'Page links to Link' with Role 'PageLinksToLink.2' from JSON Path '$.url'.
+Function 'read page' yields Fact Type 'Link has Link Text' with Role 'LinkHasLinkText.1' from JSON Path '$.url'.
+Function 'read page' yields Fact Type 'Link has Link Text' with Role 'LinkHasLinkText.2' from JSON Path '$.description'.
 
 Piece is an entity type.
 Piece Rank is a value type.
@@ -491,7 +533,7 @@ class Depot(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(json.dumps(data).encode())
+        self.wfile.write((data if isinstance(data, str) else json.dumps(data)).encode())
 
     def do_POST(self):
         code = self.server.codes.pop(0) if self.server.codes else self.server.code
@@ -512,6 +554,8 @@ class Depot(BaseHTTPRequestHandler):
             return self.answer(200, [{"id": "d1"}])
         if url.path == "/trays":
             return self.answer(200, self.server.trays)
+        if url.path.startswith("/pages/"):
+            return self.answer(200, PAGE.replace("NAME", url.path[len("/pages/"):]))
         if url.path == "/trace":
             return self.answer(200, {} if len(self.server.calls) == 0 else {"trace": "T-9"})
         if url.path == "/bays/b1":
@@ -2576,6 +2620,36 @@ class Effects(unittest.TestCase):
         read(("t1", "A3", "Cy"))
         self.assertEqual(held("TrayHasKeeperName"), [["t1", "Dee"], ["t2", "Eve"]])
         self.assertEqual(held("TrayStandsAtShelfMark"), [["t1", "A3"], ["t2", "A2"]])
+
+    def test_what_is_for_a_call_alone(self):
+        # The facts that a call is told are left out of what a write and get answer, and a query finds them.
+        kept, told = ["TrayHasKeeperName", "t7", "Eve"], ["TrayIsDescribedWithKeeperName", "t7", "Eve"]
+        answer = self.call("assert", [kept])
+        self.assertEqual(answer[0], "committed", answer)
+        self.assertIn(kept, answer[1])
+        self.assertNotIn(told, answer[1])
+        self.assertIn("TrayHasKeeperName", self.facts("t7"))
+        self.assertNotIn("TrayIsDescribedWithKeeperName", self.facts("t7"))
+        self.assertEqual(self.call("query", "TrayIsDescribedWithKeeperName"), [told[1:]])
+        answer = self.call("retract", [["Tray", "t7"], ["TrayHasKeeperName", "Eve"]])
+        self.assertIn(kept, answer[2])
+        self.assertNotIn(told, answer[2])
+
+    def test_text_page_is_read(self):
+        # An answer that is not JSON is text: the whole of it is a row, and so are its field lines and its listed links.
+        self.mode("live", "trial.inbox")
+        [[_, _, answer, *_]], _ = self.call("sync", ["page", {"name": "crates"}])
+        self.assertEqual(answer[0], "committed", answer)
+        held = lambda name: sorted(self.call("query", name))
+        self.assertEqual(held("PageHasPageText"), [["crates", PAGE.replace("NAME", "crates")]])
+        self.assertEqual(held("PageFieldReadsFieldText"), [["Last Updated", "May 1, 2026"], ["Star", "a * b"]])
+        self.assertEqual(held("PageLinksToLink"), [["crates", "https://example.com/one"], ["crates", "https://example.com/two"]])
+        self.assertEqual(held("LinkHasLinkText"), [["https://example.com/one", 'the "first", at C:\\new']])
+        # Several are read in turn, each with its own answer.
+        answers = self.call("sync", ["page", {"name": "carts"}], ["page", {"name": "crates"}], ["no page", {}])
+        self.assertEqual([a[0][0][2][0] for a in answers[:2]], ["committed", "committed"])
+        self.assertEqual(answers[2][0], "refused")
+        self.assertEqual([p for p, _ in held("PageHasPageText")], ["carts", "crates"])
 
     @unittest.skipUnless(HOST == "java", "The Java host reads a mailbox.")
     def test_mailbox_is_read(self):
