@@ -53,6 +53,9 @@ structure Side where
   /-- The facts the readings say, a value of the .env as its mask. -/
   said : List Fact
 
+/-- The mark of an object type whose values are kept as a Function gives them. -/
+private def sealing := "stored through a Function"
+
 private def pairsOf (p : List Fact) (k : String) : List (String × String) :=
   (ofType p k).filterMap fun | [a, b] => some (a, b) | _ => none
 
@@ -73,7 +76,7 @@ def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List S
     ms := (inputMachines { m with controls := said } S).1
     types := pairsOf m.controls Bootstrap.objectKind
     marks := m.independentTypes.map (" ".intercalate ·, "independent") ++
-      (ofType said "ObjectTypeIsStoredThroughFunction").filterMap fun r => r.head?.map (·, "stored through a Function") }
+      (ofType said "ObjectTypeIsStoredThroughFunction").filterMap fun r => r.head?.map (·, sealing) }
 
 /-- What changes a store of one compile into a store of the next. -/
 structure Plan where
@@ -340,11 +343,14 @@ def drafted (o n : Side) : Except String Plan := do
   -- the rows of a fact type of the compile before whose player at a role, counted from 0, is so
   let words := fun (ns : List String) => ns.map (·.splitOn " ")
   let oneOf := fun (ts : List String) => s!" IN ({Sql.commas (ts.map fun t => "'" ++ t.replace "'" "''" ++ "'")})"
+  -- a value kept through a Function is kept sealed, and no account of the rows shows it
+  let hides := (o.marks.filter (·.2 == sealing)).map (·.1)
+  let shown := fun (ns cols : List String) => cols.mapIdx fun i col => if (ns[i]?).any hides.contains then "'⟦sealed⟧'" else col
   let rowsWhere := fun (why k : String) (i : Nat) (so : String → String) => do
     let some ns := o.fts.lookup k | pure []
     let some p := Sql.projectionIn o.mapping.top o.mapping.own o.mapping.group k (words ns) | throw s!"how {k} is read"
     let some col := p.columns[i]? | throw s!"how {k} is read"
-    pure [(s!"facts of {k} that {why}", p.selectCols p.columns ++ (if p.group.isSome then " AND " else " WHERE ") ++ so col)]
+    pure [(s!"facts of {k} that {why}", p.selectCols (shown ns p.columns) ++ (if p.group.isSome then " AND " else " WHERE ") ++ so col)]
   let rowsOf := rowsWhere "the subtype links change"
   let mut clear := []
   -- the kept rows of who is an instance of what: a player and its type
@@ -421,9 +427,13 @@ def drafted (o n : Side) : Except String Plan := do
   return {
     first
     unruled := unruled o.said n.said
-    gone := (lost.filter (eo.contains ·.1)).map fun (k, read) => (match whose[k]? with
-      | some k => s!"what was entered of {k}"
-      | none => s!"facts of {k}, which is no longer declared", read)
+    gone := ← (lost.filter (eo.contains ·.1)).mapM fun (k, read) => do
+      let why := match whose[k]? with
+        | some k => s!"what was entered of {k}"
+        | none => s!"facts of {k}, which is no longer declared"
+      if (o.fts.lookup k).any (·.any hides.contains) then
+        pure (why, ((← rowsWhere "" k 0 (· ++ " IS NOT NULL")).head?.map (·.2)).getD read)
+      else pure (why, read)
     clear
     heads, moved, checks, kept
     above := (closeOver (upward n.S) (readBy rules moved)).toList

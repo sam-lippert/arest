@@ -264,6 +264,40 @@ Depot 'south' feeds Depot 'west'.
         self.assertNotIn(["north", "Other"], self.facts("north")["DepotPostsNotice"])
         self.assertIn(["north", "One"], self.facts("north")["DepotPostsNotice"])
 
+    def test_a_sealed_value_is_not_shown(self):
+        env = self.root / "package" / ".env"
+        self.addCleanup(lambda: env.unlink(missing_ok=True))
+        env.write_text("Depot 'north' opens with Pass Phrase 'open sesame'.\n", encoding="utf-8")
+        model = defaults.MODEL + """
+Pass Phrase is a value type.
+Depot opens with Pass Phrase.
+  Each Depot opens with at most one Pass Phrase.
+Object Type 'Pass Phrase' is stored through Function 'crypt:encrypt'.
+"""
+        said, compiled = self.compile(model)
+        self.assertTrue(compiled, said[-1500:])
+
+        def held():
+            store = sqlite3.connect((self.store / "store.db").as_uri() + "?mode=ro", uri=True)
+            try:
+                return dict(store.execute('SELECT "Depot", "DepotOpensWithPassPhrase" FROM "Depot" '
+                                          'WHERE "DepotOpensWithPassPhrase" IS NOT NULL'))
+            finally:
+                store.close()
+        north = held()["north"]
+        self.assertNotIn("sesame", north)
+        # a rule that gives another depot the same value has the store built from the start, and what says why shows no value
+        said, compiled = self.compile(model + "+ Depot 'west' opens with Pass Phrase if Depot 'north' opens with that Pass Phrase.\n")
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn("rebuild", said)
+        self.assertIn("⟦sealed⟧", said)
+        self.assertNotIn(north, said)
+        self.assertEqual(held(), {"north": north, "west": north})
+        # and so where its fact type is said no more
+        said, compiled = self.compile(defaults.MODEL)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertNotIn(north, said)
+
     def test_the_actor_is_the_writer(self):
         signs = "ClerkSignsOffParcel"
         said, compiled = self.compile(defaults.MODEL + """
