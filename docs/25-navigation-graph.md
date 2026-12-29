@@ -36,7 +36,7 @@ An entry of a list shows more than its name. `items` holds what each entry has: 
 | `DateText` | Timestamp, Date |
 | `MessageText` | Body, Description, Summary |
 
-A name that is just the word comes first, so *Letter has Subject* wins over *Letter has File Name*. If the first has no value for an entity, the next one fills in. A longer date name, such as *Due Date*, counts only if it's the only date. Longer texts are cut to one line.
+A name that is just the word comes first, so *Letter has Subject* wins over *Letter has File Name*. If the first has no value for an entity, the next one fills in. An entity that no text names is called by what it is for: *Refund is for Email Address*. A longer date name, such as *Due Date*, counts only if it's the only date. Longer texts are cut to one line.
 
 The answers leave out what the caller isn't authorized to see or do. An entity whose facts have been taken back offers nothing.
 

@@ -156,6 +156,9 @@ Letter has first- Due Date.
 Reply has File Name.
   Each Reply has at most one File Name.
 Label is a value type.
+Refund(.Id) is an entity type.
+Refund is for Address.
+  Each Refund is for at most one Address.
 Tray has Label.
   Each Tray has at most one Label.
 Letter lies in Tray.
@@ -379,6 +382,9 @@ class Moves(unittest.TestCase):
         self.assertEqual(itself("Tray", "in"), {"Type": "Tray", "Text": "Incoming"})
         self.assertEqual(itself("Letter", "l1"), {"Type": "Letter", "Text": "Pump", "From": "ada", "To": "ben",
                                                   "DateText": pump["DateText"], "MessageText": body})
+        # What no text names goes by what it is for.
+        self.write("assert", ["RefundIsForAddress", "f1", "ada"])
+        self.assertEqual(items("Refund"), {"f1": {"Text": "ada"}})
         self.assertEqual({k: v["Fills"] for k, v in items("Letter", "l1").items() if "Fills" in v},
                          {"LetterHasSubject": "Text", "LetterHasFromAddress": "From", "LetterHasToAddress": "To",
                           "LetterHasLetterBody": "MessageText", "LetterHasTimestamp": "DateText"})

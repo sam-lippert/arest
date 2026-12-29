@@ -28,8 +28,8 @@ def named : List (String × List String) :=
 def ways : List (String × List String) :=
   [("From", ["HasFrom", "IsFrom", "WasFrom"]), ("To", ["HasTo", "IsTo", "WasTo"])]
 
-/-- An instance that no text names is called by the entity that it is for, before its own identifier: a cancellation by its
-customer. The entity's page still says that as a field, which leads to the other. -/
+/-- An instance that no text names is called by what it is for, before its own identifier: a cancellation by its customer,
+a request by the address it came from. The entity's page still says that as a field. -/
 def whose : List String := ["IsFor", "WasFor"]
 private def beside : Nat := 30000
 
@@ -62,7 +62,7 @@ def fits (p : String) (b : Words) (entity : Bool) (depth : Nat) : List (String �
     return (property, (if plain then 0 else if p.startsWith "Has" || !other then 10000 else 20000) + 100 * i + depth)) ++
   (ways.filterMap fun (property, ps) =>
     if ps.contains p then some (property, (if entity then 10000 else 0) + depth) else none) ++
-  if entity && whose.contains p then [("Text", beside + depth)] else []
+  if whose.contains p then [("Text", beside + (if entity then 0 else 1000) + depth)] else []
 
 /-- The tables that hold the facts of a type's instances, its own first and each supertype's after it. -/
 def above (m : Bootstrap.Mapping) : List (String × String) :=

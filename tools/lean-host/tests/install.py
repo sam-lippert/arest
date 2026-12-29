@@ -128,6 +128,54 @@ class Install(unittest.TestCase):
         self.write("retract", ["Parcel", "p3"], [BY, "red"])
         self.assertEqual(self.facts("p3")[BY], [["p3", "blue"]])
 
+    def test_a_state_machine_gains_a_transition(self):
+        tickets = """
+Ticket(.Name) is an entity type.
+Ticket is independent.
+Ticket is stamped.
+Ticket is voided.
+State Machine Definition 'ticket' is for Object Type 'Ticket'.
+Status 'Fresh' is defined in State Machine Definition 'ticket'.
+Status 'Fresh' is initial in State Machine Definition 'ticket'.
+Status 'Stamped' is defined in State Machine Definition 'ticket'.
+Transition 'stamp' is defined in State Machine Definition 'ticket'.
+Transition 'stamp' is from Status 'Fresh'.
+Transition 'stamp' is to Status 'Stamped'.
+Transition 'stamp' is triggered by Fact Type 'Ticket is stamped'.
+"""
+        voiding = """
+Status 'Void' is defined in State Machine Definition 'ticket'.
+Transition 'void' is defined in State Machine Definition 'ticket'.
+Transition 'void' is from Status 'Fresh'.
+Transition 'void' is to Status 'Void'.
+Transition 'void' is triggered by Fact Type 'Ticket is voided'.
+"""
+        status = "ObjectTypeInstanceIsCurrentlyInStatus"
+        # A new object type starts nobody, and a Transition that nothing triggered moves nobody.
+        self.install(defaults.MODEL + tickets)
+        self.write("assert", ["TicketIsStamped", "t1"])
+        self.write("create", ["Ticket", "t2"])
+        self.stop_host()
+        self.install(defaults.MODEL + tickets + voiding)
+        self.assertEqual([self.facts(t)[status] for t in ("t1", "t2")], [[["t1", "Stamped"]], [["t2", "Fresh"]]])
+        self.write("assert", ["TicketIsVoided", "t2"])
+        self.assertEqual(self.facts("t2")[status], [["t2", "Void"]])
+        self.stop_host()
+        # Something triggered this one, so the store without it is built from the start.
+        said, compiled = self.compile(defaults.MODEL + tickets)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn("trigger the Transition 'void', which changed", said)
+
+    def test_what_nobody_entered_is_derived(self):
+        said = "\nParcel is weighed.\nParcel is sorted.\n"
+        self.install(defaults.MODEL + said)
+        self.write("assert", ["ParcelIsWeighed", "p1"])
+        self.stop_host()
+        derived = said.replace("Parcel is sorted.", "Parcel is sorted. **\n* Parcel is sorted iff that Parcel is weighed.")
+        self.install(defaults.MODEL + derived)
+        self.assertIn("ParcelIsSorted", self.facts("p1"))
+        self.assertNotIn("ParcelIsSorted", self.facts("p2"))
+
     def test_what_was_entered_is_told_from_what_was_derived(self):
         said = """
 Parcel carries Notice.

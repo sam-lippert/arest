@@ -19,6 +19,10 @@ A new subtype link, or one taken back, changes no row the store keeps of who is 
 the rows and the links (Core.Membership). It changes what follows in the types above the link alone (follow_relinked),
 so what reads a membership in one of these is derived anew, or asked again.
 
+A Transition that a machine gains or loses moves nobody whose store holds no fact that triggers it, and a machine of a
+new object type has nobody to start. So a changed machine asks for such facts, and none may be there. Nor may there be a
+fact of a fact type that files its players under other types than before, or that is entered no more, being derived now.
+
 A declaration read another way is no extension, and the paper asks a migration of its own for it. There the plan says
 what changed, and the store is built from the start. So it is where a step is refused. -/
 
@@ -223,7 +227,6 @@ is its place there. -/
 def drafted (o n : Side) : Except String Plan := do
   let was {α : Type} (what : String) (ok : Bool) (x : α) : Except String α := if ok then .ok x else .error what
   was "the fact types an instance's type and Status are kept in" (o.walked == n.walked) ()
-  was "a state machine" (toString (repr o.ms) == toString (repr n.ms)) ()
   -- the object types
   let kinds := Std.HashMap.ofList o.types
   let now := Std.HashMap.ofList n.types
@@ -239,14 +242,14 @@ def drafted (o n : Side) : Except String Plan := do
   let (lo, ln) := (o.fl.heads.index, n.fl.heads.index)
   let (eo, en) := (Std.HashMap.ofList o.P, Std.HashMap.ofList n.P)
   let mut lost := []
+  let mut restated := []
   for (k, ns) in o.fts do
     match fn[k]? with
     | none => if let some (read :: _) := po[k]? then lost := (k, read) :: lost
     | some ns' =>
       was s!"the players of {k}" (ns == ns') ()
       was s!"where {k} is stored" (po[k]? == pn[k]?) ()
-      was s!"the types {k} files its players under" (lo[k]? == ln[k]?) ()
-      was s!"that {k} can be entered" (!eo.contains k || en.contains k) ()
+      if lo[k]? != ln[k]? || (eo.contains k && !en.contains k) then restated := k :: restated
   -- the tables
   let left := Std.HashSet.ofList (lost.map (·.1))
   let tabs := Std.HashMap.ofList (n.mapping.tables.map fun (t, x) => (t, x))
@@ -308,12 +311,31 @@ def drafted (o n : Side) : Except String Plan := do
   -- the rows of a fact type of the compile before whose player at a role, counted from 0, is so
   let words := fun (ns : List String) => ns.map (·.splitOn " ")
   let oneOf := fun (ts : List String) => s!" IN ({Sql.commas (ts.map fun t => "'" ++ t.replace "'" "''" ++ "'")})"
-  let rowsOf := fun (k : String) (i : Nat) (so : String → String) => do
+  let rowsWhere := fun (why k : String) (i : Nat) (so : String → String) => do
     let some ns := o.fts.lookup k | pure []
     let some p := Sql.projectionIn o.mapping.top o.mapping.own o.mapping.group k (words ns) | throw s!"how {k} is read"
     let some col := p.columns[i]? | throw s!"how {k} is read"
-    pure [(s!"facts of {k} that the subtype links change", p.selectCols p.columns ++ (if p.group.isSome then " AND " else " WHERE ") ++ so col)]
+    pure [(s!"facts of {k} that {why}", p.selectCols p.columns ++ (if p.group.isSome then " AND " else " WHERE ") ++ so col)]
+  let rowsOf := rowsWhere "the subtype links change"
   let mut clear := []
+  -- a fact type that files its players under other types, or is entered no more: none of its facts is there
+  for k in restated do
+    clear := clear ++ (← rowsWhere "file their players under other types now, or are entered no more" k 0 (· ++ " IS NOT NULL"))
+  -- the state machines: the Transitions that both have keep their order, and nothing has triggered another
+  for t in ((o.ms ++ n.ms).map (·.ty)).eraseDups do
+    let (before, after) := (o.ms.filter (·.ty == t), n.ms.filter (·.ty == t))
+    if toString (repr before) != toString (repr after) then
+      match before, after with
+      | [], _ => was "a state machine" (!kinds.contains t && (Membership.below n.up t).all (!kinds.contains ·)) ()
+      | [a], [b] =>
+        was "a state machine" (a.start == b.start && a.ends == b.ends &&
+          a.steps.filter b.steps.contains == b.steps.filter a.steps.contains) ()
+        for s in a.steps.filter (!b.steps.contains ·) ++ b.steps.filter (!a.steps.contains ·) do
+          if (o.fts.lookup s.k).isSome then
+            clear := clear ++ (← rowsWhere s!"trigger the Transition '{s.tr}', which changed" s.k (s.pos - 1) (· ++ " IS NOT NULL"))
+        for s in a.steps.filter (!b.steps.contains ·) do
+          clear := clear ++ (← rowsWhere s!"say that the Transition '{s.tr}' was passed, which changed" (o.walked.getD 2 "") 1 (· ++ oneOf [s.tr]))
+      | _, _ => throw "a state machine"
   for (k, i) in besides do clear := clear ++ (← rowsOf k i (· ++ oneOf linked))
   -- a player that only a rule gives the role has a row for the role's type where it is no instance of the type otherwise
   for (k, rs) in n.fl.heads do
