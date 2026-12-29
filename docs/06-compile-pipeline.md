@@ -71,10 +71,11 @@ The facts in the readings are the store's first write. If they break a constrain
 If there is a store already, its data stays:
 
 0. Where nothing that the compile reads has changed, it says so and leaves the store as it is.
-1. Where the new readings only extend or adjust the old, a copy of the store is changed. Tables gain or lose columns, facts said now are entered, facts no longer said are withdrawn, and changed rules are derived again. A new constraint is asked of the whole population.
-2. Otherwise the store is built anew, and the facts entered since the last build are carried into it as one write, which the new readings judge.
+1. Where only facts have changed that no definition is made from, the program is kept but for those facts, and they are entered in a copy of the store and withdrawn from it. The app's own facts are of this kind, and so are the text and the type of a rule that a judge reads. A new fact type, a changed rule, or a fact of a machine, a call or a page is not.
+2. Where the new readings only extend or adjust the old, a copy of the store is changed. Tables gain or lose columns, facts said now are entered, facts no longer said are withdrawn, and changed rules are derived again. A new constraint is asked of the whole population.
+3. Otherwise the store is built anew, and the facts entered since the last build are carried into it as one write, which the new readings judge.
 
-Most of a compile's time goes into the readings. For an app of 26,000 sentences and 4,400 fact types the census takes about 75 seconds and the change of the store a few more, and a compile of unchanged readings takes half a second. `CENSUS_TIME=1` prints where the census spends its time.
+Most of a compile's time goes into the readings. For an app of 26,000 sentences and 4,400 fact types the census takes about 75 seconds and the change of the store a few more. A compile takes about 18 seconds where only such facts have changed, and half a second where nothing has. `CENSUS_TIME=1` prints where the census spends its time.
 
 If the census fails, or the new readings refuse the facts entered before, nothing is replaced. The previous program and store are kept as `app.lam.prev` and `store.db.prev`.
 

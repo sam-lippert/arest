@@ -103,7 +103,8 @@ private def pathsOf (objs : List Verbalization.Obj) : List Fact :=
 /-- Absorption choices are authored binary facts. Resolve them like other
 populations, so an alternate reading cannot swap the target and the choice. -/
 def absorptionFacts (objs : List Verbalization.Obj) : List Fact :=
-  let reader := instanceOfIn (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs))
+  let asked := (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs)).asked objs
+  let reader := asked.instanceOf
   (objs.filterMap fun o => do
     let .fact _ _ := o | none
     let some (f, _) := reader o | none

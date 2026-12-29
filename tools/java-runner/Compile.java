@@ -8,7 +8,8 @@ import java.nio.file.StandardCopyOption;
 // each package its package.json's dependencies reach, and the metamodel, and writes the core's DEFs for the app
 // (app.lam). Where a store of the compile before holds facts, the census reads what that compile said (app.lam.said) and
 // writes the change from it (app.lam.install), and a copy of the store is changed so (app:install); where nothing that is
-// read has changed since, it writes nothing and what is served stays. Where there is no such compile,
+// read has changed since, it writes nothing and what is served stays, and where only facts have that no definition is
+// made from (LambdaHost/Core/Loose.lean), it forms none of the DEFs again. Where there is no such compile,
 // or the change is no extension of what was said, the store is built from the DEFs (app:init), and the facts written to
 // the store it replaces since that one was built (the verb facts, which a host answers over the DEFs that store was
 // built from) are asserted into it as one write the readings judge. Where the census fails or the readings refuse those
@@ -29,6 +30,12 @@ import java.nio.file.StandardCopyOption;
 // AREST_BASE names lambda/base and AREST_CENSUS the census, each by default where it stands beside these classes. The
 // census says what it read, and Compile what it carried, on stdout: the router keeps both as the compile's log.
 public class Compile {
+    // with CENSUS_TIME, how long after the start each step ended, as the census says of its own
+    static final long T0 = System.currentTimeMillis();
+    static void mark(String step) {
+        if (System.getenv("CENSUS_TIME") != null) System.err.println(step + " at " + (System.currentTimeMillis() - T0) + " ms");
+    }
+
     public static void main(String[] args) throws Exception {
         System.setOut(System.err);
         String pkg = full(args[0]), dir = full(args[1]);
@@ -40,8 +47,22 @@ public class Compile {
         boolean served = new File(db).isFile(), ours = served && new File(lam).isFile();
         Router.loginRaw = Reader.path("AREST_LOGIN", "");
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
-        // the census writes the DEFs beside those served
-        int code = census(pkg, ours ? designs(dir) : null, blam, ours ? lam : null, null).waitFor();
+        // the census writes the DEFs beside those served; it is started on the designs applied at the compile before,
+        // and again where the store holds others now
+        java.nio.file.Path file = Paths.get(dir + "/designs.md");
+        String before = ours && Files.exists(file) ? Files.readString(file) : null;
+        Process reads = census(pkg, before == null ? null : full(file.toString()), blam, ours ? lam : null, null);
+        // one that this compile stops waiting for ends with it
+        Runtime.getRuntime().addShutdownHook(new Thread(reads::destroyForcibly));
+        String noted = ours ? designs(dir) : null;
+        mark("compile: designs");
+        if (!java.util.Objects.equals(before, noted == null ? null : Files.readString(file))) {
+            reads.destroyForcibly().waitFor();
+            for (String x : BESIDE) Files.deleteIfExists(Paths.get(blam + x));
+            reads = census(pkg, noted, blam, lam, null);
+        }
+        int code = reads.waitFor();
+        mark("compile: census");
         // nothing that is read changed: what is served is what this compile would write
         if (code == 3 && ours) return;
         if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
@@ -51,14 +72,17 @@ public class Compile {
         boolean installed = false, change = new File(blam + ".install").isFile();
         if (change) Reader.loadDefs(blam + ".install");
         Registrations.register(base);
+        mark("compile: definitions loaded");
         java.sql.Connection since = ours ? Registrations.open(db, false) : null;
         long version = ours ? Registrations.dataVersion(since) : 0;
         // the store served, changed as the census says
         Object said = "";
         if (change) {
             copy(db, bdb);
+            mark("compile: store copied");
             said = Arest.Ev("app:install", bdb);
             Registrations.unwatch(bdb);
+            mark("compile: change installed");
             installed = "T".equals(Arest.Ev("route:is_installed", said));
             if (!installed) {
                 Host.OUT.println(Router.say("route:installed", said));
@@ -96,7 +120,9 @@ public class Compile {
             Host.OUT.println(Router.say("route:broken", broken));
             System.exit(1);
         }
+        mark("compile: broken asked");
         Object unmet = Arest.Ev("app:unmet", new Object[] { bdb });
+        mark("compile: unmet asked");
         Registrations.unwatch(bdb);
         // what was served is kept beside what replaces it
         if (served && !ours) {
@@ -110,6 +136,7 @@ public class Compile {
             if (written) refuse(db + " was written to during the compile, so nothing is replaced");
         }
         replace(lam, db);
+        mark("compile: replaced");
         if (!"T".equals(Arest.Ev("route:none", unmet))) Host.OUT.println(Router.say("route:unmet", unmet));
         Host.OUT.println(installed ? Router.say("route:installed", said) : Router.say("route:carried", String.valueOf(n), answer));
     }
@@ -168,12 +195,16 @@ public class Compile {
     static void discard(String db) throws Exception {
         for (String x : new String[] { "", "-journal", "-wal", "-shm" }) Files.deleteIfExists(Paths.get(db + x));
     }
-    // a database as it stands committed, in a file of its own
+    // A database as it stands committed, in a file of its own: page by page, or written anew where more than an eighth
+    // of its pages are free, which takes several times as long.
     static void copy(String from, String to) throws Exception {
         try (java.sql.Connection c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + from);
-                java.sql.PreparedStatement s = c.prepareStatement("VACUUM INTO ?")) {
-            s.setString(1, to);
-            s.execute();
+                java.sql.Statement s = c.createStatement()) {
+            long free, all;
+            try (java.sql.ResultSet r = s.executeQuery("PRAGMA freelist_count")) { r.next(); free = r.getLong(1); }
+            try (java.sql.ResultSet r = s.executeQuery("PRAGMA page_count")) { r.next(); all = r.getLong(1); }
+            if (free * 8 > all) s.executeUpdate("VACUUM INTO '" + to.replace("'", "''") + "'");
+            else s.executeUpdate("backup to \"" + to + "\"");
         }
     }
 

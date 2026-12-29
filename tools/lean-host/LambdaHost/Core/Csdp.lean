@@ -128,6 +128,44 @@ order. An inherited role still supplies evidence of the more specific type. -/
 def instanceOfIn (R : Reader) : Verbalization.Obj → Option (Fact × List Words) :=
   readInstance (populationReadingR R) (resolveIn R.ds R.as)
 
+/-- What a function answers for some readings, worked out once each. -/
+private def Answers {β : Type} (f : BReading → β) := Std.HashMap BReading ((r : BReading) × {b : β // b = f r})
+
+private def Answers.of {β : Type} (f : BReading → β) (rs : List BReading) : Answers f :=
+  rs.foldl (fun h r => if h.contains r then h else h.insert r ⟨r, f r, rfl⟩) (∅ : Std.HashMap BReading _)
+
+private def Answers.get {β : Type} {f : BReading → β} (h : Answers f) (r : BReading) : β :=
+  match Std.HashMap.get? h r with
+  | some ⟨s, b⟩ => if s = r then b.1 else f r
+  | none => f r
+
+private theorem Answers.get_eq {β : Type} {f : BReading → β} (h : Answers f) : h.get = f := by
+  funext r
+  unfold Answers.get
+  split
+  next s b _ =>
+    split
+    next h => exact h ▸ b.2
+    next => rfl
+  next => rfl
+
+/-- What a reader answers for the readings that some facts are said in, which are few beside the facts. -/
+structure Reader.Asked (R : Reader) where
+  private mk ::
+  private pops : Answers (populationReadingR R)
+  private keys : Answers (resolveIn R.ds R.as)
+
+def Reader.asked (R : Reader) (os : List Verbalization.Obj) : R.Asked :=
+  let pops := Answers.of (populationReadingR R) (os.filterMap fun | .fact r _ => some r | _ => none)
+  ⟨pops, Answers.of _ (os.filterMap fun | .fact r _ => pops.get r | _ => none)⟩
+
+/-- instanceOfIn by a reader's answers. -/
+def Reader.Asked.instanceOf {R : Reader} (A : R.Asked) : Verbalization.Obj → Option (Fact × List Words) :=
+  readInstance A.pops.get A.keys.get
+
+theorem Reader.Asked.instanceOf_eq {R : Reader} (A : R.Asked) : A.instanceOf = instanceOfIn R := by
+  simp only [Reader.Asked.instanceOf, instanceOfIn, Answers.get_eq]
+
 def instanceOf (objs : List Verbalization.Obj) (o : Verbalization.Obj) : Option Fact :=
   (readInstance (populationReading (subtypePairs objs) (declared objs ++ (altsOf objs).map Prod.snd))
     (Join.resolve objs) o).map Prod.fst

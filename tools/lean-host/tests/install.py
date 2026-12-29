@@ -35,6 +35,8 @@ Each Parcel is at some Depot.
 Depot 'east' ships with Carrier 'green'.
 """.replace("\nParcel is insured if", "\n+ Parcel is insured if")
 SAID = "Carrier 'red' collects on Weekday 'Mon'."
+# What a compile says where the facts of the app's own are all that changed.
+ALONE = "every definition but the one that says facts of the app's own is as it was"
 
 
 def tables(store):
@@ -104,6 +106,7 @@ class Install(unittest.TestCase):
             with self.subTest(table=name):
                 self.assertEqual(held[name], anew[name])
         self.assertEqual(others, others_anew)
+        self.told = said
         [change] = re.findall(r"(\d+) facts said, (\d+) withdrawn", said)
         return tuple(map(int, change))
 
@@ -501,6 +504,55 @@ Courier rides for Depot.
         self.assertIn("west", said)
         for name in ("app.lam", "app.lam.said", "store.db"):
             self.assertEqual((self.store / name).read_bytes(), before[name])
+
+    def test_a_change_of_facts_alone(self):
+        rule = """
+Constraint 'depot-word' has Text 'It is forbidden that a Depot promises a Weekday'.
+Constraint 'depot-word' is of Constraint Type 'DF_owa'.
+Constraint 'depot-word' has modality of Modality Type 'Deontic'.
+Constraint 'depot-word' spans Role 'ParcelIsAtDepot.1'.
+"""
+        model = defaults.MODEL + rule
+        # A rule for a judge is such facts, and so are its text, a value said, a fact more and one of a fact type that a
+        # rule fills too.
+        self.assertEqual(self.install(model), (4, 0))
+        self.assertIn(ALONE, self.told)
+        changed = model.replace("promises a Weekday", "promises any Weekday").replace(SAID, SAID.replace("Mon", "Tue"))
+        self.assertEqual(self.install(changed), (2, 2))
+        self.assertIn(ALONE, self.told)
+        more = changed + "\nDepot 'south' posts Notice 'closed on Monday'.\nParcel 'p8' is insured.\n"
+        said, withdrawn = self.install(more)
+        self.assertGreaterEqual(said, 2)
+        self.assertEqual((withdrawn, ALONE in self.told), (0, True))
+        self.assertIn(INSURED, self.facts("p8"))
+        self.assertEqual(self.facts("p1")[BY], [["p1", "red"]])
+        self.stop_host()
+        # A value that its type does not have, and a second value where there is one at most.
+        kept = {f.name: f.read_bytes() for f in self.store.iterdir()}
+        for wrong in ("Carrier 'blue' collects on Weekday 'Sun'.", "Depot 'north' ships with Carrier 'blue'."):
+            with self.subTest(wrong=wrong):
+                said, compiled = self.compile(more + wrong + "\n")
+                self.assertFalse(compiled, said[-1500:])
+                for name in ("app.lam", "app.lam.said", "store.db"):
+                    self.assertEqual((self.store / name).read_bytes(), kept[name])
+        # What a definition is made from is not one of them, be it a sentence of the schema or a fact.
+        for other in ("Parcel is bulky.", "Domain 'parcels' has Access 'public'."):
+            with self.subTest(other=other):
+                self.install(more + other + "\n")
+                self.assertNotIn(ALONE, self.told)
+        # An account on one line, of a compiler that does not tell the facts apart, is one still.
+        self.install(more)
+        path = self.store / "app.lam.said"
+        account = json.loads(path.read_text(encoding="utf-8"))
+        account["said"] += account.pop("loose")
+        for name in ("saying", "others", "entered", "made", "app:loose"):
+            del account[name]
+        path.write_text(json.dumps(account), encoding="utf-8")
+        said, compiled = self.compile(changed)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertNotIn("the store is built from the start", said)
+        self.assertNotIn(ALONE, said)
+        self.assertNotIn(INSURED, self.facts("p8"))
 
     def test_a_mandatory_role_and_a_role_that_comes_to_count(self):
         # Of a mandatory role that was one before, only the players of the roles that now count beside it are asked.

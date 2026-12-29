@@ -526,13 +526,15 @@ def installF (ik : String) (player : String → Nat → String) (say : List Fact
     .cond (op "null" (held asked)) go (rebuild (held asked))
   clearOf p.gone (clearOf p.clear go)
 
+/-- The change of facts that an install makes, which the program itself says. -/
+def changeF (A : App) : Form := commitF A "app:weigh" (since := false)
+
 /-- The definitions an install is run by, beside those of the program it installs. -/
-def definitions (A : App) (say : List Fact → Form) (p : Plan) : List (String × (Unit → V)) :=
-  let player := fun k i => ((A.fts.lookup k).bind (·[i]?)).getD "object"
+def definitions (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan) :
+    List (String × (Unit → V)) :=
   (if p.read.isEmpty then [] else [(readName, fun _ => (Sql.loadF (Sql.keyed p.read)).toV)]) ++
   (if p.heads.isEmpty then [] else [(modelName, fun _ => closeStrataAV (strataA p.rules))]) ++
-  [(change, fun _ => (commitF A "app:weigh" (since := false)).toV),
-   ("app:install", fun _ => (installF A.ik player say p).toV)]
+  [("app:install", fun _ => (installF ik player say p).toV)]
 
 /-! ## The statement -/
 
