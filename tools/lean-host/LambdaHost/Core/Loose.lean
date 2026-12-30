@@ -18,7 +18,7 @@ open Verbalization (Words)
 taken for one of these, but for what is said of a rule for a judge (ofRule). -/
 def heeded : List String := SurfacePlan.relations ++ SurfacePlan.fields ++
   ["AppAnswersAuthorizationWithFactType", "AppHasNavigableDomain", "AppHasPackageDirectory", "AppHasServingStatus",
-   "AppHasStoreDirectory", "AppListsObjectType", "AppListsObjectTypeInPosition", "CompletionHasInputText",
+   "AppHasStoreDirectory", "AppIsServedAtURL", "AppListsObjectType", "AppListsObjectTypeInPosition", "CompletionHasInputText",
    "CompletionHasOutputText", "CompletionOccurredAtTimestamp", "DomainHasDescription",
    "OrganizationIsAuthorizedForPermissionOnFunction", "SQLDialectMapsSQLValueTypeToSQLType",
    "SQLDialectTakesSQLFeature", "TransitionHasEventLabel"]

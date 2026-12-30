@@ -4,6 +4,7 @@ import json
 import os
 import select
 import shutil
+import socket
 import sqlite3
 import subprocess
 import threading
@@ -374,6 +375,180 @@ class Streams(unittest.TestCase):
             # A shared server serves on when its input ends.
             router.terminate()
             router.communicate(timeout=25)
+
+
+COINS = """
+Domain 'vault' has Description 'What only its keepers see.'.
+
+Coin(.Name) is an entity type.
+Coin is counted.
+Access Role 'keeper' is authorized for Permission 'read' on Function 'Coin'.
+Access Role 'keeper' is authorized for Permission 'list' on Function 'Coin'.
+Access Role 'keeper' is authorized for Permission 'create' on Function 'Coin'.
+Access Role 'keeper' is authorized for Permission 'create' on Function 'CoinIsCounted'.
+Access Role 'keeper' is authorized for Permission 'update' on Function 'CoinIsCounted'.
+User 'agent-1' has Access Role 'keeper'.
+User 'agent-1' is authenticated.
+User 'person-1' has Access Role 'keeper'.
+User 'person-1' is authenticated.
+"""
+
+
+class Elsewhere(unittest.TestCase):
+    """An app that another server serves, used through this machine's router as its own apps are."""
+    KEYS = {"users API-Key agent": "agent-1", "users API-Key person": "person-1", "users API-Key guest": "guest-1"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = CENSUS.parent.parent.resolve() / ("elsewhere-" + os.urandom(12).hex())
+        cls.root.mkdir()
+        cls.addClassCleanup(shutil.rmtree, cls.root)
+        with closing(socket.socket()) as probe:
+            probe.bind(("127.0.0.1", 0))
+            cls.there = probe.getsockname()[1]
+        cls.address = f"http://127.0.0.1:{cls.there}/vault"
+        registry = os.path.relpath(ROOT / "tools/js-runner/registry", cls.root / "x").replace(os.sep, "/")
+        packages = {
+            "vault": (COINS, {}),
+            "served": ("App 'vault' has Package Directory 'vault'.\nApp 'vault' has Store Directory 'kept'.\n", {"r": "file:" + registry}),
+            "named": (f"App 'coins' is served at URL '{cls.address}'.\nApp 'open' is served at URL 'http://apps.example/vault'.\n"
+                      "App 'off' is served at URL 'https://apps.example/off'.\nApp 'off' has Serving Status 'suspended'.\n", {"r": "file:" + registry}),
+        }
+        cls.env = {k: os.environ[k] for k in ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME") if k in os.environ}
+        cls.env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
+                       AREST_CENSUS=str(CENSUS.with_suffix(".exe") if os.name == "nt" else CENSUS))
+        stores = {"vault": "kept", "served": "there", "named": "here"}
+        building = []
+        for name, (readings, needs) in packages.items():
+            (cls.root / name).mkdir()
+            (cls.root / name / "package.json").write_text(json.dumps({"name": name, "dependencies": needs}), encoding="utf-8")
+            (cls.root / name / "facts.md").write_text(readings, encoding="utf-8")
+            building.append(subprocess.Popen([*JAVA, "Compile", name, stores[name]], cwd=cls.root, env=cls.env,
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace"))
+        for name, build in zip(packages, building):
+            said = build.communicate(timeout=300)[0]
+            if build.returncode:
+                raise RuntimeError(name + ": " + said[-1800:])
+
+    def setUp(self):
+        keys, asked = self.KEYS, self.asked = self.KEYS, []
+
+        class Provider(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.headers["Authorization"])
+                user = keys.get(self.headers["Authorization"])
+                self.send_response(200 if user else 401)
+                self.end_headers()
+                self.wfile.write(json.dumps({"user": {"id": user}} if user else {}).encode())
+
+            def log_message(self, *_):
+                pass
+
+        provider = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+        self.addCleanup(provider.server_close)
+        self.addCleanup(provider.shutdown)
+        threading.Thread(target=provider.serve_forever, daemon=True).start()
+        self.env = dict(self.env, AREST_LOGIN_URL=f"http://127.0.0.1:{provider.server_port}/me")
+        self.far, _ = self.router("served", "there", AREST_HTTP_PORT=str(self.there))
+        self.near, self.port = self.router("named", "here", AREST_HTTP_PORT="0", AREST_LOGIN="users API-Key agent",
+                                           AREST_APPROVER="users API-Key person")
+        self.write(self.near, {"id": 0, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {"elicitation": {}}}})
+        json.loads(self.near.stdout.readline())
+
+    def router(self, registry, store, **env):
+        router = subprocess.Popen([*JAVA, "Router"], cwd=self.root, env=dict(self.env, AREST_REGISTRY=registry, AREST_REGISTRY_STORE=store, **env),
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+        timeout = threading.Timer(240, router.kill)
+        timeout.start()
+        self.addCleanup(timeout.cancel)
+        self.addCleanup(self.stop, router)
+        port = next((int(line.rsplit(":", 1)[1]) for line in router.stderr if ": HTTP on " in line), None)
+        self.assertIsNotNone(port)
+        threading.Thread(target=router.stderr.read, daemon=True).start()
+        return router, port
+
+    @staticmethod
+    def stop(router):
+        if not router.stdin.closed:
+            router.stdin.close()
+            router.wait(timeout=60)
+            router.stdout.close()
+
+    @staticmethod
+    def write(router, message):
+        router.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+        router.stdin.flush()
+
+    def call(self, name, app="coins", router=None, **arguments):
+        """What a tool of a router answers at its own connection: its first text, and whether it is an error."""
+        router = router or self.near
+        self.write(router, {"id": 1, "method": "tools/call", "params": {"name": name, "arguments": {"app": app, **arguments}}})
+        result = json.loads(router.stdout.readline())["result"]
+        return result["content"][0]["text"], result["isError"]
+
+    def visit(self, path, body=None, port=None, **headers):
+        with closing(HTTPConnection("127.0.0.1", port or self.port, timeout=90)) as conn:
+            headers = {"Accept": "application/json", **({"Content-Type": "application/json"} if body is not None else {}), **headers}
+            conn.request("GET" if body is None else "POST", path, None if body is None else json.dumps(body), headers)
+            response = conn.getresponse()
+            text = response.read().decode()
+            return response.status, json.loads(text) if headers["Accept"] == "application/json" else text, response.headers
+
+    def test_an_app_of_another_server(self):
+        apps = json.loads(self.call("apps")[0])
+        self.assertCountEqual(apps, [["coins", "remote", self.address], ["open", "remote", "http://apps.example/vault"]])
+        # A verb is asked there, as the login here, and what it wrote is there.
+        said, bad = self.call("assert", args=[[["CoinIsCounted", "c1"]]])
+        self.assertEqual((bad, json.loads(said)[0]), (False, "committed"), said)
+        self.assertEqual(json.loads(self.call("query", args=["CoinIsCounted"])[0]), [["c1"]])
+        self.assertIn("c1", json.dumps(self.visit("/vault/Coin", port=self.there, Authorization="users API-Key person")[1]))
+        # It is compiled there, and nothing is sent to a server whose address others on the way could read.
+        for tool in "apps_check", "apps_compile":
+            said, bad = self.call(tool)
+            self.assertTrue(bad and self.address in said, said)
+        said, bad = self.call("query", app="open", args=["CoinIsCounted"])
+        self.assertTrue(bad and "https" in said, said)
+        self.assertEqual(self.visit("/open/Coin")[0], 502)
+        # The page is this router's own, over what that server shows whoever asks.
+        page = self.visit("/coins/Coin", Accept="text/html")[1]
+        self.assertIn('name="arest-base" content="/coins/"', page)
+        self.assertNotIn("c1", json.dumps(self.visit("/coins/Coin")[1]))
+        self.assertEqual(self.visit("/coins/%2e%2e/session")[0], 400)
+        for guest in ("/coins/Coin", None), ("/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "query", "arguments": {"app": "coins", "args": ["CoinIsCounted"]}}}):
+            self.assertNotIn("c1", json.dumps(self.visit(*guest, Authorization="users API-Key guest")[1]))
+        # A person who signs in here with their own key is that person there, and their screen shows what changes there.
+        signed = {"Cookie": self.visit("/session", {"key": "person"})[2]["Set-Cookie"].split(";")[0]}
+        listed = self.visit("/coins/Coin", **signed)[1]
+        self.assertIn("c1", json.dumps(listed))
+        create = next(c for c in map(dict, listed["commands"]) if c["operation"] == "create")
+        with closing(HTTPConnection("127.0.0.1", self.port, timeout=45)) as watching:
+            watching.request("GET", "/coins/events/Coin", headers={"Accept": "text/event-stream", **signed})
+            stream = watching.getresponse()
+            self.assertEqual(stream.status, 200)
+            told = (line.decode().strip() for line in stream)
+            self.assertEqual(next(line for line in told if line.startswith("event:")), "event: ready")
+            fields = [[key, {"CoinIsCounted": "T"}.get(key, "c2")] for key, *_ in create["fields"]]
+            status, done, _ = self.visit("/coins/submit", [*create["submit"][1:], fields], **signed)
+            self.assertEqual((status, done["outcome"]), (200, "committed"), done)
+            self.assertEqual(next(line for line in told if line.startswith("event:")), "event: invalidate")
+            self.assertEqual(self.visit("/coins/submit", [*create["submit"][1:], fields])[0], 401)
+            # The person this router asks is asked for a fact of that app, and it is written there as theirs.
+            self.write(self.near, {"id": 7, "method": "tools/call", "params": {"name": "request_fact", "arguments": {
+                "app": "coins", "fact": ["CoinIsCounted", "c3"], "why": "it was found"}}})
+            asked = json.loads(self.near.stdout.readline())
+            self.assertEqual(asked.get("method"), "elicitation/create", asked)
+            self.write(self.near, {"id": asked["id"], "result": {"action": "accept", "content": {"approve": True}}})
+            result = json.loads(self.near.stdout.readline())["result"]
+            self.assertFalse(result["isError"], result)
+            self.assertEqual(next(line for line in told if line.startswith("event:")), "event: invalidate")
+            # When that server stops, the stream ends, and a call says that no answer came.
+            self.stop(self.far)
+            self.assertEqual([line for line in told if line.startswith("event:")], [])
+        said, bad = self.call("query", args=["CoinIsCounted"])
+        self.assertTrue(bad and self.address in said, said)
+        self.assertNotIn("API-Key", said)
 
 
 if __name__ == "__main__":

@@ -26,7 +26,8 @@ import java.util.concurrent.atomic.AtomicLong;
 // is, and the core reads them (route:apps), as it reads any store. The tools listed are the router's own four
 // (route:tools) and the verbs an app can serve (route:verbs), every one but apps taking `app`. Every sentence the router
 // answers is the core's (route:*), written as its text where it is an atom and as its JSON otherwise; this file
-// starts, stops and speaks to the app servers, and runs the census and the compiles.
+// starts, stops and speaks to the app servers, and runs the census and the compiles. An app the registry says another
+// server serves (route:remotes) is asked there (Remote).
 //
 //   java -cp <classes;sqlite-jdbc;slf4j-api> Router
 //
@@ -65,10 +66,8 @@ public class Router {
     // the user the provider at `url` names for a credential sent to it as the header `header`
     static String[] vouched(String header, String raw, String url) {
         int code = 0;
-        String lower = url.toLowerCase(), said = "";
-        if (!lower.startsWith("https://") && !lower.startsWith("http://127.0.0.1") && !lower.startsWith("http://localhost")) {
-            return new String[] { "", "not https" };
-        }
+        String said = "";
+        if (!Remote.confidential(url)) return new String[] { "", "not https" };
         try {
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
             c.setInstanceFollowRedirects(false);
@@ -113,6 +112,8 @@ public class Router {
     /** Hands `who`'s document to the app, once while it stays the same, and answers what the app refused it for: ""
      *  where the app kept it, where it has no such view, and where there is no document to hand over. */
     static String introduce(App x, String who) {
+        // an app of another server is told of the user by that server, whose provider answers it for the same credential
+        if (x instanceof Remote) return "";
         String doc = who.isEmpty() ? null : DOCS.get(who), key = x.name + "\n" + who;
         if (doc == null || doc.equals(TOLD.get(key))) return "";
         Object[] held = REFUSED.get(key);
@@ -168,8 +169,9 @@ public class Router {
     // AND A PERSON SIGNS IN ON THE PAGE. The provider's cookie reaches only the hosts it is set for, which this machine's
     // listener is not. So a person gives the page their own credential once (POST /session): the provider is asked whom
     // it is for, and the browser is given a random token in a cookie that no script reads and no other site's request
-    // carries. The credential is not kept, so the token lasts eight hours at most, and ends when they sign out or the
-    // server stops. It is never the server's login: an agent's calls beside it stay the server's.
+    // carries. The credential is held in this process with the token, for an app that another server serves is asked
+    // with it, and is written nowhere. Both last eight hours at most, and end when they sign out or the server stops.
+    // It is never the server's login: an agent's calls beside it stay the server's.
     // Answers <the caller, "1" where the request signed in by itself>.
     static final long SIGNED_MS = 8 * 3600000L;
     static final ConcurrentHashMap<String, Object[]> SIGNED = new ConcurrentHashMap<String, Object[]>();
@@ -236,7 +238,7 @@ public class Router {
             linkToken = "";
         }
         return Host.obj("status", 303L, "contentType", HttpTransport.JSON, "body", "", "location", page,
-            "cookie", signs(who, (String) p.get("cookies")));
+            "cookie", signs(who, "", (String) p.get("cookies")));
     }
     static String random() {
         byte[] random = new byte[32];
@@ -244,7 +246,7 @@ public class Router {
         return java.util.HexFormat.of().formatHex(random);
     }
     /** The cookie that signs a browser in as `who`, or out where `who` is "", in the place of the one it sent. */
-    static String signs(String who, String cookies) {
+    static String signs(String who, String credential, String cookies) {
         String old = token(cookies), token = "";
         if (!old.isEmpty()) SIGNED.remove(old);
         if (!who.isEmpty()) {
@@ -252,7 +254,7 @@ public class Router {
             SIGNED.values().removeIf(s -> now >= (Long) s[1]);
             if (SIGNED.size() > 256) SIGNED.clear();
             token = random();
-            SIGNED.put(token, new Object[] { who, now + SIGNED_MS });
+            SIGNED.put(token, new Object[] { who, now + SIGNED_MS, credential });
         }
         return cookie() + "=" + token + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" +
             (token.isEmpty() ? 0 : SIGNED_MS / 1000) + (shared() ? "; Secure" : "");
@@ -281,12 +283,13 @@ public class Router {
             if (loginUrl.isEmpty()) return HttpTransport.error(404);
             // A key alone is written as the server's own login writes its key: in the scheme before the last space.
             int scheme = loginRaw.trim().lastIndexOf(' ');
-            who = vouched("Authorization", key.indexOf(' ') < 0 && scheme > 0 ? loginRaw.trim().substring(0, scheme + 1) + key : key, loginUrl)[0];
+            if (key.indexOf(' ') < 0 && scheme > 0) key = loginRaw.trim().substring(0, scheme + 1) + key;
+            who = vouched("Authorization", key, loginUrl)[0];
             if (who.isEmpty()) return HttpTransport.error(401);
         }
         if (key.isEmpty()) who = "";
         Map<String, Object> answer = HttpTransport.json(200, signedAs(who));
-        answer.put("cookie", signs(who, (String) p.get("cookies")));
+        answer.put("cookie", signs(who, key, (String) p.get("cookies")));
         return answer;
     }
     static Map<String, Object> signedAs(String who) {
@@ -317,6 +320,19 @@ public class Router {
         String id = mine.length() == 0 ? "" : session("Cookie", mine.toString());
         if (!id.isEmpty()) return new String[] { id, "1" };
         return shared ? new String[] { "", "1" } : new String[] { loginUrl.isEmpty() ? login() : "", "" };
+    }
+    /** A credential this server was given that its provider vouches for `who` by, "" where it holds none: the login's, the
+     *  person's it asks for, one given on the page, or one a request signed in by itself with. A name is none, so a
+     *  caller that is only a name is no one to another server. */
+    static String credential(String who) {
+        if (who.isEmpty() || loginUrl.isEmpty()) return "";
+        if (who.equals(loginId) && loginRaw.trim().indexOf(' ') > 0) return loginRaw.trim();
+        if (who.equals(approverId)) return Reader.path("AREST_APPROVER", "").trim();
+        for (Object[] s : SIGNED.values())
+            if (who.equals(s[0]) && System.currentTimeMillis() < (Long) s[1] && !((String) s[2]).isEmpty()) return (String) s[2];
+        for (Map.Entry<String, Object[]> s : SESSIONS.entrySet())
+            if (who.equals(s.getValue()[0]) && s.getKey().startsWith("Authorization\n")) return s.getKey().substring("Authorization\n".length());
+        return "";
     }
     static String session(String header, String raw) {
         String key = header + "\n" + raw;
@@ -465,7 +481,8 @@ public class Router {
         if (!unkept.isEmpty()) return new Object[] { text(new Object[] { "nothing was asked", notKept(x.name, who, unkept) }), true };
         String function = String.valueOf(((Object[]) fact)[0]);
         Object[] known = held(x, who, "UserIsAuthenticated");
-        if (known.length > 0 && !has(known, who))
+        // (another server passes on no verb of a caller its app does not hold as authenticated, whatever the app says)
+        if ((known.length > 0 || x instanceof Remote) && !has(known, who))
             return new Object[] { text(new Object[] { "nothing was asked", x.name + " holds no authenticated User for the person asked", who }), true };
         List<Object> grants = new ArrayList<Object>();
         for (Object row : held(x, who, "UserIsAuthorizedForPermissionOnFunction"))
@@ -624,13 +641,16 @@ public class Router {
         boolean changed;
         synchronized (Router.class) {
             if (l == lamStamp && d == dbStamp) return;
-            Object[] rows;
+            Object[] rows, remotes;
             synchronized (CORE) {
                 if (l != lamStamp) { Reader.loadDefs(registryDir + "/app.lam"); Arest.forget(); }
                 lamStamp = l;
                 dbStamp = d;
-                try { rows = (Object[]) Arest.Ev("route:apps", new Object[] { registryDb }); }
-                finally { Registrations.unwatch(registryDb); }
+                // (a registry compiled before there were such apps says none)
+                try {
+                    rows = (Object[]) Arest.Ev("route:apps", new Object[] { registryDb });
+                    remotes = Arest.DEFS.containsKey("route:remotes") ? (Object[]) Arest.Ev("route:remotes", new Object[] { registryDb }) : new Object[0];
+                } finally { Registrations.unwatch(registryDb); }
             }
             LinkedHashMap<String, App> next = new LinkedHashMap<String, App>();
             for (Object r : rows) {
@@ -638,6 +658,11 @@ public class Router {
                 String name = String.valueOf(row[0]), pkg = String.valueOf(row[1]).replace('\\', '/'), at = String.valueOf(row[2]).replace('\\', '/');
                 App had = APPS.get(name);
                 next.put(name, had != null && had.pkg.equals(pkg) && had.dir.equals(at) ? had : new App(name, pkg, at));
+            }
+            for (Object r : remotes) {
+                String name = String.valueOf(((Object[]) r)[0]), at = String.valueOf(((Object[]) r)[1]);
+                App had = APPS.get(name);
+                next.put(name, had instanceof Remote && had.dir.equals(at) ? had : new Remote(name, at));
             }
             for (Map.Entry<String, App> e : APPS.entrySet()) if (next.get(e.getKey()) != e.getValue()) gone.add(e.getValue());
             changed = !gone.isEmpty() || !next.keySet().equals(APPS.keySet());
@@ -861,7 +886,7 @@ public class Router {
     }
 
     // ONE APP'S SERVER: a Host process over the app's store directory, spoken to in JSON-RPC lines
-    static final class App {
+    static class App {
         final String name, pkg, dir;
         Process proc;
         // set once the reader of the current process has read its output to the end, every answer in it delivered

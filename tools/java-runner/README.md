@@ -58,6 +58,30 @@ any other answer as its JSON. A change to the registry's readings is compiled as
 any package is, `Compile ~/.arest/residents ~/.arest/stores/registry`, and a
 running router reads the registry again once its DEFs or store have changed.
 
+### An app of another server
+
+An App has its store on this machine, or another server serves it:
+
+    App 'orders' is served at URL 'https://apps.example/orders'.
+
+The URL is the app's own root on that server, the one a browser opens. Its last
+segment is the app's name there, which need not be the name it has here. A URL
+with no path is a server that serves that one app. The router passes each verb
+on to that server's `/mcp`, and each page, form and event stream under
+`/orders/` to the same address there (`route:remotes`, `Remote.java`). So an MCP
+client calls it by name like any other app, and a browser shows its screens on
+this machine's page and sees them change. `apps` lists it as `remote`, with its
+URL. It is checked and compiled where it is served.
+
+Each call is its caller's. It carries the credential this router holds for that
+person: AREST_LOGIN for an agent's calls, AREST_APPROVER for the person the
+router asks, the key given on the page, or the `Authorization` header a request
+signed in with. The server there judges the call by its own provider and its own
+facts. A caller with no credential, such as a login that is only a name, is
+nobody there. So name only a server that may hold the credentials of whoever
+uses it. One is sent over https, or to this machine, and to no other address: a
+redirect is not followed.
+
 AREST_BASE names `lambda/base` and AREST_CENSUS the census (`readings-census`,
 built in `tools/lean-host`), each by default where it stands beside these
 classes; AREST_LOGIN names the caller of every MCP call, whatever a call names
@@ -172,14 +196,15 @@ made by the one that writes its receipt.
 
 On the router's listener a person signs in on the page. Where AREST_LOGIN_URL
 is set, **Sign in** takes a key of their own. The provider is asked once whom
-the key is for, and the key is not kept. The browser gets a random token in a
-cookie that scripts can't read and other sites' requests don't carry. It lasts
-eight hours at most, and ends at **Sign out** or when the router stops. Until
-someone signs in, a page is asked for as nobody: it shows only what the app
-shows to anyone, and every write is refused with 401. So a write from a page
-always has the name of who made it. The page then shows that name in the field
-of who acts, and the app refuses another. An agent's calls over MCP stay the
-server's login.
+the key is for. The browser gets a random token in a cookie that scripts can't
+read and other sites' requests don't carry. The router holds the key in memory
+with that token, since an app of another server is asked with it, and writes it
+nowhere. Both last eight hours at most, and end at **Sign out** or when the
+router stops. Until someone signs in, a page is asked for as nobody: it shows
+only what the app shows to anyone, and every write is refused with 401. So a
+write from a page always has the name of who made it. The page then shows that
+name in the field of who acts, and the app refuses another. An agent's calls
+over MCP stay the server's login.
 
 The person AREST_APPROVER names gives no key. **Sign in** then has the router
 open the page in the browser of whoever sits at this machine, signed in as that

@@ -34,7 +34,7 @@
      satisfy it, and composing that library would pull unrelated vocabulary
      into a store whose only reader wants a name and a path. This is the
      RESIDENT: what the router runs, where its package is, and whether to start
-     it.
+     it, or which server to ask where another one runs it.
 
      The reference scheme is the same on purpose, App(.Slug), so that one slug
      denotes the same app in both closures and the two never disagree about
@@ -64,11 +64,10 @@ Serving Status is a value type.
 <!-- THE PACKAGE, NOT A DIRECTORY INSIDE IT. The package is the thing a person
      names (it is where package.json and the readings are), so the fact is the
      package. Where the build puts its output is the Store Directory below.
-     Mandatory because a resident with no package is nothing the router can
-     start, and unique because two residents over one directory are one server
-     started twice. -->
+     Unique because two residents over one directory are one server started
+     twice. -->
 App has Package Directory.
-  Each App has exactly one Package Directory.
+  Each App has at most one Package Directory.
   For each Package Directory, at most one App has that Package Directory.
 
 <!-- AND WHETHER TO START IT. Absence reads as 'serving': the smallest row is a
@@ -84,8 +83,23 @@ App has Serving Status.
      nothing an install or a server writes. The router hands it to apps_install and
      serves the App from it; unique because one store is one App's. -->
 App has Store Directory.
-  Each App has exactly one Store Directory.
+  Each App has at most one Store Directory.
   For each Store Directory, at most one App has that Store Directory.
+
+<!-- OR ANOTHER SERVER SERVES IT. An App has its store on this machine, or it is
+     served at an address, and the router passes each call and each page on to
+     that server as whoever makes it. The address is the App's own root there, the
+     one a browser opens: 'https://apps.example/orders' is the App 'orders' of the
+     server at 'https://apps.example', and an address with no path is a server
+     that serves that one App. The name the App has here may be another. It is
+     compiled where it is served, so it has no Package Directory here. -->
+App is served at URL.
+  Each App is served at at most one URL.
+  For each URL, at most one App is served at that URL.
+
+For each App, exactly one of the following holds: that App has some Store Directory; that App is served at some URL.
+
+For each App, that App has some Package Directory if and only if that App has some Store Directory.
 
 <!-- AND WHAT ITS CHECK READS IS ITS PACKAGE'S. A check reads the metamodel, then
      each package its package.json's dependencies reach, each after the packages
@@ -109,11 +123,13 @@ Library has Package Directory.
 ## Instance Facts
 
 <!-- NO RESIDENT IS NAMED HERE. A machine's package of residents states them,
-     one App with its Package Directory and its Store Directory, one Library
-     with its Package Directory, for instance:
+     one App with its Package Directory and its Store Directory, one App of
+     another server with its address, one Library with its Package Directory, for
+     instance:
 
        App 'example' has Package Directory '/home/me/apps/example'.
        App 'example' has Store Directory '/home/me/.arest/example'.
+       App 'orders' is served at URL 'https://apps.example/orders'.
        Library 'shared' has Package Directory '/home/me/apps/shared'.
 
      With none stated the router serves no app and answers `apps` with nothing. -->
@@ -126,7 +142,7 @@ Domain 'registry' has Description 'The MCP router''s residents and the libraries
      registry and the processes it starts, so they are described by the store the
      router reads. -->
 
-Function 'apps' has Description 'Answers each app the registry names: its name, whether it is serving, idle, checking or compiling, and its Store Directory. Takes no arguments.'.
+Function 'apps' has Description 'Answers each app the registry names: its name, whether it is serving, idle, checking or compiling, or remote where another server serves it, and its Store Directory or the URL it is served at. Takes no arguments.'.
 
 Function 'apps_check' has Description 'Reads the app''s package as its compile would, its own readings and those of each package its package.json''s dependencies reach, with the metamodel, and answers what the census says of them. Writes nothing, and the app goes on serving while it runs.'.
 

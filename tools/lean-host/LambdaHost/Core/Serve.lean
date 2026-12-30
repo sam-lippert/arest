@@ -1979,14 +1979,19 @@ answered as its text and any other answer as its JSON. -/
 /-- The verbs a router answers itself: the apps it serves, and the check, compile and asked fact of one of them. -/
 def routeVerbs : List String := ["apps", "apps_check", "apps_compile", "request_fact"]
 
+/-- ⟨database⟩ to the rows of one of the registry's fact types. -/
+def ofRegistry (k : String) : Form :=
+  .comp (.sel 2) (.comp (.sel 1) (.comp (.prim "app:load") (.pair (.sel 1) (.const (.q [.a k])))))
+
+/-- ⟨database⟩ to the rows of the Apps whose Serving Status is suspended. -/
+def suspendedF : Form :=
+  .comp (.filter (.comp (.prim "eq") (.pair (.sel 2) (.const (.a "suspended"))))) (ofRegistry "AppHasServingStatus")
+
 /-- ⟨database⟩ to the apps a router serves: each App with a Package Directory and a Store Directory whose Serving
 Status is not suspended, as ⟨name, package directory, store directory⟩. -/
 def appsF : Form :=
-  let load (k : String) : Form :=
-    .comp (.sel 2) (.comp (.sel 1) (.comp (.prim "app:load") (.pair (.sel 1) (.const (.q [.a k])))))
+  let load := ofRegistry
   let keyed (f : Form) : Form := .comp (.prim "theta:keyed") (.pair (.const (.n 1)) f)
-  let suspended : Form := .comp (.filter (.comp (.prim "eq") (.pair (.sel 2) (.const (.a "suspended")))))
-    (load "AppHasServingStatus")
   -- over each ⟨⟨app, package directory⟩, ⟨store directories keyed, suspended apps keyed⟩⟩
   let app : Form := .comp (.sel 1) (.sel 1)
   let stores : Form := .comp (.sel 1) (.sel 2)
@@ -1995,7 +2000,15 @@ def appsF : Form :=
   .comp (.alpha (listF [app, .comp (.sel 2) (.sel 1),
       .comp (.sel 2) (.comp (.sel 1) (.comp (.prim "theta:at_key") (.pair app stores)))]))
     (.comp (.filter keep) (.comp (.prim "distr") (.pair (load "AppHasPackageDirectory")
-      (.pair (keyed (load "AppHasStoreDirectory")) (keyed suspended)))))
+      (.pair (keyed (load "AppHasStoreDirectory")) (keyed suspendedF)))))
+
+/-- ⟨database⟩ to the apps another server serves, which a router passes each call on to: each App served at a URL whose
+Serving Status is not suspended, as ⟨name, address⟩. -/
+def remotesF : Form :=
+  .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "not")
+      (.comp (.prim "theta:has_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2)))))
+    (.comp (.prim "distr") (.pair (ofRegistry "AppIsServedAtURL")
+      (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) suspendedF)))))
 
 /-- The router's words, each a DEF's name with its form. -/
 def routeDefs : List (String × Form) :=
@@ -2005,7 +2018,7 @@ def routeDefs : List (String × Form) :=
   let stands : Form := .cond (.comp (.prim "not") (is 2 "")) (listF [w "failed", .sel 2])
     (.cond (is 3 "T") (w "serving") (.cond (is 4 "T") (w "idle") (listF [w "no compiled app at", .sel 5])))
   [("route:instructions", listF [w "AREST serves each app the registry names, each over its own store; every verb",
-      w "takes app, one of", .sel 1, w "and apps answers each app with how it stands and where its store is",
+      w "takes app, one of", .sel 1, w "and apps answers each app with how it stands and where its store is or which server serves it",
       w "load the skill readings (resource skill://readings/SKILL.md) before a reading is written, changed or reviewed",
       w "the FORML 2 patterns a reading is written in, each with an example and a note"]),
     ("route:app_param", w "the resident app this call is for"),
@@ -2015,6 +2028,13 @@ def routeDefs : List (String × Form) :=
     ("route:committed", .comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 1)) (w "committed"))),
     ("route:tools", .comp (toolsF routeVerbs) (.sel 1)),
     ("route:apps", appsF),
+    ("route:remotes", remotesF),
+    ("route:remote", w "remote"),
+    ("route:remote_build", listF [.sel 1, w "is checked and compiled on the server that serves it", .sel 2]),
+    ("route:remote_address", listF [w "an app of another server is asked over https, or on this machine, so nothing was sent for",
+      .sel 1, .sel 2]),
+    ("route:remote_login", listF [.sel 1, w "is asked at", .sel 2, w "and that server did not take the caller's credential"]),
+    ("route:remote_failed", listF [.sel 1, w "is asked at", .sel 2, w "and no answer came that can be read", .sel 3]),
     ("route:status", .cond (is 1 "apps_check") (w "checking") (.cond (is 1 "apps_compile") (w "compiling")
       (.cond (is 6 "") stands (listF [stands, .sel 6])))),
     ("route:no_app", listF [w "no app is named", .sel 1, w "the apps are", .sel 2]),
