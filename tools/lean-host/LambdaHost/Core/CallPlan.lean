@@ -11,7 +11,7 @@ def wordsOf (rd : String × List String × String) : String :=
 /-- A physical read and its arity come from the same plan as app:load. Every reading
 of a fact type names the same plan. Ambiguous text cannot choose between plans. -/
 def model (A : Serve.App) (plans : List Obj) (schema : Option Schema := none)
-    (aliases : List (String × String) := []) : Model :=
+    (aliases : List (String × String) := []) (numbers : String → Bool := fun _ => false) : Model :=
   let wording (k : String) := (A.says.rd.find? (·.1 == k)).map fun (_, h, ms, t, _) => (h, ms, t)
   let readings := (A.says.rd.map fun (k, h, ms, t, _) => (wordsOf (h, ms, t), k)) ++ aliases
   let name (s : String) : Option String := do
@@ -29,7 +29,8 @@ def model (A : Serve.App) (plans : List Obj) (schema : Option Schema := none)
     f.roles.mapIdx fun i p => (p.1, f.name, i)
   let entered := A.enters.map (·.ft)
   let concluded := Std.HashSet.ofList ((ruleHeads A.S.lv).filter (!entered.contains ·))
-  { name, read, wording, roles, closed := concluded.contains }
+  let counted := fun k => ((A.fts.lookup k).bind (·[1]?)).any numbers
+  { name, read, wording, roles, closed := concluded.contains, counted }
 
 /-- Resolve the identity against the reconstructed primary reading, even if the call
 names an alternate. Only standalone packages use the one-based suffix convention. -/

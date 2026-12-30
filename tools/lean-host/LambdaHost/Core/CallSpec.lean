@@ -13,6 +13,8 @@ structure Model where
   /-- Whether rules alone conclude a fact type. A fact that such a type does not hold is known not to be, and
   one that a person or a call could have entered is not. -/
   closed : String → Bool := fun _ => false
+  /-- Whether the second role of a fact type is played by a number. -/
+  counted : String → Bool := fun _ => false
 
 /-- A performed Function's bindings. In the binary step to the subject, the index selects the
 entity. Each other role index selects the value sent, in primary role order, counted from zero. -/

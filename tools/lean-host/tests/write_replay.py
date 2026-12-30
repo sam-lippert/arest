@@ -274,6 +274,25 @@ class WriteReplay(unittest.TestCase):
                     expected = doc
                 self.assertEqual(doc, expected)
 
+    def test_long_explanation(self):
+        # A long rule is told with a condition on each line. An "and" that a quoted value holds breaks no line.
+        rule = ["Turnstile is ready iff that Turnstile is powered", "and that Turnstile is active",
+                "and that Turnstile has Gate Name 'north and south'", "and it is not true that that Turnstile is stopped"]
+        package = self.root / "package"
+        package.mkdir()
+        (package / "package.json").write_text("{}", encoding="utf-8")
+        (package / "gate.md").write_text(MODEL + "\nGate Name is a value type.\nTurnstile has Gate Name.\n"
+                             "  Each Turnstile has at most one Gate Name.\nTurnstile is ready. *\n* " + " ".join(rule) +
+                             ".\nTurnstile 'visible' is powered.\nTurnstile 'visible' has Gate Name 'north and south'.\n", encoding="utf-8")
+        self.store = self.root / "source"
+        self.generate([*effects.JAVA, "Compile", package, self.store], self.root,
+                      dict(self.env, AREST_CENSUS=str(EXE), CENSUS_METAMODEL=str(effects.ROOT / "metamodel"),
+                           AREST_MASTER_KEY=os.urandom(32).hex()))
+        doc = dict(self.call("resource", ["Turnstile", "visible"]))
+        told = {doc["facts"][int(i)-1][0]: rule for i, rule in doc["explanations"]}
+        self.assertEqual(told["TurnstileIsReady"].rstrip("."), "* " + "\n  ".join(rule))
+        self.assertNotIn("\n", told["TurnstileIsActive"])
+
     def test_empty_policy(self):
         # User is also in the imported metamodel. Repeating it in this app
         # activates policy even with no users, grants or authenticated callers.

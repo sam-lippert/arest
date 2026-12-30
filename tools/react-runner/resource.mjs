@@ -67,7 +67,7 @@ export function createArestReact(React) {
         onChange: event => select(event.target.value) }, choices.map(([key], i) =>
         h("option", { key, value: key }, i ? "Alternate " + i : "Primary reading"))),
       rules.length > 0 && h("details", null, h("summary", null, "Why this fact?"),
-        rules.map(([, text], i) => h("p", { key: i }, text))));
+        rules.map(([, text], i) => h("p", { key: i, style: { whiteSpace: "pre-wrap" } }, text))));
   }
 
   function Selection({ client, selected, deletion, confirm, disabled }) {

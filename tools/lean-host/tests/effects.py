@@ -279,6 +279,15 @@ Function 'list pieces' is called with HTTP Method 'POST'.
 Function 'list pieces' lists Fact Type 'Parcel contains Piece' at JSON Path 'lines'.
 Function 'list pieces' orders JSON Path 'lines' by Fact Type 'Piece has Piece Rank'.
 Function 'list pieces' sends Fact Type 'PieceHasPieceText' with Role 'PieceHasPieceText.2' to JSON Path 'lines.*.text'.
+Slip is an entity type.
+Slip Number is a value type.
+  The data type of Slip Number is integer.
+Parcel carries Slip.
+Slip has Slip Number.
+  Each Slip has at most one Slip Number.
+Function 'list pieces' lists Fact Type 'Parcel carries Slip' at JSON Path 'slips'.
+Function 'list pieces' orders JSON Path 'slips' by Fact Type 'Slip has Slip Number'.
+Function 'list pieces' sends Fact Type 'SlipHasSlipNumber' with Role 'SlipHasSlipNumber.2' to JSON Path 'slips.*.number'.
 Function 'list pieces' lists Fact Type 'Parcel contains fragile Piece' at JSON Path 'care'.
 Function 'list pieces' fills JSON Path 'facts' with Body Template '{#Parcel contains Piece}'.
 Function 'list pieces' fills JSON Path 'summary' with Body Template 'Parts\n{#ParcelContainsPiece}'.
@@ -2474,6 +2483,44 @@ class Effects(unittest.TestCase):
         self.assertNotIn("PredicateIsOwedForObjectTypeInstance", self.facts("c2"))
         self.assertEqual(self.facts("c2")["PredicateIsPerformedForObjectTypeInstance"], [["send crate", "c2"]])
 
+    def test_a_waiting_call_holds_up_nobody(self):
+        # While a call waits for its service, the same host answers what else it is asked, and takes writes.
+        self.mode("live")
+        self.server.held = first = threading.Event()
+        self.addCleanup(first.set)
+
+        def ask(n, verb, args):
+            self.host.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "tools/call",
+                                              "params": {"name": verb, "arguments": {"args": args}}}) + "\n")
+            self.host.stdin.flush()
+
+        def answer():
+            said = json.loads(self.host.stdout.readline())
+            return said["id"], json.loads(said["result"]["content"][0]["text"])
+
+        ask(2, "assert", [[["CrateHasCrateCode", "c1", "K-c1"], ["CrateIsShipped", "c1"]]])
+        for _ in range(300):
+            if self.server.calls:
+                break
+            time.sleep(0.1)
+        self.assertEqual(len(self.server.calls), 1)
+        self.server.held = None
+        ask(3, "query", ["CrateIsShipped"])
+        ask(4, "assert", [[["CrateHasCrateCode", "c9", "K-c9"]]])
+        ask(5, "query", ["CrateHasCrateCode"])
+        self.assertEqual(answer(), (3, [["c1"]]))
+        n, written = answer()
+        self.assertEqual((n, written[0]), (4, "committed"))
+        n, codes = answer()
+        self.assertEqual((n, sorted(codes)), (5, [["c1", "K-c1"], ["c9", "K-c9"]]))
+        first.set()
+        n, sent = answer()
+        self.assertEqual((n, sent[0]), (2, "committed"))
+        self.assertEqual([e[:4] for e in dict(r for r in sent[1:] if len(r) == 2 and r[0] == "effects")["effects"]],
+                         [["send crate", "c1", "sent", "201"]])
+        self.assertEqual(self.server.keys, ["K-c1"])
+        self.assertEqual(self.facts("c1")["PredicateIsPerformedForObjectTypeInstance"], [["send crate", "c1"]])
+
     def test_unreached_call_is_owed(self):
         self.mode("live", "trial.yard")
         entry = self.effect(self.call("assert", [["CrateIsReturned", "c1"]]))
@@ -2609,8 +2656,10 @@ class Effects(unittest.TestCase):
         result = self.call("assert", [
             ["ParcelContainsPiece", "p1", "a"], ["ParcelContainsPiece", "p1", "b"],
             ["ParcelContainsPiece", "p2", "other"],
-            ["PieceHasPieceRank", "a", "02"], ["PieceHasPieceRank", "b", "01"],
-            ["PieceHasPieceText", "a", "last"], ["PieceHasPieceText", "b", "first"],
+            ["PieceHasPieceRank", "a", "10"], ["PieceHasPieceRank", "b", "09"],
+            ["ParcelCarriesSlip", "p1", "x"], ["ParcelCarriesSlip", "p1", "y"],
+            ["SlipHasSlipNumber", "x", "10"], ["SlipHasSlipNumber", "y", "9"],
+            ["PieceHasPieceText", "a", "ale"], ["PieceHasPieceText", "b", "bread"],
             ["ParcelIsPacked", "p1"],
         ])
         self.assertEqual(self.effect(result)[:3], ["list pieces", "p1", "sent"])
@@ -2624,7 +2673,9 @@ class Effects(unittest.TestCase):
         self.assertEqual(heading, "Parts")
         self.assertCountEqual(lines, sentences)
         # A list that rules alone decide is left out where they conclude nothing.
-        self.assertEqual(manifest, {"lines": [{"text": "first"}, {"text": "last"}]})
+        # Numbers stand in the order of numbers, and any other value in the order of text.
+        self.assertEqual(manifest, {"lines": [{"text": "bread"}, {"text": "ale"}],
+                                    "slips": [{"number": "9"}, {"number": "10"}]})
         self.call("assert", [["ParcelContainsPiece", "p3", "c"], ["PieceHasPieceRank", "c", "01"],
                              ["PieceHasPieceText", "c", "fragile"], ["ParcelIsPacked", "p3"]])
         self.assertEqual(json.loads(self.server.calls[1][2])["care"], ["c"])

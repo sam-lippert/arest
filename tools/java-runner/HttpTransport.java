@@ -405,9 +405,14 @@ final class HttpTransport {
     }
 
     // The same request is received directly or as http/request on the router's stdio.
-    // Serialize the whole operation with stream probes, including offer recheck,
-    // submission and pairing. The evaluator shares its indexes.
-    static synchronized Map<String, Object> request(Map<?, ?> p) {
+    // The whole operation has one turn with stream probes, including offer recheck,
+    // submission and pairing.
+    static Map<String, Object> request(Map<?, ?> p) {
+        try { return Turn.take(() -> answer(p)); }
+        catch (Exception e) { return error(500); }
+    }
+
+    private static Map<String, Object> answer(Map<?, ?> p) {
         if (!(p.get("resource") instanceof String)) return error(400);
         String raw = (String) p.get("resource");
         boolean watching = p.get("watch") instanceof String && "GET".equals(p.get("method"));

@@ -130,7 +130,7 @@ final class ChangeFeed {
         try {
             subscriptions.entrySet().removeIf(entry -> {
                 if (!affected(entry.getValue(), c, steps, results)) return false;
-                if (Host.fromRouter) pending.add(entry.getKey());
+                if (Host.fromRouter) synchronized (pending) { pending.add(entry.getKey()); }
                 else wake(entry.getKey());
                 return true;
             });
@@ -141,11 +141,14 @@ final class ChangeFeed {
         if (subscriptions.isEmpty()) Registrations.observer = null;
     }
 
-    // Outside the writer and evaluator locks, on the private router pipe.
+    // Outside the writer's lock, on the private router pipe.
     static void flush() {
-        if (pending.isEmpty()) return;
-        Host.OUT.println(Gui.Json.write(Host.obj("jsonrpc", "2.0", "method", "http/changed",
-            "params", pending.toArray())));
-        pending.clear();
+        Object[] ids;
+        synchronized (pending) {
+            if (pending.isEmpty()) return;
+            ids = pending.toArray();
+            pending.clear();
+        }
+        Host.OUT.println(Gui.Json.write(Host.obj("jsonrpc", "2.0", "method", "http/changed", "params", ids)));
     }
 }

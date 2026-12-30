@@ -40,7 +40,7 @@ test("Served viewer keeps the editor, selection, alternate reading and caret dur
   Object.assign(window, { fetch, EventSource: Source, matchMedia: () => ({ matches: false }) });
   window.HTMLElement.prototype.scrollIntoView = () => {};
   const find = selector => window.document.querySelector(selector);
-  window.eval(find("script[type=module]").textContent.replaceAll("export function", "function"));
+  window.eval(find("script[type=module]").textContent.replaceAll(/^export /gm, ""));
   await tick();
   assert.equal(find("#collections [aria-current]").textContent, "Records");
   assert.equal(streams[0].url, "/events/Records/one");

@@ -1506,9 +1506,9 @@ Function orders JSON Path by Fact Type.
   For each Function and JSON Path, that Function orders that JSON Path by at most one Fact Type.
   <!-- AND THE ORDER OF A LIST IS SAID, NOT FOUND. A population is a set, and a list a call sends has an order
        the receiver reads: a conversation is read first turn first. The elements of the list at the path are
-       put in the order of the value each has in this fact type, least first, as text is ordered, which for an
-       ISO 8601 instant in UTC is the order of time. A list no fact type orders is sent as its population is
-       read. -->
+       put in the order of the value each has in this fact type, least first: a value whose data type is a number
+       as numbers are ordered, and any other as text is, which for an ISO 8601 instant in UTC is the order of
+       time. A list no fact type orders is sent as its population is read. -->
 Body Template is a value type.
   The data type of Body Template is text.
 Function fills JSON Path with Body Template.

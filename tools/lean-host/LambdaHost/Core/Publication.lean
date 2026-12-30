@@ -96,6 +96,17 @@ def wording (index : List (String × Join.JRule)) (source : List (Join.JRule × 
     out := out.push (ruleText, [entry.1, text])
   return out.toList
 
+/-- A rule's sentence as a window prints it. One of more than 25 words has each condition on a line of its own, broken
+before an "and" that no quoted value holds. The words and their order are the author's. A sentence that uses a fact type
+with an "and" in its name stays on one line, since that "and" joins no conditions. -/
+def laid (r : Join.JRule) (sentence : String) : String :=
+  let words := sentence.splitOn " "
+  if words.length ≤ 25 || (r.head :: r.legs.map (·.ft)).any (·.contains "And") then sentence else
+    (words.foldl (fun (quoted, out) w =>
+      let quotes := (w.toList.filter (· == '\'')).length
+      let gap := if out.isEmpty then "" else if w == "and" && !quoted then "\n  " else " "
+      (quoted != (quotes % 2 == 1), out ++ gap ++ w)) (false, "")).2
+
 def notes (index : List (String × Join.JRule)) (p : List Fact) : Except String (List (String × String)) := do
   let mut seen := []
   let mut out := #[]
@@ -104,7 +115,7 @@ def notes (index : List (String × Join.JRule)) (p : List Fact) : Except String 
     let some rule := index.lookup id | throw s!"unknown or protected derivation {id}"
     if seen.contains id then throw s!"ambiguous wording for derivation {id}"
     seen := id :: seen
-    out := out.push (rule.head,text)
+    out := out.push (rule.head, laid rule text)
   return out.toList
 
 def validation (m : Bootstrap.Model) (p : List Fact) : Except String Unit := do

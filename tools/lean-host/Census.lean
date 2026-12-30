@@ -3190,11 +3190,24 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let saidText := listed (if installs then said00 else [])
     let schemaText := listed (if installs then (boot.map (·.facts)).getD [] else [])
     if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
-    -- Sources, owed calls and federated documents all use the same primary role bindings.
-    let callModel := Core.Calls.model A planRows (boot.map (·.model.schema)) aliases
     -- the facts by their fact type, gathered once: a declaration is read from some of forty of them
     let saidOf : Std.HashMap String (List (List String)) := said0.foldr (fun f h => h.insert f.1 (f.2 :: h.getD f.1 [])) {}
     let rowsOf (k : String) : List (List String) := saidOf.getD k []
+    -- the data type of an object type, its own or its nearest supertype's, is a number where the metamodel says so
+    let numeric := (rowsOf "ConceptualDataTypeIsInDataTypeGroup").filterMap fun
+      | [d, "numeric"] => some d
+      | _ => none
+    let typed : Std.HashMap String String := objs.toList.foldl (fun t o => match o with
+      | .dataType n d => t.insert (" ".intercalate n) d
+      | _ => t) (Std.HashMap.ofList ((rowsOf "ObjectTypeHasConceptualDataType").filterMap fun
+        | [n, d] => some (n, d)
+        | _ => none))
+    let numberTypes := fun (n : String) =>
+      let w := n.splitOn " "
+      ((w :: Core.Join.ancestorsIn sublinks sublinks.length [w]).findSome? fun x => typed[" ".intercalate x]?).any
+        numeric.contains
+    -- Sources, owed calls and federated documents all use the same primary role bindings.
+    let callModel := Core.Calls.model A planRows (boot.map (·.model.schema)) aliases numberTypes
     let A := { A with briefs := (rowsOf "FactTypeIsForACallAlone").filterMap (·.head?.bind callModel.name) }
     let connOf (fn fed : String) := (Core.Calls.connection rowsOf fn fed).getD ""
     let (specs, unresolved) := fetchSpecs rowsOf callModel fts
@@ -3283,7 +3296,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       values := valueTypes.filter (!independent.contains ·) }
     let edits := fun (_ : Unit) => Core.Publication.editPlan mapping fts A publication
     let rules ← if boot.isSome then IO.ofExcept (Core.Publication.notes index publication)
-      else pure (sourceRules.map fun (r, s) => (r.head,s))
+      else pure (sourceRules.map fun (r, s) => (r.head, Core.Publication.laid r s))
     if timed then stamp "notes" rules.length
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model
     let serve := Task.spawn fun _ => (Core.Serve.verbs A targets).map fun (k, v) =>

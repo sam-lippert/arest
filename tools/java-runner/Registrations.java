@@ -740,6 +740,19 @@ public final class Registrations {
         finally { synchronized (Registrations.class) { if (--calls == 0) release(); } }
     }
 
+    // The time that a call waits for an outside service belongs to the other calls (Turn). It holds no read transaction,
+    // which would keep every writer waiting.
+    static <T> T outside(java.util.concurrent.Callable<T> wait) throws Exception {
+        boolean inside;
+        synchronized (Registrations.class) {
+            inside = calls > 0;
+            if (inside) calls--;
+            release();
+        }
+        try { return Turn.aside(wait); }
+        finally { if (inside) synchronized (Registrations.class) { calls++; } }
+    }
+
     private static Connection shared(Connection c) throws SQLException {
         if (calls == 0) return c;
         Long since = BEGUN.get(c);
@@ -901,9 +914,11 @@ public final class Registrations {
                 bytes = java.net.http.HttpRequest.BodyPublishers.ofString(String.valueOf(body), StandardCharsets.UTF_8);
             }
             Object[] given = Arest.seq(x);
-            if (given.length > 2) Thread.sleep(Long.parseLong(String.valueOf(given[2])));
-            java.net.http.HttpResponse<String> reply = Transport.HTTP.send(request.method(method, bytes).build(),
-                java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            java.net.http.HttpRequest ready = request.method(method, bytes).build();
+            java.net.http.HttpResponse<String> reply = outside(() -> {
+                if (given.length > 2) Thread.sleep(Long.parseLong(String.valueOf(given[2])));
+                return Transport.HTTP.send(ready, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            });
             String said = reply.body();
             for (String o : opened) if (present(o)) said = said.replace(o, held);
             // A REFUSED CALL SAYS WHY IN THE HOST'S LOG. The store keeps a Response's status and never its body
@@ -988,7 +1003,7 @@ public final class Registrations {
             catch (java.io.IOException e) { throw new Unsent("this host has no Python to read a mailbox with"); }
             p.getOutputStream().close();
             java.util.concurrent.Future<String> mail = said(p.getInputStream()), why = said(p.getErrorStream());
-            if (!p.waitFor(500, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!outside(() -> p.waitFor(500, java.util.concurrent.TimeUnit.SECONDS))) {
                 p.destroyForcibly();
                 throw new Unsent("the mailbox was not read in 500 seconds");
             }

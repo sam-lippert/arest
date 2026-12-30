@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 // ONE APP SERVED BY THE CORE. JSON-RPC on stdio, one message to a line, and every answer is a DEF the census wrote for
 // the app (tools/lean-host, Core.Serve): app:tools for the tools listed, verb:<name> for a call, over <database,
@@ -59,7 +61,7 @@ public class Host {
         open(dir);
         System.err.println("host: " + dir + " loaded in " + (System.nanoTime() - t0) / 1000000 + " ms");
         if (args.length > 1 && "--http".equals(args[1])) {
-            // HttpTransport.request also serializes background stream reads with the app's evaluator.
+            // HttpTransport.request also takes turns for background stream reads (Turn).
             HttpTransport.listen("host", Integer.parseInt(args[2]), null, HttpTransport::request);
             return;
         }
@@ -73,14 +75,23 @@ public class Host {
             return;
         }
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        // Each request has a thread of its own, since one that waits for an outside service lets the others go on (Turn).
+        // The process ends once its input is closed and every request in hand is answered.
+        ExecutorService requests = Executors.newCachedThreadPool();
         for (String line; (line = in.readLine()) != null; ) {
             if (line.trim().isEmpty()) continue;
-            Object reply;
-            try { reply = handle((Map<?, ?>) Gui.Json.parse(line)); }
-            catch (Throwable e) { reply = fail(null, String.valueOf(e.getMessage())); }
-            if (reply != null) OUT.println(Gui.Json.write(reply));
-            if (fromRouter) ChangeFeed.flush();
+            final String asked = line;
+            final Object place = Turn.place();
+            requests.execute(() -> Turn.take(place, () -> {
+                Object reply;
+                try { reply = handle((Map<?, ?>) Gui.Json.parse(asked)); }
+                catch (Throwable e) { reply = fail(null, String.valueOf(e.getMessage())); }
+                // said within the turn, so the answers stand in the order of the requests
+                if (reply != null) OUT.println(Gui.Json.write(reply));
+                if (fromRouter) ChangeFeed.flush();
+            }));
         }
+        requests.shutdown();
     }
 
     // a JSON value as the core's object

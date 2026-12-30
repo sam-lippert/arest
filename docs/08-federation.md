@@ -180,6 +180,8 @@ If the host stops while a call is out, nobody knows whether the call arrived. A 
 
 Several hosts can serve one store. Before such a call goes out, its host records in the store that it is made, and only one host can do that. Another host that was about to make the call answers `it is made already`.
 
+A host answers its requests one at a time, in the order they came in. In the Java host a request that waits for a service's answer holds up none of the others: they are answered meanwhile, reads and writes alike.
+
 [metamodel/federation.md](../metamodel/federation.md) and [metamodel/core.md](../metamodel/core.md) declare the rest, such as values sent as query parameters or headers, lists in a body, and rows matched to an entity by another key.
 
 ## What isn't known

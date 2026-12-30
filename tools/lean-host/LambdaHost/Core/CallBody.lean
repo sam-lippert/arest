@@ -300,7 +300,7 @@ private def fields (m : Model) (src : List Source) (s : Spec) (ts : Templates)
   return (fs.toList, hs.toList)
 
 /-- In the absence of an ordering declaration preserve population order. Otherwise sort by
-the element's declared value as text. Each element has to fill every required field. -/
+the element's declared value, a number as one and any other as text. Each element has to fill every required field. -/
 private def listField (m : Model) (src : List Source) (s : Spec) (ts : Templates) (root : Scope)
     (key path : String) (i : Nat) : Except String (List String × Field × String) := do
   let some f := src.find? (·.key == key) | throw path
@@ -314,7 +314,8 @@ private def listField (m : Model) (src : List Source) (s : Spec) (ts : Templates
   let bad := missing ((s!"{b.table}.ord IS NULL", path) :: holes)
   let t := s!"_e3_list{i}"
   let cte := s!"{t} AS MATERIALIZED (SELECT {doc} AS doc, {bad} AS bad, {b.table}.ord FROM {b.table}, {root.table})"
-  let items := if byKey.isSome then s!"(SELECT doc FROM {t} ORDER BY ord COLLATE BINARY)" else t
+  let least := if byKey.any m.counted then "CAST(ord AS NUMERIC), " else ""
+  let items := if byKey.isSome then s!"(SELECT doc FROM {t} ORDER BY {least}ord COLLATE BINARY)" else t
   -- as a single value is left out where the rules that alone decide it conclude none, but for an element of an array
   let gone := if m.closed key && !(steps path).any (·.toNat?.isSome) then
     some s!"NOT EXISTS (SELECT 1 FROM {t})" else none
