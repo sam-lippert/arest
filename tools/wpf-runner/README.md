@@ -94,10 +94,12 @@ owns validation and persistence.
 
     dotnet build -c Release
     AREST_PORT=8787 AREST_APP=support bin/Release/net10.0-windows/arest-wpf.exe
+    AREST_PORT=8787 AREST_APP=support bin/Release/net10.0-windows/arest-wpf.exe SupportCase/SC-1043
     AREST_PORT=8787 bin/Release/net10.0-windows/arest-wpf.exe snapshot <dir> '["SupportCase","SC-1043"]'
 
 `AREST_APP` names the App the window opens at, by its id. Without it the
-window shows the lists of every App in the store.
+window shows the lists of every App in the store. With an address, as the
+browser has it after the app's own, the window opens at that resource.
 
 With one or more JSON paths, `snapshot` reads the root and those resources
 without submitting forms. It writes each frame to a PNG using the same WPF

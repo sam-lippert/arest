@@ -623,7 +623,8 @@ class Depot(BaseHTTPRequestHandler):
             if cookie is not None:
                 self.server.cookies.append(cookie)
                 person = self.server.sessions.get(cookie)
-            return self.answer(200, {"user": {"id": person}}) if person else self.answer(503, {})
+            person = getattr(self.server, "people", {}).get(self.headers.get("Authorization"), person)
+            return self.answer(200, {"user": person if isinstance(person, dict) else {"id": person}}) if person else self.answer(503, {})
         if url.path != "/lockers":
             return self.answer(404, {})
         query = parse_qs(url.query)
@@ -3056,6 +3057,66 @@ class PackageKey(unittest.TestCase):
             with self.subTest(at):
                 self.assertEqual(read(at).returncode, 0)
 
+    @unittest.skipUnless(HOST == "java", "Only the Java host asks a provider who a credential belongs to.")
+    def test_a_server_of_one_app_knows_who_signs_in(self):
+        """Where the User is a view of the provider's documents, a server of one app hands it the one the provider
+        answers for a caller, so a grant to a role holds for whoever has that role there."""
+        self.root, self.host = CENSUS.parent.parent.resolve() / ("lone-" + os.urandom(12).hex()), None
+        server = HTTPServer(("127.0.0.1", 0), Depot)
+        server.calls, server.keys, server.credentials = [], [], []
+        server.people = {"key boss": {"id": "u-1", "role": "ADMIN"}, "key guest": {"id": "u-2", "role": "USER"}}
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        package, self.store = self.root / "package", self.root / "compiled"
+        package.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(self.stop_host)
+        (package / "package.json").write_text("{}", encoding="utf-8")
+        address = f"http://127.0.0.1:{server.server_port}"
+        (package / "coins.md").write_text(
+            "Domain 'coins' has Description 'What only an admin sees.'.\n\nCoin(.Name) is an entity type.\nCoin is counted.\n"
+            f"Coin 'c1' is counted.\nFederation 'staff' has URL '{address}'.\nFederation 'staff' speaks REST Dialect 'payload'.\n"
+            "Object Type 'User' is backed by Federation 'staff'.\nObject Type 'User' has URI '/users'.\n"
+            "Object Type 'User' is identified at JSON Path 'id'.\n"
+            "Fact Type 'User has Access Role' is federated at JSON Path 'role|lower'.\n"
+            "+ User is authenticated if that User has Access Role 'admin'.\n"
+            "Access Role 'admin' is authorized for Permission 'read' on Function 'Coin'.\n", encoding="utf-8")
+        keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
+        self.env = {k: os.environ[k] for k in keys if k in os.environ}
+        self.env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
+                        AREST_CENSUS=str(CENSUS.with_suffix(".exe") if os.name == "nt" else CENSUS))
+        built = subprocess.run([*JAVA, "Compile", package, self.store], cwd=self.root, env=self.env, timeout=180,
+                               capture_output=True, encoding="utf-8", errors="replace")
+        self.assertEqual(built.returncode, 0, built.stderr[-1800:] + built.stdout[-500:])
+        self.env.update(AREST_LOGIN_URL=address + "/me")
+        for who, status in ("key boss", "200"), ("key guest", "403"), ("key nobody", "403"):
+            with self.subTest(who):
+                self.env.update(AREST_LOGIN=who)
+                self.assertEqual(dict(self.call("resource", ["Coin", "c1"]))["status"], status)
+                self.stop_host()
+        with closing(socket.socket()) as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self.env.update(AREST_LOGIN="key nobody")
+        host = subprocess.Popen([*JAVA, "Host", self.store, "--http", str(port)], cwd=self.root, env=self.env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(host.wait, 30)
+        self.addCleanup(host.kill)
+
+        def asked(key):
+            browser = HTTPConnection("127.0.0.1", port, timeout=120)
+            self.addCleanup(browser.close)
+            browser.request("GET", "/Coin/c1", headers={"Accept": "application/json", **({"Authorization": key} if key else {})})
+            return browser.getresponse().status
+        for _ in range(240):
+            try:
+                asked(None)
+                break
+            except ConnectionError:
+                time.sleep(0.5)
+        self.assertEqual([asked(key) for key in ("key boss", "key guest", None)], [200, 403, 403])
+
     def test_a_thing_said_to_have_two(self):
         """The census names each fact that gives a second value where one is allowed, and no fact said twice alike."""
         root = CENSUS.parent.parent.resolve() / ("two-" + os.urandom(12).hex())
@@ -3070,6 +3131,29 @@ class PackageKey(unittest.TestCase):
         self.assertEqual(read.returncode, 0)
         self.assertIn("facts said that break a uniqueness: 1\n", read.stdout)
         self.assertRegex(read.stdout, r"CoinHasWeight says of \[c1\] each of \[\[c1, [34]\], \[c1, [34]\]\]")
+
+    def test_a_name_declared_in_two_ways(self):
+        """The census names each type that two files declare with other identifications, or as an entity type in one and
+        as a value type in the other, with the Domain of each. An entity type said without its identification agrees."""
+        root = CENSUS.parent.parent.resolve() / ("names-" + os.urandom(12).hex())
+        self.addCleanup(shutil.rmtree, root)
+        root.mkdir()
+        (root / "package.json").write_text("{}", encoding="utf-8")
+        (root / "coins.md").write_text("Domain 'coins' has Description 'Coins.'.\nCoin(.Name) is an entity type.\n"
+                                       "Mint(.Name) is an entity type.\nHue is a value type.\nCoin is from Mint.\nCoin has Hue.\n",
+                                       encoding="utf-8")
+        def read(more):
+            (root / "mints.md").write_text("Domain 'mints' has Description 'Mints.'.\n" + more, encoding="utf-8")
+            return subprocess.run([CENSUS, root], cwd=root, capture_output=True, encoding="utf-8", timeout=120,
+                                  env=dict(os.environ, CENSUS_METAMODEL=str(ROOT / "metamodel")))
+        said = read("Mint is an entity type.\nCoin(.Name) is an entity type.\nHue is a value type.\n")
+        self.assertEqual((said.returncode, "names declared in two ways: 0\n" in said.stdout), (0, True), said.stderr)
+        said = read("Mint(.id) is an entity type.\nHue(.Name) is an entity type.\n")
+        self.assertIn("names declared in two ways: 2\n", said.stdout)
+        self.assertIn("  is declared in two ways: Mint: `Mint(.Name) is an entity type` (Domain 'coins') and "
+                      "`Mint(.id) is an entity type` (Domain 'mints')\n", said.stdout)
+        self.assertIn("  is declared in two ways: Hue: `Hue is a value type` (Domain 'coins') and "
+                      "`Hue(.Name) is an entity type` (Domain 'mints')\n", said.stdout)
 
     def test_a_thing_that_lacks_a_fact(self):
         """The census names each thing without a fact that it must have, but for a fact that a rule may conclude and a

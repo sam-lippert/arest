@@ -62,13 +62,18 @@ public class Host {
         System.err.println("host: " + dir + " loaded in " + (System.nanoTime() - t0) / 1000000 + " ms");
         if (args.length > 1 && "--http".equals(args[1])) {
             // HttpTransport.request also takes turns for background stream reads (Turn).
-            HttpTransport.listen("host", Integer.parseInt(args[2]), null, HttpTransport::request);
+            HttpTransport.listen("host", Integer.parseInt(args[2]), null, p -> Turn.take(() -> {
+                introduce(String.valueOf(p.get("caller")));
+                return HttpTransport.request(p);
+            }));
             return;
         }
         if (args.length > 2 && "--call".equals(args[1])) {
             Object given = args.length > 3 ? Gui.Json.parse(args[3]) : new Object[0];
             long t1 = System.nanoTime();
-            Object[] out = call(args[2], given, Router.login());
+            String caller = Router.login();
+            introduce(caller);
+            Object[] out = call(args[2], given, caller);
             System.err.println("host: " + args[2] + " answered in " + (System.nanoTime() - t1) / 1000000 + " ms");
             OUT.println(out[0]);
             if ((Boolean) out[1]) System.exit(1);
@@ -121,6 +126,13 @@ public class Host {
             ? Registrations.submit(db, () -> Arest.Ev(verb, arguments)) : Arest.Ev(verb, arguments));
     }
 
+    // A server of one app hands its app the document that the provider answered for a caller, as a router does for each of
+    // its apps (Router.introduce); one that a router started is handed them by the router.
+    static String introduce(String who) {
+        return fromRouter ? "" : Router.introduce("", who, a -> reply(null, obj("content",
+            new Object[] { obj("type", "text", "text", call("sync", a, who)[0]) })));
+    }
+
     // a call of a verb: <the JSON text of its answer, or what went wrong; whether it went wrong>
     static Object[] call(String name, Object given, String caller) {
         Object argv = core(given instanceof Map ? ((Map<?, ?>) given).get("args") : given);
@@ -162,8 +174,10 @@ public class Host {
         if ("tools/call".equals(method)) {
             Map<?, ?> a = p.get("arguments") instanceof Map ? (Map<?, ?>) p.get("arguments") : new LinkedHashMap<String, Object>();
             String caller = fromRouter && a.get("caller") != null ? String.valueOf(a.get("caller")) : Router.login();
+            String unkept = introduce(caller);
             Object[] out = call(String.valueOf(p.get("name")), a, caller);
-            return reply(id, obj("content", Router.told(new Object[] { obj("type", "text", "text", out[0]) }, db), "isError", out[1]));
+            Object[] content = Router.beside(new Object[] { obj("type", "text", "text", out[0]) }, "this app", caller, unkept);
+            return reply(id, obj("content", Router.told(content, db), "isError", out[1]));
         }
         if (id == null) return null;
         return fail(id, Router.say("route:unknown_method", method));

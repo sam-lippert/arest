@@ -113,8 +113,12 @@ public class Router {
      *  where the app kept it, where it has no such view, and where there is no document to hand over. */
     static String introduce(App x, String who) {
         // an app of another server is told of the user by that server, whose provider answers it for the same credential
-        if (x instanceof Remote) return "";
-        String doc = who.isEmpty() ? null : DOCS.get(who), key = x.name + "\n" + who;
+        return x instanceof Remote ? "" : introduce(x.name, who, a -> x.request("tools/call", Host.obj("name", "sync", "arguments", a)));
+    }
+    /** How an app is asked a `sync`: an app's process by the router, and the store of a server of one app by itself. */
+    interface Sync { Map<?, ?> answer(Map<String, Object> arguments) throws Exception; }
+    static String introduce(String app, String who, Sync sync) {
+        String doc = who.isEmpty() ? null : DOCS.get(who), key = app + "\n" + who;
         if (doc == null || doc.equals(TOLD.get(key))) return "";
         Object[] held = REFUSED.get(key);
         if (held != null && doc.equals(held[0]) && System.currentTimeMillis() - (Long) held[2] < 60000L) return (String) held[1];
@@ -122,7 +126,7 @@ public class Router {
         a.put("args", page(doc));
         a.put("caller", who);
         try {
-            String why = refusal(x.request("tools/call", Host.obj("name", "sync", "arguments", a)));
+            String why = refusal(sync.answer(a));
             if (why.isEmpty()) { TOLD.put(key, doc); REFUSED.remove(key); return ""; }
             if (REFUSED.size() > 1024) REFUSED.clear();
             REFUSED.put(key, new Object[] { doc, why, System.currentTimeMillis() });
@@ -151,6 +155,14 @@ public class Router {
         try { reasons = Gui.Json.parse(why); } catch (Exception e) { reasons = why; }
         return new Object[] { app + " refused the document the identity provider answers for", who,
             "so it holds nothing that document says of them, their role included", reasons };
+    }
+
+    /** An answer's texts, with that one after them where the app refused the caller's document. */
+    static Object[] beside(Object[] content, String app, String who, String why) {
+        if (why.isEmpty()) return content;
+        Object[] out = java.util.Arrays.copyOf(content, content.length + 1);
+        out[content.length] = Host.obj("type", "text", "text", text(notKept(app, who, why)));
+        return out;
     }
 
     // A BROWSER SIGNS IN BY ITS OWN SESSION. Where AREST_LOGIN_COOKIE names the cookie the identity provider keeps a
@@ -771,12 +783,8 @@ public class Router {
             int size = 0;
             if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) size += String.valueOf(((Map<?, ?>) c).get("text")).length();
             if (size > MAX_ANSWER) return text(id, say("route:too_large", name, app, String.valueOf(size), String.valueOf(MAX_ANSWER)), true);
-            if (!unkept.isEmpty() && result.get("content") instanceof Object[]) {
-                Object[] c = (Object[]) result.get("content");
-                Object[] out = java.util.Arrays.copyOf(c, c.length + 1);
-                out[c.length] = Host.obj("type", "text", "text", text(notKept(app, caller, unkept)));
-                result = Host.obj("content", out, "isError", result.get("isError"));
-            }
+            if (!unkept.isEmpty() && result.get("content") instanceof Object[])
+                result = Host.obj("content", beside((Object[]) result.get("content"), app, caller, unkept), "isError", result.get("isError"));
             if (who != null || loginSaid.isEmpty() || !(result.get("content") instanceof Object[])) return Host.reply(id, result);
             synchronized (CORE) {
                 try { return Host.reply(id, Host.obj("content", told((Object[]) result.get("content"), registryDb), "isError", result.get("isError"))); }

@@ -2647,6 +2647,14 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let dsch := Core.Bootstrap.withDuties objs.toList sh (Core.deonticOfIn nm as sh pl pa jr objs.toList)
   -- what the compile before said, whose declarations keep their ordinals (Core.Bootstrap.placed)
   let placed := if installs then some (schemaBefore.get.toOption.getD []) else none
+  -- one name per thing (Core.Contribution.declaredTwoWays): said before the readings are taken as a schema, which has
+  -- no place for a second way
+  let twoWays : List (String × List (String × String)) := Core.Contribution.declaredTwoWays said.toList
+  IO.println s!"names declared in two ways: {twoWays.length}"
+  for (n, ways) in twoWays do
+    let told : List String := ways.map fun (w : String × String) =>
+      "`" ++ w.2 ++ "`" ++ (match fileDom[w.2]? with | some d => s!" (Domain '{d}')" | none => "")
+    IO.println s!"  is declared in two ways: {n}: {" and ".intercalate told}"
   let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored placed dsch)
   if let some b := boot then
     IO.println (s!"bootstrap: {b.model.schema.fts.length} fact types, {b.model.schema.ucs.length} keys, " ++

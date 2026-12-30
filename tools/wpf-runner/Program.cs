@@ -17,17 +17,23 @@ namespace Arest.Wpf
     // engine, Navigate.cs the one call. It starts from navigate: a UI host that
     // is not a registration is not a platform.
     //
-    //   arest-wpf                      the window, master and detail, over AREST_PORT
+    //   arest-wpf [address]            the window, master and detail, over AREST_PORT, at the resource of an address as
+    //                                  the browser has it (Order/17), or at the root
     //   arest-wpf snapshot <dir>       the same container with no window, each frame
     //                                  it draws written to a PNG (the evidence)
     public static class Program
     {
         internal static int PaneChrome => 1 + (int)Math.Ceiling(SystemParameters.VerticalScrollBarWidth);
 
+        // The path that an address names: its segments, as the browser's address bar has them, or a JSON list.
+        public static object[] Address(string text) => text.TrimStart().StartsWith('[') ? (object[])Json.Parse(text)
+            : text.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(s => (object)Uri.UnescapeDataString(s)).ToArray();
+
         [STAThread]
         public static int Main(string[] args)
         {
             if (args.Length >= 2 && args[0] == "snapshot") return Snapshot.Run(args[1], args.Skip(2));
+            var start = Address(args.FirstOrDefault() ?? "");
             var app = new Application();
             var platform = new Platform(1100, Registry.RegisteredNames());
             var window = new Window { Title = "AREST", Width = platform.Width, Height = 760, MinWidth = 670, MinHeight = 360 };
@@ -39,7 +45,7 @@ namespace Arest.Wpf
             DockPanel.SetDock(tabs, Dock.Top);
             var panes = new Grid();
             var offsets = new Dictionary<string, double>();
-            var signIn = new SignIn(() => Controls.Navigator(new object[0], null));
+            var signIn = new SignIn(() => Controls.Navigator(start, null));
             DockPanel.SetDock(signIn, Dock.Top);
             root.Children.Add(signIn);
             root.Children.Add(tabs);
@@ -83,7 +89,7 @@ namespace Arest.Wpf
                     if (window.IsVisible) live = new LiveFrames(platform, Refresh);
                 }
             };
-            window.Loaded += (s, e) => signIn.Ask(null);   // and then the root (MonoCross's NavigateOnLoad), as whoever that is
+            window.Loaded += (s, e) => signIn.Ask(null);   // and then the start address or the root (MonoCross's NavigateOnLoad), as whoever that is
             return app.Run(window);
         }
 

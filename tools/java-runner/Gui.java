@@ -1884,8 +1884,19 @@ public class Gui {
         }
     }
 
+    /** Opens the window at the address given, as the browser has it (Order/17), or at the root. */
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(Gui::open);
+        Object[] start = address(args.length > 0 ? args[0] : "");
+        SwingUtilities.invokeLater(() -> open(start));
+    }
+
+    // The path that an address names: its segments, as the browser's address bar has them, or a JSON list.
+    static Object[] address(String text) {
+        if (text.trim().startsWith("[")) return (Object[]) Json.parse(text);
+        List<Object> path = new ArrayList<>();
+        for (String s : text.split("/")) if (!s.isEmpty())
+            path.add(java.net.URLDecoder.decode(s.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8));
+        return path.toArray();
     }
 
     // A submission starts with a nested server-supplied link. A plain
@@ -1902,7 +1913,7 @@ public class Gui {
         return "Saving changes…";
     }
 
-    static void open() {
+    static void open(Object[] start) {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch (Exception e) { /* the cross-platform one */ }
         // The serving host's session cookie, for this window alone.
         java.net.CookieHandler.setDefault(new java.net.CookieManager());
@@ -1913,7 +1924,7 @@ public class Gui {
         final JPanel panes = new JPanel();
         panes.setLayout(new BoxLayout(panes, BoxLayout.X_AXIS));
         final JPanel top = new JPanel(new BorderLayout());
-        final SignIn signIn = new SignIn(serveBase(), () -> NAVIGATOR.go(new Object[0], null));
+        final SignIn signIn = new SignIn(serveBase(), () -> NAVIGATOR.go(start, null));
         top.add(signIn, BorderLayout.NORTH);
         top.add(alertHolder, BorderLayout.SOUTH);
         frame.getContentPane().add(top, BorderLayout.NORTH);
@@ -1971,8 +1982,8 @@ public class Gui {
             }).start();
         };
         frame.setVisible(true);
-        if (transportOf() instanceof RemoteTransport) signIn.ask(null);   // and then the root, as whoever that is
-        else NAVIGATOR.go(new Object[0], null);      // MonoCross's NavigateOnLoad: the root
+        if (transportOf() instanceof RemoteTransport) signIn.ask(null);   // and then the start, as whoever that is
+        else NAVIGATOR.go(start, null);              // MonoCross's NavigateOnLoad: the root, or the address given
     }
 
     static void redraw(Platform platform, JPanel alertHolder, JPanel panes, JFrame frame, boolean live) {

@@ -435,6 +435,7 @@ directory:
     AREST_LOGIN=<admin> java -Xss512m -Xmx4g -cp ".;../lib/sqlite-jdbc.jar;../lib/slf4j-api.jar" Host <store directory> --http 8946
 
     # 2. the Swing UI against it, opened at the App
+    #    (with an address as the browser has it, at that resource: Gui Order/17)
     AREST_PORT=8946 AREST_APP=<app> java -cp . Gui
 
 **A live store that declares a send connection sends for real.** On it, a

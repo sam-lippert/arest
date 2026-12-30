@@ -46,6 +46,10 @@ Test-ArestButton 4 $update
 $pending = [Arest.Wpf.Program]::Pending([Arest.Wpf.Json]::Parse($update))
 if ($pending.Children[0].Text -cne 'Saving changes…' -or !$pending.Children[1].IsIndeterminate) { throw 'No pending save indicator' }
 if ($null -ne [Arest.Wpf.Program]::Pending(@('Record','42'))) { throw 'Read shown as a write' }
+foreach ($start in @(@('', '[]'), @('Record/a%2Fb%20c', '["Record","a/b c"]'), @('/Record/', '["Record"]'), @('["Record","42"]', '["Record","42"]'))) {
+    $path = [Arest.Wpf.Json]::Write([Arest.Wpf.Program]::Address($start[0]))
+    if ($path -cne $start[1]) { throw "Address '$($start[0])' read as $path" }
+}
 Test-ArestButton 6 '[["submit",["Record"],"create",[]],["1","second"]]'
 Test-ArestButton 7 ''
 $script:approved = $true

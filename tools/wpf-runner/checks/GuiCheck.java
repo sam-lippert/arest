@@ -158,6 +158,10 @@ public class GuiCheck {
     }
 
     static void liveNotice(String fixture) {
+        for (String[] start : new String[][] { { "", "[]" }, { "Record/a%2Fb%20c", "[\"Record\",\"a/b c\"]" },
+                { "/Record/", "[\"Record\"]" }, { "[\"Record\",\"42\"]", "[\"Record\",\"42\"]" } })
+            if (!start[1].equals(Gui.Json.write(Gui.address(start[0]))))
+                throw new AssertionError("Address '" + start[0] + "' read as " + Gui.Json.write(Gui.address(start[0])));
         if (!"Saving changes…".equals(Gui.pendingTitle(Gui.Json.parse(UPDATE))) ||
                 !"Creating record…".equals(Gui.pendingTitle(new Object[] { new Object[] { "submit", new Object[0], "create", new Object[0] } })) ||
                 !"Deleting record…".equals(Gui.pendingTitle(new Object[] { new Object[] { "submit", new Object[0], "delete", new Object[0] } })) ||

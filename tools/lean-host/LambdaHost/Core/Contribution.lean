@@ -1,4 +1,5 @@
 import LambdaHost.Core.Readings
+import Std.Data.HashMap
 /-
 WHAT EACH SENTENCE GIVES. The reader accepts a sentence it can parse, and the schema is what the sentences say together.
 A constraint always constrains a fact type and a rule derives one, so a sentence of either kind from which the schema
@@ -259,5 +260,26 @@ theorem givenFast_eq : Fast := by
     declsIn_eq, popIn_eq, ucOfD_eq, mcOfD_eq, ruleOfD_eq, testsOfD_eq, obligedTestsOf, xucOfIn_eq, choiceOfIn_eq,
     ringOfD_eq, derivedOnlyD_eq, calcOfD_eq, conjTestsOf, comparisonsIn_eq]
   cases o <;> rfl
+
+/-- One name per thing: the types that the sentences declare in more than one way, with two reference modes or as an
+entity type and as a value type, each way with the sentence that says it. Two packages that do so mean two things by one
+name, and a fact of the one would stand for the other. An entity type said without its reference mode agrees with any. -/
+def declaredTwoWays (said : List (String × Verbalization.Obj)) : List (String × List (String × String)) :=
+  let (order, ways) := said.foldl (fun (order, (ways : Std.HashMap String (List (String × String)))) (s, o) =>
+    match (match o with
+      | .entityType n m => some (n, m)
+      | .valueType n => some (n, "a value type")
+      | _ => none) with
+    | some (n, way) =>
+      let n := " ".intercalate n
+      let had := ways.getD n []
+      if had.any (·.1 == way) then (order, ways)
+      else (if had.isEmpty then n :: order else order, ways.insert n (had ++ [(way, s)]))
+    | none => (order, ways)) (([] : List String), {})
+  order.reverse.filterMap fun n =>
+    let ws := ways.getD n []
+    -- "" is an entity type whose reference mode is not said
+    let told := if ws.any fun w => w.1 != "" && w.1 != "a value type" then ws.filter (·.1 != "") else ws
+    if told.length < 2 then none else some (n, told)
 
 end Core.Contribution
