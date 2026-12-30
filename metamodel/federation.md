@@ -65,6 +65,12 @@ Source has URL.
 Source is read while Fact Type holds.
   It is possible that some Source is read while more than one Fact Type holds and that more than one Source is read while the same Fact Type holds.
 
+<!-- A SOURCE CAN BE FOR AN ANSWER ALONE. A sync of it answers the facts that each page states, and the store keeps none of
+     them, nor that they were read. So a list that only its service changes, as the subscriptions that ended, is asked
+     for when somebody wants to know, and no copy of it goes out of date here. Nothing is judged and no rule sees it,
+     since nothing is written. -->
+Source is for an answer alone.
+
 Source uses Connector.
   Each Source uses at most one Connector.
   It is obligatory that each Source uses some Connector.

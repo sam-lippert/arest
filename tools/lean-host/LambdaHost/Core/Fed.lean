@@ -172,6 +172,8 @@ structure Spec where
   needs : List String := []
   /-- the page is one an AREST app serves, a thing and its facts by fact type, and its rows are peerRows -/
   peer : Bool := false
+  /-- what is read is the answer to who asked, and the store keeps none of it (Source is for an answer alone) -/
+  alone : Bool := false
   cred : List String := []
 
 /-- A Source's read as its statements: the binding names they read, ?2 onward in this order; the request, over the
@@ -358,8 +360,8 @@ def triedF (fetcher fn : String) (declared : List String) (db request cred safe 
 
 /-- A live read over ⟨state, ⟨request, missing⟩, Send Mode⟩: the registered Fetcher asked with the request and the
 credential ⟨header, encoding, the connection's Secret Reference as the store holds it, sealed⟩, which only the Fetcher
-opens, and asked again as Core.Retry decides; its answer ⟨status, text, address⟩ recorded as a Response; a status
-outside 2xx stops the read with
+opens, and asked again as Core.Retry decides; its answer ⟨status, text, address⟩ recorded as a Response, unless the
+Source is for an answer alone; a status outside 2xx stops the read with
 the text's first characters, and a page in hand is the next step's. A request over HTTP carries the reference in the
 header that the Federation authenticates with, or not at all. Another Fetcher is handed it with no header too, as one
 that reads a mailbox, whose file the reference names. -/
@@ -370,8 +372,9 @@ def fetchF (r : Read) (declared : List String) : Form :=
   let cred := if carried.isEmpty then .const (.q []) else listF ((carried.map fun c => .const (.a c)) ++ [secret])
   -- ⟨state, ⟨status, text, address⟩⟩
   let db := .comp (.sel 1) (.sel 1)
-  let got := .comp (listF [.comp (.sel 1) (.sel 1), .sel 2]) (.comp (.sel 1) (.pair (.prim "id") (recordF s.fn declared db)))
-  let tried := triedF s.fetcher s.fn declared db (.comp (.sel 1) (.sel 2)) cred (.const T)
+  let recorded := if s.alone then [] else declared
+  let got := .comp (listF [.comp (.sel 1) (.sel 1), .sel 2]) (.comp (.sel 1) (.pair (.prim "id") (recordF s.fn recorded db)))
+  let tried := triedF s.fetcher s.fn recorded db (.comp (.sel 1) (.sel 2)) cred (.const T)
   let status := .comp (.sel 1) (.sel 2)
   let text := .comp (.sel 2) (.sel 2)
   let url := .comp (.sel 3) (.sel 2)
@@ -411,7 +414,7 @@ def askF (r : Read) (declared : List String) : Form :=
 the paging statement's ⟨more, next⟩; the step logs ⟨page, the address, committed, how many facts it added and what the
 write says after its four parts, or the refusal, more, next⟩, and the read goes on from next where the write committed, more follow, and the cursor has a
 value and moved. -/
-def pageF (r : Read) : Form :=
+def writtenF (r : Read) : Form :=
   let facts := .comp (.prim "concat") (listF (r.yields.map fun (ft, sql) =>
     .comp (.alpha (.comp (.prim "apndl") (.pair (.const (.a ft)) (.prim "id"))))
       (.comp (.prim "sqlite:query")
@@ -435,6 +438,25 @@ def pageF (r : Read) : Form :=
   let entry := listF [.const (.a "page"), .comp (.sel 8) (.sel 1), .cond committed summary (.sel 2), more, next]
   .comp (listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .cond goOn next cursor, .const (.a ""), .const F,
     .comp (.prim "concat") (listF [.comp (.sel 6) (.sel 1), listF [entry]]), goOn, .const (.a "")]) w
+
+/-- A step with a page in hand of a Source that is for an answer alone: each fact type with the rows it has on the page,
+written nowhere. The step logs ⟨page, the address, ⟨answered, those⟩, more, next⟩ and goes on as a written one does. -/
+def answeredF (r : Read) : Form :=
+  let given := listF (r.yields.map fun (ft, sql) => listF [.const (.a ft), .comp (.prim "sqlite:query")
+    (listF [.sel 1, .const (.a sql), .comp (.prim "apndl") (.pair (.sel 4) (.sel 2))])])
+  -- ⟨state, the fact types with their rows, ⟨more, next⟩⟩
+  let w := listF [.prim "id", given,
+    .comp (.sel 1) (.comp (.prim "sqlite:query") (listF [.sel 1, .const (.a r.paging), listF [.sel 4]]))]
+  let more := .comp (.sel 1) (.sel 3)
+  let next := .comp (.sel 2) (.sel 3)
+  let cursor := .comp (.sel 3) (.sel 1)
+  let goOn := andF (eqF more (.const T)) (andF (notF (eqF next (.const (.a "#")))) (notF (eqF next cursor)))
+  let entry := listF [.const (.a "page"), .comp (.sel 8) (.sel 1), listF [.const (.a "answered"), .sel 2], more, next]
+  .comp (listF [.comp (.sel 1) (.sel 1), .comp (.sel 2) (.sel 1), .cond goOn next cursor, .const (.a ""), .const F,
+    .comp (.prim "concat") (listF [.comp (.sel 6) (.sel 1), listF [entry]]), goOn, .const (.a "")]) w
+
+/-- A step with a page in hand. -/
+def pageF (r : Read) : Form := if r.spec.alone then answeredF r else writtenF r
 
 /-! ### What a page replaces
 
@@ -498,7 +520,7 @@ def refreshF (ks : List Refresh) (drops : Form := .const (.q [])) : Form :=
       .comp diffF (.pair (.comp (.prim "dedup") (.comp (.prim "concat") (listF [every 1, .comp drops (.sel 1)]))) facts)])
       (.comp (listF [.sel 1, .comp (listF ((ks.map (·.key)).eraseDups.map under)) (.sel 2)]) (listF [.prim "id", page])))
 
-/-- One step of a read: none once it stops; a page in hand written, else the next request made. -/
+/-- One step of a read: none once it stops; a page in hand written or answered, else the next request made. -/
 def stepF (r : Read) (declared : List String) : Form :=
   .cond (eqF (.sel 7) (.const T)) (.cond (eqF (.sel 5) (.const T)) (pageF r) (askF r declared)) (.prim "id")
 

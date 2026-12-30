@@ -223,6 +223,23 @@ Function 'read trays' yields Fact Type 'Tray was seen by Source' with Role 'Tray
 Function 'read trays' yields Fact Type 'Tray was seen by Source' with Role 'TrayWasSeenBySource.2' from JSON Path '{@source}'.
 Function 'read trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.1' from JSON Path 'id'.
 Function 'read trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.2' from JSON Path 'keeper'.
+Source 'tray question' has URL 'SERVER/pallets'.
+Source 'tray question' uses Connector 'ask for trays'.
+Source 'tray question' is for an answer alone.
+Connector 'ask for trays' translates with Translator 'json'.
+Function 'ask for trays' belongs to Domain 'trial'.
+Function 'ask for trays' is backed by Federation 'inbox'.
+Function 'ask for trays' has callback URI '/pallets'.
+Function 'ask for trays' is called with HTTP Method 'GET'.
+Function 'ask for trays' has Query Parameter 'q' with Parameter Value 'moved>={from} AND moved<{until}'.
+Function 'ask for trays' reads rows at JSON Path '$.data'.
+Function 'ask for trays' pages while JSON Path '$.has_more'.
+Function 'ask for trays' pages by Query Parameter 'after'.
+Function 'ask for trays' pages from JSON Path '$.next'.
+Function 'ask for trays' yields Fact Type 'Tray stands at Shelf Mark' with Role 'TrayStandsAtShelfMark.1' from JSON Path 'id'.
+Function 'ask for trays' yields Fact Type 'Tray stands at Shelf Mark' with Role 'TrayStandsAtShelfMark.2' from JSON Path 'at'.
+Function 'ask for trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.1' from JSON Path 'id'.
+Function 'ask for trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.2' from JSON Path 'keeper'.
 Tray is described with Keeper Name. *
 * Tray is described with Keeper Name iff that Tray has that Keeper Name.
 Fact Type 'Tray is described with Keeper Name' is for a call alone.
@@ -609,6 +626,10 @@ class Depot(BaseHTTPRequestHandler):
             return self.answer(200, [{"id": "d1"}])
         if url.path == "/trays":
             return self.answer(200, self.server.trays)
+        if url.path == "/pallets":
+            after = parse_qs(url.query).get("after")
+            rows = [{"id": "t8", "at": "A8"}] if after else [{"id": "t7", "at": "A7", "keeper": "Ann"}, {"id": "t1", "at": "C3"}]
+            return self.answer(200, {"data": rows, "has_more": not after, "next": None if after else "p2"})
         if url.path.startswith("/pages/"):
             return self.answer(200, PAGE.replace("NAME", url.path[len("/pages/"):]))
         if url.path == "/trace":
@@ -2795,6 +2816,57 @@ class Effects(unittest.TestCase):
         self.assertEqual(held("TrayHasKeeperName"), [["t1", "Dee"], ["t2", "Eve"]])
         self.assertEqual(held("TrayStandsAtShelfMark"), [["t1", "A3"], ["t2", "A2"]])
 
+    def test_what_a_read_gave_is_taken_back(self):
+        # Nobody enters what a read alone gives, and what it gave can be taken back: fact by fact, and with the thing.
+        self.mode("live", "trial.inbox")
+        self.server.trays = [{"id": "t1", "at": "A1", "keeper": "Ann"}, {"id": "t2", "at": "A2", "keeper": "Bob"}]
+        [[_, _, answer, *_]], _ = self.call("sync", "shelf list")
+        self.assertEqual(answer[0], "committed", answer)
+        held = lambda name: sorted(self.call("query", name))
+        back = self.call("retract", [["Tray", "t1"], ["TrayStandsAtShelfMark", "A1"]])
+        self.assertEqual(back[0], "committed", back)
+        self.assertEqual(held("TrayStandsAtShelfMark"), [["t2", "A2"]])
+        self.assertEqual(held("TrayWasSeenBySource"), [["t1", "shelf list"], ["t2", "shelf list"]])
+        back = self.call("retract", [["Tray", "t2"]])
+        self.assertEqual(back[0], "committed", back)
+        self.assertEqual([held(name) for name in ("TrayStandsAtShelfMark", "TrayWasSeenBySource", "TrayHasKeeperName")],
+                         [[], [["t1", "shelf list"]], [["t1", "Ann"]]])
+        self.assertEqual(self.call("assert", [["TrayStandsAtShelfMark", "t2", "A2"]])[0], "refused")
+        # A recipe in the place of the id takes back every thing it answers, in one step.
+        self.server.trays = [{"id": f"t{i}", "at": f"B{i}", "keeper": "Ann"} for i in range(3, 9)]
+        self.call("sync", "shelf list")
+        self.assertEqual(len(held("TrayStandsAtShelfMark")), 6)
+        stand = ["proj", "TrayStandsAtShelfMark", [1]]
+        self.assertEqual(self.call("retract", [["Tray", stand], ["TrayHasKeeperName", "Ann"]])[0], "refused")
+        self.assertEqual(self.call("retract", [["No Such Thing", stand]]),
+                         ["refused", [["no object type", "No Such Thing"]]])
+        back = self.call("retract", {"Tray": ["minus", stand, ["proj", ["sel", "TrayStandsAtShelfMark", 2, "B5"], [1]]]})
+        self.assertEqual(back[0], "committed", back)
+        self.assertEqual([held(name) for name in ("TrayStandsAtShelfMark", "TrayWasSeenBySource", "TrayHasKeeperName")],
+                         [[["t5", "B5"]], [["t1", "shelf list"], ["t5", "shelf list"]], [["t1", "Ann"], ["t5", "Ann"]]])
+        self.assertEqual(self.call("retract", [["Tray", ["proj", "TrayIsAstray", [1]]]])[:2], ["committed", []])
+
+    def test_a_source_for_an_answer_alone(self):
+        # What it reads is answered page by page to who asked, and the store keeps none of it, nor that it was read.
+        ask = ["tray question", {"from": "10", "until": "20"}]
+        [[kind, *_]], _ = self.call("sync", ask)
+        self.assertEqual(kind, "not performed")
+        self.mode("live", "trial.inbox")
+        before = sorted(self.call("facts"))
+        self.server.calls.clear()
+        pages, cursor = self.call("sync", ask)
+        self.assertEqual([(page[0], page[2][0]) for page in pages], [("page", "answered")] * 2)
+        self.assertEqual([page[2][1] for page in pages], [
+            [["TrayStandsAtShelfMark", [["t7", "A7"], ["t1", "C3"]]], ["TrayHasKeeperName", [["t7", "Ann"]]]],
+            [["TrayStandsAtShelfMark", [["t8", "A8"]]], ["TrayHasKeeperName", []]]])
+        self.assertEqual(cursor, [])
+        self.assertEqual([parse_qs(urlsplit(path).query) for _, path, _ in self.server.calls],
+                         [{"q": ["moved>=10 AND moved<20"]}, {"q": ["moved>=10 AND moved<20"], "after": ["p2"]}])
+        self.assertEqual(sorted(self.call("facts")), before)
+        self.assertEqual(self.call("query", "TrayStandsAtShelfMark"), [])
+        refused = self.call("sync", "tray question")
+        self.assertEqual(refused[0][0][0], "refused")
+
     def test_what_is_for_a_call_alone(self):
         # The facts that a call is told are left out of what a write and get answer, and a query finds them.
         kept, told = ["TrayHasKeeperName", "t7", "Eve"], ["TrayIsDescribedWithKeeperName", "t7", "Eve"]
@@ -3182,6 +3254,64 @@ class PackageKey(unittest.TestCase):
         self.assertIn("its lack is only unknown: 1, of 1 object types\n", read.stdout)
 
     @unittest.skipUnless(HOST == "java", "The router serves an app with the Java host.")
+    def test_a_rule_gives_what_only_a_read_gave(self):
+        """What a read left of a fact type that rules give now is left behind, and the facts it now yields say it again."""
+        self.root, self.host = CENSUS.parent.parent.resolve() / ("again-" + os.urandom(12).hex()), None
+        server = HTTPServer(("127.0.0.1", 0), Depot)
+        server.calls, server.keys, server.credentials = [], [], []
+        server.trays = [{"id": "s1", "size": "BIG", "at": "A1"}, {"id": "s2", "size": "small", "at": "A2"}]
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        package, self.store = self.root / "package", self.root / "compiled"
+        package.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(self.stop_host)
+        (package / "package.json").write_text("{}", encoding="utf-8")
+        yields = lambda reading, key, path: "".join(
+            f"Function 'list sacks' yields Fact Type '{reading}' with Role '{key}.{i}' from JSON Path '{at}'.\n"
+            for i, at in ((1, "id"), (2, path)))
+        base = ("Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nShelf is a value type.\n"
+                "Size(.Name) is an entity type.\nSize Word is a value type.\nSack is stacked.\nSack is independent.\nSize is independent.\n"
+                "Sack stands at Shelf. *\n  Each Sack stands at at most one Shelf.\n"
+                "Federation 'scales' has URL 'SERVER'.\nDomain 'mill' connects to Federation 'scales'.\n"
+                "DomainConnectsToFederation 'mill.scales' has Send Mode 'live'.\n"
+                "Source 'sack list' has URL 'SERVER/trays'.\nSource 'sack list' uses Connector 'list sacks'.\n"
+                "Connector 'list sacks' translates with Translator 'json'.\nFunction 'list sacks' is backed by Federation 'scales'.\n"
+                "Function 'list sacks' has callback URI '/trays'.\nFunction 'list sacks' is called with HTTP Method 'GET'.\n"
+                + yields("Sack stands at Shelf", "SackStandsAtShelf", "at")).replace("SERVER", f"http://127.0.0.1:{server.server_port}")
+        held = "Sack is of Size. *\n  Each Sack is of at most one Size.\n"
+        read = base + held + yields("Sack is of Size", "SackIsOfSize", "size")
+        ruled = (base + held + "Size is written as Size Word.\n  Each Size is written as at most one Size Word.\n"
+                 "Sack is marked with Size Word. *\n  Each Sack is marked with at most one Size Word.\n"
+                 "* Sack is of Size iff that Sack is marked with some Size Word and that Size is written as that Size Word.\n"
+                 "Size 'Large' is written as Size Word 'big'.\n"
+                 + yields("Sack is marked with Size Word", "SackIsMarkedWithSizeWord", "size|lower"))
+        keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
+        self.env = {k: os.environ[k] for k in keys if k in os.environ}
+        self.env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
+                        AREST_CENSUS=str(CENSUS.with_suffix(".exe") if os.name == "nt" else CENSUS), AREST_LOGIN="miller")
+
+        def compiled(model):
+            (package / "mill.md").write_text(model, encoding="utf-8")
+            built = subprocess.run([*JAVA, "Compile", package, self.store], cwd=self.root, env=self.env, timeout=180,
+                                   capture_output=True, encoding="utf-8", errors="replace")
+            self.assertEqual(built.returncode, 0, built.stderr[-1800:] + built.stdout[-500:])
+            return built.stdout
+        facts = lambda: [sorted(self.call("query", name)) for name in ("SackIsOfSize", "SackStandsAtShelf", "SackIsStacked")]
+        compiled(read)
+        self.assertEqual(self.call("assert", [["SackIsStacked", "s1"]])[0], "committed")
+        page = self.call("sync", "sack list")[0][0][2]
+        self.assertEqual(page[0], "committed", page)
+        stands = [["s1", "A1"], ["s2", "A2"]]
+        self.assertEqual(facts(), [[["s1", "BIG"], ["s2", "small"]], stands, [["s1"]]])
+        self.stop_host()
+        self.assertIn("what was read is left behind: SackIsOfSize\n", compiled(ruled))
+        self.assertEqual(facts(), [[], stands, [["s1"]]])
+        page = self.call("sync", "sack list")[0][0][2]
+        self.assertEqual(page[0], "committed", page)
+        self.assertEqual(facts(), [[["s1", "Large"]], stands, [["s1"]]])
+
     def test_a_routed_app_opens_its_credential(self):
         # The router compiles the app and serves it, each in a process of its own, and only the app's package has the key.
         self.root, self.host = CENSUS.parent.parent.resolve() / ("routed-" + os.urandom(12).hex()), None

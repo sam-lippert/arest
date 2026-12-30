@@ -2125,6 +2125,7 @@ def fetchSpecs (rowsOf : String → List (List String)) (callModel : Core.Calls.
       needs := let ns := ((pairsOf "SourceIsReadWhileFactTypeHolds").filter (·.1 == src)).map fun x =>
           callModel.name x.2
         if ns.any (·.isNone) then [] else ns.filterMap id,
+      alone := (rowsOf "SourceIsForAnAnswerAlone").any (·.head? == some src),
       cred := match valOf "FederationAuthenticatesWithHeader" fed with
         | some h => [h, (valOf "FederationHasCredentialEncoding" fed).getD ""]
         | none => [] }
@@ -3466,12 +3467,22 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         if timed then stamp "the compile before" ((read.toOption.map (·.said.length)).getD 0)
         let saidBefore := (account.bind (·.said.toOption)).getD []
         for note in unruledNote saidBefore now.said do IO.println note
+        -- what stands in the way of a change hides nothing of what the compile before read
+        let before := match read, account with
+          | .ok o, _ => some o
+          | .error _, some a => (do
+              let (m, S) ← Core.Bootstrap.replay (Core.Bootstrap.declarations (← a.facts "schema"))
+              return Core.Serve.Install.Side.of m S (← a.said) [] : Except String _).toOption
+          | _, _ => none
+        let again := (before.map (Core.Serve.Install.rederived · now)).getD []
+        unless again.isEmpty do IO.println s!"given by a read before and by rules now, so what was read is left behind: {", ".intercalate again}"
         match read.bind fun o => Core.Serve.Install.plan o now with
         | .error why =>
           IO.println s!"install: the store is built from the start: {why}"
           -- the facts carried into it are told apart by the same constraints
           let h ← IO.FS.Handle.mk (path ++ ".install") .write
-          let _ ← writeDefs [Core.Serve.Install.unruledDef (Core.Serve.Install.unruled saidBefore now.said)] 0 h.putStr
+          let _ ← writeDefs [Core.Serve.Install.unruledDef (Core.Serve.Install.unruled saidBefore now.said),
+            Core.Serve.Install.rederivedDef again] 0 h.putStr
           h.flush
         | .ok p =>
           if timed then stamp "the change" p.adds.length
@@ -3480,7 +3491,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           let h ← IO.FS.Handle.mk (path ++ ".install") .write
           let player := fun k i => ((A.fts.lookup k).bind (·[i]?)).getD "object"
           let defs := Core.Serve.Install.definitions A.ik player (say ∘ List.map open_) p
-            (Core.Serve.Install.awaiting A.S A.ns p.heads)
+            (Core.Serve.Install.awaiting A.S A.ns p.heads) again
           let _ ← writeDefs defs 0 h.putStr
           h.flush
   if dump == some "heads" then

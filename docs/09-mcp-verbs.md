@@ -118,7 +118,7 @@ Every write is one step. The rules derive what follows from it, the constraints 
 | `replace` | `[{"Collection": id, "FactType": value}]` | Gives one fact a new value. |
 | `retract` | `[{"Collection": id, "FactType": value}]` | Takes back one fact. |
 | `retract` | `[{"Collection": id}]` | Takes back an entity whole, with what others say of it. Refused where another entity would lack a fact it must have. |
-| `retract` | `[{"Collection": recipe}]` | Does so for every entity a recipe answers. |
+| `retract` | `[{"Collection": recipe}]` | Does so for every entity a recipe answers, by the first value of each row, in one step. |
 
 An object stands for the list of its entries: `{"Room": "20", "RoomIsLocked": true}` is `[["Room", "20"], ["RoomIsLocked", "T"]]`. A fact type of one role takes any value. One of more than two takes the values of its other roles in their order, which only the list can say: `[["Room", "20"], ["RoomAtHourSlotIsBookedForActivity", "Mo9", "AQD"]]`.
 

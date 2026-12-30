@@ -52,6 +52,10 @@ structure Side where
   marks : List (String × String)
   /-- The facts the readings say, a value of the .env as its mask. -/
   said : List Fact
+  /-- The fact types whose facts another system alone gives (readPlaces). -/
+  reads : List String := []
+  /-- Those that rules alone give. -/
+  ruled : List String := []
 
 /-- The mark of an object type whose values are kept as a Function gives them. -/
 private def sealing := "stored through a Function"
@@ -64,8 +68,12 @@ fact type is a fact type of its own to it, so what the store of the compile befo
 def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List String) : Side :=
   let D := entersIn m S
   let walked := walkedOf m
-  let places := inputPlaces m S ++ readPlaces m S said
+  let reads := readPlaces m S said
+  let given := inputPlaces m S ++ reads
+  let places := given
   { ddl, walked
+    reads := reads.map (·.1)
+    ruled := (m.fts.map Prod.fst).filter fun k => !given.any (·.1 == k)
     S := marked S D
     P := keptPlaces D places
     said := said ++ (said.map (mark D)).filter fun f => isMark D f.1
@@ -242,6 +250,10 @@ def unruled (before now : List Fact) : List String :=
   let rules := fun (p : List Fact) => (ofType p classified).filterMap List.head?
   let (then_, now_, here) := (texts before, texts now, Std.HashSet.ofList (rules now))
   ((rules before).filter fun c => !here.contains c || (c.contains '.' && then_[c]? != now_[c]?)).eraseDups
+
+/-- The fact types whose facts were another system's alone to give and that rules give now. What a read of them left in
+the store is a copy of what is asked for again, and the rules say it from what is read now, so none of it is carried. -/
+def rederived (o n : Side) : List String := o.reads.filter n.ruled.contains
 
 /-- The change from one compile to the next, or what stands in its way. Both were made over one .env, so a value of it
 is its place there. -/
@@ -616,12 +628,18 @@ def serves (A : App) : List (String × (Unit → V)) :=
 def unruledDef (rules : List String) : String × (Unit → V) :=
   (unruledName, fun _ => (Form.const (.q (rules.map fun c => .q [.a c]))).toV)
 
+/-- What a compile says beside its program of the fact types that rules give now and only a read gave before (rederived). -/
+def rederivedDef (types : List String) : String × (Unit → V) :=
+  (rederivedName, fun _ => (Form.const (.q (types.map .a))).toV)
+
 /-- The definitions an install is run by, beside those of the program it installs. -/
 def definitions (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan)
-    (await : List String × CSchema := ([], { ucs := [], mcs := [], rules := [] })) : List (String × (Unit → V)) :=
+    (await : List String × CSchema := ([], { ucs := [], mcs := [], rules := [] })) (again : List String := []) :
+    List (String × (Unit → V)) :=
   (if p.read.isEmpty then [] else [(readName, fun _ => (Sql.loadF (Sql.keyed p.read)).toV)]) ++
   (if p.heads.isEmpty then [] else [(modelName, fun _ => closeStrataAV (strataA p.rules))]) ++
-  (if p.first.isEmpty && p.unruled.isEmpty then [] else [(firstName, fun _ => (Form.const (popObj p.first)).toV)]) ++ [unruledDef p.unruled] ++
+  (if p.first.isEmpty && p.unruled.isEmpty then [] else [(firstName, fun _ => (Form.const (popObj p.first)).toV)]) ++
+  [unruledDef p.unruled, rederivedDef again] ++
   [("app:install", fun _ => (installF ik player say p await).toV)]
 
 /-! ## The statement -/

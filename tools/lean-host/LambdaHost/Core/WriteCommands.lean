@@ -7,7 +7,9 @@ to drop, and hands both to app:change, whose answer is the command's:
   create [row]     adds the row's facts, or, of a collection and an id alone, that the instance is    (createF_run)
   replace [row]    adds the row's facts and drops those the id has in the fact types it names         (replaceF_run)
   retract [row]    drops the row's facts, or, of a collection and an id alone, those in which the id
-                   plays a role of the collection                                                     (retractF_run)
+                   plays a role of the collection                                                     (retractF_run);
+                   of a recipe in the place of the id, those of every entity it answers (retractAllF, said by no
+                   theorem here)
 
 Nothing is handed on where a fact names another than the caller in a role that only the writer fills: the command says
 who is not the writer, and names those facts (signedF_run). Actor.signed says that of the core's own evaluator, which
@@ -212,14 +214,14 @@ def App.asksRoles (A : App) (one many : List Obj) : Bool :=
   let s := stated one
   phrased one && decide (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) &&
     (A.P.all fun p => s.contains (DS.vt (Subject.roleO (p.1, 1)))) &&
-    (A.pl.roles.all fun x => !A.P.any (·.1 == x.2.1) || (0 < x.2.2 && s.contains (DS.vt (Subject.roleO x.2)))) &&
+    (A.pl.roles.all fun x => !A.places.any (·.1 == x.2.1) || (0 < x.2.2 && s.contains (DS.vt (Subject.roleO x.2)))) &&
     (phrased many && s.contains (DS.vt (.q [.a describedIn, .n 1])) &&
       (stated many).contains (DS.vt (.q [.a describedIn, .n 1])))
 
 theorem asksRoles_reads {A : App} {one many : List Obj} (h : A.asksRoles one many = true) : Phrased one ∧
     (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) ∧
     (∀ k n, (k, n) ∈ A.P → (statement one (Subject.roleO (k, 1))).isSome) ∧
-    ∀ t k i, (t, k, i) ∈ A.pl.roles → A.P.any (·.1 == k) = true →
+    ∀ t k i, (t, k, i) ∈ A.pl.roles → A.places.any (·.1 == k) = true →
       0 < i ∧ (statement one (Subject.roleO (k, i))).isSome := by
   simp only [App.asksRoles, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, _⟩ := h
@@ -413,11 +415,11 @@ theorem replaceF_run {A : App} (h : Answered defs reg one many whole quote db w 
 collection's name names. -/
 def App.entityRoles (A : App) (r : Row) : List (String × Nat) :=
   (A.pl.tops.filter (·.1 == r.coll)).flatMap fun nt =>
-    ((A.pl.roles.filter fun x => A.P.any (·.1 == x.2.1)).filter (·.1 == nt.2)).map (·.2)
+    ((A.pl.roles.filter fun x => A.places.any (·.1 == x.2.1)).filter (·.1 == nt.2)).map (·.2)
 
 /-- What a retract of an entity drops: the facts in which it plays such a role, and that it exists. -/
 def App.entityFacts (A : App) (role : String → Nat → List String → List (List String)) (r : Row) : List Fact :=
-  (ddS ((A.entityRoles r).flatMap (Subject.rowsAt role r.id)) ++ A.refs r).filter (fitsB A.P)
+  (ddS ((A.entityRoles r).flatMap (Subject.rowsAt role r.id)) ++ A.refs r).filter (fitsB A.places)
 
 /-- What a retract of a row comes to: its facts dropped, or, of a collection and an id alone, those of the entity, which
 a collection that names no object type has none of. -/
@@ -427,25 +429,25 @@ noncomputable def retracted (defs : Defs) (reg : Reg) (A : App)
   if r.vals = [] then
     if A.pl.tops.any (·.1 == r.coll) then change defs reg db [] (A.entityFacts role r)
     else some (Obj.q [.a "refused", .q [.q [.a "no object type", .a r.coll]]]).toV
-  else change defs reg db [] (r.facts A.P)
+  else change defs reg db [] (r.facts A.places)
 
-/-- **retract** drops the row's facts, or those of the entity, where the caller is their writer. -/
-theorem retractF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
+/-- **retract** of one thing drops the row's facts, or those of the entity, where the caller is their writer. -/
+theorem retractRowF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
     (asks : A.asksRoles one many = true) (who : String) (r : Row)
     (small : ((A.entityRoles r).flatMap (Subject.rowsAt role r.id)).length < 2 ^ 62) (more : List Obj) :
-    Den defs reg (retractF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
-      signedWrite A who (r.facts A.P) (retracted defs reg A role db r) := by
+    Den defs reg (retractRowF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
+      signedWrite A who (r.facts A.places) (retracted defs reg A role db r) := by
   obtain ⟨_, few, _, stated⟩ := asksRoles_reads asks
   let X := Obj.q [db, .a who, .q (r.obj :: more)]
   let Y := Obj.q [db, popObj [], r.obj]
-  have facts : evF (.comp (rowFactsF A.P) (argF 1)) X = some (popObj (r.facts A.P)) := Row.rowFacts_after hd A.P r rfl
+  have facts : evF (.comp (rowFactsF A.places) (argF 1)) X = some (popObj (r.facts A.places)) := Row.rowFacts_after hd A.places r rfl
   have key : evF (.comp (.sel 1) (.sel 3)) Y = some r.key := rfl
   -- the tops by name, and the roles by top
   let tops := Sql.keyed (A.pl.tops.map fun nt => .q [.a nt.1, .a nt.2])
-  let L := A.pl.roles.filter fun x => A.P.any (·.1 == x.2.1)
+  let L := A.pl.roles.filter fun x => A.places.any (·.1 == x.2.1)
   let ix := Sql.keyed (L.map fun x => .q [.a x.1, .q [.a x.2.1, .n x.2.2]])
   have hL : (A.pl.roles.filterMap fun (t, k, i) =>
-      if A.P.any (·.1 == k) then some (Obj.q [.a t, .q [.a k, .n i]]) else none) =
+      if A.places.any (·.1 == k) then some (Obj.q [.a t, .q [.a k, .n i]]) else none) =
         L.map fun x => .q [.a x.1, .q [.a x.2.1, .n x.2.2]] := by
     simp only [L]
     induction A.pl.roles with
@@ -453,7 +455,7 @@ theorem retractF_run {A : App} (h : Answered defs reg one many whole quote db w 
     | cons x l ih =>
       obtain ⟨t, k, i⟩ := x
       rw [List.filterMap_cons, List.filter_cons, ih]
-      cases A.P.any (·.1 == k) <;> rfl
+      cases A.places.any (·.1 == k) <;> rfl
   have findTop := Reach.keyed_find A.pl.tops (fun nt => .a nt.1) (fun nt => [.a nt.2]) few.2.1 (.a r.coll)
   let rolesOf := fun nt : String × String => Obj.q ((L.filter (·.1 == nt.2)).map fun x : String × String × Nat =>
     .q [.a x.1, .q [.a x.2.1, .n x.2.2]])
@@ -514,23 +516,40 @@ theorem retractF_run {A : App} (h : Answered defs reg one many whole quote db w 
       refine .comp hd (.pair hd roles (.pure (v := popObj (A.refs r)) hd rfl ?_)) (.pure hd rfl ?_)
       · rw [evF_comp, key, Option.bind_some, evF_reference hd few.1]
       · rw [evF_prim, popObj, popObj, prim_concat2, ← List.map_append]; rfl
-  show Den defs reg (Actor.signedF A.signed (.sel 2) (.comp (rowFactsF A.P) (argF 1)) (.comp (.cond _ _ _) (listF [dbF,
+  show Den defs reg (Actor.signedF A.signed (.sel 2) (.comp (rowFactsF A.places) (argF 1)) (.comp (.cond _ _ _) (listF [dbF,
     .const (.q []), argF 1]))).toV X.toV = _
-  rw [signedF_run (who := who) (I := r.facts A.P) hd rfl (rowFactsF_usesDedup A.P 1) rfl facts, signedWrite, retracted]
+  rw [signedF_run (who := who) (I := r.facts A.places) hd rfl (rowFactsF_usesDedup A.places 1) rfl facts, signedWrite, retracted]
   refine ite_congr rfl (fun _ => ?_) fun _ => rfl
   rw [Den_after hd (u := Y) (.pure hd rfl rfl), Den_when hd rfl h1]
   by_cases hv : r.vals = []
-  · rw [if_pos hv, hv, List.isEmpty_nil, ite_eq_left (rfl : true = true), Den_when hd rfl h2]
+  · rw [if_pos hv, hv, List.isEmpty_nil, ite_eq_left (rfl : true = true)]
+    unfold nounF
+    rw [Den_when hd rfl h2]
     refine ite_congr rfl (fun _ => ?_) fun _ => bridge_pure hd _ rfl _ _ rfl
+    unfold withdrawnRolesF
     rw [hL]
     refine (Den_after hd (u := .q [db, popObj [], popObj (A.entityFacts role r)]) ?_).trans rfl
     exact .cons hd (.pure hd rfl rfl) (.cons hd (.pure hd rfl rfl) (.cons hd (.comp hd dropped
-      (.pure hd (by simp [Form.usesDedup, unfitTF_usesDedup]) (evF_fit A.P _))) (.nil hd)))
+      (.pure hd (by simp [Form.usesDedup, unfitTF_usesDedup]) (evF_fit A.places _))) (.nil hd)))
   · rw [if_neg hv, List.isEmpty_eq_false_iff.mpr hv, ite_eq_right (by decide),
       Den_after hd (.cons hd (.pure (v := db) hd rfl rfl) (.cons hd (.pure (v := popObj []) hd rfl rfl)
         (.cons hd (.pure hd (by simp [rowFactsF, rowFactF, listF, Form.usesDedup, unfitTF_usesDedup])
-          (Row.rowFacts_after hd A.P r rfl)) (.nil hd))))]
+          (Row.rowFacts_after hd A.places r rfl)) (.nil hd))))]
     rfl
+
+/-- **retract** of a row that names one thing is that. -/
+theorem retractF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
+    (asks : A.asksRoles one many = true) (atom : defs["atom"]? = none) (who : String) (r : Row)
+    (small : ((A.entityRoles r).flatMap (Subject.rowsAt role r.id)).length < 2 ^ 62) (more : List Obj) :
+    Den defs reg (retractF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
+      signedWrite A who (r.facts A.places) (retracted defs reg A role db r) := by
+  have named : Den defs reg (Form.comp (.prim "atom") (.comp (.sel 2) (.comp (.sel 1) (argF 1)))).toV
+      (Obj.q [db, .a who, .q (r.obj :: more)]).toV = some Mu.T :=
+    (Den_after hd (u := .a r.id) (.pure hd rfl rfl)).trans (Den_native atom (by decide) rfl)
+  rw [← retractRowF_run hd hq h asks who r small more]
+  show Den defs reg (form "COND" [_, _, _]) _ = _
+  rw [Den_cond defs reg hd.base.cond, named]
+  rfl
 
 end
 end Core.Serve

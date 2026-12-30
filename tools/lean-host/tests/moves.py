@@ -7,6 +7,8 @@ and the Java host. The fixture has no connectors or registered effects.
 import os
 import shutil
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 
 import defaults
 import effects
@@ -432,16 +434,30 @@ class Moves(unittest.TestCase):
                    ["DeskIsInRoom", "back", "12"])
         # From what the app starts with, and from the metamodel's own list of functions.
         seen, dead = {(), ("Function",)}, []
+
+        # The pages are many tens of thousands, so several hosts of the store read them side by side.
+        def visited(host, share):
+            pages = []
+            for path, source in share:
+                page = dict(host.call("resource", list(path)))
+                pages.append((path, source, page["status"], page["links"] + page.get("references", [])))
+            return pages
+        hosts = [self] + [type(self)(self._testMethodName) for _ in range(3)]
+        for host in hosts[1:]:
+            host.store, host.host = self.store, None
+            self.addCleanup(host.stop_host)
         left = [(path, ()) for path in seen]
-        while left:
-            path, source = left.pop()
-            page = dict(self.call("resource", list(path)))
-            if page["status"] != "200":
-                dead.append((path, source))
-            for _, address in page["links"] + page.get("references", []):
-                if tuple(address) not in seen:
-                    seen.add(tuple(address))
-                    left.append((tuple(address), path))
+        with ThreadPoolExecutor(len(hosts)) as pool:
+            while left:
+                shares = [left[i:8000:len(hosts)] for i in range(len(hosts))]
+                left = left[8000:]
+                for path, source, status, addresses in chain.from_iterable(pool.map(visited, hosts, shares)):
+                    if status != "200":
+                        dead.append((path, source))
+                    for _, address in addresses:
+                        if tuple(address) not in seen:
+                            seen.add(tuple(address))
+                            left.append((tuple(address), path))
         kinds = {path[0]: (path, source) for path, source in dead}
         self.assertEqual(kinds, {}, f"{len(dead)} of {len(seen)} addresses lead nowhere")
         self.assertLessEqual({("Desk", "side"), ("Room", "12"), ("Predicate", "pTicketIsInBatch")}, seen)

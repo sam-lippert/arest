@@ -122,11 +122,25 @@ Function 'read payments' pages from JSON Path '$.data[-1].id'.
 
 `Source 'payments' is read while Fact Type 'Order awaits payment' holds.` keeps it from being read when nothing needs it.
 
+Say that a source is for an answer alone where its rows are only wanted now and then, and only the service changes them:
+
+```forml2
+Source 'payments' is for an answer alone.
+```
+
+`sync` then answers the facts that each page states, by fact type, and the store keeps none of them:
+
+```json
+["page", "https://pay.example.com/v1/payments?limit=100", ["answered", [["OrderIsPaid", [["o-17"], ["o-18"]]]]], "F", "#"]
+```
+
+No constraint judges such facts and no rule sees them. A query parameter takes what the caller gives: with `has Query Parameter 'query' with Parameter Value 'created>={from}'`, the call is `[["payments", {"from": "1788220800"}]]`.
+
 The mark of a fact type says who gives its facts and how they are kept. Without a mark, what is read is added like any other fact, and anyone may enter one too. A fact type that a function yields and no rule derives can carry a mark:
 
 | Mark | What a read does |
 | --- | --- |
-| `*`, `**` | The facts come from the read alone, and nobody enters them. A page replaces the fact it reads again, by the fact type's uniqueness constraint, and leaves the rest. |
+| `*`, `**` | The facts come from the read alone, and nobody enters them. A page replaces the fact it reads again, by the fact type's uniqueness constraint, and leaves the rest. `retract` takes one back. |
 | `+`, `++` | The same, but anyone may enter a fact, on a form too. An entered fact stands, and what is read doesn't replace it. |
 
 ```forml2

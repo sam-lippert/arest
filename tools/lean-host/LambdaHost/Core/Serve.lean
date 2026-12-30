@@ -1218,6 +1218,9 @@ would tell what the fact was about. Which those are is what a compile says of th
 
 def unruledName : String := "app:install_unruled"
 
+/-- The fact types whose facts only a read gave before and that rules give now (Install.rederived). -/
+def rederivedName : String := "app:install_rederived"
+
 /-- The roles of the fact types that are entered in which a constraint plays, counted from 0. -/
 def rulePlaces (P : List (String × Nat)) (fts : List (String × List String)) (up : Membership.Links) : List (String × Nat) :=
   let players := Std.HashMap.ofList fts
@@ -1238,7 +1241,8 @@ def namesRuleF (roles : List (String × Nat)) (among : Bool) : Form :=
 
 /-- Facts carried from the store a compile replaces, written in one judged step (factsVerbF). They say the Status of
 the instances their triggers moved there, so none is moved again (Motion.model). One about a constraint that neither the
-readings nor these facts declare, or that is another now (Install.unruled), is left behind. -/
+readings nor these facts declare, or that is another now (Install.unruled), is left behind, and so is one that a read
+left of a fact type that rules give now (Install.rederived). -/
 def carryF (A : App) : Form :=
   let unfit := Form.comp (.filter (unfitTF (A.places ++ ([A.cur, A.passed].filter (· != "")).map (·, 2)))) (.sel 2)
   let roles := rulePlaces A.places A.fts A.up
@@ -1248,6 +1252,9 @@ def carryF (A : App) : Form :=
     let but := fun (among : Bool) (rules facts : Form) => Form.comp (.alpha (.sel 1))
       (.comp (.filter (.comp (.prim "not") (namesRuleF roles among))) (.comp (.prim "distr") (.pair facts rules)))
     but true (rulesF (.prim unruledName)) (but false declared (argF 1))
+  let facts := Form.comp (.alpha (.sel 1)) (.comp
+    (.filter (.comp (.prim "not") (.comp (.prim "member") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2)))))
+    (.comp (.prim "distr") (.pair facts (.prim rederivedName))))
   .comp (.cond (.comp (.prim "null") unfit) (.comp (commitF A "app:weigh") (listF [.sel 1, bothF A (.sel 2), .sel 3]))
     (.comp (.prim "app:unplaced") unfit))
     (listF [dbF, facts, .const (.q [])])
@@ -1258,8 +1265,8 @@ the writer fills (Actor.signedF). -/
 def assertF (A : App) : Form := Actor.signedF A.signed (.sel 2) (argF 1) (.comp (writeF A) (.pair dbF (argF 1)))
 
 /-- A write asked for as a row, behind the check of the facts the row names. -/
-private def signedRowF (A : App) (write : Form) : Form :=
-  Actor.signedF A.signed (.sel 2) (.comp (rowFactsF A.P) (argF 1)) write
+private def signedRowF (A : App) (write : Form) (places : List (String × Nat) := A.P) : Form :=
+  Actor.signedF A.signed (.sel 2) (.comp (rowFactsF places) (argF 1)) write
 
 /-- A collection and identifier alone say that the instance exists. Use
 the same typed fact as filing a role. The checks on that fact determine
@@ -1283,32 +1290,62 @@ def createF (A : App) : Form :=
       (.comp (writeF A) (.pair dbF ref)))
     (.comp (writeF A) (.pair dbF (.comp (rowFactsF A.P) row)))
 
-/-- retract [row]: the row's facts dropped (rowFactsF), or, where the row is its collection and id alone, every fact
-of a fact type with a place in which the entity plays a role (playsF), in one step judged over the model the change
-leaves; a collection that names no object type refused. An entity withdrawn takes with it what others say of it: the
-row names the entity, and none of them. -/
-def retractF (A : App) : Form :=
-  let key := Form.comp (.sel 1) (.sel 3)
+/-- Over ⟨T, x, ⟨⟨collection, id⟩, …⟩⟩: the roles the collection's top types play, ⟨fact type, position⟩, of the fact
+types that have a place. -/
+def withdrawnRolesF (A : App) : Form :=
   let tops := (keyedP (.q [.n 1, .q (A.pl.tops.map fun (n, t) => .q [.a n, .a t])])).getD (.q [])
   let rows := A.pl.roles.filterMap fun (t, k, i) =>
-    if A.P.any (·.1 == k) then some (Obj.q [.a t, .q [.a k, .n i]]) else none
+    if A.places.any (·.1 == k) then some (Obj.q [.a t, .q [.a k, .n i]]) else none
   let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
-  let names := Form.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) key) (.const tops))
+  let names := Form.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 3))) (.const tops))
   let bindings := Form.comp (.prim "theta:at_key") (.pair (.sel 2) (.const ix))
-  let look := Form.comp (.alpha (.sel 2)) (.comp (.prim "concat") (.comp (.alpha bindings) names))
+  .comp (.alpha (.sel 2)) (.comp (.prim "concat") (.comp (.alpha bindings) names))
+
+/-- Over ⟨T, x, ⟨⟨collection, id⟩, …⟩⟩: whether the collection names an object type, and what is answered where not. -/
+def nounF (A : App) (whole : Form) : Form :=
+  .cond (.comp (.prim "member") (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 3)))
+      (.const (.q (A.pl.tops.map fun t => .a t.1)))))
+    whole (listF [.const (.a "refused"),
+      listF [listF [.const (.a "no object type"), .comp (.sel 1) (.comp (.sel 1) (.sel 3))]]])
+
+/-- retract [row] of one thing: the row's facts dropped (rowFactsF), or, where the row is its collection and id alone, every fact
+of a fact type with a place in which the entity plays a role (playsF), in one step judged over the model the change
+leaves; a collection that names no object type refused. An entity withdrawn takes with it what others say of it: the
+row names the entity, and none of them. A fact that another system gave is dropped as any other (App.places). -/
+def retractRowF (A : App) : Form :=
+  let key := Form.comp (.sel 1) (.sel 3)
   let roles := Form.comp (.prim "app:roles") (.pair (.sel 1)
-    (.comp (.prim "distr") (.pair look (.comp (.sel 2) key))))
+    (.comp (.prim "distr") (.pair (withdrawnRolesF A) (.comp (.sel 2) key))))
   let drop := if A.references.isEmpty then roles else
     Form.comp (.prim "concat") (.pair roles (.comp (referenceF A) key))
   let entity := .comp (.prim "app:change") (listF [.sel 1, .const (.q []),
-    .comp (.filter (.comp (.prim "not") (unfitTF A.P))) drop])
-  let noun := .comp (.prim "member") (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 3)))
-    (.const (.q (A.pl.tops.map fun t => .a t.1))))
-  signedRowF A <| .comp (.cond (.comp (.prim "null") (.comp (.prim "tl") (.sel 3)))
-      (.cond noun entity (listF [.const (.a "refused"),
-        listF [listF [.const (.a "no object type"), .comp (.sel 1) (.comp (.sel 1) (.sel 3))]]]))
-      (.comp (.prim "app:change") (listF [.sel 1, .const (.q []), .comp (rowFactsF A.P) (.sel 3)])))
+    .comp (.filter (.comp (.prim "not") (unfitTF A.places))) drop])
+  signedRowF A (places := A.places) <| .comp (.cond (.comp (.prim "null") (.comp (.prim "tl") (.sel 3)))
+      (nounF A entity)
+      (.comp (.prim "app:change") (listF [.sel 1, .const (.q []), .comp (rowFactsF A.places) (.sel 3)])))
     (listF [dbF, .const (.q []), argF 1])
+
+/-- retract [⟨⟨collection, recipe⟩⟩]: every entity the recipe answers, the first value of each row, withdrawn whole as
+retractRowF withdraws one, all in one judged step. -/
+def retractAllF (A : App) : Form :=
+  let key := Form.comp (.sel 1) (.sel 3)
+  let roles := Form.comp (.prim "app:roles") (.pair (.sel 1) (.comp (.prim "concat")
+    (.comp (.alpha (.prim "distr")) (.comp (.prim "distl") (.pair (withdrawnRolesF A) (.sel 2))))))
+  let named := Form.comp (.prim "concat") (.comp (.alpha (referenceF A))
+    (.comp (.prim "distl") (.pair (.comp (.sel 1) key) (.sel 2))))
+  let drop := if A.references.isEmpty then roles else Form.comp (.prim "concat") (.pair roles named)
+  let whole := .comp (.prim "app:change") (listF [.sel 1, .const (.q []),
+    .comp (.filter (.comp (.prim "not") (unfitTF A.places))) drop])
+  let ids := Form.comp (.alpha (.sel 1)) (.comp (.prim "app:query") (.pair dbF (.comp (.sel 2) (.comp (.sel 1) (argF 1)))))
+  .comp (.cond (.comp (.prim "null") (.comp (.prim "tl") (.sel 3))) (nounF A whole)
+      (listF [.const (.a "refused"), listF [listF [.const (.a "a recipe names what is withdrawn whole, and no fact beside it"),
+        .comp (.prim "tl") (.sel 3)]]]))
+    (listF [dbF, ids, argF 1])
+
+/-- retract [row]: of the one thing the row names (retractRowF), or, where a recipe stands in the place of its id, of
+every one the recipe answers (retractAllF). -/
+def retractF (A : App) : Form :=
+  .cond (.comp (.prim "atom") (.comp (.sel 2) (.comp (.sel 1) (argF 1)))) (retractRowF A) (retractAllF A)
 
 /-- replace [row]: each fact type the row names, its facts whose first value is the id dropped and the row's fact put
 in their place, in one step judged over the model the change leaves. -/
