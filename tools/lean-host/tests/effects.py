@@ -264,6 +264,8 @@ Piece has Piece Rank.
   Each Piece has at most one Piece Rank.
 Piece has Piece Text.
   Each Piece has at most one Piece Text.
+Parcel contains fragile Piece. *
+* Parcel contains fragile Piece iff that Parcel contains that Piece and that Piece has Piece Text 'fragile'.
 State Machine Definition 'packing' is for Object Type 'Parcel'.
 Status 'loose' is initial in State Machine Definition 'packing'.
 Transition 'pack parcel' is defined in State Machine Definition 'packing'.
@@ -277,6 +279,7 @@ Function 'list pieces' is called with HTTP Method 'POST'.
 Function 'list pieces' lists Fact Type 'Parcel contains Piece' at JSON Path 'lines'.
 Function 'list pieces' orders JSON Path 'lines' by Fact Type 'Piece has Piece Rank'.
 Function 'list pieces' sends Fact Type 'PieceHasPieceText' with Role 'PieceHasPieceText.2' to JSON Path 'lines.*.text'.
+Function 'list pieces' lists Fact Type 'Parcel contains fragile Piece' at JSON Path 'care'.
 Function 'list pieces' fills JSON Path 'facts' with Body Template '{#Parcel contains Piece}'.
 Function 'list pieces' fills JSON Path 'summary' with Body Template 'Parts\n{#ParcelContainsPiece}'.
 
@@ -2620,7 +2623,11 @@ class Effects(unittest.TestCase):
         heading, *lines = manifest.pop("summary").split("\n")
         self.assertEqual(heading, "Parts")
         self.assertCountEqual(lines, sentences)
+        # A list that rules alone decide is left out where they conclude nothing.
         self.assertEqual(manifest, {"lines": [{"text": "first"}, {"text": "last"}]})
+        self.call("assert", [["ParcelContainsPiece", "p3", "c"], ["PieceHasPieceRank", "c", "01"],
+                             ["PieceHasPieceText", "c", "fragile"], ["ParcelIsPacked", "p3"]])
+        self.assertEqual(json.loads(self.server.calls[1][2])["care"], ["c"])
 
     def test_what_a_read_alone_gives(self):
         # A mark says how the facts another system gives are kept: ** come from there alone and give way to what is

@@ -315,7 +315,10 @@ private def listField (m : Model) (src : List Source) (s : Spec) (ts : Templates
   let t := s!"_e3_list{i}"
   let cte := s!"{t} AS MATERIALIZED (SELECT {doc} AS doc, {bad} AS bad, {b.table}.ord FROM {b.table}, {root.table})"
   let items := if byKey.isSome then s!"(SELECT doc FROM {t} ORDER BY ord COLLATE BINARY)" else t
-  return ([b.cte, cte], (steps path, s!"(SELECT json_group_array(json(doc)) FROM {items})", none),
+  -- as a single value is left out where the rules that alone decide it conclude none, but for an element of an array
+  let gone := if m.closed key && !(steps path).any (·.toNat?.isSome) then
+    some s!"NOT EXISTS (SELECT 1 FROM {t})" else none
+  return ([b.cte, cte], (steps path, s!"(SELECT json_group_array(json(doc)) FROM {items})", gone),
     s!"(SELECT bad FROM {t} WHERE bad IS NOT NULL LIMIT 1)")
 
 /-- The bytes that an HTML form leaves unescaped are ASCII letters and digits and '*-._'.

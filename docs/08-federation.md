@@ -151,7 +151,7 @@ Function 'send receipt' fills JSON Path 'copies' with Body Number '2'.
 Function 'send receipt' fills JSON Path 'archived' with Body Truth Value 'false'.
 ```
 
-A call that lacks a value isn't sent, and its answer names the JSON path. Only a value that rules alone conclude may be absent: where a derived fact type (`*` or `**`) holds nothing for the order, the field is left out.
+A call that lacks a value isn't sent, and its answer names the JSON path. Only a value that rules alone conclude may be absent: where a derived fact type (`*` or `**`) holds nothing for the order, the field is left out. That goes for a list of such facts too.
 
 A template can also write every fact that a fact type says of the order, one sentence to a line: `{#Order contains Item}`. What a call must be told beside the order itself, such as a price list, is derived as facts about it, and the readings can say that they are for nothing else:
 
