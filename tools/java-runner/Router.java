@@ -782,7 +782,13 @@ public class Router {
             Map<?, ?> result = (Map<?, ?>) r.get("result");
             int size = 0;
             if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) size += String.valueOf(((Map<?, ?>) c).get("text")).length();
-            if (size > MAX_ANSWER) return text(id, say("route:too_large", name, app, String.valueOf(size), String.valueOf(MAX_ANSWER)), true);
+            if (size > MAX_ANSWER) {
+                String said = String.valueOf(((Map<?, ?>) ((Object[]) result.get("content"))[0]).get("text")), most = String.valueOf(MAX_ANSWER);
+                // a write is told by its outcome: it stands however long its answer is
+                if ((said.startsWith("[\"committed\"") || said.startsWith("[\"refused\"")) && Arest.DEFS.containsKey("route:too_large_write"))
+                    return text(id, say("route:too_large_write", name, app, String.valueOf(size), most, Host.core(Gui.Json.parse(said))), Boolean.TRUE.equals(result.get("isError")));
+                return text(id, say("route:too_large", name, app, String.valueOf(size), most), true);
+            }
             if (!unkept.isEmpty() && result.get("content") instanceof Object[])
                 result = Host.obj("content", beside((Object[]) result.get("content"), app, caller, unkept), "isError", result.get("isError"));
             if (who != null || loginSaid.isEmpty() || !(result.get("content") instanceof Object[])) return Host.reply(id, result);

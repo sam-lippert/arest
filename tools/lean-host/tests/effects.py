@@ -3382,6 +3382,12 @@ class PackageKey(unittest.TestCase):
         self.assertEqual([call[:2] for call in server.calls], [("POST", "/weigh")])
         self.assertEqual(server.credentials, [token])
         self.assertNotIn(token, "".join(said))
+        # An answer that is longer than a call carries still says what became of the write.
+        name = "s" * 2000100
+        for tool, arguments, counts in (("assert", [[["SackIsStacked", name]]], (True, False)), ("retract", [{"Sack": name}], (False, True))):
+            [outcome, [_, added], [_, back], [why, *_]] = json.loads(ask(tool, args=arguments))
+            self.assertEqual((outcome, added > 0, back > 0), ("committed", *counts))
+            self.assertEqual(why, "the answer is longer than a call carries")
         self.stop_host()
         # A login may be a credential that a provider vouches for. While it names no one, each answer of a verb has a
         # second text that says so in the words of the readings, and none once the provider names a user.

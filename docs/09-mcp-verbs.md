@@ -141,6 +141,8 @@ A field for a time can stay empty. It is then the time at which you submit it.
   type that the readings say is [for a call alone](08-federation.md#calling-a-service). Where the write
   breaks a deontic constraint it stands, and the answer ends with `["warnings", …]`: each such constraint's sentence,
   with the facts that violate it.
+  An answer of more than 2,000,000 characters doesn't fit into a call of the router. It then says `committed` with how
+  many facts were added and taken back, and doesn't list them.
 - `refused`, where an alethic constraint is violated. Nothing is stored. Each violation names its constraint by the sentence that says it, with the facts that make it:
 
 ```json

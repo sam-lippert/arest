@@ -2051,6 +2051,9 @@ def routeDefs : List (String × Form) :=
   let w (t : String) : Form := .const (.a t)
   let is (i : Nat) (t : String) : Form := .comp (.prim "eq") (.pair (.sel i) (w t))
   -- ⟨busy, error, alive, stored, directory, note⟩: what an app is doing, else how it stands with its note
+  let tooLong := listF [w "the answer is longer than a call carries", listF [w "verb", .sel 1],
+    listF [w "app", .sel 2], listF [w "characters", .sel 3], listF [w "most", .sel 4]]
+  let count (what : String) (k : Nat) : Form := listF [w what, .comp (.prim "length") (.comp (.sel k) (.sel 5))]
   let stands : Form := .cond (.comp (.prim "not") (is 2 "")) (listF [w "failed", .sel 2])
     (.cond (is 3 "T") (w "serving") (.cond (is 4 "T") (w "idle") (listF [w "no compiled app at", .sel 5])))
   [("route:instructions", listF [w "AREST serves each app the registry names, each over its own store; every verb",
@@ -2074,8 +2077,11 @@ def routeDefs : List (String × Form) :=
     ("route:status", .cond (is 1 "apps_check") (w "checking") (.cond (is 1 "apps_compile") (w "compiling")
       (.cond (is 6 "") stands (listF [stands, .sel 6])))),
     ("route:no_app", listF [w "no app is named", .sel 1, w "the apps are", .sel 2]),
-    ("route:too_large", listF [w "the answer is longer than a call carries", listF [w "verb", .sel 1],
-      listF [w "app", .sel 2], listF [w "characters", .sel 3], listF [w "most", .sel 4]]),
+    ("route:too_large", tooLong),
+    -- of a write the outcome stands, so it is said, with how many facts it added and took back
+    ("route:too_large_write", .cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 5)) (w "committed")))
+      (listF [w "committed", count "facts added" 2, count "facts taken back" 3, tooLong])
+      (listF [.comp (.sel 1) (.sel 5), tooLong])),
     ("route:busy", listF [.sel 1, w "is running", .sel 2, w "and takes no other check or compile until that ends"]),
     ("route:progress", listF [.sel 1, listF [w "seconds", .sel 2], listF [w "megabytes built", .sel 3]]),
     ("route:running", listF [.sel 1, w "is still running", .sel 4, w "over", .sel 2, w "into", .sel 3]),
