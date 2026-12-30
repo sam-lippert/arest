@@ -2656,6 +2656,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let told : List String := ways.map fun (w : String × String) =>
       "`" ++ w.2 ++ "`" ++ (match fileDom[w.2]? with | some d => s!" (Domain '{d}')" | none => "")
     IO.println s!"  is declared in two ways: {n}: {" and ".intercalate told}"
+  -- a census names them; a compile would store facts of two things under one name, so it stops
+  if installs && !twoWays.isEmpty then
+    let names := ", ".intercalate (twoWays.map (·.1))
+    throw (IO.userError (s!"One name stands for two things, so nothing is compiled: {names}. The list above says where " ++
+      "each is declared. Give one of the two another name, or declare both in the same way."))
   let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored placed dsch)
   if let some b := boot then
     IO.println (s!"bootstrap: {b.model.schema.fts.length} fact types, {b.model.schema.ucs.length} keys, " ++

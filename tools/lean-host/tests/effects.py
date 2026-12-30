@@ -3206,7 +3206,8 @@ class PackageKey(unittest.TestCase):
 
     def test_a_name_declared_in_two_ways(self):
         """The census names each type that two files declare with other identifications, or as an entity type in one and
-        as a value type in the other, with the Domain of each. An entity type said without its identification agrees."""
+        as a value type in the other, with the Domain of each. An entity type said without its identification agrees.
+        A compile, which would store facts of two things under one name, stops with the names."""
         root = CENSUS.parent.parent.resolve() / ("names-" + os.urandom(12).hex())
         self.addCleanup(shutil.rmtree, root)
         root.mkdir()
@@ -3214,10 +3215,10 @@ class PackageKey(unittest.TestCase):
         (root / "coins.md").write_text("Domain 'coins' has Description 'Coins.'.\nCoin(.Name) is an entity type.\n"
                                        "Mint(.Name) is an entity type.\nHue is a value type.\nCoin is from Mint.\nCoin has Hue.\n",
                                        encoding="utf-8")
-        def read(more):
+        def read(more, **env):
             (root / "mints.md").write_text("Domain 'mints' has Description 'Mints.'.\n" + more, encoding="utf-8")
             return subprocess.run([CENSUS, root], cwd=root, capture_output=True, encoding="utf-8", timeout=120,
-                                  env=dict(os.environ, CENSUS_METAMODEL=str(ROOT / "metamodel")))
+                                  env=dict(os.environ, CENSUS_METAMODEL=str(ROOT / "metamodel"), **env))
         said = read("Mint is an entity type.\nCoin(.Name) is an entity type.\nHue is a value type.\n")
         self.assertEqual((said.returncode, "names declared in two ways: 0\n" in said.stdout), (0, True), said.stderr)
         said = read("Mint(.id) is an entity type.\nHue(.Name) is an entity type.\n")
@@ -3226,6 +3227,10 @@ class PackageKey(unittest.TestCase):
                       "`Mint(.id) is an entity type` (Domain 'mints')\n", said.stdout)
         self.assertIn("  is declared in two ways: Hue: `Hue is a value type` (Domain 'coins') and "
                       "`Hue(.Name) is an entity type` (Domain 'mints')\n", said.stdout)
+        said = read("Hue(.Name) is an entity type.\n", CENSUS_EMIT=str(root / "app.lam"))
+        self.assertNotEqual(said.returncode, 0)
+        self.assertIn("One name stands for two things, so nothing is compiled: Hue.", said.stderr)
+        self.assertIn("  is declared in two ways: Hue: ", said.stdout)
 
     def test_a_thing_that_lacks_a_fact(self):
         """The census names each thing without a fact that it must have, but for a fact that a rule may conclude and a
