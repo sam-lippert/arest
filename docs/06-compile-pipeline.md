@@ -40,6 +40,8 @@ The census names each sentence of the package that holds less than it says:
 
 These don't stop the compile, so look at the list. What does stop it is a set of rules that lead in a circle to something one of them denies. The census names the circle.
 
+It also counts the facts that break a uniqueness, and names each: two values are said of something that has at most one. The census refuses none of them, but the compile does.
+
 ## Map
 
 Halpin's Rmap turns the fact types into tables:

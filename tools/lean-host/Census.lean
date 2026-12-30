@@ -2666,6 +2666,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println (s!"facts said: {readings.length + loose.length}; read into their declared fact types: " ++
     s!"{readings.length + loose.length - unread.length}; unread: {unread.length} ({arityOff.length} with a number of values their " ++
     s!"reading does not have, {unread.length - arityOff.length} with no unambiguous reading)")
+  -- facts that give two values where a uniqueness allows one: the compile refuses them, so they are named here
+  let saidOf := (Core.eraseDupsH (readings.filterMap (·.2.map (·.1)) ++ loose)).foldl
+    (fun m f => m.insert f.1 (f.2 :: m.getD f.1 [])) ({} : Std.HashMap String (List (List String)))
+  let twice := sch.ucs.eraseDups.flatMap fun (k, ps) =>
+    let at_ := ((saidOf.getD k []).foldl (fun m vs => let c := ps.map (vs.getD · ""); m.insert c (vs :: m.getD c []))
+      ({} : Std.HashMap (List String) (List (List String))))
+    at_.toList.filterMap fun (c, rows) => if rows.length < 2 then none else some (k, c, rows)
+  IO.println s!"facts said that break a uniqueness: {twice.length}"
+  for (k, c, rows) in twice do
+    IO.println s!"  breaks a uniqueness: {k} says of {c} each of {(rows.map fun r => r.map (·.take 100)).reverse}"
   mark "the facts said read"
   if dump == some "unread" then
     for o in unread do

@@ -2875,6 +2875,21 @@ class PackageKey(unittest.TestCase):
             with self.subTest(at):
                 self.assertEqual(read(at).returncode, 0)
 
+    def test_a_thing_said_to_have_two(self):
+        """The census names each fact that gives a second value where one is allowed, and no fact said twice alike."""
+        root = CENSUS.parent.parent.resolve() / ("two-" + os.urandom(12).hex())
+        self.addCleanup(shutil.rmtree, root)
+        root.mkdir()
+        (root / "package.json").write_text("{}", encoding="utf-8")
+        (root / "coins.md").write_text("Coin(.Name) is an entity type.\nWeight is a value type.\nCoin has Weight.\n"
+                                       "  Each Coin has at most one Weight.\nCoin 'c1' has Weight '3'.\nCoin 'c1' has "
+                                       "Weight '4'.\nCoin 'c2' has Weight '3'.\nCoin 'c2' has Weight '3'.\n", encoding="utf-8")
+        read = subprocess.run([CENSUS, root], cwd=root, capture_output=True, encoding="utf-8", timeout=120,
+                              env=dict(os.environ, CENSUS_METAMODEL=str(ROOT / "metamodel")))
+        self.assertEqual(read.returncode, 0)
+        self.assertIn("facts said that break a uniqueness: 1\n", read.stdout)
+        self.assertRegex(read.stdout, r"CoinHasWeight says of \[c1\] each of \[\[c1, [34]\], \[c1, [34]\]\]")
+
     @unittest.skipUnless(HOST == "java", "The router serves an app with the Java host.")
     def test_a_routed_app_opens_its_credential(self):
         # The router compiles the app and serves it, each in a process of its own, and only the app's package has the key.
