@@ -39,6 +39,10 @@ written store and checks that a default is still a default there.
 observed. One case judges every single event the fixture's names allow and
 checks that working back through the rules finds exactly those that explain.
 
+[orient.py](orient.py) covers what `orient` answers for an App and for a Domain: the
+Domain of the name, those an App navigates, their Descriptions, and each required
+instance in the Domain that it or its type belongs to.
+
 [reader.py](reader.py) checks what the census reads each kind of sentence as, and
 which sentences it refuses, with no host.
 

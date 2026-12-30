@@ -1371,10 +1371,9 @@ def amongF (held : List String) (n : String) (j : Nat) : Form :=
 /-- Over ⟨T, xs⟩: g over ⟨T, x⟩ for each x. -/
 def eachF (g : Form) : Form := .comp (.alpha g) (.prim "distl")
 
-/-- Over ⟨T, name⟩: an App's navigable Domains, or the name alone where it names no App. -/
+/-- Over ⟨T, name⟩: the name, which may be a Domain's, and the navigable Domains where it is an App's. -/
 def domainsF (held : List String) (k : OrientKeys) : Form :=
-  .comp (.cond (.comp (.prim "null") (.sel 1)) (listF [.sel 2]) (.sel 1))
-    (.pair (.comp (.alpha (.sel 2)) (whereF held k.app 1)) (.sel 2))
+  .comp (.prim "apndl") (.pair (.sel 2) (.comp (.alpha (.sel 2)) (whereF held k.app 1)))
 
 /-- Over ⟨T, name⟩: the scope, each Domain of the name and each Domain one of them reaches, each once. -/
 def scopeF (held : List String) (k : OrientKeys) : Form :=
@@ -1405,11 +1404,11 @@ def mostF (held : List String) (k : OrientKeys) : Form :=
       (.pair (.sel 2) (.comp (.alpha (.sel 2)) (amongF held k.sub 1)))))
   .comp most (.pair (.sel 1) types)
 
-/-- Over ⟨T, instance, scope⟩: a row for each Domain of the scope one of the instance's most specific types belongs
-to. -/
+/-- Over ⟨T, instance, scope⟩: a row for each Domain of the scope that the instance, or one of its most specific types,
+belongs to. -/
 def reqRowF (held : List String) (k : OrientKeys) (R : Roles) : Form :=
-  let doms := .comp (.alpha (.sel 2)) (.comp (amongF held k.dom 1)
-    (.pair (.sel 1) (.comp (mostF held k) (.pair (.sel 1) (.sel 2)))))
+  let doms := .comp (.prim "dedup") (.comp (.alpha (.sel 2)) (.comp (amongF held k.dom 1)
+    (.pair (.sel 1) (.comp (.prim "apndl") (.pair (.sel 2) (.comp (mostF held k) (.pair (.sel 1) (.sel 2))))))))
   let inScope := .comp (.alpha (.sel 1)) (.comp (.filter (.comp (.prim "member") (.pair (.sel 1) (.sel 2))))
     (.comp (.prim "distr") (.pair doms (.sel 3))))
   let facts := .pair (.const (.a "facts")) (.comp (.filter (.comp (.prim "not") (.comp (.prim "eq")
