@@ -2817,6 +2817,27 @@ class PackageKey(unittest.TestCase):
         self.assertFalse(refused)
         self.assertNotIn(held, (None, word, sealed))
 
+    def test_a_dependency_that_is_not_there(self):
+        """A package that names one is not read without it, for a compile would take its facts for withdrawn."""
+        root = CENSUS.parent.parent.resolve() / ("needs-" + os.urandom(12).hex())
+        self.addCleanup(shutil.rmtree, root)
+        for folder in "app", "coins":
+            (root / folder).mkdir(parents=True)
+        (root / "app/facts.md").write_text("Coin 'c1' is counted.\n", encoding="utf-8")
+        (root / "coins/coins.md").write_text("Coin(.Name) is an entity type.\nCoin is counted.\n", encoding="utf-8")
+
+        def read(at):
+            (root / "app/package.json").write_text(json.dumps({"dependencies": {"coins": "file:" + at}}), encoding="utf-8")
+            return subprocess.run([CENSUS, root / "app"], cwd=root, capture_output=True, encoding="utf-8", timeout=120,
+                                  env=dict(os.environ, CENSUS_METAMODEL=str(ROOT / "metamodel")))
+        without = read("../coins")
+        self.assertNotEqual(without.returncode, 0)
+        self.assertRegex(without.stdout + without.stderr, r"depends on the package \S+/coins, and no package\.json is there")
+        (root / "coins/package.json").write_text("{}", encoding="utf-8")
+        for at in "../coins", (root / "coins").as_posix():
+            with self.subTest(at):
+                self.assertEqual(read(at).returncode, 0)
+
     @unittest.skipUnless(HOST == "java", "The router serves an app with the Java host.")
     def test_a_routed_app_opens_its_credential(self):
         # The router compiles the app and serves it, each in a process of its own, and only the app's package has the key.

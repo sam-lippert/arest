@@ -762,7 +762,8 @@ def jsonStrings (cs : List Char) : List String := Id.run do
   return out
 
 /-- A package's dependencies on packages on disk: each value of its package.json's dependencies that starts with
-"file:", resolved against the package, in the order the file lists them. -/
+"file:", resolved against the package, in the order the file lists them. One with no package.json there ends the
+compile: without its readings the app would be another, and its facts would be dropped as no longer said. -/
 def fileDeps (p : String) : IO (List String) := do
   let f : System.FilePath := p ++ "/package.json"
   if !(← f.pathExists) then return []
@@ -770,9 +771,17 @@ def fileDeps (p : String) : IO (List String) := do
   match parts.drop 1 |>.find? (fun t => (t.toList.dropWhile Char.isWhitespace).head? == some ':') with
   | some rest =>
     let ss := jsonStrings ((rest.toList.dropWhile (· != '{')).drop 1)
-    return ((List.range (ss.length / 2)).filterMap fun i => match ss[2 * i + 1]? with
-      | some v => if v.startsWith "file:" then some (normPath (p ++ "/" ++ v.drop 5)) else none
-      | none => none)
+    let deps := (List.range (ss.length / 2)).filterMap fun i => match ss[2 * i + 1]? with
+      | some v =>
+        let at_ := (v.drop 5).toString
+        if v.startsWith "file:" then some (normPath (if (at_ : System.FilePath).isAbsolute then at_ else p ++ "/" ++ at_))
+        else none
+      | none => none
+    for d in deps do
+      if !(← ((d : System.FilePath) / "package.json").pathExists) then
+        throw (IO.userError (s!"The package {p} depends on the package {d}, and no package.json is there, so what it " ++
+          "says can't be read. Correct the path in the package.json that names it."))
+    return deps
   | none => return []
 
 /-- A package's .env as the census reads it: each line that is a sentence (it ends with a period and assigns nothing)
