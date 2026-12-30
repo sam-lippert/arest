@@ -70,6 +70,7 @@ one-based primary position in a tuple. Slots never depend on a label.
 A role that only the writer fills (Actor.rolesOf) is a field that holds
 the caller; in a grouped row its predicate is no field.
 The policy vocabulary, derived heads and event predicates are excluded.
+A role that says when may be left empty (atOnce).
 A fact type read from another role has the fields of its table's page, in
 the order of its own page's address. -/
 def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
@@ -108,8 +109,9 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         return Obj.q [.a k, .a label, .a mode, tv required, FieldDesign.descriptor metadata other (mode == "flag") k, F]
       else ((A.fts.lookup ft).getD []).mapIdx fun i n =>
         let own := A.signed.contains (ft, i)
-        Obj.q [.a (toString (i+1)), .a n, .a "role", T, if own then FieldDesign.own metadata n else
-          FieldDesign.descriptor metadata n, tv own]
+        let when_ := !own && FieldDesign.isMoment metadata n
+        Obj.q [.a (toString (i+1)), .a n, .a "role", tv !when_, if own then FieldDesign.own metadata n else
+          if when_ then FieldDesign.moment metadata n else FieldDesign.descriptor metadata n, tv own]
     let tests := (if entity then [table] else cs).mapIdx fun i c => Sql.quote c ++ " = " ++ Sql.param i
     let duplicate := "SELECT 1 FROM " ++ Sql.quote table ++ " WHERE " ++ " AND ".intercalate tests
     let blocked := if entity then blockers m fts A table editable else ""
@@ -346,6 +348,17 @@ def completed : Form :=
   .cond (either (eqF (argF 2) (text "delete")) (neg (both known once))) (.prim "id")
     (listF [.sel 1, .sel 2, listF [argF 1, argF 2, argF 3, whole]])
 
+/-- Over ⟨request, plan⟩: the request, with the present moment for each role of the fact that says when and was left
+empty. The clock is asked here alone, so the fact and the page it leads to name one moment. A field of an entity's row
+that is left empty is no fact, and stays so. -/
+def atOnce : Form :=
+  let entity := eqF (atF 1 (.sel 2)) (text "")
+  let arg := fun i => Form.comp (argF i) (.sel 1)
+  let blank := both (eqF (atF 2 (.sel 1)) (text "")) (.comp FieldDesign.momentF (atF 5 (.sel 2)))
+  let filled := project (.cond blank (.pair (atF 1 (.sel 1)) (unary "clock" empty)) (.sel 1)) (zip (arg 4) (atF 2 (.sel 2)))
+  .cond (either entity (eqF (arg 2) (text "delete"))) (.sel 1)
+    (listF [atF 1 (.sel 1), atF 2 (.sel 1), listF [arg 1, arg 2, arg 3, filled]])
+
 private def submitted (ik : String) (signed : List (String × Nat)) : Form :=
   let address := listF [text "submit", argF 1, argF 2, argF 3]
   -- Only the pre-write menu omits collection links. The resulting resource
@@ -360,7 +373,7 @@ private def submitted (ik : String) (signed : List (String × Nat)) : Form :=
   let conforms := Form.comp validDesign (.pair (val 6 (atF 1 (.sel 2))) fields)
   let checked := Form.cond matchesFields conforms (.const F)
   let attempt := uniqueOffer
-    (.cond checked (.comp (perform ik signed) (.pair (.sel 1) planF))
+    (.cond checked (.comp (perform ik signed) (.comp (.pair atOnce (.sel 2)) (.pair (.sel 1) planF)))
       (.pair (refused "Supply the displayed fields in order, including every required value. Use an offered choice where specified.") path))
     (.pair stale path)
   -- ⟨request, ⟨verdict, destination⟩⟩
@@ -387,9 +400,10 @@ namespace Core.Serve.Commands
 
 /-- Select the judged assertion at compilation time. A server that exposes
 only submit can keep the underlying transition write private. -/
-def submitWith (A : App) (assertName : String) : Form :=
-  .cond (.comp (.prim "atom") (argF 1)) (.comp (transitionSubmitWith assertName) (ownF A)) (Crud.submit A.ik A.signed)
+def submitWith (A : App) (assertName : String) (moments : List String := []) : Form :=
+  .cond (.comp (.prim "atom") (argF 1)) (.comp (transitionSubmitWith assertName) (.comp (nowF A moments) (ownF A)))
+    (Crud.submit A.ik A.signed)
 
-def submit (A : App) : Form := submitWith A "verb:assert"
+def submit (A : App) (moments : List String := []) : Form := submitWith A "verb:assert" moments
 
 end Core.Serve.Commands

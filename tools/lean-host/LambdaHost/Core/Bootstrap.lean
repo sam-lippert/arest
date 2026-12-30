@@ -144,7 +144,8 @@ def identityFacts (objs : List Verbalization.Obj) : List Fact :=
 
 private def typeFacts (objs : List Verbalization.Obj) : List Fact :=
   pathsOf objs ++ kindFacts objs ++ identityFacts objs ++
-    (Verbalization.independentOf objs).map fun n => (independent, [" ".intercalate n])
+    ((Verbalization.independentOf objs).map fun n => (independent, [" ".intercalate n])) ++
+    (Unknown.openSaid objs).map fun n => (Unknown.assumption, [" ".intercalate n, "open"])
 
 /-- The mandatory checks over typed instances complement those over
 values found through roles. Both the reader and replay use assertion
@@ -156,7 +157,8 @@ private def participationOf (objs : List Verbalization.Obj) (cs : CSchema) : Par
       (ftKeyIn ds r).map fun k => (k, Join.nounsOf r)
     | _ => none
   let primaries := ds.list.mapIdx fun i (r, _) => (r, nameAt ds r i)
-  participation (typeFacts objs) primaries asserted (cs.mcs.map Prod.snd)
+  let ts := typeFacts objs
+  participation (ts ++ excused ts) primaries asserted (cs.mcs.map Prod.snd)
 
 /-- An explicitly declared disjunction also quantifies over the reference
 population: the test each of the sentences os gives over it. Independence leaves

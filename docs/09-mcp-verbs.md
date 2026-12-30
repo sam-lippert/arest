@@ -133,6 +133,8 @@ Prefer a transition over a bare write where one is offered. The link is already 
 { "name": "submit", "arguments": { "args": ["SupportCase", "SC-1042", "Resolve with a note", [["1", "Address updated"]]] } }
 ```
 
+A field for a time can stay empty. It is then the time at which you submit it.
+
 `submit` answers the updated resource, with the status 409 where the link was no longer offered. The other verbs answer the outcome first:
 
 - `committed`, with the facts that were added and those taken back, which include what the rules derived, but for a fact

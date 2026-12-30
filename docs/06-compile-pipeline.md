@@ -95,4 +95,4 @@ A verb that writes takes one step:
 
 The checks are compiled for each constraint to read the rows that a changed fact can affect, and not the whole table.
 
-Next: [SQL and Solidity](07-generators.md)
+Next: [SQL, Solidity and Lean](07-generators.md)

@@ -126,4 +126,6 @@ A client that follows only these links can't take a wrong step. An offer that ha
 
 So if a clerk accepts an order, the caller is offered `[["1", "Clerk", "ann@example.com"]]`. A submission can leave that field out, or name another clerk.
 
+A role for a time has `now` as its third member. So where a clerk accepts an order at a time, a submission that leaves it out means the moment it is made. Another time can be given.
+
 Next: [Derivation rules](05-derivation-rules.md)

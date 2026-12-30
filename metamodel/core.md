@@ -351,7 +351,7 @@ Credential Encoding is a value type.
 Kind is a value type.
   The data type of Kind is text.
 Timestamp is a value type.
-  The data type of Timestamp is datetime.
+  The data type of Timestamp is dateTime.
 Argument Length is a value type.
   The data type of Argument Length is integer.
 Declaration Order is a value type.

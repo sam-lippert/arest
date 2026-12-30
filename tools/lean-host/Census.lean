@@ -83,6 +83,8 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
   CENSUS_SCHEMA=<file> ...        writes the relational schema of the last package or folder named, and not of the
                                   packages beside it, as the statements of the SQL dialect CENSUS_DIALECT names
                                   (Core.TableView), with what the tables do not hold, and ends
+  CENSUS_LEAN=<file> ...          writes the readings of the packages named as a Lean module (Core.ToLean), one predicate
+                                  a fact type and one constructor a rule, with what the module leaves out, and ends
   CENSUS_SHARE=<n> ...            with CENSUS_EMIT, writes each form that is left with n values or more, its own forms
                                   so written, as a DEF of its own, named by what it says and called by name wherever
                                   it stands (Core.Share), 32 where it is unset; 0 writes each DEF whole
@@ -126,6 +128,7 @@ import LambdaHost.Core.CallBody
 import LambdaHost.Core.CallEffects
 import LambdaHost.Core.LiteralComparison
 import LambdaHost.Core.Rest
+import LambdaHost.Core.Peer
 import LambdaHost.Core.Contribution
 import LambdaHost.Core.Apart
 import LambdaHost.Core.InFull
@@ -148,6 +151,7 @@ import LambdaHost.Core.Abduction
 import LambdaHost.Core.KernelSeed
 import LambdaHost.Core.KernelClosure
 import LambdaHost.Core.Falsity
+import LambdaHost.Core.ToLean
 import Lean.Data.Json
 open Verbalization
 
@@ -2489,6 +2493,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let binding := Binding.of (Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2))
     (Core.subtypePairs objs.toList)
   mark "compounds"
+  -- what another app of these readings holds stands in its pages under the fact type's own name (Core.Peer)
+  unless (Core.Peer.types objs.toList).isEmpty do
+    let nm := Core.namedOf objs.toList
+    let fields := (Core.Peer.fields objs.toList (Core.ftKeyIn nm)
+      ((objs.filterMap consequentOf).filterMap (primaryOf ds0 as0)).toList).toArray
+    said := said ++ fields.map fun o => (((Core.Join.sentenceText (Verbalization.verbalize o)).dropEnd 1).toString, o)
+    objs := objs ++ fields.filter (!objs.contains ·)
   let nBare := (objs.toList.filter fun o => binding.clauses o != o).length
   objs := objs.map binding.read
   let tested := Restated.of binding said objs
@@ -2884,6 +2895,21 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let g := placed.group U Mn
   let independent := if let some b := boot then b.model.independentTypes else marked.mergeSort
   let refs := Core.independentIn top g fts independent
+  if let some path ← IO.getEnv "CENSUS_LEAN" then
+    if boot.isNone then
+      IO.eprintln "Name a package, a folder that has a package.json: the types of its values are the metamodel's to say."
+      return 1
+    let mine := fun (s : String) => appSentences.contains s && !coreSentences.contains s
+    let module := Core.ToLean.upperName (((path.replace "\\" "/").splitOn "/").getLast?.getD path |>.replace ".lean" "")
+    let source := Core.ToLean.Source.of module s!"The readings of {", ".intercalate (args.map fun a => ((normPath a).splitOn "/").getLast?.getD a)}."
+      ((said.toList.filter fun x => mine x.1).map Prod.snd) objs.toList (Core.ftKeyIn nm) (Core.derivedOnlyIn dk)
+      (readings.filterMap (fun x => x.2.map Prod.fst) ++ loose)
+      ((claimed.zip given).filterMap fun ((s, _), c) => if mine s then some (s, c) else none) sch Core.Bootstrap.instances
+    let made := Core.ToLean.write { source with short := (unheld.toList.filter fun x => mine x.2).map fun (k, s) => (s, k) }
+    IO.FS.writeFile path made.text
+    IO.println (s!"written as Lean: {made.types} fact types, {made.rules} rules and {made.facts} facts; " ++
+      s!"{made.left.length} sentences left out")
+    return 0
   if let some path ← IO.getEnv "CENSUS_SCHEMA" then
     return ← schemaReport path args files said.toList objs.toList (readings.filterMap fun x => x.2.map Prod.fst) nm
       { top, group := g, keys := U, mandatory := Mn, fts, extra := refs, own := id } unheld.toList (claimed.zip given)
@@ -3239,7 +3265,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let specs := specs.map fun s => { s with yields := s.yields.filter fun y => placed.contains (y.1, y.2.length) }
     let calls := Core.Calls.plans callModel rowsOf A
     let views := Core.Rest.compile rowsOf fts callModel connOf
-    let reads := specs.map Core.Fed.compile ++ Core.Rest.reads views held
+    let modes := (boot.map (·.model.modes)).getD []
+    let refreshing := Core.Fed.refreshes A modes
+    let reads := specs.map Core.Fed.compile ++ Core.Rest.reads views held refreshing fun ft =>
+      (modes.lookup ft).any (·.startsWith "semi-derived")
     fetchedDenials (dump == some "open") sch.rules (reads.flatMap (·.spec.yields.map (·.1))).eraseDups
     let keyOf := fun r => (Core.resolveIn nm as r).map (·.1)
     let design := designRows objs.toList fts sch.ucs keyOf dk sch.rules
@@ -3253,7 +3282,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       s!"are given by what is read alone; not read: {notRead}")
     -- A local command performs its calls and updates. A page may owe a call but cannot echo the
     -- documents just fetched as remote updates. Recording a response or receipt never re-enters either.
-    let refreshing := Core.Fed.refreshes A ((boot.map (·.model.modes)).getD [])
     -- what an answer gives is entered as a page is, where it gives no fact that rules alone conclude
     let answers := fun (s : Core.Calls.Spec) =>
       if s.base.yields.all fun y => placed.contains (y.1, y.2.length) then
@@ -3316,12 +3344,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       takes := Core.Publication.taken mapping fts A publication
       values := valueTypes.filter (!independent.contains ·) }
     let edits := fun (_ : Unit) => Core.Publication.editPlan mapping fts A publication
+    let moments := Core.FieldDesign.moments (A.S.lits ++ publication) (A.fts.flatMap Prod.snd)
     let rules ← if boot.isSome then IO.ofExcept (Core.Publication.notes index publication)
       else pure (sourceRules.map fun (r, s) => (r.head, Core.Publication.laid r s))
     if timed then stamp "notes" rules.length
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model
     let serve := Task.spawn fun _ => (Core.Serve.verbs A targets).map fun (k, v) =>
-      if k == "actions" then (k, Core.Serve.Commands.actionsFor A)
+      if k == "actions" then (k, Core.Serve.Commands.actionsFor A moments)
       else if k == "declarations" then
         let available := if privateDesign then Core.SurfacePlan.relations else Core.Publication.extra
         let extras := available.filter held.contains
@@ -3352,7 +3381,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       [("explain", fun (_ : Unit) => Core.Serve.Abduction.explainF A steps),
        ("resource", fun (_ : Unit) => resource.get),
        ("navigate", fun (_ : Unit) => Core.Serve.navigateWith (Core.SurfacePlan.resolve said0)),
-       ("panes", fun (_ : Unit) => Core.PaneProgram.verb), ("submit", fun (_ : Unit) => Core.Serve.Commands.submit A)] ++ more
+       ("panes", fun (_ : Unit) => Core.PaneProgram.verb), ("submit", fun (_ : Unit) => Core.Serve.Commands.submit A moments)] ++ more
     let apart := Core.Sql.apartIn whole.top whole.own whole.group stored
     IO.println (s!"store: {whole.tables.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{apart}")

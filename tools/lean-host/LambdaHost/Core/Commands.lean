@@ -437,8 +437,25 @@ private def actsBy (rows : List Obj) : Obj := (keyedP (.q [.n 1, .q rows])).getD
 /-- Over ⟨object type, ⟨object type, instance⟩ …⟩: the instances of that object type, one or none. -/
 private def ofKind : Form := project (atF 2 (.sel 2)) (keep (eqF (.sel 1) (atF 1 (.sel 2))) (.prim "distl"))
 
-/-- The menu with the caller's value in the field that the caller determines, as its third member. -/
-def actionsFor (A : App) : Form :=
+/-- The events that say when: each as the Transition and the table it is offered under, its fields, and those of them whose
+players are moments (FieldDesign.moments). -/
+def whens (A : App) (moments : List String) : List Obj :=
+  (routes A).filterMap fun r =>
+    let at_ := r.fields.filter fun f => moments.contains f.2
+    if at_.isEmpty then none else some (.q [.a r.tr, .a r.table, atoms (r.fields.map Prod.fst), atoms (at_.map Prod.fst)])
+
+/-- A menu with "now" in each field that says when, as its third member: a submission that leaves it out means the moment
+it is made. -/
+private def nowIn (A : App) (moments : List String) (menu : Form) : Form :=
+  if (whens A moments).isEmpty then menu else
+  let field := Form.cond (has (.sel 2) (.const (atoms moments))) (bin "apndr" (.prim "id") (text "now")) (.prim "id")
+  let said := listF ((List.range 5).map (fun i => Form.sel (i + 1)) ++ [prop "fields" (project field (val 6 (.prim "id")))])
+  .comp (.alpha (.cond (bin "gt" (unary "length" (.prim "id")) (num 5)) said (.prim "id"))) menu
+
+/-- The menu with what is known of an event before it is submitted, as a third member of the field: the caller's value in
+the field that the caller determines, and "now" in one that says when. -/
+def actionsFor (A : App) (moments : List String := []) : Form :=
+  nowIn A moments <|
   let told := acts A
   if told.isEmpty then actions A else
   let ix := actsBy (told.map fun (k, i, t, _) => .q [.a k, .a i, .a t])
@@ -475,6 +492,24 @@ def ownF (A : App) : Form :=
       (standsF A (ddS (told.map (·.2.2.1))) |>.comp (.pair (atF 1 (.sel 1)) (atF 2 (.sel 1)))))])
   .comp (.cond (isEmpty (.sel 2)) (.sel 1) known)
     (.comp (.pair (.prim "id") (bin "theta:at_key" (argF 3) (.const ix))) plain)
+
+/-- A submission with the present moment for each field that says when, where it gives none, or "now". The clock is asked
+once, so an event names one moment. A field that the event does not have stays, and is refused. -/
+def nowF (A : App) (moments : List String) : Form :=
+  let rows := whens A moments
+  if rows.isEmpty then .prim "id" else
+  -- ⟨the submission, the event's row⟩, then ⟨field, ⟨those given, those that say when, the present moment⟩⟩
+  let given := Form.comp (argF 4) (.sel 1)
+  let mine := project (.sel 2) (keep (eqF (.sel 1) (atF 1 (.sel 2))) (bin "distl" (.sel 1) (atF 1 (.sel 2))))
+  let lacks := either (isEmpty mine) (either (has (text "") (project (.sel 2) mine)) (has (text "now") (project (.sel 2) mine)))
+  let one := Form.cond (both (has (.sel 1) (atF 2 (.sel 2))) lacks) (listF [.pair (.sel 1) (atF 3 (.sel 2))]) mine
+  let told := unary "concat" (project one (bin "distr" (atF 3 (.sel 2)) (listF [given, atF 4 (.sel 2), unary "clock" empty])))
+  let more := project (.sel 1) (keep (neg (has (atF 1 (.sel 1)) (.sel 2))) (bin "distr" given (atF 3 (.sel 2))))
+  let filled := listF [atF 1 (.sel 1), atF 2 (.sel 1), listF [.comp (argF 1) (.sel 1), .comp (argF 2) (.sel 1),
+    .comp (argF 3) (.sel 1), cat told more]]
+  let row := project (.sel 2) (keep (both (eqF (atF 1 (.sel 1)) (atF 1 (.sel 2))) (eqF (atF 2 (.sel 1)) (atF 2 (.sel 2))))
+    (bin "distl" (.pair (argF 3) (argF 1)) (.const (.q rows))))
+  .comp (.cond (isEmpty (.sel 2)) (.sel 1) (.comp filled (.pair (.sel 1) (atF 1 (.sel 2))))) (.pair (.prim "id") row)
 
 /-- submit [table, id, transition, [[position, value], …]]. Re-read the
 current representation, match exactly one advertised address, bind the

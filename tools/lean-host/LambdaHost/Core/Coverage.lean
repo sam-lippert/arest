@@ -97,6 +97,13 @@ def participation (controls : List Fact) (primaries : List (Verbalization.BReadi
   let free := ofType controls independent
   { ps with implied := ps.implied.filter fun row => !free.contains [row.1] }
 
+/-- An object type whose facts the store may lack is not asked to play a role here: that an instance of it plays none is
+only unknown (Core.Unknown), so for this check it is as one that is independent. How it is stored stays as it is. -/
+def excused (opened : List Fact) : List Fact :=
+  (ofType opened Unknown.assumption).filterMap fun
+    | [n, "open"] => some (independent, [n])
+    | _ => none
+
 /-- Independence removes exactly this type's implied obligation. The
 identifier's mandatory roles and all explicit obligations remain. -/
 theorem participation_iff (controls : List Fact) (primaries : List (Verbalization.BReading × String))

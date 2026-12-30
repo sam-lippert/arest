@@ -77,6 +77,24 @@ Fact Type 'Client is active' is federated at JSON Path 'active'.
 
 The dialect says how the service names a document. With `payload`, the REST interface of Payload CMS, changing a federated fact here also updates the document there. With `path`, a document is at `/clients/<id>` and is only read, one at a time.
 
+### Reading another AREST app
+
+With `arest`, the service is another AREST app. The two apps share the readings, so no field needs a path:
+
+```forml2
+Issue(.id) is an entity type.
+Issue has Title. *
+  Each Issue has at most one Title.
+
+Federation 'planning' has URL 'https://planning.example.com'.
+Federation 'planning' speaks REST Dialect 'arest'.
+Object Type 'Issue' is backed by Federation 'planning'.
+```
+
+`sync` with `[["Issue", {"id": "42"}]]` reads that app's page of the issue, `/Issue/42`, and takes each fact by the name of its fact type. A fact type of the object type is read if it has a mark and no rule of this app gives it. One without a mark is this app's own. A page holds the facts of the thing's own row, those of one or two roles with the thing in the first and one value for it. It is only read: a fact is changed in the app that holds it.
+
+That app answers what its readings let its caller read. On the same machine, the caller is the login that serves it. On another, it is the User whom the federation's Secret Reference names.
+
 A filter after the bar changes a value as it is read, such as `lower`, `upper`, `iso` or `date`. `iso` reads a time, in seconds since 1970 or written in UTC, and gives no value for a time at another offset. A field that is read through a filter is written only if the readings name the filter that undoes it: `Fact Type 'Client has Plan Name' is written through Filter 'upper'.`
 
 ## A list that is read

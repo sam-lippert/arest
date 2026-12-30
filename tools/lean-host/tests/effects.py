@@ -6,6 +6,7 @@ AREST_TEST_HOST names another host to serve the app with (js, cs, rust, wasm or
 durable), built as hosts.py says. The app is compiled with the Java host.
 """
 
+import datetime
 import json
 import mailbox
 import os
@@ -324,6 +325,23 @@ Object Type 'Bay' is backed by Federation 'annex'.
 Object Type 'Bay' has URI '/bays'.
 Object Type 'Bay' is identified at JSON Path 'id'.
 Fact Type 'Bay is available' is federated at JSON Path 'available'.
+Harbor Gate(.Code) is an entity type.
+Gate Keeper is a value type.
+Gate Note is a value type.
+Gate Width is a value type.
+Harbor Gate has Gate Keeper. *
+  Each Harbor Gate has at most one Gate Keeper.
+Harbor Gate has Gate Note. +
+  Each Harbor Gate has at most one Gate Note.
+Harbor Gate is open. *
+Harbor Gate is quiet. *
+* Harbor Gate is quiet iff Harbor Gate has Gate Keeper and Harbor Gate has no Gate Note.
+Harbor Gate has Gate Width.
+  Each Harbor Gate has at most one Gate Width.
+Domain 'trial' connects to Federation 'harbor'.
+Federation 'harbor' has URL 'SERVER/harbor'.
+Federation 'harbor' speaks REST Dialect 'arest'.
+Object Type 'Harbor Gate' is backed by Federation 'harbor'.
 
 Campus(.id) is an entity type.
 Campus is independent.
@@ -340,6 +358,7 @@ Depot pairs with Campus.
   For each Campus, at most one Depot pairs with that Campus.
 Shelf Code is a value type.
 Depot stores Extra Code on Shelf Code.
+Depot was inspected at Timestamp.
 
 Visitor(.id) is an entity type.
 Visitor is invited.
@@ -384,6 +403,17 @@ Transition 'open docket' is defined in State Machine Definition 'docket work'.
 Transition 'open docket' is from Status 'unopened'.
 Transition 'open docket' is to Status 'opened'.
 Transition 'open docket' is triggered by Event Type 'Desk Code opens Docket'.
+
+Barge(.id) is an entity type.
+Barge is independent.
+Barge Pilot is a value type.
+Barge Pilot moors Barge at Timestamp.
+State Machine Definition 'barge work' is for Object Type 'Barge'.
+Status 'adrift' is initial in State Machine Definition 'barge work'.
+Transition 'moor barge' is defined in State Machine Definition 'barge work'.
+Transition 'moor barge' is from Status 'adrift'.
+Transition 'moor barge' is to Status 'moored'.
+Transition 'moor barge' is triggered by Event Type 'Barge Pilot moors Barge at Timestamp'.
 
 Turnstile(.id) is an entity type.
 Turnstile is independent.
@@ -585,6 +615,9 @@ class Depot(BaseHTTPRequestHandler):
             return self.answer(200, {} if len(self.server.calls) == 0 else {"trace": "T-9"})
         if url.path == "/bays/b1":
             return self.answer(200, {"id": "b1", "available": True})
+        if url.path.startswith("/harbor/"):
+            self.server.accepts = self.headers.get("Accept")
+            return self.answer(200, self.server.gate) if url.path == "/harbor/HarborGate/g1" else self.answer(404, {})
         if url.path == "/me":
             person, cookie = getattr(self.server, "person", None), self.headers.get("Cookie")
             if cookie is not None:
@@ -1387,6 +1420,45 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.submit_form(self.menu(*second["path"])["delete"])["path"], [rel])
         self.assertEqual(self.submit_form(self.menu("Campus", "first")["delete"])["path"], ["Campus"])
         self.assertEqual(dict(self.call("resource", ["Campus", "first"]))["status"], "404")
+
+    def test_a_time_left_empty_is_the_present(self):
+        link = "DepotWasInspectedAtTimestamp"
+        self.assertEqual(self.call("assert", [["DepotServesCampus", "d0", "c0"]])[0], "committed")
+        form = self.menu(link, "d0")["create"]
+        depot, when = form["fields"]
+        self.assertEqual((depot[2:], when[2:]), (["d0", "T"], ["", "F"]))
+        design = dict(dict(form["design"])["2"])
+        self.assertEqual((design["JSONFormat"], design["Placeholder"]), ("date-time", "now"))
+        before = datetime.datetime.now(datetime.timezone.utc)
+        done = self.submit_form(form)
+        self.assertEqual(done["outcome"], "committed", done)
+        (key, moment), = self.facts("d0")[link]
+        self.assertLess(abs((datetime.datetime.fromisoformat(moment) - before).total_seconds()), 60)
+        # A time that is given is kept, and what is required still has to be.
+        self.assertEqual(self.submit_form(self.menu(link, "d0")["create"], {"2": "2026-01-02T03:04:05Z"})["outcome"], "committed")
+        self.assertIn(["d0", "2026-01-02T03:04:05Z"], self.facts("d0")[link])
+        self.assertEqual(self.submit_form(self.menu(link)["create"])["status"], "422")
+
+    def test_a_step_at_a_time_is_taken_now(self):
+        link = "BargePilotMoorsBargeAtTimestamp"
+        for name in ("b1", "b2", "b3"):
+            self.assertEqual(self.call("create", [["Barge", name]])[0], "committed")
+        for name, given, exact in [("b1", [["1", "kim"]], None), ("b2", [["1", "kim"], ["3", "now"]], None),
+                                   ("b3", [["3", "2026-01-02T03:04:05Z"], ["1", "kim"]], "2026-01-02T03:04:05Z")]:
+            step = dict(self.call("actions", name)[0])
+            self.assertEqual(step["fields"], [["1", "Barge Pilot"], ["3", "Timestamp", "now"]])
+            # what is no field of the step is refused, and so is a step without a value that nothing else gives
+            for wrong in ([["1", "kim"], ["9", "x"]], [["3", ""]], [["1", ""], ["3", "now"]]):
+                self.assertEqual(dict(self.call(*step["submit"], wrong))["status"], "422", wrong)
+            before = datetime.datetime.now(datetime.timezone.utc)
+            done = dict(self.call(*step["submit"], given))
+            self.assertEqual((done["status"], done["state"]), ("200", "moored"), done)
+            (pilot, barge, moment), = self.facts(name)[link]
+            self.assertEqual((pilot, barge), ("kim", name))
+            if exact:
+                self.assertEqual(moment, exact)
+            else:
+                self.assertLess(abs((datetime.datetime.fromisoformat(moment) - before).total_seconds()), 60)
 
     def test_isolated_relation_scope(self):
         link, paired = "DepotServesCampus", "DepotPairsWithCampus"
@@ -2859,6 +2931,50 @@ class Effects(unittest.TestCase):
         result = self.call("create", [["Locker", "s1"], ["LockerHasLockerTier", "Mixed"]])
         self.assertEqual(self.effect(result)[:3], ["refused", "Locker", "s1"])
         self.assertEqual(self.server.calls, [])
+
+    def test_another_app(self):
+        """What another app of these readings holds is read from its page of the thing, by the names of the fact types."""
+        self.mode("live", "trial.harbor")
+        # The page as an app serves it, with a thing's facts filled in.
+        said = self.call("assert", [["HarborGateHasGateNote", "g1", "ours"]])
+        self.assertEqual(said[0], "committed", said)
+        page = dict(self.call("resource", ["HarborGate", "g1"]))
+        self.assertEqual((page["kind"], page["facts"]), ("item", [["HarborGateHasGateNote", [["g1", "ours"]]]]))
+        page["facts"] = [["HarborGateHasGateKeeper", [["g1", "Ada {1}"]]], ["HarborGateIsOpen", [["g1"]]],
+                         ["HarborGateHasGateWidth", [["g1", "4"]]], ["HarborGateIsQuiet", [["g1"]]],
+                         ["HarborGateServesHarborGate", [["g0", "g1"]]]]
+        self.server.gate = page
+        said = self.call("sync", ["Harbor Gate", {"id": "g1"}])
+        self.assertEqual(self.server.calls, [("GET", "/harbor/HarborGate/g1", "")], said)
+        self.assertIn("committed", str(said))
+        self.assertEqual(self.server.accepts, "application/json")
+        held = self.facts("g1")
+        self.assertEqual(held["HarborGateHasGateKeeper"], [["g1", "Ada {1}"]])
+        self.assertEqual(held["HarborGateIsOpen"], [["g1"]])
+        self.assertNotIn("HarborGateIsQuiet", held)
+        # A fact type without a mark is this app's own.
+        self.assertNotIn("HarborGateHasGateWidth", held)
+        # What was entered here stands, whether the page is silent or says another.
+        self.assertEqual(held["HarborGateHasGateNote"], [["g1", "ours"]])
+        page["facts"].append(["HarborGateHasGateNote", [["g1", "theirs"]]])
+        self.call("sync", ["Harbor Gate", {"id": "g1"}])
+        self.assertEqual(self.facts("g1")["HarborGateHasGateNote"], [["g1", "ours"]])
+        self.assertEqual(self.call("retract", [["Harbor Gate", "g1"], ["HarborGateHasGateNote", "ours"]])[0], "committed")
+        # What the page no longer says is gone, and what a rule here gives is concluded here.
+        page["facts"] = [["HarborGateHasGateKeeper", [["g1", "Bo"]]]]
+        self.call("sync", ["Harbor Gate", {"id": "g1"}])
+        self.assertEqual(self.facts("g1")["HarborGateIsQuiet"], [["g1"]])
+        page["facts"].append(["HarborGateHasGateNote", [["g1", "wet"]]])
+        self.call("sync", ["Harbor Gate", {"id": "g1"}])
+        held = self.facts("g1")
+        self.assertEqual((held["HarborGateHasGateKeeper"], held["HarborGateHasGateNote"]), ([["g1", "Bo"]], [["g1", "wet"]]))
+        self.assertNotIn("HarborGateIsOpen", held)
+        self.assertNotIn("HarborGateIsQuiet", held)
+        # A page of another kind, and a thing the other app does not have, change nothing.
+        self.server.gate = {**page, "kind": "collection", "links": [["g1", ["HarborGate", "g1"]]], "facts": []}
+        self.call("sync", ["Harbor Gate", {"id": "g1"}])
+        self.assertIn("failed", str(self.call("sync", ["Harbor Gate", {"id": "g2"}])))
+        self.assertEqual(self.facts("g1")["HarborGateHasGateKeeper"], [["g1", "Bo"]])
 
     def test_path(self):
         self.mode("live", "trial.annex")

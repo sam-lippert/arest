@@ -233,9 +233,13 @@ Fact Type is written through Filter.
   Each Fact Type is written through at most one Filter.
 
 REST Dialect is a value type.
-  The possible values of REST Dialect are 'payload', 'path'.
+  The possible values of REST Dialect are 'payload', 'path', 'arest'.
   <!-- 'path': a document is named in the path of its collection, /<collection>/<key>, and answered alone, the plain
        REST form; it says no update method, so what is federated through it is only read. -->
+  <!-- 'arest': another AREST app, which serves each thing at /<Object Type>/<id> with its facts by the names of their
+       Fact Types. The two apps share the readings, so nothing says a URI or a JSON Path: a Fact Type of the Object Type
+       that is marked *, **, + or ++, and that no rule of this app gives, is read under its own name. It is only read:
+       a fact is changed in the app that holds it. -->
 
 Federation speaks REST Dialect.
   Each Federation speaks at most one REST Dialect.

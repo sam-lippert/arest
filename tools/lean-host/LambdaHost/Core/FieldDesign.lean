@@ -230,11 +230,27 @@ def descriptor (facts : List Fact) (noun : String) (flag := false) (submitKey :=
 def own (facts : List Fact) (noun : String) : Obj :=
   wire { design facts noun with widget := .choices, items := [] }
 
+/-- Whether a value of this type is a moment, a date with its time. -/
+def isMoment (facts : List Fact) (noun : String) : Bool := (design facts noun).jsonFormat == "date-time"
+
+/-- Those of some object types whose values are moments. -/
+def moments (facts : List Fact) (nouns : List String) : List String :=
+  let read := asked facts
+  nouns.eraseDups.filter (isMoment read)
+
+/-- The design of a role that says when: left empty, it is the moment at which the fact is entered. -/
+def moment (facts : List Fact) (noun : String) : Obj :=
+  let d := design facts noun
+  wire { d with placeholder := fallback d.placeholder "now" }
+
 private def atF (i : Nat) (f : Form) : Form := .comp (.sel i) f
 private def valueAt (i : Nat) (f : Form) := atF 2 (atF i f)
 private def literal (s : String) := Form.const (.a s)
 private def emptyF (xs : Form) := Form.comp (.prim "null") xs
 private def join (a b : Form) := Form.comp (.prim "concat") (.pair a b)
+
+/-- Over a descriptor: whether its values are moments. -/
+def momentF : Form := .comp (.prim "eq") (.pair (valueAt 11 (.prim "id")) (literal "date-time"))
 
 /-- On ⟨descriptor, value⟩. Empty optional fields can be cleared. The
 separate requiredness check rejects an empty required field. Expressions

@@ -1,5 +1,6 @@
 import LambdaHost.Core.Fed
 import LambdaHost.Core.CallEffects
+import LambdaHost.Core.Peer
 /-!
 An object type as a federated view (federation.md). Its first role names a document and each federated
 fact type names a field of that document. Reading the view uses the same page, cursor, connection and
@@ -42,7 +43,8 @@ def extraYields (ys : List (List String)) (fts : List (String × List Verbalizat
       ((paths.find? fun p => p.1 == k && p.2.1 == i).map (·.2.2)).getD "")
 
 /-- The dialect determines the document envelope. Payload lists pages of docs, path answers a single
-document at the key. A view requires a REST dialect, a collection and an identifier. -/
+document at the key, and arest is a page an AREST app serves, whose collection and identifier follow from the object
+type. A view of the others requires a collection and an identifier. -/
 def compile (rows : String → List (List String)) (fts : List (String × List Verbalization.Words))
     (m : Calls.Model) (conn : String → String → String) : List Spec :=
   let val (k a : String) := (rows k).findSome? fun
@@ -62,11 +64,12 @@ def compile (rows : String → List (List String)) (fts : List (String × List V
   (rows "ObjectTypeIsBackedByFederation").eraseDups.filterMap fun r => do
     let [ot, fed] := r | none
     let dialect ← val "FederationSpeaksRESTDialect" fed
-    guard (dialect == "payload" || dialect == "path")
+    let peer := dialect == Peer.dialect
+    guard (dialect == "payload" || dialect == "path" || peer)
     let payload := dialect == "payload"
     let base ← val "FederationHasURL" fed
-    let uri ← val "ObjectTypeHasURI" ot
-    let key ← val "ObjectTypeIsIdentifiedAtJSONPath" ot
+    let uri ← val "ObjectTypeHasURI" ot <|> (if peer then some ("".intercalate (ot.splitOn " ")) else none)
+    let key ← if peer then some "id" else val "ObjectTypeIsIdentifiedAtJSONPath" ot
     guard (!base.isEmpty && !uri.isEmpty && !(fieldName key).isEmpty && (Fed.valueAt "d" key).isSome)
     let address := (base.dropSuffix "/").toString ++ "/" ++ (uri.dropPrefix "/").toString
     let fields := (fields.filter (·.1 == ot)).map (·.2)
@@ -77,7 +80,9 @@ def compile (rows : String → List (List String)) (fts : List (String × List V
       src := ot, fn := ot, fetcher := "fetch", method := "GET", address, yields,
       registered := val "FunctionHasDefinitionOrigin" "fetch" == some "registered",
       conn := conn ot fed,
-      headers := pairs "FederationHasHeaderWithHeaderValue" fed,
+      headers := let hs := pairs "FederationHasHeaderWithHeaderValue" fed
+        if peer && !hs.any (·.1.toLower == "accept") then ("Accept", "application/json") :: hs else hs,
+      peer,
       cred := match val "FederationAuthenticatesWithHeader" fed with
         | some h => [h, (val "FederationHasCredentialEncoding" fed).getD ""]
         | none => [],
@@ -94,8 +99,10 @@ no facts. Only readable fields of these keys are superseded. Other documents, in
 other pages, and the separate facts yielded by a Function keep their ordinary semantics.
 
 When nothing is superseded the regular page write suffices. Otherwise additions and removals are
-judged together over the model. Either path can cause calls but never echoes an update to the view. -/
-def ingestF (_declared fields : List String) (keys : String) : Form :=
+judged together over the model. Either path can cause calls but never echoes an update to the view.
+The marks of the fact types hold as on any page (Fed.refreshF, over ks): what was entered of a fact
+type marked + or ++ is in no document that is only read, so such a fact stands, and is no field here. -/
+def ingestF (_declared fields : List String) (keys : String) (ks : List Fed.Refresh := []) : Form :=
   let facts := .comp (.sel 1) (.sel 3)
   let args := .comp (.prim "apndl") (.pair (.comp (.sel 2) (.sel 3)) (.comp (.sel 3) (.sel 3)))
   let ids := .comp Ask.keyedF (.comp (.prim "sqlite:query") (listF [.sel 1, .const (.a keys), args]))
@@ -104,12 +111,14 @@ def ingestF (_declared fields : List String) (keys : String) : Form :=
     (.comp (.prim "distr") (.pair (.comp (Serve.factsF fields) (.sel 1)) ids)))
   let drops := .comp diffF (.pair current facts)
   let insert := .comp (.prim "app:ingest") (listF [.sel 1, .const (.a "sync"), listF [.sel 2]])
-  let change := Calls.afterF (.prim "app:change") (.prim "app:calls")
+  let change := .comp (Calls.afterF (Fed.refreshF ks (.comp (.sel 2) (.sel 3))) (.prim "app:calls"))
+    (listF [.sel 1, .const (.a "sync"), listF [.sel 2, .sel 3]])
   .comp (.cond (.comp (.prim "null") (.sel 3)) insert change) (listF [.sel 1, facts, drops])
 
 /-- Add the document key to a Source's bindings. A Payload read without a key lists the collection.
 A path read needs a single path segment. Never let a key supply another path, query or fragment. -/
-def readOf (s : Spec) (declared : List String := []) : Fed.Read :=
+def readOf (s : Spec) (declared : List String := []) (refresh : List String → List Fed.Refresh := fun _ => [])
+    (entered : String → Bool := fun _ => false) : Fed.Read :=
   let r := Fed.compile s.read
   let key := fieldName s.key
   let slots := (r.slots ++ [key]).eraseDups
@@ -130,14 +139,17 @@ def readOf (s : Spec) (declared : List String := []) : Fed.Read :=
     let test := if unary then " WHERE q.c2 IN ('true', 'T')" else ""
     (ft, s!"SELECT {cols} FROM ({sql}) q, {bind} b{test}")
   let fields := (s.fields.map (·.ft)).filter fun ft => yields.any (·.1 == ft)
+  let ks := if s.payload then [] else refresh fields
+  let fields := fields.filter fun ft => s.payload || !entered ft
   let ingest := do
     guard (!fields.isEmpty && !declared.isEmpty)
     let ids := Fed.compile { s.read with yields := [(s.read.src, [s.key])] }
     let (_, sql) ← ids.yields.head?
-    some (ingestF declared fields s!"SELECT q.* FROM ({sql}) q, {bind} b")
+    some (ingestF declared fields s!"SELECT q.* FROM ({sql}) q, {bind} b" ks)
   { r with slots, request, yields, ingest }
 
-def reads (rs : List Spec) (declared : List String := []) : List Fed.Read := rs.map (readOf · declared)
+def reads (rs : List Spec) (declared : List String := []) (refresh : List String → List Fed.Refresh := fun _ => [])
+    (entered : String → Bool := fun _ => false) : List Fed.Read := rs.map (readOf · declared refresh entered)
 
 /-! A committed change. The field before the bar is the field updated. No read filter implies the
 identity, but the inverse of a declared filter is particular to the fact type. A document's key is

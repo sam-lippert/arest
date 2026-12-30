@@ -170,6 +170,8 @@ structure Spec where
   pagesFrom : Option String := none
   yields : List (String × List String) := []
   needs : List String := []
+  /-- the page is one an AREST app serves, a thing and its facts by fact type, and its rows are peerRows -/
+  peer : Bool := false
   cred : List String := []
 
 /-- A Source's read as its statements: the binding names they read, ?2 onward in this order; the request, over the
@@ -209,6 +211,17 @@ def textRows : String :=
     "json_object('title', substr(v, 4, instr(v, '](') - 4), 'url', substr(u, 1, instr(u, ')') - 1), " ++
     "'description', nullif(ltrim(substr(u, instr(u, ')') + 1), ': '), '')) END " ++
     s!"FROM (SELECT value AS v, substr(value, instr(value, '](') + 2) AS u FROM {lines})) WHERE o IS NOT NULL)"
+
+/-- The rows of an AREST app's page of one thing: the thing by its id, and for each of its facts a row of the id and, under
+the name of the fact type, the fact's value, T where it has none. The other pages an app serves are lists of links, and
+have no rows. -/
+def peerRows : String :=
+  let id := "json_extract(page.d, '$.path[1]')"
+  s!"SELECT json_object('id', {id}) AS value FROM page WHERE json_extract(page.d, '$.kind') = 'item' UNION ALL " ++
+    "SELECT json_object('id', json_extract(f.value, '$[0]'), json_extract(t.value, '$[0]'), " ++
+    "CASE json_array_length(f.value) WHEN 1 THEN 'T' ELSE json_extract(f.value, '$[1]') END) " ++
+    "FROM page, json_each(page.d, '$.facts') AS t, json_each(t.value, '$[1]') AS f " ++
+    s!"WHERE json_extract(page.d, '$.kind') = 'item' AND json_extract(f.value, '$[0]') = {id}"
 
 /-- A Source's statements. A query parameter's value is a template filled from the bindings, the one the cursor pages
 by taking the cursor's value where there is one, and one the readings do not declare added for it; the address keeps
@@ -251,7 +264,7 @@ def compile (s : Spec) : Read := Id.run do
     s!"'headers', json({headersJ}), 'body', {body}), {missing} FROM {params (slots.length + 1)}"
   let rp := lit (jpath s.rows)
   let page := if s.rows == "$" then s!"(CASE WHEN json_valid(?1) THEN ?1 ELSE {textRows} END)" else doc
-  let rowsQ := s!"SELECT CASE WHEN type IN ('object', 'array') THEN value ELSE json_quote(value) END AS value " ++
+  let rowsQ := if s.peer then peerRows else s!"SELECT CASE WHEN type IN ('object', 'array') THEN value ELSE json_quote(value) END AS value " ++
     s!"FROM page, json_each(page.d, {rp}) WHERE json_type(page.d, {rp}) = 'array' " ++
     s!"UNION ALL SELECT json_extract(page.d, {rp}) FROM page WHERE json_type(page.d, {rp}) = 'object'"
   let conds := s.conds.map fun (p, v) => match specAt ix "r.value" p with
@@ -452,8 +465,8 @@ def refreshes (A : Serve.App) (modes : List (String × String)) (types : List St
 
 /-- ⟨database, caller, ⟨facts⟩⟩, the facts a page gives, to the change they make: with them goes what gives way to
 them, and those that something entered stands over are left out. The store is asked for what it holds under the keys of
-these facts, and for nothing else. -/
-def refreshF (ks : List Refresh) : Form :=
+these facts, and for nothing else. drops, over the same, are held facts that go whatever the page gives. -/
+def refreshF (ks : List Refresh) (drops : Form := .const (.q [])) : Form :=
   -- each fact beside the rows a table holds for its fact type
   let beside := fun (table : List Obj) (each facts : Form) => Form.comp (.prim "concat") (.comp (.alpha
     (.comp (.alpha each) (.comp (.prim "distl") (.pair (.prim "id")
@@ -477,13 +490,13 @@ def refreshF (ks : List Refresh) : Form :=
       (.comp (.prim "distr") (.pair xs (.comp (.alpha at_) ys))))
     Form.comp (listF [if key.length == 1 then .sel 2 else sharing (.sel 2) (.sel 1),
       sharing (.sel 1) (.comp diffF (.pair (.sel 3) (.sel 1)))]) found
-  let facts := Form.comp (.sel 2) (.sel 1)
+  let facts := Form.comp (.sel 1) (.comp (.sel 3) (.sel 1))
   let every := fun (i : Nat) => Form.comp (.prim "concat") (.comp (.alpha (.sel i)) (.sel 2))
   let page := listF [.sel 1, .comp (.sel 1) (.sel 3)]
-  if ks.isEmpty then .comp (.prim "app:change") (.comp (listF [.sel 1, .sel 2, .const (.q [])]) page) else
+  if ks.isEmpty then .comp (.prim "app:change") (listF [.sel 1, .comp (.sel 1) (.sel 3), drops]) else
     .comp (.prim "app:change") (.comp (listF [.comp (.sel 1) (.sel 1), .comp diffF (.pair facts (every 2)),
-      .comp diffF (.pair (.comp (.prim "dedup") (every 1)) facts)])
-      (.comp (.pair (.prim "id") (listF ((ks.map (·.key)).eraseDups.map under))) page))
+      .comp diffF (.pair (.comp (.prim "dedup") (.comp (.prim "concat") (listF [every 1, .comp drops (.sel 1)]))) facts)])
+      (.comp (listF [.sel 1, .comp (listF ((ks.map (·.key)).eraseDups.map under)) (.sel 2)]) (listF [.prim "id", page])))
 
 /-- One step of a read: none once it stops; a page in hand written, else the next request made. -/
 def stepF (r : Read) (declared : List String) : Form :=

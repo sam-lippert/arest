@@ -272,7 +272,7 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
   let primaries := m.speech.filterMap fun ft => do
     let t ← ft.readings.head?
     return (Verbalization.bind (Verbalization.render ft t), ft.name)
-  let ps := participation m.controls primaries (← assertedRoles m.fts m.modes p) m.mandatory
+  let ps := participation (m.controls ++ excused p) primaries (← assertedRoles m.fts m.modes p) m.mandatory
   return ⟨ucs.toList, mcs.toList, rules.toList, tests.toList ++ ps.tests, lits.toList, xucs.toList,
     aggs.toList, subs.toList⟩
 

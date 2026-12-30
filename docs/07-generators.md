@@ -1,6 +1,6 @@
-# SQL and Solidity
+# SQL, Solidity and Lean
 
-A compiled app runs on SQLite. The same readings can also give you a relational schema for another database, and smart contracts for the state machines.
+A compiled app runs on SQLite. The same readings can also give you a relational schema for another database, smart contracts for the state machines, and a Lean module to prove things from.
 
 ## The schema alone
 
@@ -35,5 +35,35 @@ make test
 ```
 
 The generator is written in lambda, in [lambda/solidity](../lambda/solidity). Any host answers it when `AREST_BASE` names that file.
+
+## Lean
+
+To prove something of your readings, have them written as a [Lean](https://lean-lang.org) module:
+
+```sh
+CENSUS_METAMODEL=metamodel CENSUS_LEAN=Tax.lean readings-census <package>
+```
+
+The module needs nothing but Lean. It says no more than the readings do:
+
+| In the readings | In the module |
+| --- | --- |
+| an entity type | a structure of what identifies it |
+| a value type | `Rat` where its data type is a number and every value said is one, else `String` |
+| a subtype | a predicate over its supertype: `IsCoastalState` |
+| a fact type | an inductive predicate with the reading as its comment: `StateTaxesSalesAtRate` |
+| the facts said | a list, `StateTaxesSalesAtRate.facts`, and the constructor `said` |
+| a rule | a constructor, with the rule's sentence as its comment |
+| a uniqueness | a proposition to prove of a case: `StateTaxesSalesAtRate.unique` |
+
+Every predicate is over a `Case`, the facts that somebody states beside those of the readings. `SaleIsMadeInState.fact` makes one of them. So what a case leads to is a theorem about the case:
+
+```lean
+example (c : Case) (s : Sale) (h : c (SaleIsMadeInState.fact s ⟨"MN"⟩)) (free : ¬ SaleIsExempt c s) :
+    SaleIsTaxedAtRate c s 6.875 :=
+  .rule1 (.given h) (.said (by simp [StateTaxesSalesAtRate.facts])) free
+```
+
+A denied condition is Lean's `¬`: a predicate stands after those that it denies. Counts and sums are over a list of all the rows and no other. The greatest, the least and a calculated value are left out, as are constraints other than a uniqueness. The end of the module lists each sentence that it leaves out, with the reason.
 
 Next: [Federation](08-federation.md)

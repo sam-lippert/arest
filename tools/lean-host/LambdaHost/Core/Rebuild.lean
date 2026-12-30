@@ -5,6 +5,7 @@ import LambdaHost.Core.Implication
 import LambdaHost.Core.ValueComparison
 import LambdaHost.Core.Participation
 import LambdaHost.Core.Membership
+import LambdaHost.Core.Unknown
 import LambdaHost.VerbalizationIndependence
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -40,7 +41,7 @@ def machineRelations := ["StateMachineDefinitionIsForObjectType", "StatusIsIniti
   "StatusHasSubMachineStateMachineDefinition", "GuardGuardsTransition", "GuardReferencesFactType"]
 
 def relations := vocabulary ++ [ftOrder, cOrder, textOf, uses, sub, preferred, absorption, refMode, identifiedBy,
-  independent, objectKind, impliesMandatory] ++
+  independent, objectKind, impliesMandatory, Unknown.assumption] ++
   comparisonRelations ++ machineRelations
 
 def leRow (a b : Fact) : Bool := decide (a.1 :: a.2 ≤ b.1 :: b.2)

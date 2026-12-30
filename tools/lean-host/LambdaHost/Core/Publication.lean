@@ -253,10 +253,11 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let users := !p.contains (anonymous, ["submit"])
   let rules ← notes (explainable m A) p
   let resource := Commands.resourceWith "app:say" mapping fts ms true true A.cur rules (captions A.says.rd) A.sealed
+  let moments := FieldDesign.moments (A.S.lits ++ p) (A.fts.flatMap Prod.snd)
   let served : List (String × Form) := [("resource", Commands.rooted mapping fts resource),
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
-    ("panes", PaneProgram.verb), ("actions", Commands.actionsFor A),
-    ("submit", Commands.submitWith A "app:submitAssert")]
+    ("panes", PaneProgram.verb), ("actions", Commands.actionsFor A moments),
+    ("submit", Commands.submitWith A "app:submitAssert" moments)]
   let formed (defs : List (String × Form)) : Definitions := defs.map fun (k,v) => (k, fun _ => v.toV)
   return operations whole stored A ix (served.map (·.1)) ++ formed (served.map fun (k,v) => ("verb:" ++ k,v)) ++
     controls mapping fts A users false m.aliases edits ++

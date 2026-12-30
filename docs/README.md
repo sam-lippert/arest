@@ -17,7 +17,7 @@ Read the first five in order if you are new. The rest are for looking up.
 **Compile and serve them**
 
 - [The compile](06-compile-pipeline.md): what is checked, what is written, and what happens to the data you have.
-- [SQL and Solidity](07-generators.md): the schema alone for another database, and contracts from state machines.
+- [SQL, Solidity and Lean](07-generators.md): the schema alone for another database, contracts from state machines, and a module to prove things from.
 - [Changing an app](10-self-modification.md): how a running app gets new readings.
 - [Hosts](11-portability.md): the programs that serve an app, and what each offers.
 - [An app on the internet](cloud.md): who may do what, and how to serve it to others.
