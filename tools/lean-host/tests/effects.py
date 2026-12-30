@@ -446,6 +446,11 @@ Check Code is a value type.
 Part Code is a value type.
 Crate has Check Code.
 Crate has Part Code.
+Slot Mark is a value type.
+Crate stands in Slot Mark. **
+  Each Crate stands in at most one Slot Mark.
+Crate is weighed by Name. ++
+  Each Crate is weighed by at most one Name.
 Flaw is a value type.
 Inspector(.Name) is an entity type.
 Crate has Flaw.
@@ -463,11 +468,15 @@ Function 'check crate' is called with HTTP Method 'POST'.
 Function 'check crate' sends Fact Type 'Crate has Trace Code' with Role 'CrateHasTraceCode.2' to JSON Path 'trace'.
 Function 'check crate' yields Fact Type 'Crate has Check Code' with Role 'CrateHasCheckCode.2' from JSON Path 'id'.
 Function 'check crate' yields Fact Type 'Crate has Part Code' with Role 'CrateHasPartCode.2' from JSON Path 'parts'.
+Function 'check crate' yields Fact Type 'Crate stands in Slot Mark' with Role 'CrateStandsInSlotMark.2' from JSON Path 'slot'.
+Function 'check crate' yields Fact Type 'Crate is weighed by Name' with Role 'CrateIsWeighedByName.2' from JSON Path 'weigher'.
 Function 'check crate' yields Fact Type 'Crate has Flaw' with Role 'CrateHasFlaw.2' from JSON Path 'reports.*.flaws.*'.
 Function 'check crate' yields Fact Type 'Inspector finds Flaw' with Role 'InspectorFindsFlaw.1' from JSON Path 'reports.*.by'.
 Function 'check crate' yields Fact Type 'Inspector finds Flaw' with Role 'InspectorFindsFlaw.2' from JSON Path 'reports.*.flaws.*'.
 Event Type 'Crate has Check Code' can be created by Predicate 'check crate'.
 Event Type 'Crate has Part Code' can be created by Predicate 'check crate'.
+Event Type 'Crate stands in Slot Mark' can be created by Predicate 'check crate'.
+Event Type 'Crate is weighed by Name' can be created by Predicate 'check crate'.
 Event Type 'Crate has Flaw' can be created by Predicate 'check crate'.
 Event Type 'Inspector finds Flaw' can be created by Predicate 'check crate'.
 Crate is fragile.
@@ -546,7 +555,8 @@ class Depot(BaseHTTPRequestHandler):
             self.close_connection = True
             return
         reports = [{"by": "Ann", "flaws": ["dent"]}, {"by": "Bob", "flaws": []}, {"by": "Eve", "flaws": ["dent", "leak"]}]
-        self.answer(code, {"id": "ok-73", "extra": "unwanted", "parts": [], "reports": reports})
+        self.answer(code, {"id": "ok-73", "extra": "unwanted", "parts": [], "reports": reports,
+                           **getattr(self.server, "found", {})})
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -2560,6 +2570,26 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("retract", [["Crate", "c0"], ["CrateIsChecked", "T"]])[0], "committed")
         self.assertEqual(self.effects(["CrateIsChecked", "c0"]), [check("c0")])
         self.assertEqual((owed("c0"), len(checks())), ([], 2))
+
+    def test_answer_replaces_what_an_earlier_one_said(self):
+        # A fact type marked ** has its facts from the answer alone, so the later answer stands. Where the mark is ++,
+        # a fact that someone entered stands over it.
+        self.mode("live")
+        held = lambda: [self.facts("c1").get(k) for k in ("CrateStandsInSlotMark", "CrateIsWeighedByName")]
+
+        def check(slot, weigher):
+            self.server.found = {"slot": slot, "weigher": weigher}
+            self.call("retract", [["Crate", "c1"], ["CrateIsChecked", "T"]])
+            entry = self.effect(self.call("assert", [["CrateHasTraceCode", "c1", "T-1"], ["CrateIsChecked", "c1"]]))
+            self.assertEqual(entry[:5], ["check crate", "c1", "sent", "201", "committed"])
+        self.addCleanup(lambda: delattr(self.server, "found"))
+        check("A1", "Ann")
+        self.assertEqual(held(), [[["c1", "A1"]], [["c1", "Ann"]]])
+        check("A2", "Ann")
+        self.assertEqual(held(), [[["c1", "A2"]], [["c1", "Ann"]]])
+        self.assertEqual(self.call("query", "CrateStandsInSlotMark"), [["c1", "A2"]])
+        # A caller has no place for the one, and may enter the other.
+        self.assertEqual(self.call("assert", [["CrateStandsInSlotMark", "c2", "B1"]])[0], "refused")
 
     def test_missing_value(self):
         self.mode("live")

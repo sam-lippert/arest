@@ -142,6 +142,8 @@ Event Type 'Order is acknowledged' can be created by Predicate 'send receipt'.
 
 The last sentence is a permission: without it, the answer of a call can't add that fact.
 
+The marks above say how the facts of an answer are kept too. Of a fact type marked `*` or `**`, a later answer replaces what an earlier one or a read gave.
+
 Every value goes out as JSON text, even one that is all digits. Where the service takes a number, or true or false, say so:
 
 ```forml2

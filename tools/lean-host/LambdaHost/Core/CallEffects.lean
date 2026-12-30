@@ -75,11 +75,14 @@ private def resultsF (m : Model) (s : Spec) (preview : Bool) : Form :=
 private def putF (facts : Form) : Form :=
   .comp (.prim "app:assert") (listF [.sel 1, str "perform", listF [facts]])
 
-/-- A successful response adds its permitted facts with the performed marker. A refused
+/-- A successful response adds its permitted facts with the performed marker. Of a fact type that another
+system alone gives, the answer replaces what was read before, as a page does (Fed.refreshF). A refused
 projection cannot undo a call. Record the marker alone in that case and report the refusal. -/
-private def receiptF (s : Spec) (facts : Form) : Form :=
+private def receiptF (s : Spec) (kept : List Fed.Refresh) (facts : Form) : Form :=
   let marker := listF [listF [str performed, str s.base.fn, .sel 2]]
-  let write := putF (cat [marker, facts])
+  let all := cat [marker, facts]
+  let write := if kept.isEmpty then putF all else
+    .comp (Fed.refreshF kept) (listF [.sel 1, str "perform", listF [all]])
   .comp (.cond (eqF (col 2 1) (str "committed")) (col 2 1)
     (listF [.sel 2, .comp (putF marker) (.sel 1)])) (.pair (.prim "id") write)
 
@@ -103,7 +106,7 @@ private def untakenF (s : Spec) : Form :=
 /-- ⟨db, entity, request row⟩ to a live call's entry. Only the registered fetch function
 receives the sealed credential. Keep response bodies out of the log. A call that did not
 arrive is refused with the reason, which leaves it owed. -/
-private def liveF (m : Model) (s : Spec) (declared : List String) : Form :=
+private def liveF (m : Model) (s : Spec) (declared : List String) (kept : List Fed.Refresh) : Form :=
   let secret := Fed.heldF declared "DomainConnectsToFederationCarriesSecretReference" s.base.conn
   let cred := if s.base.cred.isEmpty then empty else listF (s.base.cred.map str ++ [secret])
   let status := col 4 1
@@ -111,7 +114,7 @@ private def liveF (m : Model) (s : Spec) (declared : List String) : Form :=
     (.comp (.prim "gt") (.pair (str "300") status))
   let record := .cond (Retry.arrivedF 5) (.comp (Fed.responseF s.base.fn declared) (.pair (.prim "id") (.sel 4))) empty
   let done := listF [str s.base.fn, .sel 2, .cond ok (str "sent") (str "failed"), status,
-    receiptF s (.cond ok (resultsF m s false) empty), record]
+    receiptF s kept (.cond ok (resultsF m s false) empty), record]
   -- Retry's state to ⟨db, entity, request row, answer, kind⟩
   let flat := listF [col 1 1, col 1 2, col 1 3, .sel 2, .sel 3]
   let safe := idempotentF s.base.fn declared
@@ -137,9 +140,9 @@ private def liveF (m : Model) (s : Spec) (declared : List String) : Form :=
     (refuse "missing Secret Reference") send
 
 /-- ⟨db, entity, mode⟩ to one entry. A hole refuses before fetch and leaves the obligation open. -/
-private def callF (m : Model) (s : Spec) (declared : List String) (sql : String) : Form :=
+private def callF (m : Model) (s : Spec) (declared : List String) (sql : String) (kept : List Fed.Refresh) : Form :=
   let fn := str s.base.fn
-  let dry := listF [fn, .sel 2, str "dry", col 3 1, resultsF m s true, receiptF s empty]
+  let dry := listF [fn, .sel 2, str "dry", col 3 1, resultsF m s true, receiptF s [] empty]
   let invalid := s.base.yields.filterMap fun (ft, paths) =>
     if (projection m s.base.fn ft paths).isNone then some ft else none
   let issue := s.missing ++ invalid
@@ -147,7 +150,7 @@ private def callF (m : Model) (s : Spec) (declared : List String) (sql : String)
   else
     let prepared := listF [.sel 1, .sel 2, .comp (.sel 1) (query sql [.sel 2]), .sel 3]
     .comp (.cond (eqF (col 3 2) (str "#"))
-      (.cond (eqF (.sel 4) (str "live")) (liveF m s declared) dry)
+      (.cond (eqF (.sel 4) (str "live")) (liveF m s declared kept) dry)
       (listF [fn, .sel 2, str "refused", col 3 2])) prepared
 
 /-- Snapshot every planned predicate's outstanding work before the first
@@ -156,8 +159,10 @@ Dispatch in specification order and retain the role reader's order for
 each predicate. Only a predicate with jobs needs its connection mode.
 A receipt can state a fact that calls again (Motion.callsF), so the work is
 looked for anew after calls were made, less what this write tried already:
-at most once for each planned predicate, and the rest stays owed. -/
-def effectsF (m : Model) (specs : List Spec) (declared : List String) (request : Spec → String) : Form :=
+at most once for each planned predicate, and the rest stays owed.
+What an answer replaces is given for each call (Fed.refreshes). -/
+def effectsF (m : Model) (specs : List Spec) (declared : List String) (request : Spec → String)
+    (kept : Spec → List Fed.Refresh := fun _ => []) : Form :=
   if specs.isEmpty then empty else
   let probes := (specs.map (·.base.fn)).eraseDups.map fun fn => Obj.q [.q [.a owed, .n 1], .a fn]
   let tried := .comp (.alpha (listF [str owed, .sel 1, .sel 2])) (.sel 2)
@@ -168,7 +173,7 @@ def effectsF (m : Model) (specs : List Spec) (declared : List String) (request :
     let rows := .comp (.filter (eqF (.sel 2) (str s.base.fn))) (.sel 2)
     let jobs := .comp (.alpha (listF [col 1 1, col 2 3, col 1 3]))
       (.comp (.prim "distl") (.pair (.prim "id") (.sel 2)))
-    let run := .comp (.cond enabled (.comp (.alpha (callF m s declared (request s))) jobs) empty)
+    let run := .comp (.cond enabled (.comp (.alpha (callF m s declared (request s) (kept s))) jobs) empty)
       (listF [.sel 1, .sel 2, mode])
     .comp (.cond (.comp (.prim "null") (.sel 2)) empty run) (.pair (.sel 1) rows)
   -- ⟨db, entries, whether to look⟩ to the same after one round of calls

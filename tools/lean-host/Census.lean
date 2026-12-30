@@ -3209,7 +3209,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       s!"are given by what is read alone; not read: {notRead}")
     -- A local command performs its calls and updates. A page may owe a call but cannot echo the
     -- documents just fetched as remote updates. Recording a response or receipt never re-enters either.
-    let hooks := Core.Calls.effectsF callModel calls held (Core.Calls.request callModel)
+    let refreshing := Core.Fed.refreshes A ((boot.map (·.model.modes)).getD [])
+    -- what an answer gives is entered as a page is, where it gives no fact that rules alone conclude
+    let answers := fun (s : Core.Calls.Spec) =>
+      if s.base.yields.all fun y => placed.contains (y.1, y.2.length) then
+        refreshing (s.base.yields.map (·.1)).eraseDups else []
+    let hooks := Core.Calls.effectsF callModel calls held (Core.Calls.request callModel) answers
     if timed then stamp "hooks" (withPtrAddr hooks (fun _ => 0) (fun _ _ => rfl))
     -- The imported metamodel has a User. Only an app declaration or an
     -- actual role played by User brings it into this app's discourse.
@@ -3345,8 +3350,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         ("app:broken", fun _ => (Core.Serve.brokenF A).toV),
         ("app:unmet", fun _ => (Core.Form.comp (.prim "cat")
           (.pair (.const (designV design)) (Core.Serve.unmetF A))).toV)] : Core.Publication.Definitions)
-    let refreshed := Core.Fed.refreshes A ((boot.map (·.model.modes)).getD [])
-      (reads.flatMap (·.spec.yields.map (·.1))).eraseDups
+    let refreshed := refreshing (reads.flatMap (·.spec.yields.map (·.1))).eraseDups
     let page := Core.Fed.refreshF refreshed
     let ingest := if calls.isEmpty then page else Core.Calls.afterF page (.prim "app:calls")
     let internal : List (String × Core.Form) :=
