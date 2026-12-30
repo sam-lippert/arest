@@ -979,16 +979,6 @@ def unbump (m : Std.HashMap String (Nat × String)) (k : String) : Std.HashMap S
   | some (n + 2, e) => m.insert k (n + 1, e)
   | _ => m.erase k
 
-/-- Each constraint of the schema in the order a refusal lists its violations (uniqueness, mandatory, the rules that
-must derive nothing, external uniqueness), named by its kind and the fact types it reads, so that a refusal says which
-constraint each violation breaks. -/
-def cnames (S : Core.CSchema) : List String :=
-  S.ucs.map (fun u => s!"uniqueness of {u.1} over roles {u.2}") ++
-    S.mcs.map (fun m => s!"mandatory: each object at role {m.2.2} of {m.2.1} plays one of " ++
-      ", ".intercalate (m.1.map fun kj => s!"role {kj.2} of {kj.1}")) ++
-      S.tests.map Core.Join.testName ++
-        S.xucs.map fun x => s!"external uniqueness {x.head} over {x.legs.map (·.ft)}"
-
 /-- A reading with each role's bound adjective said bare, as part of the text before its noun. -/
 def bareOf (r : Verbalization.BReading) : Verbalization.BReading :=
   { r with mids := r.mids.map fun m => (m.1 ++ m.2.1, [], m.2.2) }
@@ -2676,6 +2666,24 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println s!"facts said that break a uniqueness: {twice.length}"
   for (k, c, rows) in twice do
     IO.println s!"  breaks a uniqueness: {k} says of {c} each of {(rows.map fun r => r.map (·.take 100)).reverse}"
+  -- things that lack a fact each of them must have: the compile refuses them too. What a rule concludes is not known here,
+  -- so a mandatory role that a rule's conclusion fills is left to the compile, as is a name that stands masked for its .env.
+  let ruled := (sch.lv.map (·.head)).foldl (fun (m : Std.HashSet String) h => m.insert h) {}
+  -- what the compile itself says of the readings' types, roles and instances, no reading has to say
+  let structural := ((boot.map (·.facts)).getD []).foldl (fun (m : Std.HashSet String) f => m.insert f.1)
+    (Std.HashSet.ofList [Core.Bootstrap.instances])
+  let lacks := sch.mcs.eraseDups.foldl (fun (m : Std.HashMap String (List String)) (plays, k, j) =>
+    if ruled.contains k || structural.contains k then m else
+    let has := (saidOf.getD k []).foldl (fun (h : Std.HashSet String) vs => match vs[j]? with
+      | some v => h.insert v
+      | none => h) {}
+    let without := plays.flatMap fun (g, i) => (saidOf.getD g []).filterMap fun vs => vs[i]?.filter fun v => !has.contains v && (envRef v).isNone
+    if without.isEmpty then m else m.insert k (without ++ m.getD k [])) {}
+  let lacks := lacks.toList.map fun (k, xs) => (k, (Core.eraseDupsH xs).mergeSort)
+  IO.println s!"things named that lack a mandatory fact: {(lacks.map (·.2.length)).sum}"
+  for (k, xs) in lacks do
+    let more := if xs.length > 12 then s!" and {xs.length - 12} more" else ""
+    IO.println s!"  lacks a mandatory fact: {k} says nothing of {(xs.take 12).map (·.take 100)}{more}"
   mark "the facts said read"
   if dump == some "unread" then
     for o in unread do

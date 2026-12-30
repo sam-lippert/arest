@@ -40,7 +40,7 @@ The census names each sentence of the package that holds less than it says:
 
 These don't stop the compile, so look at the list. What does stop it is a set of rules that lead in a circle to something one of them denies. The census names the circle.
 
-It also counts the facts that break a uniqueness, and names each: two values are said of something that has at most one. The census refuses none of them, but the compile does.
+It also counts the facts that break a uniqueness, and names each: two values are said of something that has at most one. And it counts the things that lack a mandatory fact, and says which fact that is. What a rule concludes isn't known yet, so a mandatory fact that a rule can give isn't counted. The census refuses none of these, but the compile does.
 
 ## Map
 
