@@ -188,6 +188,6 @@ A host answers its requests one at a time, in the order they came in. In the Jav
 
 A fact that wasn't fetched isn't false. The metamodel marks a type that is backed by a service as open-world, and any other type as closed-world unless you say `Object Type 'Client' is declared open-world.`
 
-The constraints and rules see only what the store holds. So a violation they report is real, but they can't find one in what was never read. A rule with `it is not true that` about such a type also takes a missing fact for a false one. Read what the rule needs first, or have the service state the negative as a fact of its own.
+The constraints and rules see only what the store holds. So a violation they report is real, but they can't find one in what was never read. When a type is open-world, `Each Client has exactly one Region.` refuses a second Region, and it accepts a Client whose Region isn't known yet. If you want to be told what is missing, state it as an obligation: `It is obligatory that each Client has some Region.` A rule with `it is not true that` about such a type also takes a missing fact for a false one. Read what the rule needs first, or have the service state the negative as a fact of its own.
 
 Next: [MCP verbs](09-mcp-verbs.md)

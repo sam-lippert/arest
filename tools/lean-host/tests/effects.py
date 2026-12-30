@@ -299,6 +299,9 @@ Locker has Locker Tier.
   Each Locker has at most one Locker Tier.
 Locker has Locker Label.
   Each Locker has at most one Locker Label.
+Locker Serial is a value type.
+Locker has Locker Serial.
+  Each Locker has exactly one Locker Serial.
 Locker is active.
 Locker opened at Timestamp.
   Each Locker opened at at most one Timestamp.
@@ -2820,6 +2823,17 @@ class Effects(unittest.TestCase):
         self.assertNotIn("LockerOpenedAtTimestamp", first)
         self.assertEqual(self.facts("s2")["LockerHasLockerTier"], [["s2", "low"]])
 
+    def test_a_fact_that_was_not_fetched(self):
+        """The service says no serial of a locker, which is unknown and breaks nothing; two serials break the sentence."""
+        self.mode("live")
+        self.call("sync", ["Locker", {"id": "s1"}])
+        self.assertEqual(self.facts("s1")["LockerHasLockerTier"], [["s1", "high"]])
+        self.assertEqual(self.call("assert", [["LockerHasLockerSerial", "s1", "n1"]])[0], "committed")
+        refused = self.call("assert", [["LockerHasLockerSerial", "s1", "n2"]])
+        self.assertEqual(refused[0], "refused")
+        self.assertIn("Each Locker has exactly one Locker Serial.", json.dumps(refused))
+        self.assertEqual(self.facts("s1")["LockerHasLockerSerial"], [["s1", "n1"]])
+
     def test_payload_write(self):
         self.mode("live")
         result = self.call("sync", ["Locker", {"id": "s1"}])
@@ -2942,7 +2956,8 @@ class PackageKey(unittest.TestCase):
         self.assertRegex(read.stdout, r"CoinHasWeight says of \[c1\] each of \[\[c1, [34]\], \[c1, [34]\]\]")
 
     def test_a_thing_that_lacks_a_fact(self):
-        """The census names each thing without a fact that it must have, but for a fact that a rule may conclude."""
+        """The census names each thing without a fact that it must have, but for a fact that a rule may conclude and a
+        thing whose facts may be unknown. A fact type that a function gives and no reading declares lacks its reading."""
         root = CENSUS.parent.parent.resolve() / ("lack-" + os.urandom(12).hex())
         self.addCleanup(shutil.rmtree, root)
         root.mkdir()
@@ -2950,13 +2965,21 @@ class PackageKey(unittest.TestCase):
         (root / "coins.md").write_text("Coin(.Name) is an entity type.\nMint(.Name) is an entity type.\nWeight is a value type.\n"
                                        "Coin has Weight.\n  Each Coin has exactly one Weight.\nCoin is from Mint.\nCoin is counted. *\n"
                                        "  Each Coin is counted.\n* Coin is counted iff that Coin has some Weight.\n"
-                                       "Coin 'c1' has Weight '3'.\nCoin 'c1' is from Mint 'm1'.\nCoin 'c2' is from Mint 'm1'.\n",
+                                       "Coin 'c1' has Weight '3'.\nCoin 'c1' is from Mint 'm1'.\nCoin 'c2' is from Mint 'm1'.\n"
+                                       "Medal(.Name) is an entity type.\nMedal has Weight.\n  Each Medal has exactly one Weight.\n"
+                                       "Medal is from Mint.\nMedal 'd1' is from Mint 'm1'.\n"
+                                       "Object Type 'Medal' is declared open-world.\n"
+                                       "Federation 'scales' has URL 'http://127.0.0.1:1'.\nFunction 'weigh' is backed by Federation 'scales'.\n"
+                                       "Function 'weigh' yields Fact Type 'Coin has Weight' with Role 'CoinHasWeight.2' from JSON Path 'w'.\n"
+                                       "Function 'weigh' yields Fact Type 'Coin has Hue' with Role 'CoinHasHue.2' from JSON Path 'h'.\n",
                                        encoding="utf-8")
         read = subprocess.run([CENSUS, root], cwd=root, capture_output=True, encoding="utf-8", timeout=120,
                               env=dict(os.environ, CENSUS_METAMODEL=str(ROOT / "metamodel")))
         self.assertEqual(read.returncode, 0)
-        self.assertIn("things named that lack a mandatory fact: 1\n", read.stdout)
         self.assertIn("  lacks a mandatory fact: CoinHasWeight says nothing of [c2]\n", read.stdout)
+        self.assertIn("  lacks a mandatory fact: FactTypeHasReading says nothing of [Coin has Hue]\n", read.stdout)
+        self.assertNotIn("Medal", "".join(l for l in read.stdout.splitlines() if "lacks a mandatory fact" in l))
+        self.assertIn("its lack is only unknown: 1, of 1 object types\n", read.stdout)
 
     @unittest.skipUnless(HOST == "java", "The router serves an app with the Java host.")
     def test_a_routed_app_opens_its_credential(self):

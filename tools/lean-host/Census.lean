@@ -95,6 +95,7 @@ grouping, Core.halpinIn over the schema's uniqueness and mandatory constraints, 
 (Core.place): where absorbing would make a table wider, its widest subtypes get tables of their own. Each fact type is
 listed once, and the top of a noun's chain of absorbing subtype pairs is computed once for each subtype.
 -/
+import LambdaHost.Core.Unknown
 import LambdaHost.Core.Readings
 import LambdaHost.Core.Emit
 import LambdaHost.Core.Rmap
@@ -2573,6 +2574,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     | _ => none
   let mut readings := (objs.toList.filter fun o => (factOf o).isSome).map fun o => (o, readFact o)
   mark s!"facts read {readings.length}"
+  -- a thing that another system holds may have facts the store lacks, so what must be there is not checked of it
+  let opened := Std.HashSet.ofList (Core.Unknown.openTypes (readings.filterMap fun x => x.2.map (·.1)))
+  let weaker := (said.toList.map Prod.snd).filter fun o => Core.Unknown.left opened.contains o != some o
+  said := said.filterMap fun (s, o) => (Core.Unknown.left opened.contains o).map (s, ·)
+  objs := objs.filterMap (Core.Unknown.left opened.contains)
   -- the facts that no definition is made from are taken out of what follows (Core.Loose), but for the store's first
   -- write and the change to it
   let mut loose : List Core.Fact := []
@@ -2647,6 +2653,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println s!"rules and facts said together read with each comparison with a literal in full: {nLiterals}"
   IO.println s!"subtype definitions read as the subtype they declare: {nDefined}"
   IO.println s!"sentences with a clause read in full: {nFull}"
+  IO.println (s!"sentences requiring a fact of a thing that another system holds, so that its lack is only unknown: " ++
+    s!"{weaker.length}, of {opened.size} object types")
   IO.println (s!"compound reference schemes: {nSchemes}, abbreviating {nImplied} sentences the corpus " ++
     "does not say")
   let unread := readings.filterMap fun (o, f) => if f.isNone then some o else none
@@ -2669,15 +2677,20 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   -- things that lack a fact each of them must have: the compile refuses them too. What a rule concludes is not known here,
   -- so a mandatory role that a rule's conclusion fills is left to the compile, as is a name that stands masked for its .env.
   let ruled := (sch.lv.map (·.head)).foldl (fun (m : Std.HashSet String) h => m.insert h) {}
-  -- what the compile itself says of the readings' types, roles and instances, no reading has to say
-  let structural := ((boot.map (·.facts)).getD []).foldl (fun (m : Std.HashSet String) f => m.insert f.1)
-    (Std.HashSet.ofList [Core.Bootstrap.instances])
+  -- What the compile itself says of the readings' types and roles counts as said, so that a role or a fact type which no
+  -- reading declares is named here; that a thing is an instance of its type it says of everything.
+  let structural := ((boot.map (·.facts)).getD []).foldl (fun (m : Std.HashMap String (List (List String))) f =>
+    m.insert f.1 (f.2 :: m.getD f.1 [])) {}
+  -- a fact type may be named by its reading
+  let called := nm.list.foldl (fun (m : Std.HashMap String String) (r, k) =>
+    (Core.Bootstrap.referredBy r.words).foldl (fun m w => m.insertIfNew w k) m) {}
   let lacks := sch.mcs.eraseDups.foldl (fun (m : Std.HashMap String (List String)) (plays, k, j) =>
-    if ruled.contains k || structural.contains k then m else
-    let has := (saidOf.getD k []).foldl (fun (h : Std.HashSet String) vs => match vs[j]? with
-      | some v => h.insert v
+    if ruled.contains k || k == Core.Bootstrap.instances then m else
+    let has := (saidOf.getD k [] ++ structural.getD k []).foldl (fun (h : Std.HashSet String) vs => match vs[j]? with
+      | some v => h.insert (called.getD v v)
       | none => h) {}
-    let without := plays.flatMap fun (g, i) => (saidOf.getD g []).filterMap fun vs => vs[i]?.filter fun v => !has.contains v && (envRef v).isNone
+    let without := plays.flatMap fun (g, i) => (saidOf.getD g []).filterMap fun vs =>
+      (vs[i]?.map fun v => called.getD v v).filter fun v => !has.contains v && (envRef v).isNone
     if without.isEmpty then m else m.insert k (without ++ m.getD k [])) {}
   let lacks := lacks.toList.map fun (k, xs) => (k, (Core.eraseDupsH xs).mergeSort)
   IO.println s!"things named that lack a mandatory fact: {(lacks.map (·.2.length)).sum}"
