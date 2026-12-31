@@ -410,6 +410,28 @@ def peers (A : App) (t : String) : List (String × Nat × Nat) :=
       else if b == "User" && kinds.contains a && A.S.ucs.contains (k, [1]) then some (k, 2, 1) else none
     | _ => none
 
+/-- peers, the players asked before the names and the constraints are looked through. -/
+def peersFast (A : App) (t : String) : List (String × Nat × Nat) :=
+  let kinds := t :: (A.up.lookup t).getD []
+  A.fts.filterMap fun (k, ns) => match ns with
+    | [a, b] => if a == "User" || b == "User" then
+        if !A.names.contains k then none
+        else if a == "User" && kinds.contains b && A.S.ucs.contains (k, [0]) then some (k, 1, 2)
+        else if b == "User" && kinds.contains a && A.S.ucs.contains (k, [1]) then some (k, 2, 1) else none
+      else none
+    | _ => none
+
+@[csimp] theorem peers_eq_peersFast : @peers = @peersFast := by
+  funext A t
+  simp only [peers, peersFast]
+  congr 1
+  funext (k, ns)
+  dsimp only
+  split
+  · rename_i a b
+    cases ha : a == "User" <;> cases hb : b == "User" <;> simp
+  · rfl
+
 /-- The field of an event that its caller determines, and the object type the caller stands for in it. -/
 def Route.actor (A : App) (r : Route) : Option (String × String) :=
   let own := r.fields.find? fun f => A.signed.any fun (k, i) => k == r.k && toString (i + 1) == f.1

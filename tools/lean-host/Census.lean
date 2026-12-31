@@ -507,14 +507,14 @@ def consequentOf : Obj → Option Verbalization.BReading
 
 /-- The reading a fact type is declared in, given a reading of it: the reading itself where a sentence declares it, or
 the declared reading of the first alternate it is whose roles it permutes, as Join.resolve reads it. -/
-def primaryOf (ds : List Verbalization.BReading) (as : List (Verbalization.BReading × Verbalization.BReading))
+def primaryOf (ds : Std.HashSet Verbalization.BReading) (as : List (Verbalization.BReading × Verbalization.BReading))
     (c : Verbalization.BReading) : Option Verbalization.BReading :=
   if ds.contains c then some c
   else (as.find? fun pa => pa.2 == c && ds.contains pa.1 && (Core.Join.permOf pa.1 pa.2).isSome).map (·.1)
 
 /-- A declaration read where a rule marks the fact type fully derived: a sentence declaring one of those fact types
 asserted declares it derived. -/
-def fullyDerived (fs : List Verbalization.BReading) : Obj → Obj
+def fullyDerived (fs : Std.HashSet Verbalization.BReading) : Obj → Obj
   | .factType r false => .factType r (fs.contains r)
   | .readings r as false => .readings r as (fs.contains r)
   | o => o
@@ -1000,13 +1000,17 @@ structure Binding where
   known : Std.HashSet Verbalization.BReading
   /-- those of each predicate -/
   predicates : Std.HashMap String (List Verbalization.BReading)
-  /-- those with a bound adjective, each as it is said bare beside it -/
-  bound : List (Verbalization.BReading × Verbalization.BReading)
+  /-- those with a bound adjective by how each is said bare, the first of each -/
+  bound : Std.HashMap Verbalization.BReading Verbalization.BReading
+  /-- the same by the predicate of what is said bare, each beside it -/
+  bares : Std.HashMap String (List (Verbalization.BReading × Verbalization.BReading))
 
 def Binding.of (ds : List Verbalization.BReading) (sp : List (Words × Words)) : Binding :=
+  let bound := (ds.filter fun d => d.mids.any (!·.2.1.isEmpty)).map fun d => (bareOf d, d)
   { ds, sp, known := Std.HashSet.ofList ds
     predicates := ds.foldl (fun m d => m.insert (predicateOf d) (d :: m.getD (predicateOf d) [])) {}
-    bound := (ds.filter fun d => d.mids.any (!·.2.1.isEmpty)).map fun d => (bareOf d, d) }
+    bound := Core.byFirst bound
+    bares := Core.byKey (predicateOf ·.1) bound }
 
 /-- A clause's reading where no fact type declares it but it says a declared reading's bound adjectives bare: the
 declared reading, said of the clause's own players, each the declared one or a subtype of it. The roles are the clause's
@@ -1016,8 +1020,8 @@ def Binding.bare (b : Binding) (r : Verbalization.BReading) : Verbalization.BRea
   if b.known.contains r then r else
   let own := fun (d : Verbalization.BReading) =>
     { r with mids := (r.mids.zip d.mids).map fun (m, n) => (n.1, n.2.1, m.2.2) }
-  (((b.bound.find? fun d => d.1 == r).map Prod.snd).orElse fun _ =>
-    (b.bound.find? fun d => Core.specializesReading b.sp r d.1).map (own ·.2)).getD r
+  (b.bound[r]?.orElse fun _ => ((b.bares.getD (predicateOf r) []).find? fun d =>
+    Core.specializesReading b.sp r d.1).map (own ·.2)).getD r
 
 /-- An atom whose reading Binding.bare reads. -/
 def Binding.atom (b : Binding) (a : Verbalization.Atom) : Verbalization.Atom := { a with r := b.bare a.r }
@@ -1139,13 +1143,21 @@ def Wordings.declaration (w : Wordings) (m : String) (raw : List Raw) : List (St
   | some rs => rs.map fun r => let (n, r) := unmarked r; (if m == "" then n else m, r)
   | none => [(m, raw)]
 
+/-- What a function makes of a list, so many members at a time, side by side. -/
+def sideBySide {α β : Type} (size : Nat) (f : List α → β) (xs : List α) : List β :=
+  let parts := (List.range ((xs.length + size - 1) / size)).foldl (init := (#[], xs)) fun (ts, xs) _ =>
+    let part := xs.take size
+    (ts.push (Task.spawn fun _ => f part), xs.drop size)
+  parts.1.toList.map Task.get
+
 /-- The sentences' tokens, each declaration in other words as those it is read as, with the forms a sentence may be said
 in besides, those of the sentences' own readings first (frontReadings). -/
 def Wordings.read (raws : List (String × String × List Raw)) : Wordings × Array (String × String × List Tok) :=
   let w := Wordings.of (raws.map (·.2.2))
-  let fronts := raws.map fun (s, m, raw) => (s, m, frontReadings raw)
-  ({ w with others := (fronts.flatMap (·.2.2.2)) ++ w.others },
-    (fronts.flatMap fun (s, m, raw, _) => (w.declaration m raw).map fun (m, raw) => (s, m, tokens raw)).toArray)
+  let fronts := sideBySide 500 (fun part => part.map fun (s, m, raw) => (s, m, frontReadings raw)) raws
+  ({ w with others := (fronts.flatMap fun part => part.flatMap (·.2.2.2)) ++ w.others },
+    ((sideBySide 1 (fun parts => parts.flatMap fun part => part.flatMap fun (s, m, raw, _) =>
+      (w.declaration m raw).map fun (m, raw) => (s, m, tokens raw)) fronts).flatten).toArray)
 
 /-- The reference modes said with a colon, by a unit (`Weight(kg:)`), as the metamodel says that they are. -/
 def unitModes (raws : List (String × String × List Raw)) (objs : Array Obj) : Array (String × Obj) :=
@@ -2384,12 +2396,21 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let mm := (← metamodelDir) ++ "/"
   let mut appSentences : Std.HashSet String := {}
   let mut coreSentences : Std.HashSet String := {}
-  for f in files do
-    let ss := sentences (← IO.FS.readFile f)
-    let d? := ss.findSome? domainOf
+  -- each file's sentences are told apart beside the others', and beside them what the compile before left is read
+  let servedNow ← IO.getEnv "CENSUS_BEFORE"
+  let installs := (← IO.getEnv "CENSUS_EMIT").isSome && service.isNone
+  let left ← IO.asTask <| match servedNow with
+    | some path => if installs then accountOf (path ++ ".said") (whole := true) else pure none
+    | none => pure none
+  let digest ← IO.asTask do digestOf (← IO.appPath)
+  let texts ← files.mapM fun f => do
+    let text ← IO.FS.readFile f
+    return (f, Task.spawn fun _ => (sentences text).map fun s => (s, body (semiBase s)))
+  for (f, text) in texts do
+    let ss := text.get
+    let d? := ss.findSome? (domainOf ·.1)
     let inApp := !(normPath f.toString).startsWith mm
-    for s in ss do
-      let (m, raw) := body (semiBase s)
+    for (s, m, raw) in ss do
       if inApp then appSentences := appSentences.insert s
       else coreSentences := coreSentences.insert s
       raws := raws.push (s, m, raw)
@@ -2409,15 +2430,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     IO.println (s!"env: {ss.length} sentences of the package's .env read with their values masked, {skipped} " ++
       "lines that are not sentences left unread")
   mark "files read"
-  let (compiler, env) := (← digestOf (← IO.appPath), toString (hash envBytes))
+  let (compiler, env) := (← IO.ofExcept digest.get, toString (hash envBytes))
   -- the compile before is read beside this one: its account, and what the store it serves was made from (sideBefore).
   -- Where each sentence that is new may say a fact, that waits until it is known whether loose facts alone changed
   -- (factsAlone).
-  let servedNow ← IO.getEnv "CENSUS_BEFORE"
-  let installs := (← IO.getEnv "CENSUS_EMIT").isSome && service.isNone
-  let account ← match servedNow with
-    | some path => if installs then accountOf (path ++ ".said") (whole := true) else pure none
-    | none => pure none
+  let account ← IO.ofExcept left.get
   let schemaBefore : Thunk (Except String (List Core.Fact)) := .mk fun _ => match account with
     | some a => a.facts "schema"
     | none => .ok []
@@ -2557,7 +2574,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   -- a fact type marked semi-derived anywhere is declared both asserted and derived, and one marked fully derived and
   -- nowhere semi-derived has its declarations read derived where they stand; a declaration added comes after every
   -- other, so it names no fact type and moves no other's name
-  let ds0 := Core.declared objs.toList
+  let ds0 := Std.HashSet.ofList (Core.declared objs.toList)
   let as0 := Core.altsOf objs.toList
   let stored := said.toList.filterMap fun (s, o) =>
     if s.endsWith " **" || s.endsWith " ++" then
@@ -2573,7 +2590,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     | .readings r _ _ => some r
     | _ => none
   let fs := (full.filterMap (primaryOf ds0 as0)).toList.filter (!sp.contains ·)
-  objs := objs.map (fullyDerived fs) ++ twins ++
+  objs := objs.map (fullyDerived (.ofList fs)) ++ twins ++
     (ss.flatMap fun d => [Obj.factType d false, Obj.factType d true]).toArray
   -- a compound reference scheme is read as the sentences it abbreviates, those the corpus does not say added after
   -- every other
@@ -2806,7 +2823,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println (s!"\ncompiled by the core: {sch.ucs.length} uniqueness, {sch.xucs.length} external uniqueness, " ++
     s!"{sch.mcs.length} mandatory, {sch.subs.length} join subsets, " ++
     s!"{sch.rules.length} join rules, {sch.tests.length} membership tests, {sch.lits.length} literal facts")
-  let ar := (Core.declared objs.toList).eraseDups.map fun r => r.mids.length + 1
+  let ar := (Core.eraseDupsH (Core.declared objs.toList)).map fun r => r.mids.length + 1
   IO.println s!"declared fact types by arity: {(List.range 6).map fun k => (k, (ar.filter (· == k)).length)}, more {(ar.filter (· > 5)).length}"
   if timed then IO.eprintln s!"schema {(← IO.monoMsNow) - t0} ms"
   let nJ := objs.toList.filter fun o => match o with | .jrule .. => true | _ => false
@@ -2975,7 +2992,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let Mn := sch.mcs.map (·.2)
   let placed := placementOf boot objs.toList U Mn fts
   let top := placed.top
-  let g := placed.group U Mn
+  let quick := placed.quick U Mn
+  let g := quick.ask
   let independent := if let some b := boot then b.model.independentTypes else marked.mergeSort
   let refs := Core.independentIn top g fts independent
   if let some path ← IO.getEnv "CENSUS_LEAN" then

@@ -22,6 +22,29 @@ def filing (ik : Option String) (fts : List (String × List Words)) (P : List (S
     else []
   | none => []
 
+/-- filing, the fact types with a place asked as a set. -/
+def filingFast (ik : Option String) (fts : List (String × List Words)) (P : List (String × Nat))
+    (sps : List (Words × Words)) (valueTypes independent : List Words) : Filing :=
+  match ik with
+  | some ikk =>
+    if P.contains (ikk, 2) then
+      let placed := Std.HashSet.ofList (P.map (·.1))
+      let kept := Std.HashSet.ofList independent
+      let values := Std.HashSet.ofList valueTypes
+      fts.filterMap fun x =>
+        if x.1 == ikk || !placed.contains x.1 then none
+        else
+          let rs := (x.2.mapIdx fun i n => (i, n)).filterMap fun (i, n) =>
+            if values.contains n && !kept.contains n then none
+            else some (i + 1, (ancestors sps n).map (" ".intercalate ·))
+          if rs.isEmpty then none else some (x.1, rs)
+    else []
+  | none => []
+
+@[csimp] theorem filing_eq_filingFast : @filing = @filingFast := by
+  funext ik fts P sps valueTypes independent
+  simp only [filing, filingFast, Std.HashSet.contains_ofList, contains_map]
+
 /-! ### What a store answers
 
 A store keeps a row for the type of each role a thing plays and for each membership a sentence states, and reads what

@@ -86,11 +86,14 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     if c.columns.isEmpty || c.holder.isSome then h else h.insert c.own ((c.name, c.roles) :: h.getD c.own []))
     ({} : Std.HashMap String (List (String × List Nat)))
   let paged := Bootstrap.items m.tables
+  -- the object types by the names of their tables
+  let refs := byName (fun n => some (n.replace " " "")) A.independent
+  let nouns := byName (fun n => some (n.replace " " "")) entities
   let rows := m.tables.flatMap fun (table,cs,ks) => Option.getD (dflt := []) do
     let entity := cs.head? == some table && ks == [table]
     let ft := own.getD table ""
-    let ref := (A.independent.find? (fun n => n.replace " " "" == table)).getD ""
-    let noun := (entities.find? (fun n => n.replace " " "" == table)).getD table
+    let ref := refs[table]?.getD ""
+    let noun := nouns[table]?.getD table
     let editable := cs.tail.filter fun k => writable k && !A.signed.any (·.1 == k)
     guard (if entity then !editable.isEmpty || (ref != "" && entities.contains ref) else writable ft)
     let fields := if entity then editable.filterMap fun k => do

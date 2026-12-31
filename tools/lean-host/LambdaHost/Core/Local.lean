@@ -1,4 +1,5 @@
 import LambdaHost.Core.KeyedRuns
+import LambdaHost.Core.Indexed
 import Std.Data.HashMap
 import Std.Data.HashSet
 /-
@@ -475,41 +476,6 @@ reads is enough. A write's Ch and Rd are its fact types and their entries (chU, 
 /-- The fact types a schema mentions: each rule's head and legs, and each fact type a constraint reads. -/
 def CSchema.allFTs (S : CSchema) : List String :=
   ((S.rules.flatMap fun r => r.head :: joinReads r) ++ S.readLists.flatten).eraseDups
-
-/-- The members of xs, each at its first place, in one pass asking a hash set of those kept (eraseDupsH_eq). -/
-def eraseDupsH {α : Type} [BEq α] [Hashable α] (xs : List α) : List α :=
-  (xs.foldl (fun (acc : Std.HashSet α × Array α) x =>
-    if acc.1.contains x then acc else (acc.1.insert x, acc.2.push x)) ({}, #[])).2.toList
-
-theorem eraseDupsH_loop {α : Type} [BEq α] [Hashable α] [LawfulBEq α] (xs : List α) (acc : Std.HashSet α × Array α)
-    (hacc : ∀ y, acc.1.contains y = true ↔ y ∈ acc.2.toList) :
-    (xs.foldl (fun (acc : Std.HashSet α × Array α) x =>
-      if acc.1.contains x then acc else (acc.1.insert x, acc.2.push x)) acc).2.toList =
-      List.eraseDupsBy.loop (· == ·) xs acc.2.toList.reverse := by
-  induction xs generalizing acc with
-  | nil => simp [List.eraseDupsBy.loop]
-  | cons x xs ih =>
-    have hany : (acc.2.toList.reverse.any fun b => x == b) = acc.1.contains x := by
-      apply Bool.eq_iff_iff.mpr
-      rw [hacc x, List.any_eq_true]
-      simp only [List.mem_reverse, beq_iff_eq]
-      exact ⟨fun ⟨b, hb, e⟩ => by subst e; exact hb, fun h => ⟨x, h, rfl⟩⟩
-    simp only [List.foldl_cons, List.eraseDupsBy.loop, hany]
-    cases hx : acc.1.contains x
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [ih]
-      · simp [Array.toList_push, List.reverse_append]
-      · intro y
-        simp only [Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq, hacc y, Array.toList_push,
-          List.mem_append, List.mem_singleton]
-        exact ⟨fun h => h.elim (fun e => Or.inr e.symm) Or.inl, fun h => h.elim Or.inr (fun e => Or.inl e.symm)⟩
-    · simp only [↓reduceIte]
-      exact ih acc hacc
-
-theorem eraseDupsH_eq {α : Type} [BEq α] [Hashable α] [LawfulBEq α] (xs : List α) : eraseDupsH xs = xs.eraseDups := by
-  simp only [eraseDupsH, List.eraseDups, List.eraseDupsBy]
-  rw [eraseDupsH_loop xs ({}, #[]) (by simp)]
-  rfl
 
 /-- CSchema.allFTs as the compiler runs it (`@[csimp]`): its repeats erased in one pass (eraseDupsH_eq). -/
 def CSchema.allFTsFast (S : CSchema) : List String :=

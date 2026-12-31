@@ -2395,6 +2395,14 @@ def fitsB (P : List (String × Nat)) (f : Fact) : Bool := decide ((f.1, f.2.leng
 def fitPlaces (S : CSchema) (P : List (String × Nat)) : List (String × Nat) :=
   P.filter fun q => S.mcPos.all fun m => m.1 != q.1 || decide (m.2 < q.2)
 
+/-- fitPlaces, the positions read of each fact type found by an index. -/
+def fitPlacesFast (S : CSchema) (P : List (String × Nat)) : List (String × Nat) :=
+  let read := byKey (·.1) S.mcPos
+  P.filter fun q => (read.getD q.1 []).all fun m => decide (m.2 < q.2)
+
+@[csimp] theorem fitPlaces_eq_fitPlacesFast : @fitPlaces = @fitPlacesFast := by
+  funext S P
+  simp only [fitPlaces, fitPlacesFast, byKey_all]
 /-! ### Facts by the name of their fact type, found by key -/
 
 /-- Rows each under its first value, as theta:keyed indexes them, formed once when the program is written. -/

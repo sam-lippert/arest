@@ -191,9 +191,9 @@ theorem writtenOf_means (st : Sharing) (p : String × (Unit → V)) (hI : st.Inv
     (writtenOf st p).Inv ∧ (∃ l, (writtenOf st p).defs.toList = st.defs.toList ++ l) ∧
     ∀ (defs : Defs) (reg : Reg), Plain defs → HoldsAll defs (writtenOf st p).defs.toList →
       Den defs reg (.s p.1) = Den defs reg (p.2 ()) := by
-  obtain ⟨h1, h2, h3⟩ := written_means st p.1 ((relisted 1000000 (p.2 ())).getD (p.2 ())) hI
+  obtain ⟨h1, h2, h3⟩ := written_means st p.1 (listed 1000000 (p.2 ())) hI
   refine ⟨h1, h2, fun defs reg hp hd => ?_⟩
-  rw [h3 defs reg hp hd, relisted_eq]
+  rw [h3 defs reg hp hd]
   exact Den_listed defs reg hp.toBase hp.insert hp.while_ hp.apndl 1000000 (p.2 ())
 
 /-- THE DEFINITIONS WRITTEN MEAN THE DEFINITIONS SAID, whatever values a form is left with and however often two forms'
@@ -211,28 +211,41 @@ theorem fold_means : ∀ (said : List (String × (Unit → V))) (st : Sharing), 
     · exact h3 defs reg hp (holds_of_prefix g2 hd)
     · exact g3 defs reg hp hd p hm
 
-/-- Definitions put together hold each of them. -/
-theorem joined_mem : ∀ (ds : List (String × V)) (seen : Std.HashMap String V) (out all : Array (String × V)),
-    (∀ k v, seen[k]? = some v → (k, v) ∈ out.toList) → joined seen out ds = some all →
-      (∀ d ∈ out.toList, d ∈ all.toList) ∧ ∀ d ∈ ds, d ∈ all.toList
-  | [], _, _, _, _, h => by
-    rw [joined, Option.some.injEq] at h
-    subst h
-    exact ⟨fun _ hd => hd, fun _ hd => by simp at hd⟩
-  | d :: ds, seen, out, all, hs, h => by
-    rw [joined] at h
+/-- Pairs looked at side by side are all looked at. -/
+theorem alike_same {n : Nat} (hn : 0 < n) {ps : List (V × V)} (h : alike n ps = true) : ∀ p ∈ ps, p.1 = p.2 := by
+  intro p hp
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hp
+  simp only [alike, List.all_map, List.all_eq_true, List.mem_range, Function.comp_apply] at h
+  have hq : i / n < ps.length / n + 1 := by have := Nat.div_le_div_right (c := n) (Nat.le_of_lt hi); omega
+  have part : (((ps.drop (i / n * n)).take n).all fun p => veq p.1 p.2) = true := h (i / n) hq
+  refine eq_of_veq _ _ (List.all_eq_true.mp part _ ?_)
+  rw [List.mem_iff_getElem]
+  have hd := Nat.div_add_mod i n
+  have hm := Nat.mod_lt i hn
+  have hc : i / n * n + i % n = i := by rw [Nat.mul_comm]; exact hd
+  refine ⟨i % n, by simp only [List.length_take, List.length_drop]; omega, ?_⟩
+  simp only [List.getElem_take, List.getElem_drop, hc]
+
+/-- Where each other body of a name is its first, definitions put together hold each of them. -/
+theorem joinedFrom_mem : ∀ (ds : List (String × V)) (seen : Std.HashMap String V) (out : Array (String × V))
+    (others : List (V × V)), (∀ k v, seen[k]? = some v → (k, v) ∈ out.toList) →
+      (∀ p ∈ (joinedFrom seen out others ds).2, p.1 = p.2) →
+      (∀ d ∈ out.toList, d ∈ (joinedFrom seen out others ds).1.toList) ∧ (∀ p ∈ others, p.1 = p.2) ∧
+        ∀ d ∈ ds, d ∈ (joinedFrom seen out others ds).1.toList
+  | [], _, _, _, _, h => ⟨fun _ hd => hd, h, fun _ hd => by simp at hd⟩
+  | d :: ds, seen, out, others, hs, h => by
+    rw [joinedFrom] at h ⊢
     split at h
     · rename_i v hv
-      split at h
-      · rename_i he
-        obtain ⟨h1, h2⟩ := joined_mem ds seen out all hs h
-        refine ⟨h1, fun e hm => ?_⟩
-        rcases List.mem_cons.mp hm with rfl | hm
-        · have := h1 _ (hs _ v hv)
-          rwa [eq_of_veq _ _ he] at this
-        · exact h2 e hm
-      · cases h
-    · obtain ⟨h1, h2⟩ := joined_mem ds _ _ all (fun k v hk => by
+      obtain ⟨h1, h2, h3⟩ := joinedFrom_mem ds seen out _ hs h
+      refine ⟨h1, fun p hp => h2 p (List.mem_cons_of_mem _ hp), fun e hm => ?_⟩
+      rcases List.mem_cons.mp hm with rfl | hm
+      · have same : v = e.2 := h2 _ List.mem_cons_self
+        have here : (e.1, v) = e := by rw [same]
+        exact here ▸ h1 _ (hs _ v hv)
+      · exact h3 e hm
+    · rename_i hv
+      obtain ⟨h1, h2, h3⟩ := joinedFrom_mem ds _ _ others (fun k v hk => by
         rw [Std.HashMap.getElem?_insert] at hk
         simp only [Array.toList_push, List.mem_append, List.mem_singleton]
         split at hk
@@ -241,10 +254,22 @@ theorem joined_mem : ∀ (ds : List (String × V)) (seen : Std.HashMap String V)
           rw [Option.some.injEq] at hk
           exact .inr (by rw [← e, ← hk])
         · exact .inl (hs k v hk)) h
-      refine ⟨fun e hm => h1 e (by simp [hm]), fun e hm => ?_⟩
+      refine ⟨fun e hm => h1 e (by simp [hm]), h2, fun e hm => ?_⟩
       rcases List.mem_cons.mp hm with rfl | hm
       · exact h1 _ (by simp)
-      · exact h2 e hm
+      · exact h3 e hm
+
+/-- Definitions put together hold each of them. -/
+theorem joined_mem {ds : List (String × V)} {all : Array (String × V)} (h : joined ds = some all) :
+    ∀ d ∈ ds, d ∈ all.toList := by
+  unfold joined at h
+  dsimp only at h
+  split at h
+  · rename_i ha
+    rw [Option.some.injEq] at h
+    subst h
+    exact (joinedFrom_mem ds {} #[] [] (fun k v hk => by simp at hk) (alike_same (by decide) ha)).2.2
+  · cases h
 
 /-- Those written together, one after the other, are the definitions said. -/
 theorem together_flatten : ∀ said, (together said).flatten = said
@@ -277,7 +302,7 @@ theorem rows_mean (cut : Nat) (said : List (String × (Unit → V))) (defs : Def
   · rename_i all hj
     obtain ⟨ps, hps, hm⟩ := mem_together hm
     refine (fold_means ps { cut } none_named).2 defs reg hp (fun d hm' => hd d ?_) p hm
-    refine (joined_mem _ {} #[] all (fun k v hk => by simp at hk) hj).2 d ?_
+    refine joined_mem hj d ?_
     exact List.mem_flatMap.mpr ⟨_, List.mem_map.mpr ⟨ps, hps, rfl⟩, hm'⟩
   · exact (fold_means said { cut } none_named).2 defs reg hp hd p hm
 

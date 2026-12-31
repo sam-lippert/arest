@@ -157,17 +157,22 @@ def guard (tr : String) (event : Fact) : Projection Bool where
     · exact fixed _ (.inr ⟨g,hg,.inl ⟨k,rfl⟩⟩) hk
     · exact fixed w (.inr ⟨g,hg,.inr r⟩) hw
 
-/-- Another user's grant can reserve a field against inherited access.
+/-- Another user's grant, a role's or an organization's can reserve a field against inherited access.
 Include all such grants under the requested aliases, plus public grants.
 Activation, authentication and inherited rights remain separate reads. -/
 def permission (requests : List NavPolicy.Request) (caller op k : String)
     (fallback : Projection Prop) : Projection Prop where
   view P := NavPolicy.projected requests P caller op k (fallback.view P)
   reads P f := fallback.reads P f ∨ ∃ r, (r,k,op) ∈ requests ∧
-    ((∃ u, f = (NavPolicy.grants,[u,op,r])) ∨ f = (NavPolicy.publicGrant,[r,op]))
+    ((∃ u, f = (NavPolicy.grants,[u,op,r]) ∨ f = (NavPolicy.roleGrant,[u,op,r]) ∨
+      f = (NavPolicy.organizationGrant,[u,op,r])) ∨ f = (NavPolicy.publicGrant,[r,op]))
   stable P Q h := by
     have named (r : String) (hr : (r,k,op) ∈ requests) (u : String) :=
-      h _ (.inr ⟨r,hr,.inl ⟨u,rfl⟩⟩)
+      h _ (.inr ⟨r,hr,.inl ⟨u,.inl rfl⟩⟩)
+    have role (r : String) (hr : (r,k,op) ∈ requests) (u : String) :=
+      h _ (.inr ⟨r,hr,.inl ⟨u,.inr (.inl rfl)⟩⟩)
+    have organization (r : String) (hr : (r,k,op) ∈ requests) (u : String) :=
+      h _ (.inr ⟨r,hr,.inl ⟨u,.inr (.inr rfl)⟩⟩)
     have general (r : String) (hr : (r,k,op) ∈ requests) := h _ (.inr ⟨r,hr,.inr rfl⟩)
     apply propext
     unfold NavPolicy.projected
@@ -175,7 +180,8 @@ def permission (requests : List NavPolicy.Request) (caller op k : String)
     refine or_congr (exists_congr fun r => and_congr_right fun hr => ?_)
       (and_congr_right fun _ => not_congr (exists_congr fun r => and_congr_right fun hr => ?_))
     · exact or_congr (named r hr caller) (general r hr)
-    · exact exists_congr (named r hr)
+    · exact or_congr (exists_congr (named r hr))
+        (or_congr (exists_congr (role r hr)) (exists_congr (organization r hr)))
 
 /-! ### Reusing a cached answer -/
 

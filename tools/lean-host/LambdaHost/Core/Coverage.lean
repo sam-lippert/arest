@@ -57,7 +57,7 @@ roles belong to the subtype, even if it inherits the parent's identifier. -/
 def participationCandidates (controls : List Fact) (primaries : List (Verbalization.BReading × String))
     (asserted : List (String × List Words))
     (mandatory : List (String × Nat)) : Participation := Id.run do
-  if !(asserted.map Prod.fst).contains instances then return ⟨[], []⟩
+  if !asserted.any (·.1 == instances) then return ⟨[], []⟩
   let ps := (ofType controls sub).filterMap fun
     | [a, b] => some (a.splitOn " ", b.splitOn " ")
     | _ => none
@@ -67,25 +67,31 @@ def participationCandidates (controls : List Fact) (primaries : List (Verbalizat
   let roots := ((ofType controls objectKind).filterMap fun
     | [n, kind] => if (ps.lookup (n.splitOn " ")).isNone then some (n, kind) else none
     | _ => none).eraseDups.mergeSort (fun a b => decide (a.1 ≤ b.1))
-  let fts := asserted.eraseDups
+  let fts := eraseDupsH asserted
   let all := fts.flatMap fun (k, ns) =>
     ns.zipIdx.map fun (n, i) => (n, k, ns.length, i)
+  -- the roles of each player, the declared mandatory roles, the subtypes of each supertype and the binaries by the nouns
+  -- they are of, each asked for every root
+  let played := byKey (·.1) all
+  let must := Std.HashSet.ofList mandatory
+  let below := byKey (·.2) ps
+  let modes := byFirst refs
   let mut implicitRows := #[]
   let mut declared := #[]
   for (name, kind) in roots do
     let n := name.splitOn " "
-    let ids := identifying primaries n ((refs.lookup name).getD "")
+    let ids := identifying primaries n (modes[name]?.getD "")
     let mut roles := #[]
     let mut required := false
-    for (player, k, ar, j) in all do
-      if player != n || k == instances then continue
+    for (_, k, ar, j) in played.getD n [] do
+      if k == instances then continue
       let r := (k, ar, j)
-      let mc := mandatory.contains (k, j)
+      let mc := must.contains (k, j)
       if mc then declared := declared.push (name, [r])
       if ids.contains r then continue
       if mc then required := true
       roles := roles.push r
-    let subs := (ps.filterMap fun (a,b) => if b == n then some (" ".intercalate a) else none).eraseDups.mergeSort
+    let subs := ((below.getD n []).map fun p => " ".intercalate p.1).eraseDups.mergeSort
     if kind == "entity" && !required && !(roles.isEmpty && subs.isEmpty) then
       implicitRows := implicitRows.push (name, roles.toList, subs)
   return ⟨implicitRows.toList, declared.toList⟩

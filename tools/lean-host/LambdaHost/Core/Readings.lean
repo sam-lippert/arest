@@ -2,6 +2,7 @@ import LambdaHost.Core.Root
 import LambdaHost.Core.Join
 import LambdaHost.Core.Families
 import LambdaHost.Core.Comparison
+import LambdaHost.Core.Indexed
 import Std.Data.HashMap
 import Std.Data.HashSet
 /-
@@ -3095,6 +3096,23 @@ def fnTypesIn (key : BReading → Option String) (rs : List BReading) (ucs : Lis
       else none
     | _ => none
 
+/-- fnTypesIn, the first reading of each key found by an index. -/
+def fnTypesInFast (key : BReading → Option String) (rs : List BReading) (ucs : List (String × List Nat))
+    (objs : List Verbalization.Obj) : List FnType :=
+  let first := byName key rs
+  objs.filterMap fun o => match o with
+    | .fact ⟨["Function"], [(["has"], [], ["Implementation"])], []⟩ [name, text] =>
+      if Fn.writes text then
+        (first[name]?.orElse fun _ => rs.find? fun r => r.words == name.splitOn " ").bind
+          fun r => (key r).map fun k =>
+            { r := r, result := resultIn ucs k (r.mids.length + 1), form := Fn.formOf text }
+      else none
+    | _ => none
+
+@[csimp] theorem fnTypesIn_eq_fnTypesInFast : @fnTypesIn = @fnTypesInFast := by
+  funext key rs ucs objs
+  simp only [fnTypesIn, fnTypesInFast, byName_get]
+
 /-- A function said for a declared fact type by its key is read, with the form its text writes. -/
 theorem fnTypesIn_named {key : BReading → Option String} {rs : List BReading} {ucs : List (String × List Nat)}
     {objs : List Verbalization.Obj} {r : BReading} {name text : String} (hr : r ∈ rs) (hk : key r = some name)
@@ -3137,6 +3155,27 @@ def callIn (sp : List (Words × Words)) (res : BReading → Option (String × Op
   | some f =>
     if na.1 then if f.result.isNone then some { f with form := .comp (.prim "not") f.form } else none else some f
   | none => none
+
+/-- callIn, which asks once whether the readings declare the words for themselves. -/
+def callInFast (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
+    (vt : Words → Bool) (fs : List FnType) (na : Bool × Verbalization.Atom) : Option FnType :=
+  let plays := fun n0 n => n0 == n || Join.isSubOf sp sp.length n n0 || (n0 == valueNoun && Join.valueIn sp vt n)
+  let found := if fs.isEmpty then none else if (res na.2.r).isNone then
+      fs.find? fun f => f.r == na.2.r || saysFn plays f.r na.2.r
+    else fs.find? fun f => f.r == na.2.r
+  match found with
+  | some f =>
+    if na.1 then if f.result.isNone then some { f with form := .comp (.prim "not") f.form } else none else some f
+  | none => none
+
+@[csimp] theorem callIn_eq_callInFast : @callIn = @callInFast := by
+  funext sp res vt fs na
+  unfold callIn callInFast
+  cases fs with
+  | nil => rfl
+  | cons f fs =>
+    cases h : (res na.2.r).isNone <;> simp only [h, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, Bool.and_false,
+      Bool.and_true, Bool.or_false]
 
 /-- A function applied to an atom's arguments. -/
 def todoOf (f : FnType) (args : List Join.Arg) : Todo :=
@@ -3362,11 +3401,21 @@ structure Named where
   arr : Array (BReading × String)
   first : Std.HashMap BReading Nat
   owners : Std.HashMap String (List BReading)
-  formed : arr = list.toArray ∧ first = firstFrom list 0 ∧ owners = ownersOf list
+  names : Array String
+  formed : arr = list.toArray ∧ first = firstFrom list 0 ∧ owners = ownersOf list ∧
+    names = (list.zipIdx.map fun p => nameIn list p.1.1 p.2).toArray
 
 /-- The named readings with their index. -/
 def Named.of (nm : List (BReading × String)) : Named :=
-  ⟨nm, nm.toArray, firstFrom nm 0, ownersOf nm, rfl, rfl, rfl⟩
+  let owners := ownersOf nm
+  { list := nm, arr := nm.toArray, first := firstFrom nm 0, owners
+    names := (nm.zipIdx.map fun p =>
+      if !p.1.2.toList.contains ' ' && (owners.getD p.1.2 []).all (· == p.1.1) then p.1.2 else "FT " ++ Nat.repr p.2).toArray
+    formed := ⟨rfl, rfl, rfl, by
+      congr 1
+      refine List.map_congr_left fun p hp => ?_
+      have h : nm[p.2]? = some p.1 := List.mem_zipIdx_iff_getElem?.mp hp
+      simp only [nameIn, h, Option.map_some, Option.getD_some, owners, all_owners]⟩ }
 
 @[simp] theorem Named.of_list (nm : List (BReading × String)) : (Named.of nm).list = nm := rfl
 
@@ -3378,12 +3427,30 @@ def nameAt (N : Named) (r : BReading) (i : Nat) : String :=
 
 theorem nameAt_eq (N : Named) (r : BReading) (i : Nat) : nameAt N r i = nameIn N.list r i := by
   have ha : N.arr = N.list.toArray := N.formed.1
-  have ho : N.owners = ownersOf N.list := N.formed.2.2
+  have ho : N.owners = ownersOf N.list := N.formed.2.2.1
   simp only [nameAt, nameIn, ha, ho, List.getElem?_toArray, all_owners]
 
 /-- A reading's fact type name among the named declared readings: the name at its first place (nameAt). -/
 def ftKeyIn (N : Named) (r : BReading) : Option String :=
   N.first[r]?.map (nameAt N r)
+
+/-- ftKeyIn, the name asked of those formed once. -/
+def ftKeyInFast (N : Named) (r : BReading) : Option String := N.first[r]?.map (N.names.getD · "")
+
+@[csimp] theorem ftKeyIn_eq_ftKeyInFast : @ftKeyIn = @ftKeyInFast := by
+  funext N r
+  have hf : N.first = firstFrom N.list 0 := N.formed.2.1
+  have hn := N.formed.2.2.2
+  cases h : N.first[r]? with
+  | none => simp only [ftKeyIn, ftKeyInFast, h, Option.map_none]
+  | some i =>
+    simp only [ftKeyIn, ftKeyInFast, h, Option.map_some, Option.some.injEq, nameAt_eq]
+    rw [hf, firstFrom_get] at h
+    simp only [Nat.add_zero, Option.map_id'] at h
+    obtain ⟨hi, he, _⟩ := List.findIdx?_eq_some_iff_getElem.mp h
+    have hr : N.list[i].1 = r := by simpa using he
+    simp only [hn, Array.getD_eq_getD_getElem?, List.getElem?_toArray, List.getElem?_map, List.getElem?_zipIdx,
+      List.getElem?_eq_getElem hi, Option.map_some, Option.getD_some, Nat.zero_add, hr]
 
 /-- ftKeyIn asks the index for what a scan of the named readings finds: the reading's first place, and its name there
 (nameIn). -/
@@ -6933,6 +7000,17 @@ each place listed once. -/
 def placesIn (ds : Named) (dk : List (String × Bool)) : List (String × Nat) :=
   (ds.list.filterMap fun p => (ftKeyIn ds p.1).bind fun k =>
     if derivedOnlyIn dk k then none else some (k, p.1.mids.length + 1)).eraseDups
+
+/-- placesIn, the declarations asked and the repeats erased by an index. -/
+def placesInFast (ds : Named) (dk : List (String × Bool)) : List (String × Nat) :=
+  let said := Std.HashSet.ofList dk
+  eraseDupsH (ds.list.filterMap fun p => (ftKeyIn ds p.1).bind fun k =>
+    if said.contains (k, true) && !said.contains (k, false) then none else some (k, p.1.mids.length + 1))
+
+@[csimp] theorem placesIn_eq_placesInFast : @placesIn = @placesInFast := by
+  funext ds dk
+  simp only [placesIn, placesInFast, derivedOnlyIn, eraseDupsH_eq, Std.HashSet.contains_ofList]
+  rfl
 
 /-- derivedOnly over the declared readings, the alternates and the declarations, each listed once. -/
 def derivedOnlyD (ds : Named) (as : List (BReading × BReading)) (dk : List (String × Bool))

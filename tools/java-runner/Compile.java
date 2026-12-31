@@ -53,6 +53,11 @@ public class Compile {
         java.nio.file.Path file = Paths.get(dir + "/designs.md");
         String before = ours && Files.exists(file) ? Files.readString(file) : null;
         Process reads = census(pkg, before == null ? null : full(file.toString()), blam, ours ? lam : null, null);
+        // the store served is copied beside it, to be changed as the census says
+        java.sql.Connection since = ours ? Registrations.open(db, false) : null;
+        long version = ours ? Registrations.dataVersion(since) : 0;
+        java.util.concurrent.FutureTask<Object> copied = new java.util.concurrent.FutureTask<>(() -> { copy(db, bdb); return null; });
+        if (ours) new Thread(copied).start();
         // one that this compile stops waiting for ends with it
         Runtime.getRuntime().addShutdownHook(new Thread(reads::destroyForcibly));
         String noted = ours ? designs(dir) : null;
@@ -64,6 +69,8 @@ public class Compile {
         }
         int code = reads.waitFor();
         mark("compile: census");
+        if (ours) copied.get();
+        if (ours && (code != 0 || !new File(blam).isFile())) discard(bdb);
         // nothing that is read changed: what is served is what this compile would write
         if (code == 3 && ours) return;
         if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
@@ -75,12 +82,11 @@ public class Compile {
         boolean change = Arest.DEFS.containsKey("app:install");
         Registrations.register(base);
         mark("compile: definitions loaded");
-        java.sql.Connection since = ours ? Registrations.open(db, false) : null;
-        long version = ours ? Registrations.dataVersion(since) : 0;
-        // the store served, changed as the census says
+        // the store served, changed as the census says: copied again where it was written to since
         Object said = "";
+        if (ours && !change) discard(bdb);
         if (change) {
-            copy(db, bdb);
+            for (long now; (now = Registrations.dataVersion(since)) != version; version = now) { discard(bdb); copy(db, bdb); }
             mark("compile: store copied");
             if (Arest.DEFS.containsKey("app:install_first")) withdraw(lam, blam + ".install", bdb).waitFor();
             said = Arest.Ev("app:install", bdb);

@@ -79,7 +79,7 @@ If there is a store already, its data stays:
 2. Where the new readings only extend or adjust the old, a copy of the store is changed. Tables gain or lose columns, facts said now are entered, facts no longer said are withdrawn, and changed rules are derived again. What the readings said of a fact type or an object type that is gone is withdrawn first, by the program that has it, and so is what was entered about a constraint that is gone. A new constraint is asked of the whole population, and so is one that waits for what a changed rule derives.
 3. Otherwise the store is built anew, and the facts entered since the last build are carried into it as one write, which the new readings judge. Those about a constraint that is gone stay behind. So does what a read left of a fact type that rules now derive: the next read says it again.
 
-Most of a compile's time goes into the readings. For an app of 26,000 sentences and 4,400 fact types the census takes about 75 seconds and the change of the store a few more. A compile takes about 18 seconds where only such facts have changed, and half a second where nothing has. `CENSUS_TIME=1` prints where the census spends its time.
+Most of a compile's time goes into the readings. For an app of 26,000 sentences and 4,900 fact types the census takes about 37 seconds and the change of the store a few more. A compile takes about 18 seconds where only such facts have changed, and half a second where nothing has. `CENSUS_TIME=1` prints where the census spends its time.
 
 If the census fails, or the new readings refuse the facts entered before, nothing is replaced. The previous program and store are kept as `app.lam.prev` and `store.db.prev`.
 

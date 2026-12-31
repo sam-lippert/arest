@@ -293,6 +293,22 @@ def mapWith (placed : Placement) (names : Std.HashMap String String) (u : List (
   let own := fun k => if grouped.contains k then names.getD k k else k
   mapOf top own g u shown independents (independentIn top g stored independents) links
 
+/-- mapWith with the grouping's sets formed once. -/
+def mapWithFast (placed : Placement) (names : Std.HashMap String String) (u : List (String × List Nat))
+    (mandatory : List (String × Nat)) (independents : List Words) (links : List (Words × Words))
+    (stored : List (String × List Words)) (shown : List (String × List Words) := stored) : Mapping :=
+  let top := placed.top
+  let quick := placed.quick u mandatory
+  let found := quick.ask.found stored
+  let g := quick.ask.through found
+  let grouped := (Sql.objEnts top g stored).foldl (fun h e => h.insert e.1) ({} : Std.HashSet String)
+  let own := fun k => if grouped.contains k then names.getD k k else k
+  mapOf top own g u shown independents (independentIn top g stored independents) links
+
+@[csimp] theorem mapWith_eq_mapWithFast : @mapWith = @mapWithFast := by
+  funext placed names u mandatory independents links stored shown
+  simp only [mapWith, mapWithFast, Placement.quick_ask]
+
 /-- Reconstruct RMAP and the DDL from the same inputs as the census. -/
 def Model.mapping (m : Model) (stored : List (String × List Words) := m.fts) (u : List (String × List Nat) := m.keys)
     (shown : List (String × List Words) := stored) : Mapping :=

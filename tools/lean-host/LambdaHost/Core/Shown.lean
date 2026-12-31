@@ -39,6 +39,22 @@ def viewsReady (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (cur : String) (o
     (spaced ++ across).length < 2 ^ 62) &&
   ((fts.lookup cur).isNone || (statement one (Subject.roleO (cur, 1))).isSome)
 
+/-- viewsReady, the pages and the lists turned round listed once. -/
+def viewsReadyFast (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (cur : String) (one : List Obj) : Bool :=
+  let turned := m.turned fts
+  let pages := m.tables ++ turned.map fun c => (c.name, c.columns, c.columns)
+  decide ((Resource.routes pages).length < 2 ^ 62 ∧ (turned.filter (·.holder.isSome)).length < 2 ^ 62 ∧
+    (levels pages).length < 2 ^ 62) &&
+  decide (let spaced := (topsOf m fts).filterMap fun (noun, top) =>
+      if noun.replace " " "" == top then some (top, noun) else none
+    let nouns := Std.HashMap.ofList spaced
+    let across := turned.flatMap fun c => (c.own :: c.holder.toList.flatMap fun h => h :: nouns[h]?.toList).map
+        (c.name, ·)
+    (spaced ++ across).length < 2 ^ 62) &&
+  ((fts.lookup cur).isNone || (statement one (Subject.roleO (cur, 1))).isSome)
+
+@[csimp] theorem viewsReady_eq_viewsReadyFast : @viewsReady = @viewsReadyFast := rfl
+
 theorem views_fit {m : Bootstrap.Mapping} {fts : NavPolicy.Types} {cur : String} {one : List Obj}
     (h : viewsReady m fts cur one = true) : (pages m fts).length < 2 ^ 62 ∧
       Fits (m.pages fts) (m.turned fts) (topsOf m fts) ∧

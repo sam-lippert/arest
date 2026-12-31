@@ -490,6 +490,26 @@ theorem quoteTo_chars (out s : String) : (quoteTo out s).toList = out.toList ++ 
     | cons c cs ih => intro out; rw [List.foldl_cons, ih, foldl_push]; simp
   simp [quoteTo, h, quoted]
 
+/-- Whether a character stands for itself inside a text. -/
+def plain (c : Char) : Bool := c != '"' && c != '\\' && c != '\n' && c != '\r' && c != '\t'
+theorem esc_plain {c : Char} (h : plain c = true) : esc c = [c] := by
+  simp only [plain, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  simp only [esc, h1, h2, h3, h4, h5, ite_false]
+/-- quoteTo, each character that stands for itself put in without a list of its own. -/
+def quoteToFast (out s : String) : String :=
+  (s.foldl (fun out c => if plain c then out.push c else (esc c).foldl String.push out) (out.push '"')).push '"'
+@[csimp] theorem quoteTo_eq_quoteToFast : @quoteTo = @quoteToFast := by
+  funext out s
+  have step : (fun (out : String) (c : Char) => if plain c then out.push c else (esc c).foldl String.push out) =
+      fun out c => (esc c).foldl String.push out := by
+    funext out c
+    split
+    · rename_i h; rw [esc_plain h]; rfl
+    · rfl
+  rw [quoteToFast, step, String.foldl_eq_foldl_toList]
+  rfl
+
 theorem digits_repr (k : Int) : k.repr.toList = digits k := by
   cases k with
   | ofNat n =>

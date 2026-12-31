@@ -218,6 +218,20 @@ def App.asksRoles (A : App) (one many : List Obj) : Bool :=
     (phrased many && s.contains (DS.vt (.q [.a describedIn, .n 1])) &&
       (stated many).contains (DS.vt (.q [.a describedIn, .n 1])))
 
+/-- App.asksRoles, the fact types with a place asked as a set. -/
+def App.asksRolesFast (A : App) (one many : List Obj) : Bool :=
+  let s := stated one
+  let placed := Std.HashSet.ofList (A.places.map (·.1))
+  phrased one && decide (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) &&
+    (A.P.all fun p => s.contains (DS.vt (Subject.roleO (p.1, 1)))) &&
+    (A.pl.roles.all fun x => !placed.contains x.2.1 || (0 < x.2.2 && s.contains (DS.vt (Subject.roleO x.2)))) &&
+    (phrased many && s.contains (DS.vt (.q [.a describedIn, .n 1])) &&
+      (stated many).contains (DS.vt (.q [.a describedIn, .n 1])))
+
+@[csimp] theorem asksRoles_eq_asksRolesFast : @App.asksRoles = @App.asksRolesFast := by
+  funext A one many
+  simp only [App.asksRoles, App.asksRolesFast, Std.HashSet.contains_ofList, contains_map]
+
 theorem asksRoles_reads {A : App} {one many : List Obj} (h : A.asksRoles one many = true) : Phrased one ∧
     (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) ∧
     (∀ k n, (k, n) ∈ A.P → (statement one (Subject.roleO (k, 1))).isSome) ∧

@@ -165,6 +165,24 @@ def declarations (objs : List Verbalization.Obj) : Option (List Entry) := do
     return Entry.mk k nouns r none :: others
   return entries.flatten
 
+/-- declarations, the repeats erased and the alternates found by an index. -/
+def declarationsFast (objs : List Verbalization.Obj) : Option (List Entry) := do
+  let ds := namedOf objs
+  let others := byKey (·.1) (altsOf objs)
+  let entries ← (eraseDupsH (declared objs)).mapM fun r => do
+    let k ← ftKeyIn ds r
+    let nouns := Join.nounsOf r
+    let rs := ((others.getD r []).map Prod.snd).eraseDups
+    let others ← rs.mapM fun a => do
+      let pq ← Join.permOf r a
+      return Entry.mk k nouns a (some pq)
+    return Entry.mk k nouns r none :: others
+  return entries.flatten
+
+@[csimp] theorem declarations_eq_declarationsFast : @declarations = @declarationsFast := by
+  funext objs
+  simp only [declarations, declarationsFast, byKey_get, eraseDupsH_eq]
+
 /-- A direct subtype link reflects as a fact type, with two roles. It
 describes inclusion. It is excluded from ordinary application tables. -/
 def subtypes (objs : List Verbalization.Obj) : List Entry :=

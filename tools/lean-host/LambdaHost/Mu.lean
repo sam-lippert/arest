@@ -51,44 +51,70 @@ theorem veqL_eq (a b : List V) : veqL a b = (a.length == b.length && (a.zip b).a
       rw [this]; cases veq u w <;> cases (us.length == ws.length) <;> rfl
 
 /-- The equality the compiled host runs: sizes compared first, so sequences of different lengths answer at once, and
-the members compared over the arrays themselves, with no list built from them. -/
+the members compared in place, with nothing built from them. -/
 def veqFast : V → V → Bool
   | .s a, .s b => a == b
   | .n a, .n b => a == b
-  | .q a, .q b => a.size == b.size && (a.attach.zip b).all fun p => veqFast p.1.1 p.2
+  | .q a, .q b => if h : a.size = b.size then a.size.all fun i hi => veqFast a[i] (b[i]'(h ▸ hi)) else false
   | _, _ => false
 termination_by x => sizeOf x
 decreasing_by
-  have := Array.sizeOf_lt_of_mem p.1.2
+  have := Array.sizeOf_getElem a i hi
   simp_wf; omega
 
-theorem all_zip_attachWith {α β : Type} (f g : α → β → Bool) (P : α → Prop) :
-    ∀ (a : List α) (h : ∀ x ∈ a, P x) (b : List β), (∀ u ∈ a, ∀ w, f u w = g u w) →
-      (((a.attachWith P h).zip b).all fun p => g p.1.1 p.2) = (a.zip b).all fun p => f p.1 p.2
-  | [], _, _, _ => by simp
-  | x :: xs, h, [], _ => by simp
-  | x :: xs, h, y :: ys, hfg => by
-    simp only [List.attachWith_cons, List.zip_cons_cons, List.all_cons]
-    rw [all_zip_attachWith f g P xs _ ys (fun u hu w => hfg u (by simp [hu]) w), hfg x (by simp) y]
+theorem natAll_iff : ∀ (n : Nat) (f : (i : Nat) → i < n → Bool), n.all f = true ↔ ∀ i hi, f i hi = true
+  | 0, _ => by simp
+  | n + 1, f => by
+    rw [Nat.all_succ, Bool.and_eq_true, natAll_iff n]
+    constructor
+    · rintro ⟨h1, h2⟩ i hi
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hi with h | rfl
+      · exact h1 i h
+      · exact h2
+    · exact fun h => ⟨fun i hi => h i (by omega), h n (by omega)⟩
 
-theorem veq_eq_veqFast : ∀ x y : V, veq x y = veqFast x y
-  | .s a, y => by cases y <;> simp [veq, veqFast]
-  | .n a, y => by cases y <;> simp [veq, veqFast]
-  | .q ⟨a⟩, y => by
+theorem veqFast_iff : ∀ x y : V, veqFast x y = true ↔ x = y
+  | .s a, y => by cases y <;> simp [veqFast]
+  | .n a, y => by cases y <;> simp [veqFast]
+  | .q a, y => by
     cases y with
-    | s _ => simp [veq, veqFast]
-    | n _ => simp [veq, veqFast]
+    | s _ => simp [veqFast]
+    | n _ => simp [veqFast]
     | q b =>
-      rcases b with ⟨b⟩
-      have ih : ∀ u ∈ a, ∀ w, veq u w = veqFast u w := fun u hu w => veq_eq_veqFast u w
-      rw [veq, veqL_eq, veqFast]
-      rw [← Array.all_toList]
-      simp only [Array.size, Array.toList_zip, Array.toList_attach]
-      rw [all_zip_attachWith veq veqFast _ a _ b ih]
+      have ih : ∀ (i : Nat) (hi : i < a.size) (y : V), veqFast a[i] y = true ↔ a[i] = y :=
+        fun i hi y => veqFast_iff a[i] y
+      rw [veqFast, V.q.injEq]
+      split
+      · rename_i h
+        rw [natAll_iff]
+        constructor
+        · exact fun all => Array.ext h fun i hi _ => (ih i hi _).mp (all i hi)
+        · rintro rfl i hi
+          exact (ih i hi _).mpr rfl
+      · rename_i h
+        simp only [Bool.false_eq_true, false_iff]
+        rintro rfl
+        exact h rfl
 termination_by x => sizeOf x
 decreasing_by
-  have := List.sizeOf_lt_of_mem hu
+  have := Array.sizeOf_getElem a i hi
   simp_wf; omega
+
+mutual
+theorem veq_iff : ∀ x y : V, veq x y = true ↔ x = y
+  | .s a, y => by cases y <;> simp [veq]
+  | .n a, y => by cases y <;> simp [veq]
+  | .q ⟨a⟩, .s _ => by simp [veq]
+  | .q ⟨a⟩, .n _ => by simp [veq]
+  | .q ⟨a⟩, .q ⟨b⟩ => by rw [veq, veqL_iff a b]; simp
+theorem veqL_iff : ∀ a b : List V, veqL a b = true ↔ a = b
+  | [], [] => by simp [veqL]
+  | [], _ :: _ => by simp [veqL]
+  | _ :: _, [] => by simp [veqL]
+  | u :: us, w :: ws => by rw [veqL, Bool.and_eq_true, veq_iff u w, veqL_iff us ws, List.cons.injEq]
+end
+theorem veq_eq_veqFast (x y : V) : veq x y = veqFast x y :=
+  Bool.eq_iff_iff.mpr ((veq_iff x y).trans (veqFast_iff x y).symm)
 
 /-- The compiled host evaluates veq as veqFast: the two are one function. -/
 @[csimp] theorem veq_csimp : @veq = @veqFast := funext fun x => funext fun y => veq_eq_veqFast x y

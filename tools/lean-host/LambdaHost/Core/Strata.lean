@@ -1,4 +1,5 @@
 import LambdaHost.Core.JoinCore
+import LambdaHost.Core.Indexed
 /-
 STRATA. Lemma 1 asks that a schema's negation be stratified: its fact types fall in strata, the rules of each stratum
 read facts of it and of the strata below it and deny facts only of the strata below it, so each stratum closes from what
@@ -194,6 +195,19 @@ def needIx (R : List Join.JRule) : List (List (Nat × Nat)) :=
   let hs := ruleHeads R
   let rl := R.map fun r => (r.head, r.legs.map (legIx hs))
   hs.map fun h => (rl.filter fun p => p.1 == h).flatMap (·.2)
+
+/-- needIx, each fact type's place and its rules' legs asked of an index. -/
+def needIxFast (R : List Join.JRule) : List (List (Nat × Nat)) :=
+  let hs := ruleHeads R
+  let at_ := placesFrom hs 0
+  let n := hs.length
+  let rl := byKey (·.1) (R.map fun r => (r.head, r.legs.map fun l => (at_.getD l.ft n, if l.neg then 1 else 0)))
+  hs.map fun h => (rl.getD h []).flatMap (·.2)
+
+@[csimp] theorem needIx_eq_needIxFast : @needIx = @needIxFast := by
+  funext R
+  simp only [needIx, needIxFast, byKey_get, placesFrom_idxOf]
+  rfl
 
 /-- A round over places: for each derived fact type, the most any of its legs asks, a leg's level read from a at the
 place the leg names where that is one of the n derived fact types' places. -/
@@ -789,7 +803,13 @@ there are derived fact types the rules deny. -/
 def stratBFast (R : List Join.JRule) : Bool :=
   match lvRoundsB0 R (deniedHeads R).length ((ruleHeads R).length * (ruleHeads R).length + 1) with
   | none => false
-  | some m => R.all fun r => r.legs.all fun l => decide (legLv R m l ≤ lvOf m r.head)
+  | some m =>
+    -- what legLv and lvOf look through a list for, asked of an index
+    let heads := Std.HashSet.ofList (ruleHeads R)
+    let lv := byFirst m
+    R.all fun r =>
+      let own := (lv[r.head]?).getD 0
+      r.legs.all fun l => decide ((if heads.contains l.ft then (lv[l.ft]?).getD 0 + (if l.neg then 1 else 0) else 0) ≤ own)
 
 @[csimp] theorem stratB_eq_stratBFast : @stratB = @stratBFast := by
   funext R
@@ -805,7 +825,7 @@ def stratBFast (R : List Join.JRule) : Bool :=
   · rename_i m hm
     have hl : levels R = m := lvRoundsB_some hm
     unfold stratB
-    rw [hl]
+    simp only [hl, legLv, lvOf, byFirst_get, Std.HashSet.contains_ofList, List.contains_iff_mem]
 
 /-- strata, with the levels computed once and each rule's level read once. -/
 def strataFast (R : List Join.JRule) : List (List Join.JRule) :=

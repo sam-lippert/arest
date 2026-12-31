@@ -1301,6 +1301,21 @@ def withdrawnRolesF (A : App) : Form :=
   let bindings := Form.comp (.prim "theta:at_key") (.pair (.sel 2) (.const ix))
   .comp (.alpha (.sel 2)) (.comp (.prim "concat") (.comp (.alpha bindings) names))
 
+/-- withdrawnRolesF, the fact types with a place asked as a set. -/
+def withdrawnRolesFast (A : App) : Form :=
+  let tops := (keyedP (.q [.n 1, .q (A.pl.tops.map fun (n, t) => .q [.a n, .a t])])).getD (.q [])
+  let placed := Std.HashSet.ofList (A.places.map (·.1))
+  let rows := A.pl.roles.filterMap fun (t, k, i) =>
+    if placed.contains k then some (Obj.q [.a t, .q [.a k, .n i]]) else none
+  let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+  let names := Form.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 3))) (.const tops))
+  let bindings := Form.comp (.prim "theta:at_key") (.pair (.sel 2) (.const ix))
+  .comp (.alpha (.sel 2)) (.comp (.prim "concat") (.comp (.alpha bindings) names))
+
+@[csimp] theorem withdrawnRolesF_eq_withdrawnRolesFast : @withdrawnRolesF = @withdrawnRolesFast := by
+  funext A
+  simp only [withdrawnRolesF, withdrawnRolesFast, Std.HashSet.contains_ofList, contains_map]
+
 /-- Over ⟨T, x, ⟨⟨collection, id⟩, …⟩⟩: whether the collection names an object type, and what is answered where not. -/
 def nounF (A : App) (whole : Form) : Form :=
   .cond (.comp (.prim "member") (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 3)))
@@ -1667,10 +1682,15 @@ def validateIn (s : CSchema) (ik : String) (names ns : List String) : Form := .c
 
 def validateF (A : App) : Form := validateIn A.S A.ik A.names A.ns
 
+/-- The fact types that the obligations read, among those the app holds, with that of the instances (newLSpec_restrict). -/
+def App.owedReads (A : App) : List String :=
+  let read := Std.HashSet.ofList (A.ik :: A.says.D.readLists.flatten)
+  A.names.filter read.contains
+
 /-- The obligations the store does not meet, each with its violations. An obligation can be violated, so this refuses
-nothing and is told. -/
+nothing and is told. The facts that they read are loaded, and no others. -/
 def unmetF (A : App) : Form :=
-  if A.says.dns.isEmpty then .const (.q []) else validateIn A.says.D A.ik A.names A.says.dns
+  if A.says.dns.isEmpty then .const (.q []) else validateIn A.says.D A.ik A.owedReads A.says.dns
 
 /-- validate as a verb: the constraints the store violates, and, as a write tells them, the obligations it does not
 meet. -/

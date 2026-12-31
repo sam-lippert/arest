@@ -73,6 +73,127 @@ theorem paired_seq (S : CSchema) (g : List String → Bool) (P Q : List Fact) :
 def table (whole : List Obj) (all : String → List (List String)) (names : List String) : Tbl :=
   names.map fun k => (k, rowsOf whole all k)
 
+end Core.Serve
+
+namespace Core
+theorem ofType_restrict {fs : List String} (P : List Fact) {ft : String} (h : ft ∈ fs) :
+    ofType (restrict fs P) ft = ofType P ft := by
+  simp only [ofType, restrict, List.filter_filter]
+  congr 1
+  refine List.filter_congr fun f _ => ?_
+  by_cases e : f.1 == ft
+  · have : f.1 = ft := by simpa using e
+    simp [this, h]
+  · simp [e]
+
+/-- A join reads the facts of its legs' fact types alone. -/
+theorem derive_ofType {P Q : List Fact} (r : Join.JRule) (h : ∀ ft ∈ joinReads r, ofType P ft = ofType Q ft) :
+    Join.derive P r = Join.derive Q r := by
+  have steps : ∀ (ls : List Join.Leg) (es : List Join.Env), (∀ l ∈ ls, ofType P l.ft = ofType Q l.ft) →
+      ls.foldl (Join.step P) es = ls.foldl (Join.step Q) es := by
+    intro ls
+    induction ls with
+    | nil => exact fun _ _ => rfl
+    | cons l ls ih =>
+      intro es hl
+      have one : Join.step P es l = Join.step Q es l := by
+        simp only [Join.step, hl l List.mem_cons_self]
+      rw [List.foldl_cons, List.foldl_cons, one, ih _ fun m hm => hl m (List.mem_cons_of_mem _ hm)]
+  have he : Join.envsOf P r.legs = Join.envsOf Q r.legs :=
+    steps _ _ fun l hl => h _ (List.mem_map.mpr ⟨l, hl, rfl⟩)
+  simp only [Join.derive, he]
+
+theorem withLits_restrict (L P : List Fact) {fs : List String} {ft : String} (h : ft ∈ fs) :
+    ofType (withLits L (restrict fs P)) ft = ofType (withLits L P) ft := by
+  have hr := ofType_restrict P h
+  simp only [ofType, withLits, List.filter_append, List.filter_filter, List.map_append] at hr ⊢
+  congr 1
+  have swap : ∀ Q : List Fact, (Q.filter fun f => f.1 == ft && !L.any fun g => g.1 == f.1) =
+      (Q.filter fun f => f.1 == ft).filter fun f => !L.any fun g => g.1 == ft := by
+    intro Q
+    rw [List.filter_filter]
+    refine List.filter_congr fun f _ => ?_
+    by_cases e : f.1 == ft
+    · have : f.1 = ft := by simpa using e
+      simp [this]
+    · simp [e]
+  rw [swap, swap]
+  cases L.any fun g => g.1 == ft with
+  | true =>
+    have none_ : ∀ Q : List Fact, (Q.filter fun _ => !true) = [] := fun Q => List.filter_eq_nil_iff.mpr fun _ _ => by simp
+    rw [none_, none_]
+  | false => simpa using hr
+
+/-- What each constraint finds over a population it finds over the facts of the fact types the constraints read. -/
+theorem newLSpec_restrict (S : CSchema) (g : List String → Bool) (P : List Fact) {fs : List String}
+    (h : ∀ ft ∈ S.readLists.flatten, ft ∈ fs) : newLSpec S g (restrict fs P) [] = newLSpec S g P [] := by
+  have at_ : ∀ rs ∈ S.readLists, ∀ ft ∈ rs, ft ∈ fs := fun rs hr ft hf => h ft (List.mem_flatten.mpr ⟨rs, hr, hf⟩)
+  simp only [CSchema.readLists, List.mem_append, List.mem_map] at at_
+  have hu : ∀ u ∈ S.ucs, ucSpec (restrict fs P) u.1 u.2 = ucSpec P u.1 u.2 := fun u hu => by
+    simp only [ucSpec, ofType_restrict P (at_ [u.1] (.inl (.inl (.inl (.inl ⟨u, hu, rfl⟩)))) u.1 (by simp))]
+  have hm : ∀ m ∈ S.mcs, mcSpec (restrict fs P) m.1 m.2.1 m.2.2 = mcSpec P m.1 m.2.1 m.2.2 := fun m hm => by
+    have a := at_ (mcReads m) (.inl (.inl (.inl (.inr ⟨m, hm, rfl⟩))))
+    have b : (m.1.flatMap fun x => (ofType (restrict fs P) x.1).filterMap (·[x.2]?)) =
+        m.1.flatMap fun x => (ofType P x.1).filterMap (·[x.2]?) := by
+      rw [List.flatMap_def, List.flatMap_def]
+      congr 1
+      refine List.map_congr_left fun x hx => ?_
+      rw [ofType_restrict P (a x.1 (List.mem_cons_of_mem _ (List.mem_map.mpr ⟨x, hx, rfl⟩)))]
+    simp only [mcSpec, ofType_restrict P (a m.2.1 List.mem_cons_self)]
+    rw [b]
+  have ht : ∀ q ∈ S.tests, Join.derive (withLits S.lits (restrict fs P)) q = Join.derive (withLits S.lits P) q :=
+    fun q hq => derive_ofType q fun ft hf => withLits_restrict _ _ (at_ _ (.inl (.inl (.inr ⟨q, hq, rfl⟩))) ft hf)
+  have hx : ∀ x ∈ S.xucs, Join.derive (restrict fs P) x = Join.derive P x :=
+    fun x hx => derive_ofType x fun ft hf => ofType_restrict P (at_ _ (.inl (.inr ⟨x, hx, rfl⟩)) ft hf)
+  have hs : ∀ s ∈ S.subs, subViol (restrict fs P) s = subViol P s := fun s hs => by
+    have a := at_ _ (.inr ⟨s, hs, rfl⟩)
+    simp only [subViol, derive_ofType s.1 fun ft hf => ofType_restrict P (a ft (List.mem_append_left _ hf)),
+      derive_ofType s.2 fun ft hf => ofType_restrict P (a ft (List.mem_append_right _ hf))]
+  simp only [newLSpec]
+  congr 1
+  · congr 1
+    · congr 1
+      · congr 1
+        · exact List.map_congr_left fun u h' => by rw [hu u h']
+        · exact List.map_congr_left fun m h' => by rw [hm m h']
+      · exact List.map_congr_left fun q h' => by rw [ht q h']
+    · exact List.map_congr_left fun x h' => by rw [hx x h']
+  · exact List.map_congr_left fun s h' => by rw [hs s h']
+
+end Core
+
+namespace Core.Serve
+open Mu Algebra Publication Reach
+
+theorem checked_restrict (S : CSchema) (ns : List String) (P : List Fact) {fs : List String}
+    (h : ∀ ft ∈ S.readLists.flatten, ft ∈ fs) : checked S ns (restrict fs P) = checked S ns P := by
+  simp only [checked, newLSpec_restrict S _ P h]
+
+theorem table_restrict (whole : List Obj) (all : String → List (List String)) (names fs : List String) :
+    tblFacts (table whole all (names.filter (fs.contains ·))) = restrict fs (tblFacts (table whole all names)) := by
+  induction names with
+  | nil => rfl
+  | cons n names ih =>
+    have split_ : tblFacts (table whole all (n :: names)) =
+        (rowsOf whole all n).map (n, ·) ++ tblFacts (table whole all names) := by
+      simp [tblFacts, table]
+    have all_ : ∀ rs : List (List String), restrict fs (rs.map (n, ·)) = if fs.contains n then rs.map (n, ·) else [] := by
+      intro rs
+      split
+      · rename_i hn
+        exact List.filter_eq_self.mpr fun f hf => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf
+          simpa using hn
+      · rename_i hn
+        exact List.filter_eq_nil_iff.mpr fun f hf => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp hf
+          simpa using hn
+    have both : ∀ P Q : List Fact, restrict fs (P ++ Q) = restrict fs P ++ restrict fs Q := fun _ _ => List.filter_append ..
+    rw [split_, both, all_, ← ih, List.filter_cons]
+    split
+    · simp [tblFacts, table]
+    · simp
+
 /-- A list of violations names no constraint exactly where there is none. -/
 theorem checked_nil {S : CSchema} {ns : List String} {P : List Fact}
     (all : ns.length = (newLSpec S (fun _ => true) P []).length) (full : ∀ l ∈ newLSpec S (fun _ => true) P [],
@@ -292,8 +413,23 @@ theorem validateVerbF_run {A : App}
     simpa using this
   have first := validateIn_run (rest := rest) hd hq h fit few (Nat.le_of_eq n1) (placed_of h A.names (inside _ p1)) kept
     (small _ (List.mem_cons_self ..))
-  have second := validateIn_run (rest := rest) hd hq h fit few (Nat.le_of_eq n2) (placed_of h A.names (inside _ p2))
-    kept (small _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
+  have reads : A.owedReads = A.names.filter ((A.ik :: A.says.D.readLists.flatten).contains ·) := by
+    unfold App.owedReads
+    exact List.filter_congr fun _ _ => Std.HashSet.contains_ofList
+  have own := table_restrict whole all A.names (A.ik :: A.says.D.readLists.flatten)
+  have among : ∀ ft ∈ A.says.D.readLists.flatten, ft ∈ A.ik :: A.says.D.readLists.flatten :=
+    fun _ => List.mem_cons_of_mem _
+  have second : Ans defs reg (validateIn A.says.D A.ik A.owedReads A.says.dns) (.q (db :: rest))
+      (.q (checkedO unmet)) := by
+    have run := validateIn_run (rest := rest) hd hq h fit (names := A.owedReads) (S := A.says.D) (ik := A.ik)
+      (by rw [reads]; exact Nat.lt_of_le_of_lt (List.length_filter_le _ _) few) (Nat.le_of_eq n2)
+      (placed_of h A.owedReads (inside _ p2))
+      (by rw [reads, own, ofType_restrict _ List.mem_cons_self]; exact kept)
+      (by rw [reads, own, newLSpec_restrict _ _ _ among]
+          exact small _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
+    rw [reads, own, checked_restrict _ _ _ among] at run
+    rw [reads]
+    exact run
   have none_ : A.says.dns.isEmpty = true → unmet = [] := by
     intro he
     simp only [unmet, checked, List.isEmpty_iff.mp he]

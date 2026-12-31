@@ -45,6 +45,14 @@ def Saying.fits (n : Nat) (s : Saying) : Bool :=
 def speakable (m : Bootstrap.Model) : Bool :=
   decide ((sayings m).length < 2 ^ 62) && (sayings m).all (·.fits (widest m))
 
+/-- speakable, the most roles counted once. -/
+def speakableFast (m : Bootstrap.Model) : Bool :=
+  let all := sayings m
+  let n := widest m
+  decide (all.length < 2 ^ 62) && all.all (·.fits n)
+
+@[csimp] theorem speakable_eq_speakableFast : @speakable = @speakableFast := rfl
+
 /-- What say answers of a row: each reading of its fact type that has as many roles, by its name, and the row spoken in
 it. -/
 def said (m : Bootstrap.Model) (k : String) (vs : List String) : List (String × List String) :=

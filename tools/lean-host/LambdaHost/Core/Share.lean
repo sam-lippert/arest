@@ -390,33 +390,6 @@ theorem isForm_eq (xs : List V) : isForm xs = (overForm id xs).isSome := by
         | rfl
         | (split <;> rename_i hh <;> simp [hh])
 
-/-- A list with each member that a function changes changed, or none where it changes none, so that nothing is copied. -/
-def changed (f : V → Option V) : List V → Option (List V)
-  | [] => none
-  | x :: xs => match f x, changed f xs with
-    | none, none => none
-    | y, ys => some (y.getD x :: ys.getD xs)
-
-theorem changed_eq (f : V → Option V) : ∀ l, (changed f l).getD l = l.map fun x => (f x).getD x
-  | [] => rfl
-  | x :: xs => by
-    rw [List.map_cons, ← changed_eq f xs, changed]
-    split
-    · rename_i h1 h2
-      rw [h1, h2]
-      rfl
-    · rfl
-
-/-- What a value is with each list of functions one construction (listed), or none where it is that already. -/
-def relisted : Nat → V → Option V
-  | k + 1, .q xs => match xs.toList with
-    | .s h :: as => if isForm (.s h :: as) then match changed (relisted k) as with
-        | some as => some (consV (form h as))
-        | none => consV? (.q xs)
-      else consV? (.q xs)
-    | _ => consV? (.q xs)
-  | _, _ => none
-
 theorem overForm_form (u : V → V) {h : String} {as : List V} (hf : isForm (.s h :: as) = true) :
     overForm u (.s h :: as) = some (form h (as.map u)) := by
   simp only [isForm] at hf
@@ -434,44 +407,114 @@ theorem overForm_other (u : V → V) {l : List V} (hf : ¬isForm l = true) : ove
     obtain ⟨f, as, rfl, _, hs⟩ := overForm_some h
     exact absurd ((isForm_eq _).trans hs) hf
 
-theorem relisted_eq : ∀ k v, (relisted k v).getD v = listed k v
-  | 0, .s _ => rfl
-  | 0, .n _ => rfl
-  | 0, .q _ => rfl
-  | _ + 1, .s _ => rfl
-  | _ + 1, .n _ => rfl
-  | k + 1, .q xs => by
-    rw [relisted, listed]
+/-- Whether a sequence is a form each of whose arguments stands where a function does (isForm), its members asked in
+place. -/
+def isFormA (xs : Array V) : Bool :=
+  match xs[0]? with
+  | some (V.s h) =>
+    if h == "COMP" || h == "CONS" then true
+    else match xs.size with
+      | 4 => h == "COND"
+      | 3 => h == "WHILE"
+      | 2 => h == "ALPHA" || h == "INSERT"
+      | _ => false
+  | _ => false
+
+theorem isFormA_eq (xs : Array V) : isFormA xs = isForm xs.toList := by
+  rcases xs with ⟨xs⟩
+  match xs with
+  | [] => rfl
+  | .n _ :: _ => simp [isFormA, isForm]
+  | .q _ :: _ => simp [isFormA, isForm]
+  | [.s h] => simp [isFormA, isForm]
+  | [.s h, _] => simp [isFormA, isForm]
+  | [.s h, _, _] => simp [isFormA, isForm]
+  | [.s h, _, _, _] => simp [isFormA, isForm]
+  | .s h :: _ :: _ :: _ :: _ :: _ => simp [isFormA, isForm]
+
+/-- consOf, the function put into the construction where that stands. -/
+def consOfFast (v : V) : V :=
+  match v with
+  | .q xs => match xs.toList with
+    | [.s "COMP", .s "apndl", .q ys] => match ys.toList with
+      | [.s "CONS", f, .q gs] => match gs[0]? with
+        | some (V.s "CONS") => .q (gs.insertIdxIfInBounds 1 f)
+        | _ => consOf v
+      | _ => consOf v
+    | _ => consOf v
+  | _ => consOf v
+
+@[csimp] theorem consOf_eq_consOfFast : @consOf = @consOfFast := by
+  funext v
+  unfold consOfFast
+  split
+  · rename_i xs
     split
-    · rename_i h as e
+    · rename_i ys e
       split
-      · rename_i hf
-        rw [e, overForm_form _ hf, Option.getD_some]
-        have hm := changed_eq (relisted k) as
-        rw [show (fun x => ((relisted k) x).getD x) = listed k from funext (relisted_eq k)] at hm
+      · rename_i f gs e'
         split
-        · rename_i as' hc
-          rw [hc] at hm
-          rw [← hm]
-          rfl
-        · rename_i hc
-          rw [hc, Option.getD_none] at hm
-          rw [← hm, show form h as = V.q xs by rw [form, ← e, Array.toArray_toList]]
-          rfl
-      · rename_i hf
-        rw [e, overForm_other _ hf]
-        rfl
-    · rename_i hn
-      have hf : ¬isForm xs.toList = true := by
-        intro hf
-        match he : xs.toList, hf with
-        | .s h :: as, _ => exact hn h as he
-      rw [overForm_other _ hf]
-      rfl
+        · rename_i h0
+          rcases gs with ⟨gs⟩
+          cases gs with
+          | nil => simp at h0
+          | cons g gs =>
+            obtain rfl : g = .s "CONS" := by simpa using h0
+            have put : (⟨.s "CONS" :: gs⟩ : Array V).insertIdxIfInBounds 1 f = ⟨.s "CONS" :: f :: gs⟩ := by
+              have h1 : 1 ≤ (⟨.s "CONS" :: gs⟩ : Array V).size := by simp
+              rw [Array.insertIdxIfInBounds, dite_cond_eq_true (eq_true h1)]
+              apply Array.ext'
+              simp [Array.toList_insertIdx]
+            simp only [consOf, e, e', listOf?, form, put]
+        · rfl
+      · rfl
+    · rfl
+  · rfl
+
+/-- listed, each member changed where it stands. -/
+def listedFast : Nat → V → V
+  | k + 1, .q xs => if isFormA xs then consV (.q (xs.map (listedFast k))) else consV (.q xs)
+  | _, v => v
+
+theorem listed_atom (k : Nat) (s : String) : listed k (.s s) = .s s := by cases k <;> rfl
+
+@[csimp] theorem listed_eq_listedFast : @listed = @listedFast := by
+  funext k
+  induction k with
+  | zero => funext v; cases v <;> rfl
+  | succ k ih =>
+    funext v
+    cases v with
+    | s _ => rfl
+    | n _ => rfl
+    | q xs =>
+      rw [listed, listedFast, isFormA_eq, ← ih]
+      split
+      · rename_i h
+        rcases xs with ⟨xs⟩
+        match xs, h with
+        | .s f :: as, h =>
+          rw [overForm_form _ h, Option.getD_some, form]
+          simp [listed_atom]
+      · rename_i h
+        rw [overForm_other _ h]; rfl
+
+/-- A number's digits to the base 16, without zeros before them. -/
+def hex (h : UInt64) : String := Id.run do
+  let mut out := ""
+  let mut shift : UInt64 := 64
+  for _ in [0:16] do
+    shift := shift - 4
+    let d := (h >>> shift) &&& 15
+    if d != 0 || out != "" || shift == 0 then out := out.push (Nat.digitChar d.toNat)
+  return out
+
+#guard [0, 9, 10, 255, 4096, 0xfedcba9876543210, 0x0123456789abcdef].all fun h : UInt64 =>
+  hex h == String.ofList (Nat.toDigits 16 h.toNat)
 
 /-- The name of a form: its hash, and which body of that hash it is where there are several. -/
 def formName (h : UInt64) (k : Nat) : String :=
-  "app:f" ++ String.ofList (Nat.toDigits 16 h.toNat) ++ if k = 0 then "" else s!".{k}"
+  "app:f" ++ hex h ++ if k = 0 then "" else s!".{k}"
 
 /-- The writer's state: the values left in a form that give it a name of its own (0 for none), each name's body by the
 body's hash, and the definitions written. -/
@@ -516,6 +559,62 @@ def shareL : Sharing → List V → Sharing × List V
         | (st, ys) => (st, y :: ys)
 end
 
+/-- shareV, each member put back where it stood. -/
+def shareFast (fpos : Bool) (st : Sharing) : V → Sharing × V
+  | .q xs =>
+    if isForm xs.toList then
+      match xs.attach.mapM (m := StateM Sharing) (fun x st =>
+          if st.cut != 0 && restV st.cut x.1 != 0 then (x.1, st) else
+            match shareFast true st x.1 with | (st, y) => (y, st)) st with
+      | (ys, st) => nameV fpos st (.q ys)
+    else nameV fpos st (.q xs)
+  | v => (st, v)
+termination_by v => sizeOf v
+decreasing_by
+  have := Array.sizeOf_lt_of_mem x.2
+  simp_wf; omega
+
+theorem shareL_mapM (P : V → Prop) (g : V → StateM Sharing V) : ∀ (l : List V) (h : ∀ x ∈ l, P x) (st : Sharing),
+    (∀ x ∈ l, ∀ st, g x st = if st.cut != 0 && restV st.cut x != 0 then (x, st) else
+      ((shareV true st x).2, (shareV true st x).1)) →
+    (l.attachWith P h).mapM (m := StateM Sharing) (fun (x : {x // P x}) => g x.1) st = ((shareL st l).2, (shareL st l).1)
+  | [], _, st, _ => by simp [shareL]; rfl
+  | x :: xs, h, st, hg => by
+    have ih := fun st => shareL_mapM P g xs (fun y hy => h y (List.mem_cons_of_mem _ hy)) st
+      fun y hy => hg y (List.mem_cons_of_mem _ hy)
+    have h1 := hg x List.mem_cons_self st
+    rw [List.attachWith_cons, List.mapM_cons]
+    change (match g x st with | (a, s) => (match (List.mapM (m := StateM Sharing) (fun (x : {x // P x}) => g x.1) _) s with
+      | (b, s) => (a :: b, s))) = _
+    rw [h1, shareL]
+    cases st.cut != 0 && restV st.cut x != 0 <;> simp only [Bool.false_eq_true, ↓reduceIte, ih]
+
+theorem shareV_eq_shareFast : ∀ (v : V) (fpos : Bool) (st : Sharing), shareV fpos st v = shareFast fpos st v
+  | .s _, _, _ => by rw [shareV, shareFast] <;> simp
+  | .n _, _, _ => by rw [shareV, shareFast] <;> simp
+  | .q ⟨xs⟩, fpos, st => by
+    have ih : ∀ x ∈ xs, ∀ fpos st, shareV fpos st x = shareFast fpos st x := fun x hx => shareV_eq_shareFast x
+    rw [shareV, shareFast]
+    split
+    · have h := shareL_mapM (· ∈ (⟨xs⟩ : Array V)) (fun x st => if st.cut != 0 && restV st.cut x != 0 then (x, st) else
+          match shareFast true st x with | (st, y) => (y, st)) xs (fun x hx => by simpa using hx) st
+          (fun x hx st => by simp only [ih x hx])
+      have ha : (⟨xs⟩ : Array V).attach = (xs.attachWith (· ∈ (⟨xs⟩ : Array V)) (fun x hx => by simpa using hx)).toArray :=
+        rfl
+      rw [ha, List.mapM_toArray]
+      change _ = match (match List.mapM (m := StateM Sharing) _ _ st with | (l, s) => (l.toArray, s)) with
+        | (ys, st) => nameV fpos st (V.q ys)
+      rw [h]
+    · rfl
+termination_by v => sizeOf v
+decreasing_by
+  have := List.sizeOf_lt_of_mem hx
+  simp_wf; omega
+
+@[csimp] theorem shareV_csimp : @shareV = @shareFast := by
+  funext fpos st v
+  exact shareV_eq_shareFast v fpos st
+
 /-- A definition written after the others: the forms that it is the first to use, then what its own name stands for. -/
 def written (st : Sharing) (name : String) (v : V) : Sharing :=
   match shareV false st v with
@@ -523,8 +622,7 @@ def written (st : Sharing) (name : String) (v : V) : Sharing :=
 
 /-- What is said of one name, its lists of functions one construction each (listed), written after the others. -/
 def writtenOf (st : Sharing) (p : String × (Unit → V)) : Sharing :=
-  let v := p.2 ()
-  written st p.1 ((relisted 1000000 v).getD v)
+  written st p.1 (listed 1000000 (p.2 ()))
 
 /-- The definitions of some names: the forms that they are written with, each a definition of its own, and their own. -/
 def rowsOf (cut : Nat) (ps : List (String × (Unit → V))) : List (String × V) := (ps.foldl writtenOf { cut }).defs.toList
@@ -537,12 +635,24 @@ def together (said : List (String × (Unit → V))) : List (List (String × (Uni
     | (q :: g) :: rest => if small p && small q && g.length < 255 then (p :: q :: g) :: rest else [p] :: gs
     | _ => [p] :: gs
 
-/-- Definitions put together, each name's once and where it stands first, or none where a name has two bodies. -/
-def joined (seen : Std.HashMap String V) (out : Array (String × V)) : List (String × V) → Option (Array (String × V))
-  | [] => some out
+/-- The definitions that stand first under their name, in their order, and beside each other one's body that of the first
+of its name. -/
+def joinedFrom (seen : Std.HashMap String V) (out : Array (String × V)) (others : List (V × V)) :
+    List (String × V) → Array (String × V) × List (V × V)
+  | [] => (out, others)
   | d :: ds => match seen[d.1]? with
-    | some v => if veq v d.2 then joined seen out ds else none
-    | none => joined (seen.insert d.1 d.2) (out.push d) ds
+    | some v => joinedFrom seen out ((v, d.2) :: others) ds
+    | none => joinedFrom (seen.insert d.1 d.2) (out.push d) others ds
+
+/-- Whether each two values are the same, n pairs at a time looked at side by side. -/
+def alike (n : Nat) (ps : List (V × V)) : Bool :=
+  ((List.range (ps.length / n + 1)).map fun i => Task.spawn fun _ =>
+    ((ps.drop (i * n)).take n).all fun p => veq p.1 p.2).all Task.get
+
+/-- Definitions put together, each name's once and where it stands first, or none where a name has two bodies. -/
+def joined (ds : List (String × V)) : Option (Array (String × V)) :=
+  let r := joinedFrom {} #[] [] ds
+  if alike 2000 r.2 then some r.1 else none
 
 /-- The definitions an app is served as. A form's name is the hash of what it stands for, so a definition is written
 alike in every compile that says it so, and whatever is written beside it: some are written side by side with the
@@ -550,7 +660,7 @@ others (together). Where two forms have one hash they are written one after the 
 name. -/
 def rows (cut : Nat) (said : List (String × (Unit → V))) : List (String × V) :=
   let parts := (together said).map fun ps => Task.spawn fun _ => rowsOf cut ps
-  match joined {} #[] (parts.flatMap Task.get) with
+  match joined (parts.flatMap Task.get) with
   | some ds => ds.toList
   | none => (said.foldl writtenOf { cut }).defs.toList
 

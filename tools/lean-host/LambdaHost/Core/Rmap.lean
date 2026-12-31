@@ -292,6 +292,49 @@ def halpinIn (U : List (String × List Nat)) (Mn : List (String × Nat)) (F : Li
     else none
   | _ => none
 
+/-- functionalTopsIn, the uniqueness constraints asked as a set. -/
+def functionalTopsInFast (U : List (String × List Nat)) (top : Words → Words) (fts : List (String × List Words)) :
+    List (Words × String) :=
+  let u := Std.HashSet.ofList U
+  fts.flatMap fun x => ((List.range x.2.length).filter fun j =>
+      decide (j < x.2.length) && (x.2.length == 1 || u.contains (x.1, [j]))).filterMap fun j =>
+    x.2[j]?.map fun n => (top n, x.1)
+
+@[csimp] theorem functionalTopsIn_eq_functionalTopsInFast : @functionalTopsIn = @functionalTopsInFast := by
+  funext U top fts
+  simp only [functionalTopsIn, functionalTopsInFast, functional, Std.HashSet.contains_ofList]
+
+/-- A grouping, held with what it asks. -/
+structure Quick where
+  ask : Grouping
+
+/-- halpinIn with each list that it looks through formed once as a set, for the fact types it is asked of. -/
+def halpinQuick (U : List (String × List Nat)) (Mn : List (String × Nat)) (F : List (Words × String))
+    (top : Words → Words) : Quick :=
+  let u := Std.HashSet.ofList U
+  let mn := Std.HashSet.ofList Mn
+  let by_ := byKey (·.1) F
+  ⟨fun k ns => match ns with
+    | [_] => some 0
+    | [a, b] =>
+      if u.contains (k, [0]) && u.contains (k, [1]) then
+        let o0 := (by_.getD (top a) []).any fun p => p.2 != k
+        let o1 := (by_.getD (top b) []).any fun p => p.2 != k
+        if o0 && !o1 then some 0
+        else if o1 && !o0 then some 1
+        else if !o0 && !o1 then none
+        else if mn.contains (k, 1) && !mn.contains (k, 0) then some 1
+        else some 0
+      else if u.contains (k, [0]) then some 0
+      else if u.contains (k, [1]) then some 1
+      else none
+    | _ => none⟩
+
+theorem halpinQuick_ask (U : List (String × List Nat)) (Mn : List (String × Nat)) (F : List (Words × String))
+    (top : Words → Words) : (halpinQuick U Mn F top).ask = halpinIn U Mn F top := by
+  funext k ns
+  simp only [halpinQuick, halpinIn, Std.HashSet.contains_ofList, byKey_any]
+
 /-- Halpin's default grouping of the fact types the readings declare, every one of them stored. -/
 def halpinGrouping (objs : List Verbalization.Obj) : Grouping :=
   halpinIn (schemaOf objs).ucs ((schemaOf objs).mcs.map (·.2))
@@ -412,6 +455,15 @@ def placedIn (top : Words → Words) (g : Grouping) (fts : List (String × List 
 def beyond (w : Nat) (P : List (Words × String)) : List String :=
   (P.map (·.1)).eraseDups.flatMap fun T => ((P.filter (·.1 == T)).drop w).map (·.2)
 
+/-- beyond, each table's fact types gathered once. -/
+def beyondFast (w : Nat) (P : List (Words × String)) : List String :=
+  let by_ := byKey (·.1) P
+  (eraseDupsH (P.map (·.1))).flatMap fun T => ((by_.getD T []).drop w).map (·.2)
+
+@[csimp] theorem beyond_eq_beyondFast : @beyond = @beyondFast := by
+  funext w P
+  simp only [beyond, beyondFast, eraseDupsH_eq, byKey_get]
+
 /-- The same, as the set a grouping asks. It is computed once, where the grouping is made. -/
 def beyondIn (w : Nat) (top : Words → Words) (g : Grouping) (fts : List (String × List Words)) : Std.HashSet String :=
   Std.HashSet.ofList (beyond w (placedIn top g fts))
@@ -486,12 +538,47 @@ def placeAlong (w : Nat) (U : List (String × List Nat)) (Mn : List (String × N
   let funcs := functionalTopsIn U top fts
   ⟨sps, tops, funcs, beyondIn w top (halpinIn U Mn funcs top) fts⟩
 
+/-- placeAlong with the grouping's sets formed once. -/
+def placeAlongFast (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat)) (fts : List (String × List Words))
+    (sps : List (Words × Words)) : Placement :=
+  let tops : Std.HashMap Words Words := sps.foldl (fun m p => m.insert p.1 (topIn sps sps.length p.1)) {}
+  let top := fun n => tops.getD n n
+  let funcs := functionalTopsIn U top fts
+  let g := halpinQuick U Mn funcs top
+  ⟨sps, tops, funcs, beyondIn w top g.ask fts⟩
+
+@[csimp] theorem placeAlong_eq_placeAlongFast : @placeAlong = @placeAlongFast := by
+  funext w U Mn fts sps
+  simp only [placeAlong, placeAlongFast, halpinQuick_ask]
+
+/-- The grouping of a placement with its sets formed once. -/
+def Placement.quick (p : Placement) (U : List (String × List Nat)) (Mn : List (String × Nat)) : Quick :=
+  let g := halpinQuick U Mn p.funcs p.top
+  ⟨less p.over g.ask⟩
+
+theorem Placement.quick_ask (p : Placement) (U : List (String × List Nat)) (Mn : List (String × Nat)) :
+    (p.quick U Mn).ask = p.group U Mn := by
+  simp only [Placement.quick, Placement.group, halpinQuick_ask]
+
 /-- The placement of the fact types, by the pairs that keep every table within the width where subtypes can. -/
 def place (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat)) (fts : List (String × List Words))
     (kept sps : List (Words × Words)) : Placement :=
   let p := placeAlong w U Mn fts sps
   if p.over.isEmpty then p
   else placeAlong w U Mn fts (narrowed w kept sps (halpinIn U Mn p.funcs p.top) fts)
+
+/-- place with the grouping's sets formed once. -/
+def placeFast (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat)) (fts : List (String × List Words))
+    (kept sps : List (Words × Words)) : Placement :=
+  let p := placeAlong w U Mn fts sps
+  if p.over.isEmpty then p
+  else
+    let g := halpinQuick U Mn p.funcs p.top
+    placeAlong w U Mn fts (narrowed w kept sps g.ask fts)
+
+@[csimp] theorem place_eq_placeFast : @place = @placeFast := by
+  funext w U Mn fts kept sps
+  simp only [place, placeFast, halpinQuick_ask]
 
 /-- No table is wider than the bound. -/
 theorem place_width (w : Nat) (U : List (String × List Nat)) (Mn : List (String × Nat))
