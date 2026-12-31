@@ -32,8 +32,8 @@ def alike (m : Bootstrap.Mapping) (whole : String → String) : List (String × 
 type's conceptual name by the name of its pages, its players, the link from an
 item to each, by the table of the type its pages begin with, and to its other pages, the
 fact types read from another role, the empty lists of an item, the tables of the players
-of each fact type that a person enters, in the order of its page, and what gives the
-instances of a type with a table (Mapping.wide). -/
+of each fact type that a person enters, in the order of its page, the types with a table
+of their instances, and what gives those (Mapping.wide). -/
 structure Shared where
   own : Std.HashMap String String
   players : Std.HashMap String (List Words)
@@ -41,6 +41,7 @@ structure Shared where
   turned : Std.HashMap String Bootstrap.Turned
   empty : Std.HashMap String String
   enters : Std.HashMap String (List String)
+  items : Std.HashSet String
   whole : String → String
 
 def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared :=
@@ -49,7 +50,8 @@ def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared 
   let up := Membership.linksOf m.links
   let wide := Std.HashMap.ofList (m.wide fts up)
   let whole := fun (t : String) => wide.getD t (Sql.quote t)
-  let listing := m.listing fts up whole (Std.HashSet.ofList m.takes)
+  let paged := Bootstrap.items m.tables
+  let listing := m.listing fts up whole (Std.HashSet.ofList m.takes) paged
   let players := fts.foldl (fun h x => h.insertIfNew x.1 x.2) ({} : Std.HashMap String (List Words))
   let entries := ((ts.filter (!·.columns.isEmpty)).filterMap fun c => do
       let i ← c.roles.head?
@@ -70,6 +72,7 @@ def shared (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Shared 
         (m.own k, (List.range ns.length).map (m.player ns))) ++
       (ts.filter fun c => m.takes.contains c.fact && !c.columns.isEmpty).map fun c =>
         (c.name, c.roles.map (m.player (players.getD c.fact []))))
+    items := paged
     whole }
 
 /-- An item contains the facts grouped into its row. A separate tagged row
@@ -107,10 +110,11 @@ private def linksSql (t : String) (cs fixed whole : List String) (empty : Option
   | none => "SELECT " ++ Sql.commas (whole.map Sql.quote) ++ " FROM " ++ t ++ clause
 
 /-- A row without a value where each value that a page of two or more fixes is an instance: where a person may enter a fact
-of them, the page is there before it has one, and its form asks for the roles that are left. -/
+of them, the page is there before it has one, and its form asks for the roles that are left. A value of a type without a
+table is found in the facts alone, so its page has one. -/
 private def Shared.asked (sh : Shared) (name : String) (fixed : Nat) : Option String := do
   let ts ← sh.enters[name]?
-  guard (2 ≤ fixed && fixed < ts.length)
+  guard (2 ≤ fixed && fixed < ts.length && (ts.take fixed).all sh.items.contains)
   return "SELECT '' WHERE " ++ " AND ".intercalate ((ts.take fixed).mapIdx fun i t =>
     s!"EXISTS (SELECT 1 FROM {sh.whole t} WHERE {Sql.quote t} = {Sql.param i})")
 
@@ -176,10 +180,11 @@ def plans (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Obj :=
   let rows := (routes (m.pages fts)).map (rowFor m fts (shared m fts))
   (keyedP (.q [.n 1, .q rows])).getD (.q [])
 
-/-- Resolve a nonempty path by collection and number of supplied values. -/
-def matchF (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Form :=
+/-- Resolve a nonempty path by collection and number of supplied values. Who has the plans of the pages already hands
+them on. -/
+def matchF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (known : Obj := plans m fts) : Form :=
   let key := Form.pair (.sel 1) (.comp (.prim "length") (.prim "tl"))
-  .comp (.prim "theta:at_key") (.pair (.comp key (argF 1)) (.const (plans m fts)))
+  .comp (.prim "theta:at_key") (.pair (.comp key (argF 1)) (.const known))
 
 private def empty : Form := .const (.q [])
 private def word (s : String) : Form := .const (.a s)
@@ -240,10 +245,10 @@ selects the next links or the leaf, with no parsing of SQL from a request.
 Only a collection exists independently of the rows its query enumerates.
 The compiler can therefore omit those rows for command revalidation. -/
 def read (m : Bootstrap.Mapping) (fts : List (String × List Words)) (withScope : Bool)
-    (enumerateCollections : Bool := true) : Form :=
+    (enumerateCollections : Bool := true) (known : Obj := plans m fts) : Form :=
   let root := response "200" (word "root") empty (collections (m.first fts)) empty empty empty
   let path := argF 1
-  let found := matchF m fts
+  let found := matchF m fts known
   -- On ⟨path, matched plans, original call⟩.
   let plan := Form.comp (.sel 1) (.sel 2)
   let query := Form.comp (.prim "sqlite:query")

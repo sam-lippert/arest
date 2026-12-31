@@ -588,7 +588,8 @@ Courier rides for Depot.
 
     def test_a_definition_as_the_compile_before_wrote_it(self):
         # What a fact type's change is formed from has a number. Where the program before has that number, the text is
-        # taken from there, and the program holds the same definitions as one that is formed from the start.
+        # taken from there, and what the compile before worked out on the way is begun with. The program holds the same
+        # definitions as one that is formed from the start.
         self.stop_host()
         taken = r"of them (\d+) as the compile before wrote them"
         for step, model in enumerate((defaults.MODEL + GAINED, defaults.MODEL)):
@@ -596,6 +597,7 @@ Courier rides for Depot.
                 anew = self.root / f"{self._testMethodName}-{step}"
                 shutil.copytree(self.store, anew)
                 (anew / "app.lam.kept").unlink()
+                (anew / "app.lam.state").unlink()
                 said, compiled = self.compile(model, anew)
                 self.assertTrue(compiled, said[-1500:])
                 self.assertEqual(re.findall(taken, said), [])
@@ -611,6 +613,23 @@ Courier rides for Depot.
         said, compiled = self.compile(defaults.MODEL + GAINED)
         self.assertTrue(compiled, said[-1500:])
         self.assertEqual(re.findall(taken, said), [])
+
+    def test_a_compile_by_the_same_program_elsewhere(self):
+        # What a compile hands on holds functions, which are found again in the program that wrote it, by its path. The
+        # same program in another place does without them, and compiles the same.
+        self.stop_host()
+        anew = self.root / (self._testMethodName + "-anew")
+        shutil.copytree(self.store, anew)
+        place = defaults.EXE.with_name("census-" + os.urandom(6).hex() + defaults.EXE.suffix)
+        shutil.copy(defaults.EXE, place)
+        self.addCleanup(place.unlink)
+        said, compiled = self.compile(defaults.MODEL + GAINED)
+        self.assertTrue(compiled, said[-1500:])
+        self.env = {**self.env, "AREST_CENSUS": str(place)}
+        said, compiled = self.compile(defaults.MODEL + GAINED, anew)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertEqual(definitions(self.store), definitions(anew))
+        self.assertEqual(tables(self.store), tables(anew))
 
     def test_a_design_the_store_holds_as_applied(self):
         # A Schema Design is facts of the store, walked through the design procedure by its transitions. Once it is

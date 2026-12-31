@@ -19,6 +19,11 @@ A list of functions is written as one CONS of them all. The core builds it funct
 the list of the rest, so a list of n functions nests n deep, and a host that evaluates by its own stack runs out of it.
 listed reads each such construction as the CONS it means (Den_listed), which nests one deep and appends nothing.
 
+A key is looked up in a table by theta:at_key, and a table is a function from a key's text to its rows (Core.FP: treeO).
+Where the table is a constant, listed applies it instead (Den_tabled): the table then stands where a function does, so
+its halves and its rows have names of their own, a host reads those on the way to the key that is asked for, and two
+tables that differ in one row are written alike but for that row and the conditions above it.
+
 shareV is the census's writer: it reads a definition bottom up and names each form that stands where a function does and
 is left with cut values or more, its own forms so named. A form's name is its hash, so a form has one name in whatever
 definition and in whatever compile it stands, and what is written of a definition depends on that definition alone
@@ -267,9 +272,25 @@ def consV? (v : V) : Option V :=
 
 def consV (v : V) : V := (consV? v).getD v
 
-/-- A value with each list of functions one construction (consV), k levels deep. -/
+/-- What theta:at_key is in lambda/base: the keyed rows applied to the key's text. -/
+def atKeyBody : V := form "COMP" [.s "apply", form "CONS" [.n 2, form "COMP" [.s "rmap:vtext", .n 1]]]
+
+/-- What theta:has_key is there: whether that answers a row. -/
+def hasKeyBody : V := form "COMP" [.s "not", .s "null", .s "theta:at_key"]
+
+/-- A key looked up in a constant table of more than one key, as the table applied to the key's text. -/
+def tableV (v : V) : V :=
+  match v with
+  | .q ⟨[.s "COMP", .s "theta:has_key", .q ⟨[.s "CONS", key, .q ⟨[.s "CONST", .q ⟨.s "COND" :: rest⟩]⟩]⟩]⟩ =>
+    form "COMP" [.s "not", .s "null", .q ⟨.s "COND" :: rest⟩, .s "rmap:vtext", key]
+  | .q ⟨[.s "COMP", .s "theta:at_key", .q ⟨[.s "CONS", key, .q ⟨[.s "CONST", .q ⟨.s "COND" :: rest⟩]⟩]⟩]⟩ =>
+    form "COMP" [.q ⟨.s "COND" :: rest⟩, .s "rmap:vtext", key]
+  | _ => v
+
+/-- A value with each list of functions one construction (consV) and each constant table applied (tableV), k levels
+deep. -/
 def listed : Nat → V → V
-  | k + 1, .q xs => consV ((overForm (listed k) xs.toList).getD (.q xs))
+  | k + 1, .q xs => tableV <| consV ((overForm (listed k) xs.toList).getD (.q xs))
   | _, v => v
 
 theorem listOf?_den (defs : Defs) (reg : Reg) (hb : Base defs) {g : V} {gs : List V} (h : listOf? g = some gs) (x : V) :
@@ -338,19 +359,72 @@ theorem Den_consV (defs : Defs) (reg : Reg) (hb : Base defs) (ha : defs["apndl"]
     · rfl
   · rfl
 
-/-- A value with each list of functions one construction means what the value does. -/
+/-- A key looked up in a constant is the constant applied to the key's text. -/
+theorem Den_atKey (defs : Defs) (reg : Reg) (hb : Base defs) (hk : defs["theta:at_key"]? = some atKeyBody)
+    (key ix x : V) : ((Den defs reg (form "CONS" [key, form "CONST" [ix]]) x).bind (Den defs reg (.s "theta:at_key"))) =
+      ((Den defs reg key x).bind (Den defs reg (.s "rmap:vtext"))).bind (Den defs reg ix) := by
+  rw [Den_cons reg hb]
+  simp only [List.mapM_cons, List.mapM_nil, Den_const reg hb]
+  cases Den defs reg key x with
+  | none => rfl
+  | some y =>
+    simp only [Option.bind_eq_bind, Option.bind_some, Option.map_some, Option.pure_def]
+    rw [Den_def defs reg hk, atKeyBody, Den_comp defs reg hb.comp]
+    simp only [compL, Option.bind_eq_bind, Option.bind_some]
+    rw [Den_cons reg hb]
+    simp only [List.mapM_cons, List.mapM_nil, Den_comp defs reg hb.comp, compL, Option.bind_eq_bind, Option.bind_some,
+      Den_sel, select]
+    cases ht : Den defs reg (.s "rmap:vtext") y with
+    | none => simp [ht]
+    | some t =>
+      simp [ht]
+      exact Den_apply defs reg hb.apply ix t
+
+/-- A constant table applied means what the look-up in it does. -/
+theorem Den_tabled (defs : Defs) (reg : Reg) (hb : Base defs) (hk : defs["theta:at_key"]? = some atKeyBody)
+    (hh : defs["theta:has_key"]? = some hasKeyBody) (v : V) : Den defs reg (tableV v) = Den defs reg v := by
+  unfold tableV
+  split
+  · rename_i key rest
+    funext x
+    show Den defs reg (form "COMP" [.s "not", .s "null", .q ⟨.s "COND" :: rest⟩, .s "rmap:vtext", key]) x =
+      Den defs reg (form "COMP" [.s "theta:has_key", form "CONS" [key, form "CONST" [.q ⟨.s "COND" :: rest⟩]]]) x
+    rw [Den_comp defs reg hb.comp, Den_comp defs reg hb.comp]
+    have h := Den_atKey defs reg hb hk key (.q ⟨.s "COND" :: rest⟩) x
+    simp only [compL, Option.bind_eq_bind, Option.bind_some, Option.bind_assoc] at h ⊢
+    rw [Den_def defs reg hh, hasKeyBody]
+    simp only [← Option.bind_assoc] at h ⊢
+    rw [← h]
+    cases Den defs reg (form "CONS" [key, form "CONST" [.q ⟨.s "COND" :: rest⟩]]) x with
+    | none => rfl
+    | some y =>
+      simp only [Option.bind_some]
+      rw [Den_comp defs reg hb.comp]
+      simp only [compL, Option.bind_eq_bind, Option.bind_some, Option.bind_assoc]
+  · rename_i key rest
+    funext x
+    show Den defs reg (form "COMP" [.q ⟨.s "COND" :: rest⟩, .s "rmap:vtext", key]) x =
+      Den defs reg (form "COMP" [.s "theta:at_key", form "CONS" [key, form "CONST" [.q ⟨.s "COND" :: rest⟩]]]) x
+    rw [Den_comp defs reg hb.comp, Den_comp defs reg hb.comp]
+    have h := Den_atKey defs reg hb hk key (.q ⟨.s "COND" :: rest⟩) x
+    simp only [compL, Option.bind_eq_bind, Option.bind_some, Option.bind_assoc] at h ⊢
+    exact h.symm
+  · rfl
+
+/-- A value with each list of functions one construction and each constant table applied means what the value does. -/
 theorem Den_listed (defs : Defs) (reg : Reg) (hb : Base defs) (hi : defs["INSERT"]? = none)
-    (hw : defs["WHILE"]? = none) (ha : defs["apndl"]? = none) : ∀ k v, Den defs reg (listed k v) = Den defs reg v
+    (hw : defs["WHILE"]? = none) (ha : defs["apndl"]? = none) (ht : defs["theta:at_key"]? = some atKeyBody)
+    (hh : defs["theta:has_key"]? = some hasKeyBody) : ∀ k v, Den defs reg (listed k v) = Den defs reg v
   | 0, .s _ => rfl
   | 0, .n _ => rfl
   | 0, .q _ => rfl
   | _ + 1, .s _ => rfl
   | _ + 1, .n _ => rfl
   | k + 1, .q xs => by
-    rw [listed, Den_consV defs reg hb ha]
+    rw [listed, Den_tabled defs reg hb ht hh, Den_consV defs reg hb ha]
     cases hq : overForm (listed k) xs.toList with
     | none => rfl
-    | some v' => exact Den_overForm defs reg hb hi hw (listed k) (Den_listed defs reg hb hi hw ha k) xs.toList v' hq
+    | some v' => exact Den_overForm defs reg hb hi hw (listed k) (Den_listed defs reg hb hi hw ha ht hh k) xs.toList v' hq
 
 /-! ## The census's writer -/
 
@@ -471,9 +545,45 @@ def consOfFast (v : V) : V :=
     · rfl
   · rfl
 
+/-- tableV, the names asked before any of the value is taken apart. -/
+def tableFast (v : V) : V :=
+  match v with
+  | .q xs => match xs[1]? with
+    | some (V.s k) => if k == "theta:at_key" || k == "theta:has_key" then tableV v else v
+    | _ => v
+  | _ => v
+
+@[csimp] theorem tableV_eq_tableFast : @tableV = @tableFast := by
+  funext v
+  unfold tableFast
+  split
+  · rename_i xs
+    split
+    · rename_i k h1
+      split
+      · rfl
+      · rename_i hk
+        unfold tableV
+        split
+        all_goals first
+          | rfl
+          | (rename_i h; injection h with h; subst h; simp at h1; simp [← h1] at hk)
+    · rename_i h1
+      unfold tableV
+      split
+      all_goals first
+        | rfl
+        | (rename_i h; injection h with h; subst h; simp at h1)
+  · rename_i h
+    unfold tableV
+    split
+    all_goals first
+      | rfl
+      | exact absurd rfl (h _)
+
 /-- listed, each member changed where it stands. -/
 def listedFast : Nat → V → V
-  | k + 1, .q xs => if isFormA xs then consV (.q (xs.map (listedFast k))) else consV (.q xs)
+  | k + 1, .q xs => tableV (if isFormA xs then consV (.q (xs.map (listedFast k))) else consV (.q xs))
   | _, v => v
 
 theorem listed_atom (k : Nat) (s : String) : listed k (.s s) = .s s := by cases k <;> rfl

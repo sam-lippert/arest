@@ -191,13 +191,13 @@ structure Listing where
   /-- a row with no value where the instance may enter a fact, so that its list is there before it has one -/
   empty : Option String
 
-/-- The list named name of the facts of k that an instance plays role n in, found by witness. A type with a table has
-the instances that whole gives. -/
+/-- The list named name of the facts of k that an instance plays role n in, found by witness. A type with a table, one of
+paged, has the instances that whole gives. One without is found in the facts alone, so its list has one. -/
 def Mapping.listing (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links)
-    (whole : String → String) (takes : Std.HashSet String) (k name : String) (n : Words) (witness : String) : Listing :=
+    (whole : String → String) (takes paged : Std.HashSet String) (k name : String) (n : Words) (witness : String) : Listing :=
   let t := String.join (m.top n)
   let has := s!" WHERE EXISTS ({witness})"
-  if !takes.contains k then ⟨name, t, has, none⟩
+  if !(takes.contains k && paged.contains t) then ⟨name, t, has, none⟩
   else if String.join n == t then ⟨name, t, "", some s!"SELECT '' FROM {whole t} WHERE {Sql.quote t} = ?1"⟩
   else match (m.keptOf fts up n).map isKept with
     | some kept => ⟨name, t, s!"{has} OR {kept}", some s!"SELECT '' WHERE {kept}"⟩

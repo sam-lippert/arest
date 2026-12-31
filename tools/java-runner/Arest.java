@@ -122,6 +122,13 @@ public class Arest {
             for (Object e : a) vtext(e, b);
         }
     }
+    // the form of <form, text>, where it has n members of which the second is a text
+    static Object[] applied(Object x, int n) {
+        if (!(x instanceof Object[]) || ((Object[]) x).length != 2) return null;
+        Object f = ((Object[]) x)[0];
+        return ((Object[]) x)[1] instanceof String && f instanceof Object[] && ((Object[]) f).length == n
+            && ((Object[]) f)[1] instanceof String ? (Object[]) f : null;
+    }
     // theta:tree of the n leaves from the place at, counted from 1
     static Object tree(Object[] leaves, int at, int n) {
         if (n == 1) return leaves[at - 1];
@@ -378,6 +385,14 @@ public class Arest {
                 }
             }
             return Ev(DEFS.get("theta:at_key"), x); });
+        // a constant table is written as the function it is (Core.Share: Den_tabled), so its conditions and its leaves are
+        // applied by the mu itself, each twin where its operand is <<theta:past, a>, text> or <<theta:leaf, a, rows>, text>
+        FASTPRIMS.put("theta:past", x -> {
+            Object[] p = applied(x, 2);
+            return p != null ? bool(order((String) p[1], (String) ((Object[]) x)[1]) <= 0) : Ev(DEFS.get("theta:past"), x); });
+        FASTPRIMS.put("theta:leaf", x -> {
+            Object[] p = applied(x, 3);
+            return p == null ? Ev(DEFS.get("theta:leaf"), x) : p[1].equals(((Object[]) x)[1]) ? p[2] : new Object[0]; });
         // CONS and CONST are lambda's own definitions of construction and constant (Backus 13.3.2): alpha apply o tl o
         // distr over <<CONS, f1..fn>, x>, and 2 o 1. Each construction so makes n + 2 sequences to throw away. The twins
         // apply f1..fn to x in that order and take the constant.

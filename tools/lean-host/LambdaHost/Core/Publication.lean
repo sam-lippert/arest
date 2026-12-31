@@ -183,7 +183,7 @@ def stores (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (ix :
   let sch := A.whole
   let asked := Bootstrap.withKept mapping.group fts
   [
-        ("app:model", fun _ => Core.closeStrataAV (Core.strataA sch)),
+        ("app:model", fun _ => Core.Parts.model Core.Parts.called (Core.strataA sch)),
         ("app:roleSets", fun _ => readRoleSetsF.toV),
         ("app:roles", fun _ => (Core.Serve.readRolesF Sql.oneAt).toV),
         ("app:rows", fun _ => (Core.Serve.roleRowsF Sql.oneAt).toV),
@@ -205,18 +205,20 @@ def stores (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (ix :
 external calls and raw maintenance verbs belong to the original host alone. -/
 def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (ix : Obj) (served : List String) (wording : List (Join.JRule × String) := []) : Definitions :=
-  stores mapping fts A ix served ++ (Change.sourceOf A wording).definitions ++ Change.kindsOf A
+  stores mapping fts A ix served ++ (Change.sourceOf A wording).definitions ++ Change.kindsOf A ++
+    (Parts.ofModel A.whole).flatMap Parts.Part.definitions
 
 /-- What a host asks beside the verbs, each formed where it is written (Share.rowsOf). -/
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
-    (appUsers armed : Bool) (aliases : List (String × String)) (edits : Unit → Form) : Definitions :=
+    (appUsers armed : Bool) (aliases : List (String × String)) (edits : Unit → Form)
+    (known : Unit → Obj := fun _ => Resource.plans mapping fts) : Definitions :=
   [("app:access", fun _ => (Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases).toV),
    ("app:lists", fun _ => (Core.Serve.Commands.listed mapping fts).toV),
    ("app:watchPlan", fun _ => (Core.WatchPlan.plan mapping fts A).toV),
    ("app:watchWrites", fun _ => (Core.WatchPlan.writes mapping fts).toV),
    ("app:editPlan", fun _ => (edits ()).toV),
    ("app:menu", fun _ => Core.Serve.Crud.menu.toV),
-   ("app:offers", fun _ => (Core.Serve.Commands.offers mapping fts).toV),
+   ("app:offers", fun _ => (Core.Serve.Commands.offers mapping fts (known ())).toV),
    ("app:edit", fun _ => (if armed then Core.Calls.afterF (Core.Serve.Crud.edit A) (.prim "app:effects")
       else Core.Serve.Crud.edit A).toV),
    ("app:weigh", fun _ => (Core.Serve.weighF A).toV),

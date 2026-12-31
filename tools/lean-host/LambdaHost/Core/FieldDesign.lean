@@ -1,4 +1,5 @@
 import LambdaHost.Core.FP
+import LambdaHost.Core.Indexed
 
 /-!
 Field design for one offered command. Conceptual types and format refinements
@@ -107,17 +108,19 @@ role can be entered so, and a role with no control has the widget its type
 asks for. A format refines the JSON format of its declared base. A unary
 fact is asserted with T and withdrawn with a blank. A value role with a
 Boolean representation can have a different literal vocabulary. -/
-def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "") : Design :=
-  let fmt := unique facts "ObjectTypeHasFormat" noun
-  let base := fallback (unique facts "FormatIsBuiltOnConceptualDataType" fmt)
-    (unique facts "ObjectTypeHasConceptualDataType" noun)
-  let jt := unique facts "ConceptualDataTypeHasJSONType" base
-  let jf := fallback (unique facts "FormatHasJSONFormat" fmt) (unique facts "ConceptualDataTypeHasJSONFormat" base)
-  let control := unique facts "AbstractControlHasSubmitKey" submitKey true
-  let interface := unique facts "AbstractControlImplementsInterface" control
-  let items := if flag then ["T"] else choices facts noun
-  let lo := unique facts "SliderHasMinValue" control
-  let hi := unique facts "SliderHasMaxValue" control
+def designBy (all : String → List Fact) (mine : String → String → List Fact) (noun : String) (flag := false)
+    (submitKey := "") : Design :=
+  let one := fun relation key => unique (mine relation key) relation key
+  let fmt := one "ObjectTypeHasFormat" noun
+  let base := fallback (one "FormatIsBuiltOnConceptualDataType" fmt)
+    (one "ObjectTypeHasConceptualDataType" noun)
+  let jt := one "ConceptualDataTypeHasJSONType" base
+  let jf := fallback (one "FormatHasJSONFormat" fmt) (one "ConceptualDataTypeHasJSONFormat" base)
+  let control := unique (all "AbstractControlHasSubmitKey") "AbstractControlHasSubmitKey" submitKey true
+  let interface := one "AbstractControlImplementsInterface" control
+  let items := if flag then ["T"] else choices (all ("VC " ++ noun)) noun
+  let lo := one "SliderHasMinValue" control
+  let hi := one "SliderHasMaxValue" control
   let widget : Widget :=
     if flag then .toggle
     else if !items.isEmpty then .choices
@@ -127,9 +130,9 @@ def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "")
     else if interface == "timepicker" || interface.isEmpty && jf == "time" then .time
     else if interface == "textarea" || interface.isEmpty && base == "largeText" then .multiline
     else .text
-  let own := fun member => unique facts (widget.type ++ "Has" ++ member) control
+  let own := fun member => one (widget.type ++ "Has" ++ member) control
   let requested := own "KeyboardType"
-  let completion := (every facts (widget.type ++ "Has" ++ "TextCompletion") control).filter
+  let completion := (every (mine (widget.type ++ "Has" ++ "TextCompletion") control) (widget.type ++ "Has" ++ "TextCompletion") control).filter
     ["offer-suggestions", "auto-capitalize"].contains
   let alignment := own "TextAlignment"
   { widget, items, conceptual := base, jsonType := jt, jsonFormat := jf, format := fmt
@@ -138,76 +141,83 @@ def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "")
     completion := fallback (" ".intercalate completion) "disabled"
     alignment := if ["left", "center", "right", "justified"].contains alignment then alignment else ""
     placeholder := own "Placeholder"
-    expression := fallback (own "Expression") (unique facts "FormatHasPattern" fmt)
+    expression := fallback (own "Expression") (one "FormatHasPattern" fmt)
     minimum := lo, maximum := hi }
 
-/-- Whether a design reads facts of this fact type. -/
-def asks (k : String) : Bool :=
-  ["VC ", "TextBoxHas", "TextAreaHas", "PasswordBoxHas", "SliderHas", "Has"].any (·.toList.isPrefixOf k.toList) ||
-  ["ObjectTypeHasFormat", "FormatIsBuiltOnConceptualDataType", "ObjectTypeHasConceptualDataType",
-    "ConceptualDataTypeHasJSONType", "FormatHasJSONFormat", "ConceptualDataTypeHasJSONFormat", "FormatHasPattern",
-    "AbstractControlHasSubmitKey", "AbstractControlImplementsInterface"].contains k
+/-- The design as the facts say it. -/
+def design (facts : List Fact) (noun : String) (flag := false) (submitKey := "") : Design :=
+  designBy (fun _ => facts) (fun _ _ => facts) noun flag submitKey
 
-/-- The facts that a design reads, taken once for every field. -/
-def asked (facts : List Fact) : List Fact := facts.filter (asks ·.1)
+/-- Facts found by their fact type, and by it and what plays its first role, for the design of many fields. -/
+structure Asked where
+  types : Std.HashMap String (List Fact)
+  things : Std.HashMap (String × String) (List Fact)
 
-private theorem picked {β : Type} (facts : List Fact) (g : Fact → Option β)
-    (h : ∀ f, asks f.1 = false → g f = none) : (asked facts).filterMap g = facts.filterMap g := by
-  unfold asked
+def asked (facts : List Fact) : Asked :=
+  { types := byKey (·.1) facts, things := byKey (fun f => (f.1, f.2.headD "")) facts }
+
+def Asked.design (a : Asked) (noun : String) (flag := false) (submitKey := "") : Design :=
+  designBy (a.types.getD · []) (fun relation key => a.things.getD (relation, key) []) noun flag submitKey
+
+private theorem picked {β : Type} (facts : List Fact) (p : Fact → Bool) (g : Fact → Option β)
+    (h : ∀ f, p f = false → g f = none) : (facts.filter p).filterMap g = facts.filterMap g := by
   rw [List.filterMap_filter]
   congr 1
   funext f
-  cases e : asks f.1 with
+  cases e : p f with
   | true => simp
   | false => simp [h f e]
 
-private theorem unique_asked (facts : List Fact) {relation : String} (h : asks relation = true) (key : String)
-    (reverse : Bool) : unique (asked facts) relation key reverse = unique facts relation key reverse := by
+private theorem unique_type (facts : List Fact) (relation key : String) (reverse : Bool) :
+    unique (facts.filter (·.1 == relation)) relation key reverse = unique facts relation key reverse := by
   unfold unique
   rw [picked]
   rintro ⟨k, row⟩ no
   have ne : ¬ (relation == k) = true := by
     intro e
-    rw [← (by simpa using e : relation = k)] at no
-    exact absurd (h.symm.trans no) (by decide)
+    simp_all
   simp [guard, ne]
 
-private theorem every_asked (facts : List Fact) {relation : String} (h : asks relation = true) (key : String) :
-    every (asked facts) relation key = every facts relation key := by
+private theorem unique_thing (facts : List Fact) (relation key : String) :
+    unique (facts.filter fun f => (f.1, f.2.headD "") == (relation, key)) relation key = unique facts relation key := by
+  unfold unique
+  rw [picked]
+  rintro ⟨k, row⟩ no
+  by_cases e : relation = k
+  · subst e
+    match row with
+    | [] | [_] | _ :: _ :: _ :: _ => simp [guard]
+    | [x, y] =>
+      have : ¬x = key := by simpa using no
+      simp [guard, this]
+  · simp [guard, e]
+
+private theorem every_thing (facts : List Fact) (relation key : String) :
+    every (facts.filter fun f => (f.1, f.2.headD "") == (relation, key)) relation key = every facts relation key := by
   unfold every
   rw [picked]
   rintro ⟨k, row⟩ no
-  have ne : ¬ (relation == k) = true := by
-    intro e
-    rw [← (by simpa using e : relation = k)] at no
-    exact absurd (h.symm.trans no) (by decide)
-  simp [guard, ne]
+  by_cases e : relation = k
+  · subst e
+    match row with
+    | [] | [_] | _ :: _ :: _ :: _ => simp [guard]
+    | [x, y] =>
+      have : ¬x = key := by simpa using no
+      simp [guard, this]
+  · simp [guard, e]
 
-private theorem choices_asked (facts : List Fact) (noun : String) : choices (asked facts) noun = choices facts noun := by
-  have yes : asks ("VC " ++ noun) = true := by simp [asks]
-  have same : (fun f : Fact => f.1 == "VC " ++ noun && asks f.1) = (fun f => f.1 == "VC " ++ noun) := by
-    funext f
-    cases e : f.1 == "VC " ++ noun with
-    | false => rfl
-    | true => rw [(by simpa using e : f.1 = "VC " ++ noun), yes]; rfl
-  unfold choices ofType asked
-  rw [List.filter_filter, same]
+private theorem choices_type (facts : List Fact) (noun : String) :
+    choices (facts.filter (·.1 == "VC " ++ noun)) noun = choices facts noun := by
+  unfold choices ofType
+  rw [List.filter_filter]
+  simp
 
-private theorem asks_own (w : Widget) (member : String) : asks (w.type ++ "Has" ++ member) = true := by
-  cases w <;> simp [asks, Widget.type]
-
+/-- **A design whose facts are looked up is the one that all the facts say.** -/
 theorem design_asked (facts : List Fact) (noun : String) (flag : Bool) (submitKey : String) :
-    design (asked facts) noun flag submitKey = design facts noun flag submitKey := by
-  have u : ∀ {r : String}, asks r = true → ∀ k v, unique (asked facts) r k v = unique facts r k v :=
-    fun h k v => unique_asked facts h k v
-  unfold design
-  simp (config := { zeta := false, zetaDelta := false }) only [
-    u (r := "ObjectTypeHasFormat") (by simp [asks]), u (r := "FormatIsBuiltOnConceptualDataType") (by simp [asks]),
-    u (r := "ObjectTypeHasConceptualDataType") (by simp [asks]), u (r := "ConceptualDataTypeHasJSONType") (by simp [asks]),
-    u (r := "FormatHasJSONFormat") (by simp [asks]), u (r := "ConceptualDataTypeHasJSONFormat") (by simp [asks]),
-    u (r := "FormatHasPattern") (by simp [asks]), u (r := "AbstractControlHasSubmitKey") (by simp [asks]),
-    u (r := "AbstractControlImplementsInterface") (by simp [asks]), u (r := "SliderHasMinValue") (by simp [asks]),
-    u (r := "SliderHasMaxValue") (by simp [asks]), choices_asked, u (asks_own _ _), every_asked facts (asks_own _ _)]
+    (asked facts).design noun flag submitKey = design facts noun flag submitKey := by
+  unfold Asked.design asked design designBy
+  simp (config := { zeta := false, zetaDelta := false }) only [byKey_get, unique_type, unique_thing, every_thing,
+    choices_type]
 
 private def attr (k v : String) : Obj := .q [.a k, .a v]
 
@@ -223,24 +233,24 @@ def properties (d : Design) : List Obj :=
 
 def wire (d : Design) : Obj := .q (properties d)
 
-def descriptor (facts : List Fact) (noun : String) (flag := false) (submitKey := "") : Obj :=
-  wire (design facts noun flag submitKey)
+def descriptor (a : Asked) (noun : String) (flag := false) (submitKey := "") : Obj :=
+  wire (a.design noun flag submitKey)
 
 /-- The design of a role that only the writer fills: one choice, which the form that is offered names. -/
-def own (facts : List Fact) (noun : String) : Obj :=
-  wire { design facts noun with widget := .choices, items := [] }
+def own (a : Asked) (noun : String) : Obj :=
+  wire { a.design noun with widget := .choices, items := [] }
 
 /-- Whether a value of this type is a moment, a date with its time. -/
-def isMoment (facts : List Fact) (noun : String) : Bool := (design facts noun).jsonFormat == "date-time"
+def isMoment (a : Asked) (noun : String) : Bool := (a.design noun).jsonFormat == "date-time"
 
 /-- Those of some object types whose values are moments. -/
 def moments (facts : List Fact) (nouns : List String) : List String :=
   let read := asked facts
-  nouns.eraseDups.filter (isMoment read)
+  (eraseDupsH nouns).filter (isMoment read)
 
 /-- The design of a role that says when: left empty, it is the moment at which the fact is entered. -/
-def moment (facts : List Fact) (noun : String) : Obj :=
-  let d := design facts noun
+def moment (a : Asked) (noun : String) : Obj :=
+  let d := a.design noun
   wire { d with placeholder := fallback d.placeholder "now" }
 
 private def atF (i : Nat) (f : Form) : Form := .comp (.sel i) f
@@ -508,7 +518,7 @@ theorem correct : Correct := by
   · intro facts n k h
     have nonempty : (choices facts n).isEmpty = false := by simp [h]
     constructor
-    · simp [design, nonempty]
+    · simp [design, designBy, nonempty]
     · intro v
       change ((v == "") || (choices facts n).isEmpty || (choices facts n).any (fun s => v == s)) = true ↔ _
       simp [nonempty]

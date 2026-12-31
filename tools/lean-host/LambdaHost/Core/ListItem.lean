@@ -119,25 +119,27 @@ def standing (m : Bootstrap.Mapping) (fts : List (String × List Words)) (cur : 
   | _, _ => []
 
 /-- The lists whose entries are instances with a table: the page, how many values its address has, and that table. -/
-def lists (m : Bootstrap.Mapping) (fts : List (String × List Words)) : List (String × Nat × String) :=
+def lists (m : Bootstrap.Mapping) (fts : List (String × List Words)) (across : List Bootstrap.Turned := m.turned fts) :
+    List (String × Nat × String) :=
   let paged := Bootstrap.items m.tables
   let own := (Sql.ownFts m.group fts).flatMap fun (k, ns) => (List.range ns.length).map fun i => (m.own k, i, m.player ns i)
   let types := Std.HashMap.ofList fts
-  let turned := (m.turned fts).flatMap fun c => if c.columns.isEmpty then [(c.name, 0, c.player)] else
+  let turned := across.flatMap fun c => if c.columns.isEmpty then [(c.name, 0, c.player)] else
     c.roles.zipIdx.map fun (role, i) => (c.name, i, m.player (types.getD c.fact []) role)
   let objects : List (String × Nat × String) := m.tables.map fun x => (x.1, 0, x.1)
   (objects ++ own ++ turned).filter fun x => paged.contains x.2.2
 
 /-- The names under which a grant can name a table's object type. -/
 def spoken (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Std.HashMap String (List String) :=
-  (fts.flatMap Prod.snd).eraseDups.foldl (fun h n =>
+  (eraseDupsH (fts.flatMap Prod.snd)).foldl (fun h n =>
     let t := String.join (m.top n)
     if String.join n == t then h.insert t [t, " ".intercalate n] else h) {}
 
 /-- How many values a fact of each page has. -/
-def widths (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Std.HashMap String Nat :=
+def widths (m : Bootstrap.Mapping) (fts : List (String × List Words)) (across : List Bootstrap.Turned := m.turned fts) :
+    Std.HashMap String Nat :=
   Std.HashMap.ofList (((Sql.ownFts m.group fts).map fun (k, ns) => (m.own k, ns.length)) ++
-    ((m.turned fts).filter (!·.columns.isEmpty)).map fun c => (c.name, c.columns.length))
+    (across.filter (!·.columns.isEmpty)).map fun c => (c.name, c.columns.length))
 
 /-- A fact type of three roles that says something of two entities: each of the two with its column, and the column of what
 it says. -/
@@ -149,7 +151,8 @@ structure Telling where
 
 /-- What the store can tell of two of the values in the address where a new fact of the two is entered, each telling with
 the places of the two: a rule is judged beside the reason that it holds the reply for. -/
-def tellings (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden : List String := []) :
+def tellings (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden : List String := [])
+    (across : List Bootstrap.Turned := m.turned fts) (listed : List (String × Nat × String) := lists m fts across) :
     List (String × Nat × List (Telling × Nat × Nat)) :=
   let items := Bootstrap.items m.tables
   let columns := Std.HashMap.ofList (m.tables.map fun (t, cs, _) => (t, cs))
@@ -161,9 +164,9 @@ def tellings (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden
     guard (items.contains (ps.getD a "") && items.contains (ps.getD b "") && ps.getD a "" != ps.getD b "")
     let cs ← columns[m.own k]?
     return ⟨k, (ps.getD a "", cs.getD a ""), (ps.getD b "", cs.getD b ""), cs.getD v ""⟩
-  let own := Std.HashMap.ofList (((Sql.ownFts m.group fts).map fun (k, _) => (m.own k, k)) ++ (m.turned fts).map fun c => (c.name, c.fact))
-  let wide := widths m fts
-  let played := (lists m fts).foldl (fun h (page, i, t) => h.insert page ((t, i) :: h.getD page [])) ({} : Std.HashMap String (List (String × Nat)))
+  let own := Std.HashMap.ofList (((Sql.ownFts m.group fts).map fun (k, _) => (m.own k, k)) ++ across.map fun c => (c.name, c.fact))
+  let wide := widths m fts across
+  let played := listed.foldl (fun h (page, i, t) => h.insert page ((t, i) :: h.getD page [])) ({} : Std.HashMap String (List (String × Nat)))
   played.toList.filterMap fun (page, ps) =>
     let n := wide.getD page 0 - 1
     if n < 2 then none else
@@ -176,10 +179,12 @@ def tellings (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden
 /-- What the entries of each page show, and what it tells of the values of its address, as the grants name it. -/
 def shows (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Std.HashMap String (List String) :=
   let names := spoken m fts
-  let told := (tellings m fts).foldl (fun h (page, _, ts) => h.insert page (h.getD page [] ++ ts.map (·.1.fact))) {}
+  let across := m.turned fts
+  let listed := lists m fts across
+  let told := (tellings m fts [] across listed).foldl (fun h (page, _, ts) => h.insert page (h.getD page [] ++ ts.map (·.1.fact))) {}
   let filled := Std.HashMap.ofList ((cells m fts []).map fun (t, cs) =>
     (t, (cs.flatMap fun c => c.fact :: names.getD c.table [c.table]).eraseDups))
-  (lists m fts).foldl (fun h x => match filled[x.2.2]? with
+  listed.foldl (fun h x => match filled[x.2.2]? with
     | some ks => h.insert x.1 (h.getD x.1 [] ++ ks)
     | none => h) told
 
@@ -229,12 +234,13 @@ structure Rest where
 
 /-- A page of facts with two roles or more to follow shows of each entry the rest of its facts, one a line. -/
 def rests (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden : List String)
-    (filled : List (String × List Cell)) : List ((String × Nat) × Rest) :=
-  let table := Std.HashMap.ofList ((lists m fts).map fun (page, n, t) => ((page, n), t))
+    (filled : List (String × List Cell)) (across : List Bootstrap.Turned := m.turned fts)
+    (listed : List (String × Nat × String) := lists m fts across) : List ((String × Nat) × Rest) :=
+  let table := Std.HashMap.ofList (listed.map fun (page, n, t) => ((page, n), t))
   let types := Std.HashMap.ofList fts
   let columns := Std.HashMap.ofList (m.tables.map fun (t, cs, _) => (t, cs))
   let own := (Sql.ownFts m.group fts).map fun (k, _) => (m.own k, k, (columns.getD (m.own k) []), Sql.quote (m.own k))
-  let turned := ((m.turned fts).filter (!·.columns.isEmpty)).map fun c => (c.name, c.fact, c.columns, c.source)
+  let turned := (across.filter (!·.columns.isEmpty)).map fun c => (c.name, c.fact, c.columns, c.source)
   (own ++ turned).flatMap fun (name, k, cs, source) =>
     if (types.getD k []).any fun n => hidden.contains (" ".intercalate n) then [] else
     ((List.range cs.length).filter fun n => 0 < n && n + 1 < cs.length).map fun n =>
@@ -257,15 +263,15 @@ def plain (reading : String) : String :=
   " ".intercalate (((reading.replace "- " " ").splitOn " ").filter (· != ""))
 
 /-- What a page is called: an object type by its name, and a list of facts by their reading. -/
-def titles (m : Bootstrap.Mapping) (fts : List (String × List Words)) (readings : List (String × String)) :
-    List (String × String) :=
+def titles (m : Bootstrap.Mapping) (fts : List (String × List Words)) (readings : List (String × String))
+    (across : List Bootstrap.Turned := m.turned fts) : List (String × String) :=
   let says := Std.HashMap.ofList (readings.map fun (k, s) => (k, plain s))
-  let nouns := ((fts.flatMap Prod.snd).eraseDups.map fun n => (String.join n, " ".intercalate n)) ++
+  let nouns := ((eraseDupsH (fts.flatMap Prod.snd)).map fun n => (String.join n, " ".intercalate n)) ++
     m.links.map fun (a, _) => (String.join a, " ".intercalate a)
   let named := Std.HashMap.ofList nouns
-  (((m.pages fts).map Prod.fst).eraseDups.filterMap fun t => (named[t]?).map (t, ·)) ++
+  ((eraseDupsH (m.tables.map (·.1) ++ across.map (·.name))).filterMap fun t => (named[t]?).map (t, ·)) ++
     ((Sql.ownFts m.group fts).filterMap fun (k, _) => (says[k]?).map (m.own k, ·)) ++
-    ((m.turned fts).filterMap fun c => if named.contains c.name then none else (says[c.fact]?).map (c.name, ·))
+    (across.filterMap fun c => if named.contains c.name then none else (says[c.fact]?).map (c.name, ·))
 
 /-- What a field of an entity's page is called: what the reading of its fact type says after the entity, and the noun of
 the value alone where the entity has it. A page that has one field of a noun calls it by the noun alone. -/
@@ -316,12 +322,15 @@ def labelsSql (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Opti
   its Status.
 A caller sees of an entry what they may read on its page. -/
 def itemsF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden : List String := [])
-    (readings : List (String × String) := []) (cur : String := "") (governed : List String := []) : Form :=
+    (readings : List (String × String) := []) (cur : String := "") (governed : List String := [])
+    (known : Obj := Resource.plans m fts) : Form :=
+  let across := m.turned fts
+  let entries := lists m fts across
   let stands := Std.HashMap.ofList (standing m fts cur governed)
   let filled := (cells m fts hidden).map fun (t, cs) => (t, cs ++ (stands[t]?).toList)
   let has := Std.HashSet.ofList (filled.map Prod.fst)
   let names := spoken m fts
-  let more := rests m fts hidden filled
+  let more := rests m fts hidden filled across entries
   let general := Std.HashMap.ofList more
   let kinds := Sql.keyed ((filled.flatMap fun (t, cs) =>
       let facts := cs.map fun c =>
@@ -331,21 +340,21 @@ def itemsF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden :
         if cs.any (·.property == "MessageText") then [.q [.a (t ++ "//"), .a (fillSql cs false true), .q facts]] else []) ++
     more.map fun (_, r) => .q [.a r.name, .a r.sql, .q (.q [.a r.fact, .q [.a (m.own r.fact)]] ::
       r.cells.map fun c => .q [.a c.fact, .q ((names.getD c.table [c.table]).map .a)])])
-  let entries := lists m fts
   let told := Std.HashSet.ofList ((filled.filter fun x => x.2.any (·.property == "MessageText")).map Prod.fst)
   let pages := Sql.keyed ((entries.filter fun x => has.contains x.2.2 && (general[(x.1, x.2.1)]?).isNone).map (fun (page, n, t) =>
       .q [Resource.routeKey page n, .a (if 0 < n && told.contains t then t ++ "//" else t)]) ++
     (more.map fun ((page, n), r) => .q [Resource.routeKey page n, .a r.name]) ++
     (filled.map fun (t, _) => .q [Resource.routeKey t 1, .a (t ++ "/")]))
-  let widths := widths m fts
+  let widths := widths m fts across
   let leads := Sql.keyed ((entries.filter fun x => 0 < x.2.1 && widths[x.1]? == some (x.2.1 + 1)).map fun (page, n, t) =>
     .q [Resource.routeKey page n, .a t, .q ((names.getD t [t]).map .a)])
-  let called := Sql.keyed ((titles m fts readings).map fun (page, s) => .q [.a page, .a s])
+  let titled := titles m fts readings across
+  let called := Sql.keyed (titled.map fun (page, s) => .q [.a page, .a s])
   let says := Std.HashMap.ofList readings
   let types := Std.HashMap.ofList fts
-  let headed := Std.HashMap.ofList ((titles m fts readings) ++ (Sql.ownFts m.group fts).filterMap (fun (k, ns) =>
+  let headed := Std.HashMap.ofList (titled ++ (Sql.ownFts m.group fts).filterMap (fun (k, ns) =>
       (says[k]?).map fun s => (m.own k, heading s (ns.getD 0 []))) ++
-    (m.turned fts).filterMap fun c => match c.roles, types[c.fact]?, says[c.fact]? with
+    across.filterMap fun c => match c.roles, types[c.fact]?, says[c.fact]? with
       | role :: _, some ns, some s => some (c.name, heading s (ns.getD role []))
       | _, _, _ => none)
   let headings := Sql.keyed (headed.toList.map fun (page, s) => .q [.a page, .a s])
@@ -356,8 +365,9 @@ def itemsF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden :
     let t := m.player ns (1 - home)
     guard (texts.contains t)
     return .q [.a k, .a (t ++ "/"), .n (1 - home)])
-  let players := fun (page : String) (n : Nat) => ((entries.filter fun x => x.1 == page && x.2.1 < n).mergeSort fun x y => x.2.1 ≤ y.2.1).map (·.2)
-  let givens := Sql.keyed ((entries.map (·.1)).eraseDups.flatMap fun page =>
+  let paged := byKey (·.1) entries
+  let players := fun (page : String) (n : Nat) => (((paged.getD page []).filter fun x => x.2.1 < n).mergeSort fun x y => x.2.1 ≤ y.2.1).map (·.2)
+  let givens := Sql.keyed ((eraseDupsH (entries.map (·.1))).flatMap fun page =>
     (List.range (widths.getD page 0)).filterMap fun n =>
       let ps := (players page n).filter fun x => texts.contains x.2
       if n < 2 || ps.isEmpty then none else
@@ -374,7 +384,7 @@ def itemsF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden :
       [.q [.a "Noun", .a ((" ".intercalate other).replace "- " " ")]] else []
     return .q [.a k, .q ([.q [.a "Text", .a ((bound s other).getD (label s (ns.getD home [])))]] ++ noun ++
       (fills.take 1).map fun c => .q [.a "Fills", .a c.property])])
-  let sayings := Sql.keyed ((tellings m fts hidden).map fun (page, n, found) =>
+  let sayings := Sql.keyed ((tellings m fts hidden across entries).map fun (page, n, found) =>
     let one := fun (t : Telling) (i j : Nat) =>
       let h := heading ((says[t.fact]?).getD t.fact) (((types[t.fact]?).getD []).getD 0 [])
       s!"SELECT '{h.replace "'" "''"}', {Sql.quote t.said} FROM {Sql.quote (m.own t.fact)}, may WHERE instr(may.t, '|{t.fact.replace "'" "''"}|') > 0 " ++
@@ -387,7 +397,7 @@ def itemsF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden :
   let key := Form.comp (.pair (.sel 1) (unary "length" (.prim "tl"))) path
   -- Over ⟨⟨database, scope, resource⟩, the page's filling⟩, then ⟨…, its row, the page's plan⟩.
   let filling := bin "theta:at_key" (atF 2 (atF 1 (.sel 2))) (.const kinds)
-  let plan := bin "theta:at_key" (.comp key (.sel 1)) (.const (Resource.plans m fts))
+  let plan := bin "theta:at_key" (.comp key (.sel 1)) (.const known)
   let scope := atF 2 (.sel 1)
   let row := atF 1 (.sel 2)
   let common := fun (xs ys : Form) => neg (unary "null" (keep (bin "member" (.sel 1) (.sel 2)) (bin "distr" xs ys)))

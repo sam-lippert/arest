@@ -496,18 +496,71 @@ theorem esc_plain {c : Char} (h : plain c = true) : esc c = [c] := by
   simp only [plain, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
   obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
   simp only [esc, h1, h2, h3, h4, h5, ite_false]
-/-- quoteTo, each character that stands for itself put in without a list of its own. -/
+/-- Whether every byte from the i-th on stands for itself inside a text, as a character or as a part of one. -/
+def plainFrom (b : ByteArray) (i : Nat) : Bool :=
+  if h : i < b.size then
+    let c := b[i]
+    c != 34 && c != 92 && c != 10 && c != 13 && c != 9 && plainFrom b (i + 1)
+  else true
+termination_by b.size - i
+
+theorem plainFrom_all (b : ByteArray) (i : Nat) (h : plainFrom b i = true) :
+    ∀ j, i ≤ j → (hj : j < b.size) → b[j] ∉ ([34, 92, 10, 13, 9] : List UInt8) := by
+  intro j hij hj
+  rw [plainFrom, dite_eq_left (Nat.lt_of_le_of_lt hij hj)] at h
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h
+  by_cases e : i = j
+  · subst e; simp [h1, h2, h3, h4, h5]
+  · exact plainFrom_all b (i + 1) h6 j (by omega) hj
+termination_by b.size - i
+
+theorem plain_of_bytes {s : String} (h : plainFrom s.toByteArray 0 = true) : ∀ c ∈ s.toList, plain c = true := by
+  intro c hc
+  have all : ∀ x ∈ s.toList.flatMap String.utf8EncodeChar, x ∉ ([34, 92, 10, 13, 9] : List UInt8) := by
+    intro x hx
+    have e : s.toByteArray = (s.toList.flatMap String.utf8EncodeChar).toByteArray := (String.utf8Encode_toList).symm
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
+    have hs : j < s.toByteArray.size := by rw [e]; simpa using hj
+    have := plainFrom_all _ 0 h j (Nat.zero_le _) hs
+    simpa [e] using this
+  by_cases p : plain c = true
+  · exact p
+  exfalso
+  have own : ∀ x ∈ String.utf8EncodeChar c, x ∉ ([34, 92, 10, 13, 9] : List UInt8) := fun x hx =>
+    all x (List.mem_flatMap.mpr ⟨c, hc, hx⟩)
+  have : c = '"' ∨ c = '\\' ∨ c = '\n' ∨ c = '\r' ∨ c = '\t' := by
+    simp only [plain, Bool.and_eq_true, bne_iff_ne, ne_eq] at p
+    by_cases h1 : c = '"' <;> by_cases h2 : c = '\\' <;> by_cases h3 : c = '\n' <;> by_cases h4 : c = '\r' <;>
+      by_cases h5 : c = '\t' <;> simp_all
+  rcases this with rfl | rfl | rfl | rfl | rfl <;> revert own <;> decide
+
+theorem foldl_plain : ∀ (cs : List Char) (out : String), (∀ c ∈ cs, plain c = true) →
+    cs.foldl (fun out c => (esc c).foldl String.push out) out = cs.foldl String.push out
+  | [], _, _ => rfl
+  | c :: cs, out, h => by
+    rw [List.foldl_cons, esc_plain (h c (by simp)), foldl_plain cs _ fun c hc => h c (by simp [hc])]; rfl
+
+/-- quoteTo, a text whose characters all stand for themselves put in as it is, and of another one each such character
+without a list of its own. -/
 def quoteToFast (out s : String) : String :=
-  (s.foldl (fun out c => if plain c then out.push c else (esc c).foldl String.push out) (out.push '"')).push '"'
+  if plainFrom s.toByteArray 0 then (out.push '"' ++ s).push '"' else
+    (s.foldl (fun out c => if plain c then out.push c else (esc c).foldl String.push out) (out.push '"')).push '"'
 @[csimp] theorem quoteTo_eq_quoteToFast : @quoteTo = @quoteToFast := by
   funext out s
+  rw [quoteToFast]
+  split
+  · rename_i h
+    rw [quoteTo, foldl_plain _ _ (plain_of_bytes h)]
+    apply String.toList_inj.mp
+    simp [foldl_push]
   have step : (fun (out : String) (c : Char) => if plain c then out.push c else (esc c).foldl String.push out) =
       fun out c => (esc c).foldl String.push out := by
     funext out c
     split
     · rename_i h; rw [esc_plain h]; rfl
     · rfl
-  rw [quoteToFast, step, String.foldl_eq_foldl_toList]
+  rw [step, String.foldl_eq_foldl_toList]
   rfl
 
 theorem digits_repr (k : Int) : k.repr.toList = digits k := by

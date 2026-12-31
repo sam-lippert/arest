@@ -49,6 +49,8 @@ structure Plain (defs : Defs) : Prop extends Base defs where
   insert : defs["INSERT"]? = none
   while_ : defs["WHILE"]? = none
   apndl : defs["apndl"]? = none
+  atKey : defs["theta:at_key"]? = some atKeyBody
+  hasKey : defs["theta:has_key"]? = some hasKeyBody
 
 /-- The forms the writer finds by their hash are definitions it has written. -/
 def Sharing.Inv (st : Sharing) : Prop := ∀ h, ∀ p ∈ st.named.getD h [], p ∈ st.defs.toList
@@ -194,7 +196,7 @@ theorem writtenOf_means (st : Sharing) (p : String × (Unit → V)) (hI : st.Inv
   obtain ⟨h1, h2, h3⟩ := written_means st p.1 (listed 1000000 (p.2 ())) hI
   refine ⟨h1, h2, fun defs reg hp hd => ?_⟩
   rw [h3 defs reg hp hd]
-  exact Den_listed defs reg hp.toBase hp.insert hp.while_ hp.apndl 1000000 (p.2 ())
+  exact Den_listed defs reg hp.toBase hp.insert hp.while_ hp.apndl hp.atKey hp.hasKey 1000000 (p.2 ())
 
 /-- THE DEFINITIONS WRITTEN MEAN THE DEFINITIONS SAID, whatever values a form is left with and however often two forms'
 hashes agree: each written after others, with the forms these named. -/

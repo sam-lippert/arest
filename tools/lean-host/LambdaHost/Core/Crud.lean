@@ -81,6 +81,10 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
   let allowed := eligibleIn names A
   let writable := fun (k : String) => declared.contains k && !reserved.contains k && allowed k
   let own := Std.HashMap.ofList ((Sql.ownFts m.group fts).map fun (k,_) => (m.own k, k)).reverse
+  let typed := Std.HashMap.ofList A.fts.reverse
+  let spoken := Std.HashMap.ofList A.says.rd.reverse
+  let must := Std.HashSet.ofList (A.S.mcs.map (·.2))
+  let filled := Std.HashSet.ofList (A.signed.map (·.1))
   let players := Std.HashMap.ofList fts.reverse
   let across := (m.turned fts).foldl (fun h c =>
     if c.columns.isEmpty || c.holder.isSome then h else h.insert c.own ((c.name, c.roles) :: h.getD c.own []))
@@ -94,15 +98,15 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     let ft := own.getD table ""
     let ref := refs[table]?.getD ""
     let noun := nouns[table]?.getD table
-    let editable := cs.tail.filter fun k => writable k && !A.signed.any (·.1 == k)
+    let editable := cs.tail.filter fun k => writable k && !filled.contains k
     guard (if entity then !editable.isEmpty || (ref != "" && entities.contains ref) else writable ft)
     let fields := if entity then editable.filterMap fun k => do
         let ns ← players[k]?
         let j ← m.group k ns
         -- a subtype in its supertype's table needs its own facts, and an instance of the supertype may be none of it
-        let required := A.S.mcs.any (·.2 == (k,j)) && (ns[j]?).any (String.join · == table)
+        let required := must.contains (k,j) && (ns[j]?).any (String.join · == table)
         let mode := if ns.length == 1 then "flag" else if j == 0 then "forward" else "reverse"
-        let reading := match A.says.rd.lookup k with
+        let reading := match spoken[k]? with
           | some (h, mids, t, _) =>
             -- render already supplies the noun at each role.
             " ".intercalate ((h :: mids ++ [t]).filter (!·.isEmpty))
@@ -110,7 +114,7 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         let label := reading
         let other := " ".intercalate ((ns[1-j]?).getD [])
         return Obj.q [.a k, .a label, .a mode, tv required, FieldDesign.descriptor metadata other (mode == "flag") k, F]
-      else ((A.fts.lookup ft).getD []).mapIdx fun i n =>
+      else (typed.getD ft []).mapIdx fun i n =>
         let own := A.signed.contains (ft, i)
         let when_ := !own && FieldDesign.isMoment metadata n
         Obj.q [.a (toString (i+1)), .a n, .a "role", tv !when_, if own then FieldDesign.own metadata n else

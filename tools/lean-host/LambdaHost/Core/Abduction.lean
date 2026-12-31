@@ -42,6 +42,26 @@ structure Step where
 
 private def text (s : String) : String := "'" ++ s.replace "'" "''" ++ "'"
 
+/-- A fact type read under an alias: its table, each role's column and the test that the row holds the fact. -/
+private structure Row where
+  source : String
+  cols : List String
+  tests : List String
+
+private def rowOf (p : Sql.Projection) (a : String) : Row :=
+  ⟨s!"{p.table} AS {a}", p.columns.map (s!"{a}." ++ ·), p.group.toList.map fun (_, c) => s!"{a}.{c} IS NOT NULL"⟩
+
+/-- The statement of the values that a player has: those in the roles it plays and those its value constraint lists. -/
+private def valuesOf (placed : Std.HashMap String Sql.Projection) (listed : Std.HashMap String (List Fact)) (n : Words)
+    (played : List (Words × String × Nat)) : Option String :=
+  let reads := played.filterMap fun (_, k, i) => do
+    let r := rowOf (← placed[k]?) "v"
+    return s!"SELECT {← r.cols[i]?} AS v FROM {r.source}" ++
+      (if r.tests.isEmpty then "" else " WHERE " ++ " AND ".intercalate r.tests)
+  let said := (listed.getD (Core.valKey n) []).filterMap fun f => f.2.head?.map (s!"SELECT {text ·} AS v")
+  let all := reads ++ said
+  if all.isEmpty then none else some (Sql.compound " UNION " all)
+
 /-- What the statements are written over: the map, the fact types with their players, the app and what each fact type's
 change reaches. -/
 structure Over where
@@ -50,22 +70,21 @@ structure Over where
   A : App
   impact : List (String × List String)
   -- what each statement asks, held here so that it is gathered once: the types whose instances are filed, each fact
-  -- type's players, the roles each type plays, and what each fact type's change reaches
+  -- type's players and its place in the map, the values that each other type has, the keys of each fact type, and what its
+  -- change reaches
   filed : Std.HashSet String := .ofList (A.fl.flatMap fun (_, rs) => rs.flatMap (·.2))
   players : Std.HashMap String (List Words) := byFirst fts
-  played : Std.HashMap Words (List (Words × String × Nat)) :=
-    byKey Prod.fst (fts.flatMap fun (k, ns) => ns.zipIdx.map fun (n, i) => (n, k, i))
+  placed : Std.HashMap String Sql.Projection := byFirst (fts.filterMap fun (k, ns) =>
+    (Sql.projectionIn m.top m.own m.group k ns).map (k, ·))
+  values : Std.HashMap Words String :=
+    let played := byKey Prod.fst (fts.flatMap fun (k, ns) => ns.zipIdx.map fun (n, i) => (n, k, i))
+    let listed := byKey Prod.fst A.S.lits
+    .ofList ((eraseDupsH (fts.flatMap Prod.snd)).filterMap fun n =>
+      if filed.contains (" ".intercalate n) then none else (valuesOf placed listed n (played.getD n [])).map (n, ·))
+  keys : Std.HashMap String (List (String × List Nat)) := byKey Prod.fst A.S.ucs
   reached : Std.HashMap String (List String) := byFirst impact
 
-/-- A fact type read under an alias: its table, each role's column and the test that the row holds the fact. -/
-private structure Row where
-  source : String
-  cols : List String
-  tests : List String
-
-private def Over.row (o : Over) (a k : String) : Option Row := do
-  let p ← Sql.projectionIn o.m.top o.m.own o.m.group k (← o.players[k]?)
-  return ⟨s!"{p.table} AS {a}", p.columns.map (s!"{a}." ++ ·), p.group.toList.map fun (_, c) => s!"{a}.{c} IS NOT NULL"⟩
+private def Over.row (o : Over) (a k : String) : Option Row := (o.placed[k]?).map (rowOf · a)
 
 private abbrev Env := List (Nat × String)
 
@@ -96,15 +115,7 @@ private def Over.extent (o : Over) (a : String) (n : Words) : Option (String × 
   if o.filed.contains name then
     let r ← o.row a o.A.ik
     return (r.source, ← r.cols[0]?, r.tests ++ [s!"{← r.cols[1]?} = {text name}"])
-  let reads := (o.played.getD n []).filterMap fun (_, k, i) => do
-    let r ← o.row "v" k
-    return s!"SELECT {← r.cols[i]?} AS v FROM {r.source}" ++
-      (if r.tests.isEmpty then "" else " WHERE " ++ " AND ".intercalate r.tests)
-  let listed := o.A.S.lits.filterMap fun (k, vs) =>
-    if k == Core.valKey n then vs.head?.map (s!"SELECT {text ·} AS v") else Option.none
-  let all := reads ++ listed
-  guard (!all.isEmpty)
-  return (s!"({Sql.compound " UNION " all}) AS {a}", s!"{a}.v", [])
+  return (s!"({← o.values[n]?}) AS {a}", s!"{a}.v", [])
 
 /-- What the subset constraints whose antecedent is this one fact require of it: the consequent's legs, over the leg's
 own arguments, a variable of the constraint's own numbered from fresh. -/
@@ -151,8 +162,8 @@ def Over.step (o : Over) (r : Join.JRule) (at_ : List Nat) : Option Step := do
   for l in lack do
     let vs := l.args.map (valueOf env)
     tests := tests ++ [← o.lacks l.ft vs]
-    for (k, span) in o.A.S.ucs do
-      if k == l.ft && span.length < l.args.length then
+    for (_, span) in o.keys.getD l.ft [] do
+      if span.length < l.args.length then
         tests := tests ++ [← o.lacks l.ft (vs.zipIdx.map fun (v, i) => if span.contains i then v else Option.none)]
   for l in r.legs do
     if l.neg then tests := tests ++ [← o.lacks l.ft (l.args.map (valueOf env))]
@@ -216,8 +227,18 @@ private def minus (x y : Form) := Form.comp diffF (.pair x y)
 private def nil := op "null"
 private def neg := op "not"
 
+/-- The steps back are looked up by name, so that they stand once in a program however often a verb asks for them: all
+of them, and those that lack one fact alone. -/
+def allBack := "app:stepsBack"
+def oneBack := "app:oneStepBack"
+
+/-- What is written under each name: over a fact type, the steps back from its facts. -/
+def written : List (String × (List Step → Form)) :=
+  [(allBack, (·)), (oneBack, List.filter (·.lack.length == 1))].map fun (name, those) =>
+    (name, fun steps => bin "theta:at_key" (.prim "id") (.const (index (those steps))))
+
 /-- Over a fact: whether some rule worked back concludes it, so it is no event. -/
-private def concluded (all : Obj) : Form := bin "theta:has_key" (.sel 1) (.const all)
+private def concluded : Form := neg (nil (op allBack (.sel 1)))
 
 /-- Whether a list holds at most n. -/
 private def upTo (xs : Form) : Nat → Form
@@ -227,23 +248,23 @@ private def upTo (xs : Form) : Nat → Form
 /-- ⟨database, ⟨facts to explain, events supposed⟩⟩ to what each way back leaves: the first fact to explain put aside
 for the facts a rule that concludes it lacks, those a rule concludes to explain in turn and the rest events. A way
 that lacks more facts than an explanation may suppose is given up. -/
-def backF (all ix : Obj) : Form :=
+def backF (back : String) : Form :=
   -- ⟨database, the fact, the other facts to explain, the events⟩
   let ctx := listF [.sel 1, of 1 (of 1 (.sel 2)), op "tl" (of 1 (.sel 2)), of 2 (.sel 2)]
   -- over ⟨ctx, step⟩
   let rows := op "sqlite:query" (listF [of 1 (.sel 1), of 2 (.sel 2), op "tl" (of 2 (.sel 1))])
   -- over ⟨⟨ctx, columns⟩, row⟩, then ⟨ctx, facts⟩
   let facts := each Ask.pickF (bin "distr" (of 2 (.sel 1)) (.sel 2))
-  let left := listF [op "dedup" (cat (of 3 (.sel 1)) (keep (concluded all) (.sel 2))),
-    op "dedup" (cat (of 4 (.sel 1)) (keep (neg (concluded all)) (.sel 2)))]
+  let left := listF [op "dedup" (cat (of 3 (.sel 1)) (keep concluded (.sel 2))),
+    op "dedup" (cat (of 4 (.sel 1)) (keep (neg concluded) (.sel 2)))]
   let ways := keep (upTo (cat (.sel 1) (.sel 2)) most)
     (each (.comp left (.pair (of 1 (.sel 1)) facts)) (bin "distl" (.pair (.sel 1) (of 3 (.sel 2))) rows))
-  .comp (op "concat" (each ways (bin "distl" (.prim "id") (bin "theta:at_key" (of 1 (.sel 2)) (.const ix))))) ctx
+  .comp (op "concat" (each ways (bin "distl" (.prim "id") (op back (of 1 (.sel 2)))))) ctx
 
 /-- ⟨database, facts⟩ to the sets of events any of the facts can follow from, each way back followed once. -/
-def pointsF (all ix : Obj) : Form :=
+def pointsF (back : String) : Form :=
   let start := each (listF [listF [.prim "id"], none_]) (.sel 2)
-  let next := minus (op "dedup" (op "concat" (each (backF all ix) (bin "distl" (.sel 1) (.sel 2))))) (.sel 3)
+  let next := minus (op "dedup" (op "concat" (each (backF back) (bin "distl" (.sel 1) (.sel 2))))) (.sel 3)
   let go := Form.comp (listF [.sel 1, keep (neg (nil (.sel 1))) (.sel 4), cat (.sel 3) (.sel 4)])
     (listF [.sel 1, .sel 2, .sel 3, next])
   op "dedup" (each (.sel 2) (keep (nil (.sel 1)) (of 3
@@ -276,10 +297,8 @@ observed facts that follow, what else follows, the inferences those facts rest o
 follows first, and then ⟨"nothing explains", the rest⟩. explain [observed facts, events] judges those events alone, and answers ⟨"is inconsistent", the
 events, the violations⟩ where a constraint refuses them. An observed fact is of any fact type, an event of one that is
 entered. Nothing is stored. -/
-def explainF (A : App) (steps : List Step) : Form :=
+def explainF (A : App) : Form :=
   let judge := judgeF A.P
-  let all := index steps
-  let one := index (steps.filter (·.lack.length == 1))
   let given := argF 1
   let probes := each (.pair (.pair (.sel 1) (.const (.n 1))) (.sel 2)) (.sel 2)
   let held := keep (bin "member" (.sel 1) (.sel 2)) (bin "distr" (.sel 2) (op "app:roles" (.pair (.sel 1) probes)))
@@ -288,16 +307,16 @@ def explainF (A : App) (steps : List Step) : Form :=
   let explains := listF [tag "explains", .sel 1, .sel 3, .sel 4, .sel 5]
   let said := Form.cond (.sel 2) explains (listF [tag "is inconsistent", .sel 1, .sel 4])
   -- over ⟨ctx, what follows with nothing supposed, what is left to explain⟩
-  let judged (ix : Obj) := keep (.cond (.sel 2) (neg (nil (.sel 3))) (.const F))
+  let judged (back : String) := keep (.cond (.sel 2) (neg (nil (.sel 3))) (.const F))
     (each (.comp (listF [.sel 1, .sel 2, minus (.sel 3) (of 2 (.sel 5)), .sel 4, .sel 6])
         (listF [of 1 (.sel 1), of 2 (.sel 1), of 3 (.sel 1), of 4 (.sel 1), .sel 2, of 5 (.sel 1)]))
-      (bin "distr" (each judge (bin "distl" (.sel 1) (.comp (pointsF all ix) (.pair (of 1 (.sel 1)) (.sel 3)))))
+      (bin "distr" (each judge (bin "distl" (.sel 1) (.comp (pointsF back) (.pair (of 1 (.sel 1)) (.sel 3)))))
         (.prim "id")))
   let explained (points : Form) := op "concat" (each (.sel 3) points)
   -- What one event explains is not asked again. The rest is asked with up to the most an explanation supposes.
   let found := Form.comp (.cond (nil (.sel 3)) (.sel 2)
-      (op "dedup" (cat (.sel 2) (.comp (judged all) (listF [of 1 (.sel 1), of 2 (.sel 1), .sel 3])))))
-    (.comp (listF [.sel 1, .sel 2, minus (of 3 (.sel 1)) (explained (.sel 2))]) (.pair (.prim "id") (judged one)))
+      (op "dedup" (cat (.sel 2) (.comp (judged allBack) (listF [of 1 (.sel 1), of 2 (.sel 1), .sel 3])))))
+    (.comp (listF [.sel 1, .sel 2, minus (of 3 (.sel 1)) (explained (.sel 2))]) (.pair (.prim "id") (judged oneBack)))
   -- over ⟨that, the points that explain⟩
   let rest := of 3 (.sel 1)
   let whole := nil (minus (.sel 2) (of 3 (.sel 1)))

@@ -114,7 +114,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Op
   let key := keyOf m
   let ik := key instReading
   let refs := referenceNouns m ik
-  let nouns := (fts.flatMap Prod.snd ++ refs).eraseDups
+  let nouns := eraseDupsH (fts.flatMap Prod.snd ++ refs)
   let table := fun n => String.join (mapping.top n)
   let pl : Plays := {
     tops := nouns.flatMap fun n =>

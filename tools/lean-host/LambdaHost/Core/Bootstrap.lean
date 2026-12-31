@@ -34,6 +34,8 @@ private def sentencesOf (objs : List Verbalization.Obj) (cs : CSchema) (modes : 
   let current := ftKeyIn ds ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
   -- the fact types modes derive, a set asked for each implication (Implication.fills scans modes for each)
   let filled := Std.HashSet.ofList (modes.map (·.1))
+  let rules := byKey Join.JRule.head cs.rules
+  let tests := byKey Join.JRule.head cs.tests
   let mut out := #[]
   let mut seen : Counts := {}
   for o in objs do
@@ -42,9 +44,9 @@ private def sentencesOf (objs : List Verbalization.Obj) (cs : CSchema) (modes : 
     let (id, counted) := seen.next r.head ".comparison."
     let a : Implication := ⟨id, eq, r⟩
     if filled.contains a.rule.head then
-      if !cs.rules.contains r then continue
+      if !(rules.getD r.head []).contains r then continue
     else
-      if !a.tests.all cs.tests.contains || (eq && (converseTests r).isEmpty) then continue
+      if !a.tests.all (fun t => (tests.getD t.head []).contains t) || (eq && (converseTests r).isEmpty) then continue
     seen := counted
     out := out.push a
   return out.toList
@@ -231,10 +233,19 @@ def withImplied (objs : List Verbalization.Obj) (over : Participation) : List (C
     ({ ucs := [], mcs := [], rules := [], tests := [participationTest instances noun roles subs] },
       .disj (roles.all (·.2.2 == 0)) n atoms)
 
+/-- The facts that say the model, and what those of the program are written with. -/
+structure Outline where
+  facts : List Fact
+  words : List (List BReading)
+  schema : Schema
+  modes : Modes
+  sentences : List Implication
+  compared : List (ValueComparison × Join.JRule)
+
 /-- Each named primary is declared once, even when a semi-derived fact type has
 both asserted and derived declarations. Alternate readings share its predicate. -/
-private def author (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading)
-    (duties : CSchema) : Except String (Option (List Fact × List (List BReading))) := do
+def outline (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading) :
+    Except String (Option Outline) := do
   let cs := c.1
   let named := namedOf objs
   if !named.list.any (·.2 == atPos) && !named.list.any (·.2 == hasRole) then return none
@@ -284,9 +295,25 @@ private def author (objs : List Verbalization.Obj) (c : CSchema × List String) 
     comparisons := comparisons.push (cOrder, [v.name, toString (after+i+1)]) ++ v.describe.toArray
   let facts := describe s ++ texts ++ keys ++ types.get ++ absorbed.get ++ played.get.facts s ++
     modes.map (fun (k, m) => (mode, [k, m])) ++ comparisons.toList
-  let program ← programFacts s (withChoices objs c) modes sentences compared
+  return some { facts, words := words.toList, schema := s, modes, sentences, compared }
+
+/-- The facts that say the program and the constraints that warn, beside those of the model. -/
+def programSaid (objs : List Verbalization.Obj) (c : CSchema × List String) (duties : CSchema) (o : Outline) :
+    Except String (List Fact) := do
+  let program ← programFacts o.schema (withChoices objs c) o.modes o.sentences o.compared
   let ordered := program.filter fun f => [occurs, pathOrder, rangeOrder].contains f.1
-  return some (facts ++ assertionOrder objs ++ program ++ (← dutyFacts s duties (ordered.length + 1)), words.toList)
+  return assertionOrder objs ++ program ++ (← dutyFacts o.schema duties (ordered.length + 1))
+
+/-- The facts that say what the readings give, and the readings of each fact type. -/
+def author (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading)
+    (duties : CSchema) : Except String (Option (List Fact × List (List BReading))) :=
+  match outline objs c stored with
+  | .error e => .error e
+  | .ok none => .ok none
+  | .ok (some o) =>
+    match programSaid objs c duties o with
+    | .error e => .error e
+    | .ok more => .ok (some (o.facts ++ more, o.words))
 
 /-! ### The ordinals a declaration keeps
 
@@ -435,6 +462,116 @@ def fromReadingsFast (objs : List Verbalization.Obj) (c : CSchema × List String
 @[csimp] theorem fromReadings_eq_fromReadingsFast : @fromReadings = @fromReadingsFast := by
   funext objs c stored before duties
   rfl
+
+/-- What the written facts are read as, held against the readings: source is the program that these give. -/
+def readAs (read : Except String (Model × CSchema)) (objs : List Verbalization.Obj) (duties : CSchema)
+    (source : Task CSchema) (facts : List Fact) (words : List (List BReading)) : Except String (Option Result) :=
+  match read with
+  | .error e => .error e
+  | .ok (m, program) =>
+    let aligned := Task.spawn fun _ => ReadingMeaning.aligned objs m
+    if !renders m words || !aligned.get then
+      .error "stored readings disagree with the declared predicates, players or role placements"
+    else if program = source.get then
+      if m.duties = duties then .ok (some ⟨facts, m, program⟩)
+      else .error (mismatch duties m.duties ++ " obligations")
+    else .error (mismatch source.get program)
+
+/-- fromReadings, of facts that are written. -/
+def readBack (objs : List Verbalization.Obj) (duties : CSchema) (source : Task CSchema) (facts : List Fact)
+    (words : List (List BReading)) : Except String (Option Result) :=
+  readAs (replay (declarations facts)) objs duties source facts words
+
+/-- What the readings give, handed on while it is read back from its facts: the model as its own facts say it, and the
+program and the constraints that warn as the readings give them. -/
+structure Handed where
+  result : Result
+  back : Task (Except String (Option Result))
+
+/-- What was read back already. -/
+def Handed.of (b : Result) : Handed := ⟨b, .pure (.ok (some b))⟩
+
+/-- What is read back, where it is what was handed on: nothing is written of what was not. -/
+def Handed.settled (h : Handed) : Except String Result :=
+  match h.back.get with
+  | .error e => .error e
+  | .ok none => .error "the declarations say no schema"
+  | .ok (some b) =>
+    if b.model = h.result.model ∧ b.program = h.result.program ∧ b.facts = h.result.facts then .ok h.result
+    else .error "what the declarations say is not what was handed on"
+
+/-- fromReadings, its result handed on before the facts are read back. Where the model's own facts say none, the
+readings are taken as fromReadings takes them, for what it says of that. -/
+def handed (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading)
+    (before : Option (List Fact)) (duties : CSchema) : Except String (Option Handed) :=
+  let whole := fun (_ : Unit) => (fromReadings objs c stored before duties).map fun b =>
+    b.map Handed.of
+  let given := Task.spawn fun _ => withParticipation objs c
+  match outline objs c stored with
+  | .error e => .error e
+  | .ok none => .ok none
+  | .ok (some o) =>
+    let said := Task.spawn fun _ => (programSaid objs c duties o).map fun more => placed before (o.facts ++ more)
+    match readModel metaSchema (sortBeside leRow 3 (declarations o.facts)), said.get with
+    | .ok m, .ok facts =>
+      .ok (some ⟨⟨facts, { m with duties }, given.get⟩, Task.spawn fun _ =>
+        readAs (replayLike m given (declarations facts)) objs duties given facts o.words⟩)
+    | _, _ => whole ()
+
+/-- **What is handed on and settled is what fromReadings answers.** -/
+theorem handed_settled {objs : List Verbalization.Obj} {c : CSchema × List String} {stored : List BReading}
+    {before : Option (List Fact)} {duties : CSchema} {h : Handed} {b : Result}
+    (hh : handed objs c stored before duties = .ok (some h)) (hs : h.settled = .ok b) :
+    fromReadings objs c stored before duties = .ok (some b) := by
+  have settle : ∀ {r : Except String (Option Result)}, h.back.get = r → r = .ok (some b) := by
+    intro r hr
+    unfold Handed.settled at hs
+    rw [hr] at hs
+    split at hs
+    · cases hs
+    · cases hs
+    · rename_i b'
+      split at hs
+      · rename_i same
+        cases hs
+        obtain ⟨h1, h2, h3⟩ := same
+        cases b'
+        cases hr' : h.result
+        simp_all
+      · cases hs
+  unfold handed at hh
+  split at hh
+  · cases hh
+  · cases hh
+  rename_i o ho
+  dsimp only at hh
+  split at hh
+  · rename_i m facts _ hf
+    injection hh with hh
+    injection hh with hh
+    have back := settle (r := readBack objs duties (Task.spawn fun _ => withParticipation objs c) facts o.words) (by
+      rw [← hh, readBack, ← replayLike_eq m (Task.spawn fun _ => withParticipation objs c)]; rfl)
+    rw [fromReadings_eq_fromReadingsFast]
+    unfold fromReadingsFast author
+    rw [ho]
+    dsimp only
+    cases hp : programSaid objs c duties o with
+    | error e => rw [show (Task.spawn _).get = _ from rfl, hp] at hf; cases hf
+    | ok more =>
+      rw [show (Task.spawn _).get = _ from rfl, hp] at hf
+      cases hf
+      exact back
+  · cases hw : fromReadings objs c stored before duties with
+    | error e => rw [hw] at hh; cases hh
+    | ok r =>
+      rw [hw] at hh
+      cases r with
+      | none => cases hh
+      | some b' =>
+        injection hh with hh
+        injection hh with hh
+        have := settle (r := .ok (some b')) (by rw [← hh]; rfl)
+        exact this
 
 /-- Every successfully published metamodel package, in every enumeration of
 its declaration rows, gives exactly the schema of the readings. This includes

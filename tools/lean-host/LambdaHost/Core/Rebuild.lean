@@ -46,6 +46,27 @@ def relations := vocabulary ++ [ftOrder, cOrder, textOf, uses, sub, preferred, a
 
 def leRow (a b : Fact) : Bool := decide (a.1 :: a.2 ≤ b.1 :: b.2)
 
+/-- Whether one list of texts stands before another or is it, with no list made to compare them. -/
+def leTexts : List String → List String → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | a :: as, b :: bs => if a == b then leTexts as bs else decide (a < b)
+
+theorem leTexts_eq : ∀ as bs : List String, leTexts as bs = decide (as ≤ bs)
+  | [], bs => by simp [leTexts]
+  | a :: as, [] => by simp [leTexts]
+  | a :: as, b :: bs => by
+    rw [leTexts, leTexts_eq as bs, Bool.eq_iff_iff]
+    by_cases h : a = b
+    · subst h; simpa [List.cons_le_cons_iff] using fun h => absurd h Std.lt_irrefl
+    · simp [h, List.cons_le_cons_iff]
+
+/-- leRow, the facts compared as they are. -/
+def leRowFast (a b : Fact) : Bool := if a.1 == b.1 then leTexts a.2 b.2 else decide (a.1 < b.1)
+@[csimp] theorem leRow_eq_leRowFast : @leRow = @leRowFast := by
+  funext a b
+  rw [leRow, ← leTexts_eq, leTexts, leRowFast]
+
 private theorem sorted (p : List Fact) : (p.mergeSort leRow).Pairwise (fun a b => leRow a b = true) := by
   apply List.pairwise_mergeSort
   · intro a b c h k
@@ -483,7 +504,7 @@ private def constraints (p : List Fact) (fts : List FT) :
 /-- Regroup the stored declarations and check the self-description of the eight
 relations through ρ. Only the projection is a seed. The remaining declarations
 are described by it, and need not themselves define metamodel relations. -/
-private def readModel (witness : Schema) (p : List Fact) : Except String Model := do
+def readModel (witness : Schema) (p : List Fact) : Except String Model := do
   let order ← ordered p ftOrder
   let (fts, speech) ← declarations p order
   for (a, b) in ← pairs p sub do

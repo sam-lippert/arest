@@ -119,22 +119,26 @@ app's own and a judge's rules, the DEFs stay but for the one that says those
 facts (`Core.Loose`). Otherwise the DEFs that say what a change of a fact type
 does are taken from `app.lam` as it was, for each whose rules, constraints and
 places are the ones it was written of (`Core.Change.Item`, found by number in
-`app.lam.kept`, `Core.Kept`), and the others are written. A program that another
-compiler wrote gives none. The store's tables gain and lose columns, the
-facts said now and not before are entered and those said before and not now
-withdrawn, each fact type whose
-rules changed is derived anew from the facts its rules read, and each new
-constraint is asked of the whole population (`Core.Serve.Install`). What the
-readings said of a fact type or an object type that is gone is withdrawn before
-that, by the DEFs that have it (`app:install_withdraw`), and so is what was
-entered about a constraint that is gone, which the census names. A
-declaration keeps its Declaration Order, and a new one takes an ordinal between
-those of its neighbors, so a sentence in the middle of the readings changes no
-fact of the others.
+`app.lam.kept`, `Core.Kept`), and the others are written. A form that is named
+by its content is taken from there by that name. A compile also begins with
+what the one before worked out: how it read each phrase (`app.lam.said`), its
+schema and what it said of the store (`app.lam.state`). A program that another
+compiler wrote gives none of these, and then everything is worked out again.
+The store's tables gain and lose columns, the facts said now and not before are
+entered and those said before and not now withdrawn, each fact type whose rules
+changed is derived anew from the facts its rules read, and each new constraint
+is asked of the whole population (`Core.Serve.Install`). What the readings said
+of a fact type or an object type that is gone is withdrawn before that, by the
+DEFs that have it (`app:install_withdraw`), and so is what was entered about a
+constraint that is gone, which the census names. A declaration keeps its
+Declaration Order, and a new one takes an ordinal between those of its
+neighbors, so a sentence in the middle of the readings changes no fact of the
+others.
 
 A fact type stored elsewhere, a changed object type or state machine, a new
-constraint the facts break and another compiler are no extension of what was
-said. The census or the install names which it is, and the store is built from
+constraint the facts break and a compiler that reads its declarations another
+way are no extension of what was said. The census or the install names which it
+is, and the store is built from
 the start: from the DEFs (`app:init`), with the facts written to the store it
 replaces (the verb `facts`, answered over the DEFs that store was built from)
 asserted into it as one write the readings judge, less those about a constraint

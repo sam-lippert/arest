@@ -86,6 +86,57 @@ def Side.of (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List S
     marks := m.independentTypes.map (" ".intercalate ·, "independent") ++
       (ofType said "ObjectTypeIsStoredThroughFunction").filterMap fun r => r.head?.map (·, sealing) }
 
+/-- What a side is by its schema alone, whatever its readings say of instances and whatever makes its tables. A compile
+hands it to the next, which says the facts anew over it (Footing.side_eq). -/
+structure Footing where
+  m : Bootstrap.Model
+  S : CSchema
+  enters : List Dflt
+  inputs : List (String × Nat)
+  walked : List String
+  marked : CSchema
+  mapping : Bootstrap.Mapping
+  fts : List (String × List String)
+  up : Membership.Links
+  types : List (String × String)
+  independent : List (String × String)
+
+def Footing.of (m : Bootstrap.Model) (S : CSchema) : Footing :=
+  let inputs := inputPlaces m S
+  let walked := walkedOf m
+  let D := entersOf S inputs walked
+  { m, S, inputs, walked
+    enters := D
+    marked := Core.marked S D
+    mapping := storedMap m S D
+    fts := (keptTypes D m.fts).map fun (k, ns) => (k, ns.map (" ".intercalate ·))
+    up := Membership.linksOf m.links
+    types := pairsOf m.controls Bootstrap.objectKind
+    independent := m.independentTypes.map (" ".intercalate ·, "independent") }
+
+/-- The side of a schema whose readings say these facts, its tables made by these statements. -/
+def Footing.side (o : Footing) (said : List Fact) (ddl : List String) : Side :=
+  let reads := readPlaces o.m o.S said
+  let given := o.inputs ++ reads
+  { ddl, walked := o.walked
+    reads := reads.map (·.1)
+    ruled := (o.m.fts.map Prod.fst).filter fun k => !given.any (·.1 == k)
+    S := o.marked
+    P := keptPlaces o.enters given
+    said := said ++ (said.map (mark o.enters)).filter fun f => isMark o.enters f.1
+    mapping := o.mapping
+    fts := o.fts
+    fl := inputFiling o.m given (o.walked.headD "")
+    up := o.up
+    ms := (inputMachines { o.m with controls := said } o.S).1
+    types := o.types
+    marks := o.independent ++
+      (ofType said "ObjectTypeIsStoredThroughFunction").filterMap fun r => r.head?.map (·, sealing) }
+
+/-- A side said over what was handed on is the side read from its schema's facts. -/
+theorem Footing.side_eq (m : Bootstrap.Model) (S : CSchema) (said : List Fact) (ddl : List String) :
+    (Footing.of m S).side said ddl = Side.of m S said ddl := rfl
+
 /-- What changes a store of one compile into a store of the next. -/
 structure Plan where
   /-- What the readings said of a fact type or an object type that is no longer declared, or of a fact type that files

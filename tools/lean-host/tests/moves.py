@@ -107,6 +107,11 @@ Rescue Crew has Radio Code.
   Each Rescue Crew has at most one Radio Code.
 Motto is a value type.
 Radio Code is a value type.
+Watch(.Name) is an entity type.
+Gate Mark is a value type.
+Shift Day is a value type.
+Watch guards Gate Mark on Shift Day.
+  Each Watch, Gate Mark, Shift Day combination occurs at most once in the population of Watch guards Gate Mark on Shift Day.
 Ticket is urgent.
 Ticket waits at Desk. +
   Each Ticket waits at at most one Desk.
@@ -431,7 +436,7 @@ class Moves(unittest.TestCase):
 
     def test_every_link_leads_to_a_page(self):
         self.write("assert", ["TicketIsInBatch", "t1", "b1"], ["TicketWaitsAtDesk", "t1", "side"], ["ClerkStampsBatch", "ann", "b1"],
-                   ["DeskIsInRoom", "back", "12"])
+                   ["DeskIsInRoom", "back", "12"], ["WatchGuardsGateMarkOnShiftDay", "red", "north", "Monday"])
         # From what the app starts with, and from the metamodel's own list of functions.
         seen, dead = {(), ("Function",)}, []
 
@@ -492,6 +497,12 @@ class Moves(unittest.TestCase):
         delete = dict(page(stamps, "b1", "Bob")["commands"][1])
         self.assertEqual(submit(delete), ("committed", ["ClerkStampsBatch"]))
         self.assertEqual(page(stamps, "b1")["links"], [])
+        # A value of a type without a table is found in the facts alone, so its list is there with the first of them.
+        guards = "WatchGuardsGateMarkOnShiftDay"
+        self.write("assert", [guards, "red", "north", "Monday"])
+        self.assertEqual(page(guards, "red")["links"], [["north", [guards, "red", "north"]]])
+        self.assertEqual(page(guards, "red", "north")["links"], [["Monday", [guards, "red", "north", "Monday"]]])
+        self.assertEqual(page(guards, "red", "south")["status"], "404")
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_guard_met_later_moves_nothing(self):

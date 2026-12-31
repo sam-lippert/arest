@@ -69,8 +69,8 @@ private theorem statement_stands {d : String × Form}
         (Bootstrap.withKept mapping.group fts)) ++
       Sql.roleDefs Sql.manyAt (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) ++
       Sql.planDefs (mapping.statements fts ++ [Sql.sinceRow])) : Reach.Stands defs reg d.1 d.2 :=
-  h (d.1, fun _ => d.2.toV) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
-    (List.mem_map_of_mem (f := fun x : String × Form => (x.1, fun (_ : Unit) => x.2.toV)) hd))))
+  h (d.1, fun _ => d.2.toV) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+    (List.mem_map_of_mem (f := fun x : String × Form => (x.1, fun (_ : Unit) => x.2.toV)) hd)))))
 
 /-- **The reads an app is served by are those its commands are proved over**, so that of the store is asked only what
 SQLite answers. -/
@@ -129,7 +129,7 @@ theorem stand_steps {T : List (String × Sql.Plan)} (plans : mapping.statements 
       (List.mem_flatMap.mpr ⟨_, row_ k p hp, .tail _ (.tail _ (.head _))⟩))⟩
 
 /-- The other reads stand for theirs. -/
-theorem stand_operations :
+theorem stand_operations (hB : OnBase defs) :
     Reach.Stands defs reg "app:put_steps" Sql.putStepsF ∧ Reach.Stands defs reg "app:drop_steps" Sql.dropStepsF ∧
       Reach.Stands defs reg "app:query" (Ask.queryF ix) ∧ Reach.Stands defs reg "app:read_sql" (Sql.readSqlF ix) ∧
       Reach.Stands defs reg "app:read" (Sql.readF ix) ∧ Reach.Stands defs reg "app:tools" (toolsF served) ∧
@@ -137,10 +137,23 @@ theorem stand_operations :
       Den defs reg (.s "app:model") = Den defs reg (closeStrataAV (strataA A.whole)) := by
   have at_ : ∀ (i : Nat) (d : String × (Unit → V)), ((operations mapping fts A ix served).take 12)[i]? = some d →
       Den defs reg (.s d.1) = Den defs reg (d.2 ()) := fun i d hd => first h (List.mem_of_getElem? hd)
-  exact ⟨at_ 5 (_, _) rfl, at_ 6 (_, _) rfl, at_ 9 (_, _) rfl, at_ 4 (_, _) rfl, at_ 7 (_, _) rfl, at_ 10 (_, _) rfl,
-    at_ 11 (_, _) rfl, at_ 0 (_, _) rfl⟩
+  refine ⟨at_ 5 (_, _) rfl, at_ 6 (_, _) rfl, at_ 9 (_, _) rfl, at_ 4 (_, _) rfl, at_ 7 (_, _) rfl, at_ 10 (_, _) rfl,
+    at_ 11 (_, _) rfl, (at_ 0 (_, _) rfl).trans (Parts.model_called hB.coreDefs.base hB.coreDefs.while_ ?_)⟩
+  exact fun p hp d hd => h d (List.mem_append_right _ (List.mem_flatMap.mpr ⟨p, hp, hd⟩))
 
 end
+
+/-- **What a check of a store calls is the check of each constraint** (judgedF): of those that refuse a write, and of
+those that warn. -/
+theorem stand_judges {defs : Defs} {reg : Reg} (hB : OnBase defs) {A : App} (h : Stand defs reg (judges A))
+    (parts : Parts.Held defs reg (judgeParts A)) :
+    Reach.Stands defs reg "app:judged" (judgedF A.S A.ik A.ns) ∧
+      Reach.Stands defs reg "app:owing" (judgedF A.says.D A.ik A.says.dns) := by
+  have same : ∀ (S : CSchema) (ns : List String), Parts.Held defs reg (Parts.ofChecks S A.ik) →
+      Parts.Same defs reg (judgedBy (Parts.checksCalled S A.ik) S A.ik ns) (judgedF S A.ik ns) := fun S ns hp =>
+    Parts.same_comp hB.coreDefs.base rfl (Parts.same_comp hB.coreDefs.base rfl (Parts.same_comp hB.coreDefs.base (Parts.checks_called hB.coreDefs.base hp) rfl))
+  exact ⟨(h _ (.head _)).trans (same _ _ fun p hp => parts p (List.mem_append_left _ hp)),
+    (h _ (.tail _ (.head _))).trans (same _ _ fun p hp => parts p (List.mem_append_right _ hp))⟩
 
 /-- What is proved of the table a compile prints. -/
 structure Standing (reg : Reg) : Prop where
@@ -151,9 +164,11 @@ structure Standing (reg : Reg) : Prop where
   /-- the statements are the mapping's -/
   writes : ∀ defs, type_of% (@stand_steps defs reg)
   others : ∀ defs, type_of% (@stand_operations defs reg)
+  /-- what judges a store calls each constraint's check -/
+  judges : ∀ defs, type_of% (@stand_judges defs reg)
 
 theorem standing (reg : Reg) : Standing reg :=
   ⟨@stand_of reg, fun defs => @stand_answered defs reg, fun defs => @stand_steps defs reg,
-    fun defs => @stand_operations defs reg⟩
+    fun defs => @stand_operations defs reg, fun defs => @stand_judges defs reg⟩
 
 end Core.Publication

@@ -346,6 +346,49 @@ def replayFast (p : List Fact) : Except String (Model × CSchema) :=
   simp only [replay, replayFast, rebuild_from, sortBeside_eq]
   rfl
 
+/-- replay, where it is known which model and which rules the rows should say: what is read with the model is read with
+that one while the model itself is read, and those rules are checked beside both. Of another model or other rules it is
+all asked again. -/
+def replayLike (like : Model) (source : Task CSchema) (p : List Fact) : Except String (Model × CSchema) :=
+  let seed := Task.spawn fun _ => KernelLoader.load givenFuel p
+  let rows := sortBeside leRow 3 p
+  let run := Task.spawn fun _ => executable like rows
+  let owed := Task.spawn fun _ => obligations like rows
+  let fits := Task.spawn fun _ => wfB source.get
+  let joins := Task.spawn fun _ => joinsWFB source.get
+  let strata := Task.spawn fun _ => stratB source.get.lv
+  match rebuiltFrom seed.get rows with
+  | .error e => .error e
+  | .ok m =>
+    let known := decide (m = like)
+    match (if known then run.get else executable m rows) with
+    | .error e => .error e
+    | .ok s =>
+      match (if known then owed.get else obligations m rows) with
+      | .error e => .error e
+      | .ok duties =>
+        if (if s = source.get then fits.get && joins.get && strata.get else wfB s && joinsWFB s && stratB s.lv) then
+          .ok ({ m with duties }, s)
+        else .error "invalid or unstratified executable schema"
+
+/-- **What should be said decides nothing of what is.** -/
+theorem replayLike_eq (like : Model) (source : Task CSchema) (p : List Fact) : replayLike like source p = replay p := by
+  rw [replay_eq_replayFast]
+  have one : ∀ (rows : List Fact) (m : Model),
+      (if decide (m = like) = true then executable like rows else executable m rows) = executable m rows := by
+    intro rows m
+    by_cases h : m = like <;> simp [h]
+  have two : ∀ (rows : List Fact) (m : Model),
+      (if decide (m = like) = true then obligations like rows else obligations m rows) = obligations m rows := by
+    intro rows m
+    by_cases h : m = like <;> simp [h]
+  have three : ∀ s : CSchema, (if s = source.get then wfB source.get && joinsWFB source.get && stratB source.get.lv
+      else wfB s && joinsWFB s && stratB s.lv) = (wfB s && joinsWFB s && stratB s.lv) := by
+    intro s
+    by_cases h : s = source.get <;> simp [h]
+  simp only [replayLike, replayFast, Task.spawn, one, two, three]
+  rfl
+
 /-- A successful read of any population, even one no corpus supplied,
 meets the admission conditions of the execution proofs. -/
 theorem replay_admitted {p : List Fact} {m : Model} {s : CSchema}

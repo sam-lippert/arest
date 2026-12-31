@@ -1,5 +1,6 @@
 import LambdaHost.Core.Ask
 import LambdaHost.Core.ChangeForms
+import LambdaHost.Core.Parts
 import LambdaHost.Core.Impact
 import LambdaHost.Core.Controls
 import LambdaHost.Core.Program
@@ -1671,16 +1672,30 @@ def askF (names : List String) : Form :=
         (.comp (.filter (.comp (.prim "not") pass)) (.prim "distl"))))
       (.comp (.prim "distr") (.pair pops tests))))
 
-/-- Fact types with their rows to each constraint they violate, its name beside its violations, each of them once
-(checkAllF). ik is the fact type the constraints read by the value of its second role. -/
-def judgedF (s : CSchema) (ik : String) (ns : List String) : Form :=
+/-- Fact types with their rows to each constraint they violate, its name beside its violations, each of them once: checks
+is what answers each constraint's violations in turn. ik is the fact type the constraints read by the value of its second
+role. -/
+def judgedBy (checks : Form) (s : CSchema) (ik : String) (ns : List String) : Form :=
   .comp (.alpha (.pair (.sel 1) (.comp (.prim "dedup") (.sel 2))))
-    (.comp (namedF ns (tellings s)) (.comp (checkAllF s ik) (heldF ik)))
+    (.comp (namedF ns (tellings s)) (.comp checks (heldF ik)))
+
+/-- The constraints' violations, by the checks themselves (checkAllF). -/
+def judgedF (s : CSchema) (ik : String) (ns : List String) : Form := judgedBy (checkAllF s ik) s ik ns
 
 /-- validate: the constraints the store violates at rest, as a write it refuses lists them. -/
 def validateIn (s : CSchema) (ik : String) (names ns : List String) : Form := .comp (judgedF s ik ns) (cellsF names)
 
-def validateF (A : App) : Form := validateIn A.S A.ik A.names A.ns
+/-- What judges a store by the constraints that refuse a write, and by those that warn: each a definition that every
+check of a store calls, and that calls each constraint's by its name (Parts.checksCalled). -/
+def judges (A : App) : List (String × (Unit → V)) :=
+  [("app:judged", fun _ => (judgedBy (Parts.checksCalled A.S A.ik) A.S A.ik A.ns).toV),
+    ("app:owing", fun _ => (judgedBy (Parts.checksCalled A.says.D A.ik) A.says.D A.ik A.says.dns).toV)]
+
+/-- The constraints' checks that these call. -/
+def judgeParts (A : App) : List Parts.Part := Parts.ofChecks A.S A.ik ++ Parts.ofChecks A.says.D A.ik
+
+/-- The constraints that the store violates at rest. -/
+def validateF (A : App) : Form := .comp (.prim "app:judged") (cellsF A.names)
 
 /-- The fact types that the obligations read, among those the app holds, with that of the instances (newLSpec_restrict). -/
 def App.owedReads (A : App) : List String :=
@@ -1690,7 +1705,7 @@ def App.owedReads (A : App) : List String :=
 /-- The obligations the store does not meet, each with its violations. An obligation can be violated, so this refuses
 nothing and is told. The facts that they read are loaded, and no others. -/
 def unmetF (A : App) : Form :=
-  if A.says.dns.isEmpty then .const (.q []) else validateIn A.says.D A.ik A.owedReads A.says.dns
+  if A.says.dns.isEmpty then .const (.q []) else .comp (.prim "app:owing") (cellsF A.owedReads)
 
 /-- validate as a verb: the constraints the store violates, and, as a write tells them, the obligations it does not
 meet. -/
@@ -1713,7 +1728,7 @@ def brokenF (A : App) : Form :=
 violate. They are judged as they are said, since a row holds one value of a role that is to have at most one. -/
 def initF (A : App) (said : Form) : Form :=
   .comp (.pair (.comp (.prim "app:init_db") (.pair (.sel 1) (.comp (storedF A) (.sel 2))))
-      (.comp (judgedF A.S A.ik A.ns) (.comp groupedF (.comp (shownF A) (.sel 2)))))
+      (.comp (.prim "app:judged") (.comp groupedF (.comp (shownF A) (.sel 2)))))
     (.pair (.prim "id") (.comp (fileModelF A) (.comp (closeF A) said)))
 
 /-- verify: T where the store holds no violation (validateF) and is the model of its entered facts (modelF), no fact

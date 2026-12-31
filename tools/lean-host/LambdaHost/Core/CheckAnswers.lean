@@ -394,6 +394,8 @@ theorem placed_of (h : Answered defs reg one many whole quote db w O role all) {
 last entry, warnings, that lists those in the same way. -/
 theorem validateVerbF_run {A : App}
     (h : Answered defs reg one many whole quote db (fun k => (Reach.widths A.arity)[k]?) O role all)
+    (judged : Reach.Stands defs reg "app:judged" (judgedF A.S A.ik A.ns))
+    (owing : Reach.Stands defs reg "app:owing" (judgedF A.says.D A.ik A.says.dns))
     (fit : Phrased whole) (ok : A.checkable = true)
     (kept : (ofType (tblFacts (table whole all A.names)) A.ik).length < 2 ^ 62)
     (small : ∀ S ∈ [A.S, A.says.D], ∀ l ∈ newLSpec S (fun _ => true) (tblFacts (table whole all A.names)) [],
@@ -411,16 +413,25 @@ theorem validateVerbF_run {A : App}
     have := hS c hc
     rw [hn] at this
     simpa using this
-  have first := validateIn_run (rest := rest) hd hq h fit few (Nat.le_of_eq n1) (placed_of h A.names (inside _ p1)) kept
-    (small _ (List.mem_cons_self ..))
+  have by_ : ∀ {k : String} {f : Form} (names : List String) {v : Obj}, primV k = .s k → Reach.Stands defs reg k f →
+      Ans defs reg (.comp f (cellsF names)) (.q (db :: rest)) v →
+      Ans defs reg (.comp (.prim k) (cellsF names)) (.q (db :: rest)) v := by
+    intro k f names v hk hs hv
+    have same : Parts.Same defs reg (.prim k) f := by rw [Parts.Same, Form.toV, hk]; exact hs
+    unfold Ans at hv ⊢
+    rw [show Den defs reg _ = Den defs reg _ from Parts.same_comp hd.base same (g := cellsF names) rfl]
+    exact hv
+  have first := by_ A.names rfl judged (validateIn_run (rest := rest) hd hq h fit few (Nat.le_of_eq n1)
+    (placed_of h A.names (inside _ p1)) kept (small _ (List.mem_cons_self ..)))
   have reads : A.owedReads = A.names.filter ((A.ik :: A.says.D.readLists.flatten).contains ·) := by
     unfold App.owedReads
     exact List.filter_congr fun _ _ => Std.HashSet.contains_ofList
   have own := table_restrict whole all A.names (A.ik :: A.says.D.readLists.flatten)
   have among : ∀ ft ∈ A.says.D.readLists.flatten, ft ∈ A.ik :: A.says.D.readLists.flatten :=
     fun _ => List.mem_cons_of_mem _
-  have second : Ans defs reg (validateIn A.says.D A.ik A.owedReads A.says.dns) (.q (db :: rest))
+  have second : Ans defs reg (.comp (.prim "app:owing") (cellsF A.owedReads)) (.q (db :: rest))
       (.q (checkedO unmet)) := by
+    refine by_ A.owedReads rfl owing ?_
     have run := validateIn_run (rest := rest) hd hq h fit (names := A.owedReads) (S := A.says.D) (ik := A.ik)
       (by rw [reads]; exact Nat.lt_of_le_of_lt (List.length_filter_le _ _) few) (Nat.le_of_eq n2)
       (placed_of h A.owedReads (inside _ p2))

@@ -60,6 +60,8 @@ theorem OnBase.plain {t : Defs} (h : OnBase t) : Plain t where
   insert := h.baseDefs.insert
   while_ := h.baseDefs.while_
   apndl := h.baseDefs.apndl
+  atKey := h.keyedDefs.at_key.trans (congrArg some at_key_body)
+  hasKey := h.keyedDefs.has_key.trans (congrArg some has_key_body)
 
 /-! ## What the census prints -/
 

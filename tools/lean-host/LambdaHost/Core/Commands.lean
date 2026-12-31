@@ -213,8 +213,9 @@ def topsOf (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) :=
 /-- Carry the caller and their grants through both the read and its offered
 forms. Filter before verbalizing so hidden values cannot reappear. -/
 def authorized (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types)
-    (tops : List (String × String)) (speak : Form) (writable enumerateCollections : Bool) : Form :=
-  let read := Resource.read mapping fts writable enumerateCollections
+    (tops : List (String × String)) (speak : Form) (writable enumerateCollections : Bool)
+    (known : Obj := Resource.plans mapping fts) : Form :=
+  let read := Resource.read mapping fts writable enumerateCollections known
   let view := restrict mapping.tables (mapping.pages fts) (mapping.turned fts) tops read writable
   let spokenView := Form.comp speak (.sel 2)
   .comp (listF [dbF, atF 1 (.sel 2), .comp spokenView (.sel 2), .sel 3]) (listF [dbF, view, .sel 2])
@@ -222,9 +223,9 @@ def authorized (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types)
 /-- A fresh command uses the resource kind, path, visible facts, caller and grants.
 Neither child links nor readings enter the menu. Collection access still
 requires the ordinary list grant, even when its identifiers are not read. -/
-def offers (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) : Form :=
+def offers (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (known : Obj := Resource.plans mapping fts) : Form :=
   .comp (.prim "app:menu") (authorized mapping fts (topsOf mapping fts)
-    (Resource.speak false) (writable := true) (enumerateCollections := false))
+    (Resource.speak false) (writable := true) (enumerateCollections := false) known)
 
 /-- Over ⟨scope, ⟨caption, address⟩⟩: whether the page may be led to. -/
 private def leads (tops : List (String × String)) (turned : List Bootstrap.Turned) : Form :=
@@ -262,10 +263,11 @@ def referred (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (tops : List 
 /-- Carry the current status even at a terminal item. -/
 def resourceWith (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)
-    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := []) : Form :=
+    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := [])
+    (known : Obj := Resource.plans mapping fts) : Form :=
   let tops := topsOf mapping fts
   let governed := (ms.filterMap fun m => tops.lookup m.ty).eraseDups
-  let base := authorized mapping fts tops (Resource.speakWith sayName spoken) writable (enumerateCollections := true)
+  let base := authorized mapping fts tops (Resource.speakWith sayName spoken) writable (enumerateCollections := true) known
   let item := eqF (val 2 (.sel 2)) (text "item")
   let path := val 3 (.sel 2)
   let machine := has (atF 1 path) (.const (.q (governed.map .a)))
@@ -277,19 +279,20 @@ def resourceWith (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (S
   let tail := [prop "state" (.comp current (.pair (.sel 1) (.sel 3)))] ++
     (if writable then [prop "commands" (.prim "app:menu")] else []) ++
     [prop "references" (referred mapping fts tops captions), prop "explanations" (ruleNotes rules),
-      prop "items" (ListItem.itemsF mapping fts hidden captions cur governed)]
+      prop "items" (ListItem.itemsF mapping fts hidden captions cur governed known)]
   .comp (.cond (eqF (val 2 (.sel 3)) (text "error")) (.sel 3) (cat (.sel 3) (listF tail))) base
 
 /-- resourceWith, its parts formed side by side. -/
 def resourceWithFast (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)
-    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := []) : Form :=
+    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := [])
+    (known : Obj := Resource.plans mapping fts) : Form :=
   let tops := topsOf mapping fts
   let governed := (ms.filterMap fun m => tops.lookup m.ty).eraseDups
   let read := Task.spawn fun _ =>
-    authorized mapping fts tops (Resource.speakWith sayName spoken) writable (enumerateCollections := true)
+    authorized mapping fts tops (Resource.speakWith sayName spoken) writable (enumerateCollections := true) known
   let refers := Task.spawn fun _ => referred mapping fts tops captions
-  let listed := Task.spawn fun _ => ListItem.itemsF mapping fts hidden captions cur governed
+  let listed := Task.spawn fun _ => ListItem.itemsF mapping fts hidden captions cur governed known
   let item := eqF (val 2 (.sel 2)) (text "item")
   let path := val 3 (.sel 2)
   let machine := has (atF 1 path) (.const (.q (governed.map .a)))
@@ -304,7 +307,7 @@ def resourceWithFast (sayName : String) (mapping : Bootstrap.Mapping) (fts : Lis
   .comp (.cond (eqF (val 2 (.sel 3)) (text "error")) (.sel 3) (cat (.sel 3) (listF tail))) read.get
 
 @[csimp] theorem resourceWith_eq_resourceWithFast : @resourceWith = @resourceWithFast := by
-  funext sayName mapping fts ms spoken writable cur rules captions hidden
+  funext sayName mapping fts ms spoken writable cur rules captions hidden known
   rfl
 
 /-! ### Where an App starts
@@ -362,8 +365,9 @@ def rooted (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (read : Form) :
 
 def resource (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)
-    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := []) : Form :=
-  rooted mapping fts (resourceWith "verb:say" mapping fts ms spoken writable cur rules captions hidden)
+    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := [])
+    (known : Obj := Resource.plans mapping fts) : Form :=
+  rooted mapping fts (resourceWith "verb:say" mapping fts ms spoken writable cur rules captions hidden known)
 
 /-- Direct actions[id] has no table hint. An item supplies its collection,
 so even the candidate guard probes are limited to that collection. The
