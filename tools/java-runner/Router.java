@@ -655,7 +655,7 @@ public class Router {
             if (l == lamStamp && d == dbStamp) return;
             Object[] rows, remotes;
             synchronized (CORE) {
-                if (l != lamStamp) { Reader.loadDefs(registryDir + "/app.lam"); Arest.forget(); }
+                if (l != lamStamp) Reader.loadDefs(registryDir + "/app.lam");
                 lamStamp = l;
                 dbStamp = d;
                 // (a registry compiled before there were such apps says none)

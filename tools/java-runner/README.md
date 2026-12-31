@@ -24,6 +24,19 @@ xerial's sqlite-jdbc in `../lib`). Each is written from its row there, and
 every entry point (Host, Router, Compile, Gui's local transport) registers the
 same set. A number is a 64-bit integer, and arithmetic past 64 bits is bottom.
 
+## Overrides — six definitions a compile answers itself
+
+`Arest.java` applies each definition as `lambda/base` writes it, as every other
+host does. A compile orders whole populations, so there `Overrides.java`
+answers `rmap:vtext`, `rmap:msort`, `rmap:runs`, `theta:keyed`, `theta:at_key`
+and `theta:member` directly. Each is proved to answer what its definition does,
+`metamodel/resolution.md` calls each overridable, and `tools/thin-hosts.py`
+refuses any other. Set `AREST_NO_OVERRIDE` to leave them to their definitions:
+`tests/moves.py` compiles one package both ways and compares the stores.
+
+`AREST_PROFILE=1` says at the end which definitions took the time, and with a
+file name writes it there every 30 seconds (`Profile.java`).
+
 ## Router, Host and Compile — the MCP transport
 
 `Router` is the connection a client starts, one MCP connection for every app the

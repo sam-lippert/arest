@@ -192,6 +192,9 @@ NORMA, Halpin and Curland say one constraint in more than one way. Each way that
 | `Country is independent (it may have instances that play no other roles).` | `Country is independent.` |
 | `It is impossible that any Tool was built in no Country.` | `Each Tool was built in some Country.` |
 | `Student passed Course only if Student enrolled in Course.` | `Student enrolled in Course if Student passed Course.` |
+| `It is forbidden that some Order is shipped unless that Order is paid.` | `It is obligatory that if some Order is shipped then that Order is paid.` |
+| `Each Order is paid unless that Order is free.` | `For each Order, that Order is paid or that Order is free.` |
+| `If some Order is shipped then that Order is paid unless that Order is free.` | `If some Order is shipped and it is not true that that Order is free then that Order is paid.` |
 | `For each Parcel, all or none of the following hold: that Parcel has some Weight; that Parcel has some Width.` | `For each Parcel, that Parcel has some Weight if and only if that Parcel has some Width.` |
 | `No Person authored and reviewed the same Book.` | `It is impossible that some Person authored some Book and that Person reviewed that Book.` |
 | `Task precedes Task is asymmetric, transitive.` | one sentence for each of the two |

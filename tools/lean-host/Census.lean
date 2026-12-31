@@ -1131,9 +1131,10 @@ def frontReadings (raw : List Raw) : List Raw × List Core.Wording.Reads :=
     else ([slash].intercalate (first :: others.filter (!front ·)) ++ marks.reverse, rows)
   | [] => (raw, [])
 /-- The forms a sentence may be said in besides the one it is read as, which the metamodel says of its Verbalization
-Patterns: those of declarations, which are read before any noun is known, and the others. -/
+Patterns: those of declarations, which are read before any noun is known, each with the derivation mark it is said with,
+and the others. -/
 structure Wordings where
-  declaring : List Core.Wording.Reads := []
+  declaring : List (String × Core.Wording.Reads) := []
   others : List Core.Wording.Reads := []
 
 def Wordings.of (raws : List (List Raw)) : Wordings :=
@@ -1141,17 +1142,21 @@ def Wordings.of (raws : List (List Raw)) : Wordings :=
   let families := patternTexts raws ["is", "in", "Pattern", "Family"]
   let rows := (patternTexts raws ["is", "read", "as", "Pattern", "Form"]).flatMap fun (p, as) =>
     ((forms.lookup p).toList.flatMap sentences).map fun form =>
-      (["declaration", "subtyping"].contains ((families.lookup p).getD ""),
+      (["declaration", "subtyping"].contains ((families.lookup p).getD ""), (body form).1,
         ({ form := (body form).2.map Core.Wording.partOf
            as := (sentences as).map fun s => (rawLex s.toList).map Core.Wording.partOf } : Core.Wording.Reads))
-  { declaring := (rows.filter (·.1)).map (·.2), others := (rows.filter (!·.1)).map (·.2) }
+  { declaring := (rows.filter (·.1)).map (·.2), others := (rows.filter (!·.1)).map (·.2.2) }
 
-/-- A declaration said in other words, as those it is read as, each under the sentence's own derivation mark or else the
-one that form is said with. No noun is known yet, so capitalized words name one. -/
+/-- A declaration said in other words, as those it is read as, by the forms said with its derivation mark before the
+others. Each is under the sentence's own mark or else the one its form is said with; where some of these forms are said
+with a mark, the others are under none. No noun is known yet, so capitalized words name one. -/
 def Wordings.declaration (w : Wordings) (m : String) (raw : List Raw) : List (String × List Raw) :=
-  match Core.Wording.asRead (·.all fun s => (s.toList.head?.map Char.isUpper).getD false) w.declaring
+  let (own, others) := w.declaring.partition (·.1 == m)
+  match Core.Wording.asRead (·.all fun s => (s.toList.head?.map Char.isUpper).getD false) ((own ++ others).map (·.2))
       (fun r => some [r]) raw with
-  | some rs => rs.map fun r => let (n, r) := unmarked r; (if m == "" then n else m, r)
+  | some rs =>
+    let rs := rs.map unmarked
+    rs.map fun (n, r) => (if m == "" || n == "" && rs.any (·.1 != "") then n else m, r)
   | none => [(m, raw)]
 
 /-- What a function makes of a list, so many members at a time, side by side. -/
@@ -3981,7 +3986,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
             if (valueTypes.contains n && !independent.contains n) || implied.contains t then [] else
               [(ik.getD "", [v, t])]
           | _, _ => []
-    let said00 := resolved.map Prod.fst ++ specific ++ reflRead
+    -- a fact that the readings say and the schema carries too, as whose a state machine is, stands once
+    let said00 := resolved.map Prod.fst ++ specific ++ Core.Serve.Install.fresh (fun f => f.1 ++ "	" ++ f.2.headD "") (resolved.map Prod.fst) reflRead
     let sealedNs : List String := said00.filterMap fun f =>
       if f.1 == "ObjectTypeIsStoredThroughFunction" then f.2.head? else none
     let envB := envBytes
@@ -4014,7 +4020,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let saidOnce := Task.spawn fun _ => Core.eraseDupsH said0
     -- the facts by their fact type, gathered once: a declaration is read from some of forty of them
     let saidOf : Std.HashMap String (List (List String)) := said0.foldr (fun f h => h.insert f.1 (f.2 :: h.getD f.1 [])) {}
-    let rowsOf (k : String) : List (List String) := saidOf.getD k []
+    let owned := Task.spawn fun _ => Core.Serve.ownedBy (Core.Serve.machineFacts sch.rules said0)
+      (saidOf.getD Core.Serve.statedMachine.ft [])
+    let rowsOf (k : String) : List (List String) := if k == Core.Serve.statedMachine.ft then owned.get else saidOf.getD k []
     -- the facts said as app:said answers them, a constant; but a value of the .env still masked is read and sealed by
     -- the host as the store takes it (env:seal), and the census never holds it
     let envAt (o n : Nat) : Core.Form :=
@@ -4229,7 +4237,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       if privateDesign then throw (IO.userError "a publication declaration depends on private environment values")
       IO.ofExcept (Core.Publication.validation b.model publication)
       let design := (said0.filter fun f =>
-        Core.Bootstrap.machineRelations.contains f.1 || Core.SurfacePlan.relations.contains f.1).eraseDups
+        Core.Bootstrap.machineRelations.contains f.1 || Core.SurfacePlan.relations.contains f.1).eraseDups.filter
+        (!b.facts.contains ·)
       out.putStrLn (← programText b (design ++ publication))
       return 0
     -- the lists that a person enters facts in are led to while they are empty too

@@ -63,6 +63,7 @@ public class Compile {
         Runtime.getRuntime().addShutdownHook(new Thread(reads::destroyForcibly));
         String base = basePath();
         Reader.load(base);
+        Overrides.put();
         Registrations.register(base);
         String noted = ours ? designs(dir) : null;
         mark("compile: designs");
@@ -80,7 +81,6 @@ public class Compile {
         if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
         // what the program served says, up to where this one differs from it, is read already
         Reader.loadDefs(blam, lam);
-        Arest.forget();
         boolean installed = false;
         if (new File(blam + ".install").isFile()) Reader.loadDefs(blam + ".install");
         boolean change = Arest.DEFS.containsKey("app:install");
@@ -314,6 +314,7 @@ public class Compile {
     static boolean withdrawn(String lam, String change, String db) throws Exception {
         String base = basePath();
         Reader.load(base);
+        Overrides.put();
         Reader.loadDefs(lam);
         Reader.loadDefs(change);
         if (!Arest.DEFS.containsKey("app:install_withdraw")) return false;

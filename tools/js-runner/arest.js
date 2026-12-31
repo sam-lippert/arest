@@ -211,7 +211,10 @@ function Ev(f, x) {
   const form = seq(f);
   const head = typeof form[0] === "string" ? form[0] : null;
   // tau clause (c), METACOMPOSITION (Backus 13.3.2): the head is FETCHED, so a form lambda defines
-  // is lambda's; the forms below are the primitive arm, reached only when lambda defines none
+  // is lambda's; the forms below are the primitive arm, reached only when lambda defines none. Construction and the
+  // constant are lambda's too, and are applied here as what they are proved to be (Algebra: Den_cons, Den_const)
+  if (head === "CONS") { const out = []; for (let i = 1; i < form.length; i++) out.push(Ev(form[i], x)); return out; }
+  if (head === "CONST") return at(form, 1);
   if (head === null || DEFS.has(head)) return Ev(form[0], [f, x]);
   if (head === "COMP") {
     let v = x;
@@ -224,6 +227,9 @@ function Ev(f, x) {
     const xs = seq(x);
     // /f:<> is bottom (Backus 11.2.4: /f is defined on a sequence of one or more), as Java, C# and Rust answer it
     if (xs.length === 0) throw new Error("INSERT on empty");
+    // cat is associative, so n sequences are joined in one pass (Core.Bridge: insL_cat), where the fold copies at each
+    // step what is joined already
+    if (form[1] === "cat" && xs.length > 2 && !DEFS.has("cat")) return xs.map(seq).flat();
     let acc = xs[xs.length - 1];
     for (let i = xs.length - 2; i >= 0; i--) acc = Ev(form[1], [xs[i], acc]);
     return acc;

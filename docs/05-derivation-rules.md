@@ -125,7 +125,7 @@ Large Order is a subtype of Order.
 * Each Large Order is an Order that has some Order Total that exceeds 1000.
 ```
 
-`*` derives every instance, so nobody enters an order as large. `+` derives some of them, and others may be entered:
+`*` derives every instance, so nobody enters an order as large. A fact that says something of a large order needs it to be one, so a write that would leave such a fact about an order of 900 is refused. `+` derives some of them, and others may be entered:
 
 ```forml2
 + Each Case is a Message that is a first mail.

@@ -1633,6 +1633,11 @@ Verbalization Pattern 'subtyping-instance' has Pattern Form 'Each A is an instan
 Verbalization Pattern 'subtyping-instance' is read as Pattern Form 'A is a subtype of B.'.
 Verbalization Pattern 'subtyping-instance' has Pattern Example 'Each Professor is an instance of Academic.'.
 
+Verbalization Pattern 'subtype-definition-both' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition-both' has Pattern Form '* Each A is both a B and a C.'.
+Verbalization Pattern 'subtype-definition-both' is read as Pattern Form 'A is a subtype of B. A is a subtype of C. * Each A is a B that is some C.'.
+Verbalization Pattern 'subtype-definition-both' has Pattern Example '* Each TeachingProf is both a Teacher and a Professor.'.
+
 Verbalization Pattern 'subtyping-both' is in Pattern Family 'subtyping'.
 Verbalization Pattern 'subtyping-both' has Pattern Form 'Each A is both a B and a C.'.
 Verbalization Pattern 'subtyping-both' is read as Pattern Form 'A is a subtype of B. A is a subtype of C.'.
@@ -1767,6 +1772,31 @@ Verbalization Pattern 'condition-last' is in Pattern Family 'set comparison'.
 Verbalization Pattern 'condition-last' has Pattern Form 'P if some A V and X.'.
 Verbalization Pattern 'condition-last' is read as Pattern Form 'P if some A V and that A X.'.
 Verbalization Pattern 'condition-last' has Pattern Example 'Area1 lies within Area2 if some Area3 contains that Area1 and lies within that Area2.'.
+
+Verbalization Pattern 'exception-impossible' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exception-impossible' has Pattern Form 'It is impossible that P unless Q.'.
+Verbalization Pattern 'exception-impossible' is read as Pattern Form 'If P then Q.'.
+Verbalization Pattern 'exception-impossible' has Pattern Example 'It is impossible that some Order is shipped unless that Order is paid.'.
+
+Verbalization Pattern 'exception-denied' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exception-denied' has Pattern Form 'It is impossible that P and it is not true that Q.'.
+Verbalization Pattern 'exception-denied' is read as Pattern Form 'If P then Q.'.
+Verbalization Pattern 'exception-denied' has Pattern Example 'It is impossible that some Order is shipped and it is not true that that Order is paid.'.
+
+Verbalization Pattern 'exception-condition' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exception-condition' has Pattern Form 'If P then Q unless S.'.
+Verbalization Pattern 'exception-condition' is read as Pattern Form 'If P and it is not true that S then Q.'.
+Verbalization Pattern 'exception-condition' has Pattern Example 'If some Order is shipped then that Order is paid unless that Order is free.'.
+
+Verbalization Pattern 'exception-alternative' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exception-alternative' has Pattern Form 'If P then Q or S.'.
+Verbalization Pattern 'exception-alternative' is read as Pattern Form 'If P and it is not true that S then Q.'.
+Verbalization Pattern 'exception-alternative' has Pattern Example 'If some Order is shipped then that Order is paid or that Order is free.'.
+
+Verbalization Pattern 'exception-each' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exception-each' has Pattern Form 'Each A X unless Q.'.
+Verbalization Pattern 'exception-each' is read as Pattern Form 'For each A, that A X or Q.'.
+Verbalization Pattern 'exception-each' has Pattern Example 'Each Order is paid unless that Order is free.'.
 
 Verbalization Pattern 'comparison-numbered' is in Pattern Family 'value'.
 Verbalization Pattern 'comparison-numbered' has Pattern Form 'For each A, if P then B T C.'.

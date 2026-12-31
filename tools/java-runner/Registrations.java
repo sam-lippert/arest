@@ -511,13 +511,12 @@ public final class Registrations {
             return sql(() -> {
                 Reservation held = RESERVED.get();
                 if (held != null && held.path.equals(path)) {
-                    if (kept(path)) KEPT_WRITES++;
                     // programOn commits or rolls back before any post-commit call.
                     Object answer = programOn(held.connection, steps);
                     RESERVED.remove();
                     return answer;
                 }
-                if (kept(path)) { KEPT_WRITES++; return programOn(writer(path), steps); }
+                if (kept(path)) return programOn(writer(path), steps);
                 try (Connection c = open(path, false)) {
                     c.setAutoCommit(false);
                     return programOn(c, steps);
@@ -552,7 +551,7 @@ public final class Registrations {
             String kind = text(s[0]), statement = text(s[1]);
             Object[] ps = s.length > 2 ? Arest.seq(s[2]) : new Object[0];
             String guard = s.length > 3 && !"fix".equals(kind) ? text(s[3]) : "";
-            long began = Arest.PROFILE ? System.nanoTime() : 0;
+            long began = Profile.ON ? System.nanoTime() : 0;
             try {
                 if (!guard.isEmpty() && query(c, guard, new Object[0], true).length == 0) { answers.add(new Object[0]); continue; }
                 if ("exec".equals(kind) || "put".equals(kind)) {
@@ -582,7 +581,7 @@ public final class Registrations {
                     throw new RuntimeException("no step of kind " + kind);
                 }
                 // under the profiler, each statement of a program that took a tenth of a second or more: measurement, no meaning
-                if (Arest.PROFILE && System.nanoTime() - began >= STEP_NS)
+                if (Profile.ON && System.nanoTime() - began >= STEP_NS)
                     System.err.println("program step " + n + " of " + steps.length + " (" + kind + ") " + (System.nanoTime() - began) / 1000000 + " ms, " + ps.length + " params: "
                         + statement.substring(0, Math.min(STEP_CHARS, statement.length())).replace('\n', ' '));
             } catch (SQLException | RuntimeException e) {
@@ -635,7 +634,7 @@ public final class Registrations {
         synchronized (Registrations.class) {
             release();
             return sql(() -> {
-                if (kept(path)) { KEPT_WRITES++; return writeOn(writer(path), work); }
+                if (kept(path)) return writeOn(writer(path), work);
                 try (Connection c = open(path, false)) {
                     c.setAutoCommit(false);
                     return writeOn(c, work);
@@ -776,7 +775,7 @@ public final class Registrations {
     static final long READ_MS = System.getenv("AREST_PROFILE_READ_MS") == null ? 20L : Long.parseLong(System.getenv("AREST_PROFILE_READ_MS"));
     // under the profiler, each read that took 20 ms or more, its time and the head of its statement: measurement, no meaning
     static synchronized Object[] read(String path, String statement, Object[] ps) throws SQLException {
-        if (!Arest.PROFILE) return read0(path, statement, ps);
+        if (!Profile.ON) return read0(path, statement, ps);
         long began = System.nanoTime();
         Object[] rows = read0(path, statement, ps);
         long ms = (System.nanoTime() - began) / 1000000;
@@ -792,7 +791,6 @@ public final class Registrations {
         String key = key(path);
         Connection c = READERS.get(key);
         if (c == null) { c = open(path, true); READERS.put(key, c); }
-        KEPT_READS++;
         try {
             return query(shared(c), statement, ps, false);
         } catch (SQLException e) {
@@ -822,11 +820,8 @@ public final class Registrations {
     }
 
     // Only a store that is a file keeps its connections: `:memory:` (or a URI) is a new database for every connection.
-    // A kept connection is this host's optimization, not lambda's: under AREST_NO_OVERRIDE, the one switch for them
-    // all, every statement opens its own. KEPT_READS and KEPT_WRITES count what the kept ones ran, for the profile.
-    static long KEPT_READS = 0, KEPT_WRITES = 0;
     static boolean kept(String path) {
-        return !Arest.NO_OVERRIDE && !path.isEmpty() && !path.startsWith(":") && !path.startsWith("file:");
+        return !path.isEmpty() && !path.startsWith(":") && !path.startsWith("file:");
     }
 
     static String key(String path) { return Paths.get(path).toAbsolutePath().normalize().toString(); }

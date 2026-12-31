@@ -1,0 +1,58 @@
+# New readings in a running app: what they say is asked of the facts there are, and the facts stay.
+app: people.md
+begin
+add: Person 'Terry' lives in City 'Seattle'.
+add: Person 'Terry' was born in Year '1950'.
+add: Person 'Norma' lives in City 'Brisbane'.
+end
+= accepted
+read: Each Person was born in some Year.
+= rejected: Each Person was born in some Year. (Person 'Norma')
+add: Person 'Norma' was born in Year '1961'.
+= accepted
+read: Each Person was born in some Year.
+= accepted
+add: Person 'Paul' lives in City 'Brisbane'.
+= rejected: Each Person was born in some Year. (Person 'Paul')
+# A fact type of its own, then a constraint that makes it a column.
+read: Person speaks Language. Language(.Name) is an entity type.
+= accepted
+add: Person 'Terry' speaks Language 'French'.
+= accepted
+add: Person 'Terry' speaks Language 'Dutch'.
+= accepted
+read: Each Person speaks at most one Language.
+= rejected: Each Person speaks at most one Language. (Person 'Terry': Language 'Dutch', 'French')
+del: Person 'Terry' speaks Language 'Dutch'.
+= accepted
+read: Each Person speaks at most one Language.
+= accepted
+tables
+= Person(*Person, Lives In City, Was Born In Year, Speaks Language)
+= PersonIsABrotherOfPerson(*Person1, *Person2)
+= PersonIsAParentOfPerson(*Person1, *Person2)
+what Person speaks Language 'French'?
+= Terry
+what Person was born in Year '1961'?
+= Norma
+# A rule and the facts it states, a machine and where each instance stands in it, a value that is not allowed.
+read: Person is a compatriot of Person. * * Person1 is a compatriot of Person2 iff Person1 speaks some Language and Person2 speaks that Language and Person1 is not equal to Person2.
+= accepted
+! no rule says yet that two things of one type differ
+add: Person 'Norma' speaks Language 'French'.
+= accepted
+what Person is a compatriot of Person 'Terry'?
+= Norma
+! no rule says yet that two things of one type differ
+read: The possible values of Language are 'French', 'English'.
+= accepted
+add: Person 'Norma' speaks Language 'Latin'.
+= rejected: Each Person speaks at most one Language. (Person 'Norma')
+= rejected: The possible values of Language are 'French', 'English'. (Language 'Latin')
+read: The possible values of Year are '1950' to '1960'.
+= rejected: The possible values of Year are '1950' to '1960'. (Year '1961')
+read: Each Person is a cousin of some Person2.
+= rejected: Each Person is a cousin of some Person2. (is not read)
+read: No Person1 is a parent of some Person2 that is a parent of Person1.
+= accepted
+! a relative clause that comes back to the thing the sentence began with is not read yet

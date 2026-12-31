@@ -435,7 +435,7 @@ private theorem reads_ok (r : Join.JRule) : accepts basis (legFactsF r) := by
 
 private theorem lacks_ok (r : Join.JRule) : accepts basis (lacksRF r) := by
   have jr : accepts basis (JoinForm.compileJR r) := jr_closed r
-  have lacks : accepts basis lacksF := rfl
+  have lacks : accepts basis diffF := rfl
   have head : accepts basis (headFactsF r.head) := rfl
   simp [lacksRF, accepts, reads_ok, jr, lacks, head]
 

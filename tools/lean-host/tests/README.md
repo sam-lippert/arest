@@ -57,6 +57,11 @@ which sentences it refuses, with no host.
 words, each as a rule and as an obligation, and writes facts that keep and that
 break each: a rule refuses and an obligation warns, with the sentence it is said in.
 
+[dialogues.py](dialogues.py) holds conversations with the worked examples of the
+literature and the paper ([examples](../examples)) against the answers they
+print. Its header says how a dialogue is written. A line `! ...` in one says what
+the program does not do yet, and `waits for: ...` why its test is skipped.
+
 [hosts.py](hosts.py) puts the same calls to the Java, JavaScript, C#, Rust and
 WebAssembly hosts, each over its own copy of one store, and compares every
 reply and the database afterwards. It also runs the HTTP and stream cases on
@@ -66,8 +71,7 @@ header says how to build the hosts.
 `AREST_TEST_HOST=js`, `cs`, `rust`, `wasm` or `durable` runs the cases of
 effects.py, defaults.py and toolbox.py on that host, over an app the Java host
 compiled. `durable` is the JavaScript host over a database with the limits of a
-Durable Object's. The other hosts keep no memo and no native shortcut, so they
-take longer than Java.
+Durable Object's.
 
 [moves.py](moves.py) covers the step a trigger takes: one for each trigger a
 write states, none when its guard is met later, the last taken back with its

@@ -395,15 +395,32 @@ def machines (facts : String → List (List String)) (fts : List (String × List
   return (ms.toList, unread.eraseDups.filter (!read.contains ·))
 
 /-- The fact types of them that the metamodel's rules conclude. -/
-def machineHeads : List String := ["StatusIsDefinedInStateMachineDefinition",
-  "StatusIsLeafInitialInStateMachineDefinition", "StatusEndsStateMachineDefinition",
-  "TransitionExitsStatusInStateMachineDefinition"]
+def machineHeads : List String := ["TransitionIsDefinedInStateMachineDefinition",
+  "StatusIsDefinedInStateMachineDefinition", "StatusIsLeafInitialInStateMachineDefinition",
+  "StatusEndsStateMachineDefinition", "TransitionExitsStatusInStateMachineDefinition"]
+
+/-- The machine that a Transition states is its own, and the rules give one only to a Transition that states none. -/
+def statedMachine : Dflt where
+  ft := "TransitionIsDefinedInStateMachineDefinition"
+  mark := "entered TransitionIsDefinedInStateMachineDefinition"
+  n := 2
+  keys := [[0]]
+
+/-- What the rules conclude of the machines from the facts said. -/
+def machineFacts (R : List Join.JRule) (said : List Fact) : List Fact :=
+  let D := [statedMachine]
+  concluded (R.map (yield D) ++ D.map standRule) machineHeads (said.map (mark D))
+
+/-- Each Transition with its machine, those that state it first. -/
+def ownedBy (concluded : List Fact) (said : List (List String)) : List (List String) :=
+  said ++ (ofType concluded statedMachine.ft).filter (!said.contains ·)
 
 /-- The machines that the facts said and the rules give. -/
 def machinesOf (R : List Join.JRule) (said : List Fact) (fts : List (String × List Verbalization.Words))
     (resolve : String → Option String) : List Machine × List String :=
-  let all := concluded R machineHeads said
-  machines (fun k => ofType (if machineHeads.contains k then all else said) k) fts resolve
+  let all := machineFacts R said
+  machines (fun k => if k == statedMachine.ft then ownedBy all (ofType said k)
+    else ofType (if machineHeads.contains k then all else said) k) fts resolve
 
 /-- What synthesize speaks and checks an entity by: each fact type's reading as it is said, ⟨fact type, the words
 before its first role, the words between each role and the next, the words after its last role, the player of each

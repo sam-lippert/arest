@@ -230,7 +230,10 @@ public static partial class Arest
         var form = Seq(f);
         var head = form.Length > 0 ? form[0] as string : null;
         // tau clause (c), METACOMPOSITION (Backus 13.3.2): the head is FETCHED, so a form lambda defines
-        // is lambda's; the forms below are the primitive arm, reached only when lambda defines none
+        // is lambda's; the forms below are the primitive arm, reached only when lambda defines none. Construction and
+        // the constant are lambda's too, and are applied here as what they are proved to be (Algebra: Den_cons, Den_const)
+        if (head == "CONS") { var made = new object[form.Length - 1]; for (int i = 0; i < made.Length; i++) made[i] = Ev(form[i + 1], x); return made; }
+        if (head == "CONST") return form.Length > 1 ? form[1] : throw new Exception("CONST of nothing");
         if (head == null || DEFS.ContainsKey(head)) return Ev(form[0], new object[] { f, x });
         switch (head)
         {
@@ -246,6 +249,9 @@ public static partial class Arest
             {
                 var xs = Seq(x);
                 if (xs.Length == 0) throw new Exception("INSERT on empty");
+                // cat is associative, so n sequences are joined in one pass (Core.Bridge: insL_cat), where the fold
+                // copies at each step what is joined already
+                if (xs.Length > 2 && form[1] is "cat" && !DEFS.ContainsKey("cat")) return xs.SelectMany(Seq).ToArray();
                 object acc = xs[xs.Length - 1];
                 for (int i = xs.Length - 2; i >= 0; i--) acc = Ev(form[1], new object[] { xs[i], acc });
                 return acc;

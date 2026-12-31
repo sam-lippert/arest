@@ -1,4 +1,5 @@
 import LambdaHost.Core.Fixpoint
+import LambdaHost.Core.Difference
 import LambdaHost.Core.Strata
 import LambdaHost.Core.Bridge
 import LambdaHost.Core.DedupSort
@@ -303,16 +304,11 @@ def legFactsF (r : Join.JRule) : Form :=
 /-- Over a source: facts among which each fact of a fact type is where the population holds it. -/
 def headFactsF (t : String) : Form := .cond (.sel 1) (.comp (typeKF t) (.sel 2)) (.sel 2)
 
-/-- Over ⟨xs, ys⟩: the members of xs that ys lacks, in their order, each paired with ys and kept where it is no
-member of it: a scan of ys for each. -/
-def lacksF : Form :=
-  .comp (.comp (.alpha (.sel 1)) (.filter (.comp (.prim "not") (.prim "member")))) (.prim "distr")
-
-/-- Over a source: what a rule derives over the facts it reads (legFactsF) that the population lacks (lacksF). An index
+/-- Over a source: what a rule derives over the facts it reads (legFactsF) that the population lacks (diffF). An index
 is asked for the facts of the fact type the rule derives alone, since it derives only facts of that type
 (derive_fst). -/
 def lacksRF (r : Join.JRule) : Form :=
-  .comp lacksF (.pair (.comp (JoinForm.compileJR r) (legFactsF r)) (headFactsF r.head))
+  .comp diffF (.pair (.comp (JoinForm.compileJR r) (legFactsF r)) (headFactsF r.head))
 
 /-- The derived facts the population lacks: every rule's (lacksRF), over one source of the population (sourceF). -/
 def freshF (R : List Join.JRule) : Form := .comp (catF (R.map lacksRF)) sourceF
@@ -439,41 +435,24 @@ section lacks
 variable {α : Type} [DecidableEq α] (emb : α → Obj) (he : ∀ a b, Obj.beq (emb a) (emb b) = decide (a = b))
 include he
 
-omit he in
-/-- Over members each paired with what a test asks of it, where the test answers whether S lacks the member: the
-members S lacks, in their order. -/
-theorem lacks_pairs (D S : List α) (y : Obj) (q : Form)
-    (hq : ∀ d : α, evF q (.q [emb d, y]) = some (tv !(decide (d ∈ S)))) :
-    evF (.comp (.alpha (.sel 1)) (.filter q)) (.q (D.map fun d => .q [emb d, y])) =
-      some (.q ((D.filter fun a => !decide (a ∈ S)).map emb)) := by
-  rw [evF_comp, evF_filter _ _ (by
-    intro z hz
-    obtain ⟨d, _, rfl⟩ := List.mem_map.mp hz
-    rw [hq]; rfl)]
-  simp only [Option.bind_some]
-  rw [List.filter_map, evF_alpha, List.mapM_map, mapM_some _ emb _ (fun f _ => by simp [evF_sel])]
-  have hfl : D.filter ((fun z => holds (evF q z)) ∘ fun d => Obj.q [emb d, y]) = D.filter fun a => !decide (a ∈ S) := by
-    congr 1; funext f; simp [hq, holds_tv]
-  rw [hfl]; rfl
+/-- diffF answers the members of D that S lacks, in their order, over any embedding whose equality is equality. -/
+theorem diffF_emb (D S : List α) :
+    evF diffF (.q [.q (D.map emb), .q (S.map emb)]) = some (.q ((D.filter fun a => !decide (a ∈ S)).map emb)) := by
+  rw [diffF_correct, except, List.filter_map]
+  congr 3
+  exact List.filter_congr fun d _ => by simp only [Function.comp, any_beq_emb emb he d S]
 
-/-- lacksF answers the members of D that S lacks, in their order, over any embedding whose equality is equality. -/
-theorem lacksF_emb (D S : List α) :
-    evF lacksF (.q [.q (D.map emb), .q (S.map emb)]) = some (.q ((D.filter fun a => !decide (a ∈ S)).map emb)) := by
-  rw [lacksF, evF_comp, evF_prim, prim_distr, Option.bind_some, List.map_map]
-  exact lacks_pairs emb D S (.q (S.map emb)) _ (fun d => by
-    rw [evF_comp, evF_prim, prim_member, any_beq_emb emb he d S, Option.bind_some, evF_prim, prim_not])
-
-/-- lacksF, over a test of the caller's own that answers whether S lacks a member. -/
-theorem lacksF_emb_of (D S : List α) (p : α → Bool) (hp : ∀ a, p a = !decide (a ∈ S)) :
-    evF lacksF (.q [.q (D.map emb), .q (S.map emb)]) = some (.q ((D.filter p).map emb)) := by
-  rw [List.filter_congr fun a _ => hp a, lacksF_emb emb he D S]
+/-- diffF, over a test of the caller's own that answers whether S lacks a member. -/
+theorem diffF_emb_of (D S : List α) (p : α → Bool) (hp : ∀ a, p a = !decide (a ∈ S)) :
+    evF diffF (.q [.q (D.map emb), .q (S.map emb)]) = some (.q ((D.filter p).map emb)) := by
+  rw [List.filter_congr fun a _ => hp a, diffF_emb emb he D S]
 
 end lacks
 
-theorem lacksF_correct (D s : List Fact) :
-    evF lacksF (.q [popObj D, popObj s]) = some (popObj (D.filter fun f => !decide (f ∈ s))) := by
+theorem diffF_facts (D s : List Fact) :
+    evF diffF (.q [popObj D, popObj s]) = some (popObj (D.filter fun f => !decide (f ∈ s))) := by
   simp only [popObj]
-  exact lacksF_emb_of Fact.obj obj_beq_eq D s (fun f => !decide (f ∈ s))
+  exact diffF_emb_of Fact.obj obj_beq_eq D s (fun f => !decide (f ∈ s))
     (fun _ => congrArg (!·) (decide_eq_decide.mpr Iff.rfl))
 
 /-- What a rule derives that the population lacks is what the facts of the rule's own fact type lack, since it derives
@@ -487,7 +466,7 @@ theorem lacksRF_correct {s : List Fact} {x : Obj} (h : SourceOf s x) (r : Join.J
     rfl
   rw [lacksRF, evF_comp, evF_pair, hj, hH]
   simp only [Option.bind_some]
-  rw [lacksF_correct]
+  rw [diffF_facts]
   congr 2
   apply List.filter_congr
   intro f hf
@@ -605,7 +584,7 @@ theorem withFreshF_correct (R : List Join.JRule) (s : List Fact) :
   rw [withFreshF, evF_pair, evF_prim, prim_id, freshF_correct R s]
   rfl
 
-theorem lacksF_noDedup : lacksF.usesDedup = false := rfl
+theorem diffF_noDedup : diffF.usesDedup = false := rfl
 
 theorem sourceF_noDedup : sourceF.usesDedup = false := rfl
 
@@ -619,7 +598,7 @@ theorem legFactsF_noDedup (r : Join.JRule) : (legFactsF r).usesDedup = false := 
 theorem headFactsF_noDedup (t : String) : (headFactsF t).usesDedup = false := rfl
 
 theorem lacksRF_noDedup (r : Join.JRule) : (lacksRF r).usesDedup = false := by
-  simp [lacksRF, Form.usesDedup, JoinForm.compileJR_noDedup, legFactsF_noDedup, headFactsF_noDedup, lacksF_noDedup]
+  simp [lacksRF, Form.usesDedup, JoinForm.compileJR_noDedup, legFactsF_noDedup, headFactsF_noDedup, diffF_noDedup]
 
 theorem freshF_noDedup (R : List Join.JRule) : (freshF R).usesDedup = false := by
   have hc : (catF (R.map lacksRF)).usesDedup = false :=

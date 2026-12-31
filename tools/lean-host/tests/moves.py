@@ -6,9 +6,12 @@ and the Java host. The fixture has no connectors or registered effects.
 
 import os
 import shutil
+import sqlite3
 import unittest
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from itertools import chain
+from unittest import mock
 
 import defaults
 import effects
@@ -644,20 +647,15 @@ class Moves(unittest.TestCase):
         self.assertEqual(self.call("validate"), [])
         self.assertEqual(self.call("verify"), "T")
 
-    def test_host_versions_answer_as_their_definitions(self):
-        """Each operation a host overrides (metamodel/resolution.md) answers what its definition does."""
-        answers, store = [], self.store
-        for switch in ({}, {"AREST_NO_TWINS": "1"}):
-            self.env = {**type(self).env, **switch}
-            self.store = store if not switch else store.with_name(store.name + "-plain")
-            if switch:
-                shutil.copytree(self.base, self.store)
-            self.write("assert", [PLACED, "o1"], [REVIEWED, "o1"], [NOTE, "o1", "na\u00efve \U0001f69a"])
-            self.write("assert", [NOTE, "o1", "other"], answer="refused")
-            answers.append([self.call(verb, *args) for verb, *args in
-                            (("get", "o1"), ("resource", ["Order"]), ("actions", "o1"))])
-            self.stop_host()
-        self.assertEqual(*answers)
+    def test_a_compile_leaving_each_override_to_its_definition_fills_the_same_store(self):
+        """What the host answers itself while it compiles (metamodel/resolution.md) it answers as the definition does."""
+        plain = self.root / "plain"
+        with mock.patch.dict(type(self).env, AREST_NO_OVERRIDE="1"):
+            self.build(plain, limit=900)
+        def said(store):
+            with closing(sqlite3.connect(store / "store.db")) as db:
+                return list(db.iterdump())
+        self.assertEqual(said(plain), said(self.base))
 
 
 class Callers(unittest.TestCase):

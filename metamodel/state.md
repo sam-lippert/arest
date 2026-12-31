@@ -85,7 +85,7 @@ Status has HTTP Method.
   Each Status has at most one HTTP Method.
 
 ### Transition
-Transition is defined in State Machine Definition.
+Transition is defined in State Machine Definition. +
   Each Transition is defined in exactly one State Machine Definition.
 Transition is from Status.
   Each Transition is from exactly one Status.
@@ -287,6 +287,13 @@ Predicate is performed only during Transition. *
   Each Predicate, Transition combination occurs at most once in the population of Predicate is performed only during Transition.
 * Predicate is performed only during Transition iff that Predicate is performed during that Transition and that Transition is to some Status and it is not true that that Predicate is performed in that Status.
 It is forbidden that some Predicate1 is performed only during some Transition and that Transition is defined in some State Machine Definition and some Status is defined in that State Machine Definition and some Predicate2 is performed in that Status.
+
+<!-- A Transition belongs to the machine whose Statuses it joins: it is from the machine's initial Status, or from one
+     that another Transition of the machine enters. Where two machines have a Status of one name, a Transition from it
+     states its own machine, which takes the place of what these rules give. -->
++ Transition is defined in State Machine Definition if that Transition is from some Status and that Status is initial in that State Machine Definition.
+
++ Transition1 is defined in State Machine Definition if that Transition1 is from some Status and some Transition2 is to that Status and that Transition2 is defined in that State Machine Definition.
 
 ** Status is defined in State Machine Definition if some Transition is defined in that State Machine Definition and that Transition is from that Status.
 

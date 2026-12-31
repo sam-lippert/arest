@@ -187,6 +187,7 @@ Academic(.name) is an entity type.
 Professor is an entity type.
 Teacher is an entity type.
 Tutor is an entity type.
+Trainer is an entity type.
 Subject(.code) is an entity type.
 Person(.name) is an entity type.
 Parent is an entity type.
@@ -224,6 +225,7 @@ Person is old.
 Person is cancer prone.
 Person is employed.
 Person is self-employed.
+Person is insured.
 Person passed Course.
 Person enrolled in Course.
 Person authored Course.
@@ -252,6 +254,9 @@ WORDS = [
     ("Country is independent (it may have instances that play no other roles).", "Country is independent."),
     ("Each Professor is an instance of Academic.", "Professor is a subtype of Academic."),
     ("Each Tutor is both a Teacher and a Professor.", "Tutor is a subtype of Teacher.\nTutor is a subtype of Professor."),
+    ("* Each Trainer is both a Teacher and a Professor.",
+     "Trainer is a subtype of Teacher.\nTrainer is a subtype of Professor.\n* Each Trainer is a Teacher that is some "
+     "Professor."),
     ("*Each Teacher is by definition some Academic that teaches some Subject.",
      "* Each Teacher is an Academic that teaches some Subject."),
     ("*Each Parent is by definition some Person who is a parent of some Person.",
@@ -293,6 +298,19 @@ WORDS = [
     ("For each Person1, it is forbidden that more than one Person2 is a wife of that Person1.",
      "It is obligatory that for each Person, at most one Person is a wife of that Person."),
     ("Person passed Course only if Person enrolled in Course.", "Person enrolled in Course if Person passed Course."),
+    ("It is impossible that some Person smokes unless that Person is old.",
+     "If some Person smokes then that Person is old."),
+    ("It is forbidden that some Person smokes unless that Person is employed.",
+     "It is obligatory that if some Person smokes then that Person is employed."),
+    ("It is impossible that some Person is self-employed and it is not true that that Person is insured.",
+     "If some Person is self-employed then that Person is insured."),
+    ("It is obligatory that if some Person smokes then that Person is cancer prone unless that Person is old.",
+     "It is obligatory that if some Person smokes and it is not true that that Person is old then that Person is cancer "
+     "prone."),
+    ("If some Person is old then that Person is employed or that Person is self-employed.",
+     "If some Person is old and it is not true that that Person is self-employed then that Person is employed."),
+    ("Each Person is employed unless that Person is old.",
+     "For each Person, that Person is employed or that Person is old."),
     ("For each Order, that Order has some Price if and only if that Order has some Cost.",
      "That Order has some Price if and only if that Order has some Cost."),
     ("For each Parcel, all or none of the following hold: that Parcel has some Weight; that Parcel has some Width; that "

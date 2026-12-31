@@ -4,25 +4,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-// java-runner — the strict mu, for the Java host.
-//
-// The registration vocabulary and the STRICT mu, mirroring
-// tools/cs-runner/{Vocabulary,Mu}.cs point for point (and the js-runner's
-// head.part.js, which mirrors the same source). A selector on an atom
-// throws, a duplicate DEF throws, a comparison across atom kinds throws, an
-// out-of-range selection throws. Booleans are the atoms "T" and "F". No law
-// semantics live here — the laws are lambda DEFs, and if a guard or a name
-// list ever appears in this file, delete it: accretion is how the first two
-// js runners died.
-//
-// Reader reads the lambda and an app's DEFs at runtime and gives each DEF here.
+// The strict mu of the Java host: the primitives, the combining forms and the application of a definition, as every other
+// host has them (tools/js-runner/arest.js, tools/cs-runner/Mu.cs, tools/rust-host/src/lib.rs) and as Lean states them
+// (Algebra.Den). A selector on an atom fails, and so do a selection out of range, a comparison of atoms of two kinds and
+// a second DEF of a name. Booleans are the atoms "T" and "F". What an app means is lambda: no rule and no name of one
+// stands here. Reader reads the DEFs of lambda/base and of an app at runtime.
 public class Arest {
-    // Registration is INTO DEFS (the paper's platform binding: "a runtime
-    // registers its own functions into DEFS"): a registered function joins
-    // the same surface the boundary primitives live in and resolves through
-    // the one mu by name - rho-application, no side table, no bypass. A
-    // compiled cell of the same name wins (Backus 13.3.5: fetch the store
-    // first); a duplicate registration dies loud.
+    // A runtime registers its own functions among the primitives (AREST, Closure and the Enumerable Boundary), and the mu applies each by its
+    // name. A DEF of the same name is applied before it (Backus 13.3.5), and a second registration of a name fails.
     public static void register(String name, java.util.function.Function<Object, Object> impl) {
         if (PRIMS.containsKey(name)) throw new RuntimeException("duplicate registration: " + name);
         PRIMS.put(name, impl);
@@ -31,22 +20,6 @@ public class Arest {
     public static final Map<String, Object> DEFS = new HashMap<String, Object>();
     public static final List<Object> CELLS = new ArrayList<Object>();
 
-    // The indexes below are kept by list object. They are dropped where the definitions are loaded again.
-    static void forget() {
-        DESCIDX = new java.util.WeakHashMap<Object, Map<String, Object>>();
-        MEMBERIDX = new java.util.WeakHashMap<Object, Object>();
-        MATCHIDX = new java.util.WeakHashMap<Object, Map<Object, Object>>();
-    }
-
-    // ---- FASTPRIMS: compiled forms of hot lambda list cells, mirroring
-    // head.part.js. The DEF stays the meaning; the head evaluates its
-    // EXTENSIONAL EQUAL, and the wall certifies identity. Only consulted
-    // when the DEF exists, and each mirrors its DEF's edges exactly —
-    // negative counts drain, `last` on empty is "?", `nth` out of range
-    // throws the selector error, `dedup` keeps LAST occurrences (it is a
-    // right fold), `setminus` is a multiset filter of the first argument,
-    // `iota` on a non-number throws, and flatten's per-element seq() keeps
-    // cat's "a non-sequence element is an error".
     static String pyStrip(String s, String cs) {
         int a = 0, b = s.length();
         while (a < b && cs.indexOf(s.charAt(a)) >= 0) a++;
@@ -58,428 +31,6 @@ public class Arest {
         while (b > 0 && cs.indexOf(s.charAt(b - 1)) >= 0) b--;
         return s.substring(0, b);
     }
-    static Object at(Object x, int i) {
-        Object[] a = seq(x);
-        if (i < 0 || i >= a.length) throw new RuntimeException("index " + i + " out of " + a.length);
-        return a[i];
-    }
-    // Canonical key, standing in for JSON.stringify's use as a Map/Set key.
-    // Only the EQUIVALENCE CLASSES matter, and both encodings are injective
-    // over {String, Long, Object[]}; length-prefixing the text makes this
-    // one unambiguous without imitating JSON's escaping.
-    static String key(Object o) {
-        StringBuilder b = new StringBuilder();
-        key(o, b);
-        return b.toString();
-    }
-    private static void key(Object o, StringBuilder b) {
-        if (o instanceof String) {
-            String s = (String) o;
-            b.append('S').append(s.length()).append(':').append(s);
-        } else if (o instanceof Long) {
-            b.append('N').append(o);
-        } else if (o instanceof Object[]) {
-            Object[] a = (Object[]) o;
-            b.append('[');
-            for (int i = 0; i < a.length; i++) { if (i > 0) b.append(','); key(a[i], b); }
-            b.append(']');
-        } else {
-            b.append('?').append(o);
-        }
-    }
-    // Backus 13.3.4 defines fetch as a linear walk and test:find_desc IS that
-    // walk; the MEANING is "the first descriptor named n" — a lookup — so the
-    // walk is the evaluator's business. Indexed once per list OBJECT, keyed by
-    // reference (Object[] inherits identity equals/hashCode, so WeakHashMap
-    // behaves as JS's WeakMap) and dropped when the list is.
-    static java.util.WeakHashMap<Object, Map<String, Object>> DESCIDX =
-        new java.util.WeakHashMap<Object, Map<String, Object>>();
-    // theta:member's and csdp:matches_at's indexes, kept by list OBJECT as DESCIDX is. A list is walked the first time
-    // it is asked and indexed the second, so a list asked once costs its walk alone; one shorter than INDEX_MIN is
-    // always walked, its walk being cheaper than its index; one holding anything but texts, numbers and sequences of
-    // them is marked WALK and walked, since only for those do equal keys mean deepEq.
-    static java.util.WeakHashMap<Object, Object> MEMBERIDX = new java.util.WeakHashMap<Object, Object>();
-    static java.util.WeakHashMap<Object, Map<Object, Object>> MATCHIDX = new java.util.WeakHashMap<Object, Map<Object, Object>>();
-    static final Object ASKED = new Object(), WALK = new Object();
-    static final int INDEX_MIN = 16;
-    static boolean plain(Object o) {
-        if (o instanceof String || o instanceof Long) return true;
-        if (!(o instanceof Object[])) return false;
-        for (Object e : (Object[]) o) if (!plain(e)) return false;
-        return true;
-    }
-
-    // rmap:vtext of a plain value
-    static void vtext(Object o, StringBuilder b) {
-        if (o instanceof String) {
-            String s = (String) o;
-            b.append('s').append(s.codePointCount(0, s.length())).append(':').append(s);
-        } else if (o instanceof Long) {
-            b.append('n').append(o).append(';');
-        } else {
-            Object[] a = (Object[]) o;
-            b.append('q').append(a.length).append(':');
-            for (Object e : a) vtext(e, b);
-        }
-    }
-    // the form of <form, text>, where it has n members of which the second is a text
-    static Object[] applied(Object x, int n) {
-        if (!(x instanceof Object[]) || ((Object[]) x).length != 2) return null;
-        Object f = ((Object[]) x)[0];
-        return ((Object[]) x)[1] instanceof String && f instanceof Object[] && ((Object[]) f).length == n
-            && ((Object[]) f)[1] instanceof String ? (Object[]) f : null;
-    }
-    // theta:tree of the n leaves from the place at, counted from 1
-    static Object tree(Object[] leaves, int at, int n) {
-        if (n == 1) return leaves[at - 1];
-        int half = n / 2;
-        return new Object[] { "COND", new Object[] { "theta:past", ((Object[]) leaves[at + half - 1])[1] },
-            tree(leaves, at + half, n - half), tree(leaves, at, half) };
-    }
-    static int drainCount(Object[] l, Object nO) {
-        long n = (Long) nO;
-        return n == 0 ? 0 : (n < 0 ? l.length : (int) Math.min(l.length, n));
-    }
-    static Object[] slice(Object[] a, int from, int to) {
-        Object[] r = new Object[Math.max(0, to - from)];
-        System.arraycopy(a, from, r, 0, r.length);
-        return r;
-    }
-
-    static final Map<String, Function<Object, Object>> FASTPRIMS =
-        new HashMap<String, Function<Object, Object>>();
-    // AREST_NO_OVERRIDE runs every DEF as its body, no twin consulted
-    // (resolution.md's one kill switch), so a run with twins and a run
-    // without can be held byte for byte against each other. It is the
-    // switch for every optimization of this host's own, not only the
-    // twins: under it no store keeps a connection either (Registrations.kept),
-    // so what a run without it costs is what lambda costs on a plain host.
-    // A profiled run names the ones it used (hostText).
-    //
-    // A cost a twin hides is the canon's to remove, by stating the remembered value in lambda or by an algorithm that needs
-    // no memory. AREST_NO_TWINS turns off every twin and index and the kept connection (AREST_NO_OVERRIDE is its old name):
-    // that is what the other hosts run. It says so once, on stderr, so a log says which run it was.
-    static final boolean NO_OVERRIDE = System.getenv("AREST_NO_TWINS") != null || System.getenv("AREST_NO_OVERRIDE") != null;
-    static {
-        if (NO_OVERRIDE) System.err.println("arest: twins, indexes and kept connections off (AREST_NO_TWINS)");
-    }
-    // under the profiler, each twin's name to the times it was consulted
-    static final Map<String, long[]> TWINUSE = new java.util.concurrent.ConcurrentHashMap<String, long[]>();
-    static {
-        // quote_str is a text to its JSON string: DEF("quote_str") escapes each of its chars with
-        // quote_str:esc -- the backslash, the quote, newline and return by their letters, a unit below the space from
-        // quote_str:ctls (backspace, tab and form feed by their letters, every other as backslash-u and four lowercase
-        // hex digits), any other unit as itself -- and implodes them between quotes. The twin does that in one pass;
-        // anything but a text runs the DEF, which throws where chars does. MEASURED on an app's change compile (profiled,
-        // 196 s): quote_str under compile:json_val was 10.5% of it, every fact the compile stages or writes given its
-        // JSON a char at a time.
-        FASTPRIMS.put("quote_str", x -> {
-            if (!(x instanceof String)) return Ev(DEFS.get("quote_str"), x);
-            String t = (String) x;
-            StringBuilder b = new StringBuilder(t.length() + 2).append('"');
-            for (int i = 0; i < t.length(); i++) {
-                char c = t.charAt(i);
-                if (c == '\\') b.append("\\\\");
-                else if (c == '"') b.append("\\\"");
-                else if (c == '\n') b.append("\\n");
-                else if (c == '\r') b.append("\\r");
-                else if (c < ' ') {
-                    if (c == '\b') b.append("\\b");
-                    else if (c == '\t') b.append("\\t");
-                    else if (c == '\f') b.append("\\f");
-                    else b.append(String.format("\\u%04x", (int) c));
-                } else b.append(c);
-            }
-            return b.append('"').toString(); });
-        // theta:member is <x, list> to T when x is one of the list's elements: Backus's walk, whose meaning is a set
-        // lookup, so the walk is the evaluator's business as theta:find_desc's is. A list asked again is answered from
-        // the set of its elements' keys (MEMBERIDX). csdp:matches_at is <f, key, list> to the elements e, in order,
-        // with f:e equal to key: a filter whose every ask applies f to the whole list. A list asked again with the same
-        // f is answered from its elements grouped by f:e, applied once, right to left as the DEF's INSERT applies it,
-        // so an f that throws throws first where the DEF does (MATCHIDX). Anything else is the DEF's.
-        // MEASURED with -Xmx3g: one large app's compile-package over a scratch copy of its store, 3,105 s
-        // walking and 1,223 s indexed (refused alike, by its pending Federation Migration); another's, in place, 3,480 s and
-        // 1,569 s, its 590 tables the same row for row; a small app's, fresh, 204 s and 183 s, the same.
-        FASTPRIMS.put("theta:member", x -> {
-            Object needle = at(x, 0);
-            Object[] l = seq(at(x, 1));
-            if (l.length >= INDEX_MIN && plain(needle)) {
-                Object ix = MEMBERIDX.get(l);
-                if (ix == null) MEMBERIDX.put(l, ASKED);
-                else {
-                    if (ix == ASKED) {
-                        java.util.Set<String> keys = new java.util.HashSet<String>();
-                        for (Object e : l) { if (!plain(e)) { keys = null; break; } keys.add(key(e)); }
-                        ix = keys == null ? WALK : keys;
-                        MEMBERIDX.put(l, ix);
-                    }
-                    if (ix != WALK) return ((java.util.Set<?>) ix).contains(key(needle)) ? "T" : "F";
-                }
-            }
-            for (Object e : l) if (deepEq(needle, e)) return "T";
-            return "F"; });
-        FASTPRIMS.put("csdp:matches_at", x -> {
-            Object[] a = seq(x);
-            if (a.length >= 3 && a[2] instanceof Object[] && ((Object[]) a[2]).length >= INDEX_MIN && plain(a[1])) {
-                Object[] l = (Object[]) a[2];
-                Map<Object, Object> byF = MATCHIDX.get(l);
-                if (byF == null) { byF = new HashMap<Object, Object>(); MATCHIDX.put(l, byF); }
-                Object ix = byF.get(a[0]);
-                if (ix == null) byF.put(a[0], ASKED);
-                else {
-                    if (ix == ASKED) {
-                        Object[] vals = new Object[l.length];
-                        for (int i = l.length - 1; i >= 0; i--) vals[i] = Ev(a[0], l[i]);
-                        Map<String, List<Object>> g = new HashMap<String, List<Object>>();
-                        for (int i = 0; i < l.length && g != null; i++) {
-                            if (!plain(vals[i])) { g = null; break; }
-                            String k = key(vals[i]);
-                            List<Object> sl = g.get(k);
-                            if (sl == null) { sl = new ArrayList<Object>(); g.put(k, sl); }
-                            sl.add(l[i]);
-                        }
-                        ix = g == null ? WALK : g;
-                        byF.put(a[0], ix);
-                    }
-                    if (ix != WALK) {
-                        @SuppressWarnings("unchecked") List<Object> hit = ((Map<String, List<Object>>) ix).get(key(a[1]));
-                        return hit == null ? new Object[0] : hit.toArray();
-                    }
-                }
-            }
-            return Ev(DEFS.get("csdp:matches_at"), x); });
-        FASTPRIMS.put("theta:filter_eq", x -> {
-            List<Object> out = new ArrayList<Object>();
-            for (Object p : seq(x)) if (deepEq(at(p, 0), at(p, 1))) out.add(p);
-            return out.toArray(); });
-        FASTPRIMS.put("theta:drop", x -> {
-            Object[] l = seq(at(x, 0));
-            return slice(l, drainCount(l, at(x, 1)), l.length); });
-        FASTPRIMS.put("theta:take", x -> {
-            Object[] l = seq(at(x, 0));
-            return slice(l, 0, drainCount(l, at(x, 1))); });
-        FASTPRIMS.put("theta:nth", x -> {
-            Object[] l = seq(at(x, 0));
-            int k = drainCount(l, at(x, 1));
-            if (k >= l.length) throw new RuntimeException("selector 1 out of range 0");
-            return l[k]; });
-        FASTPRIMS.put("theta:last", x -> {
-            Object[] l = seq(x);
-            return l.length > 0 ? l[l.length - 1] : "?"; });
-        FASTPRIMS.put("theta:butlast", x -> {
-            Object[] l = seq(x);
-            return slice(l, 0, Math.max(0, l.length - 1)); });
-        FASTPRIMS.put("theta:iota", x -> {
-            if (!(x instanceof Long)) throw new RuntimeException("iota on non-number");
-            int n = Math.toIntExact((Long) x);
-            Object[] out = new Object[Math.max(0, n)];
-            for (int i = 1; i <= n; i++) out[i - 1] = Long.valueOf(i);
-            return out; });
-        FASTPRIMS.put("theta:zip", x -> {
-            Object[] a = seq(at(x, 0)), b = seq(at(x, 1));
-            int n = Math.min(a.length, b.length);
-            Object[] out = new Object[n];
-            for (int i = 0; i < n; i++) out[i] = new Object[] { a[i], b[i] };
-            return out; });
-        FASTPRIMS.put("theta:dedup", x -> {
-            Object[] l = seq(x);
-            java.util.Set<String> seen = new java.util.HashSet<String>();
-            List<Object> out = new ArrayList<Object>();
-            for (int i = l.length - 1; i >= 0; i--) if (seen.add(key(l[i]))) out.add(l[i]);
-            java.util.Collections.reverse(out);
-            return out.toArray(); });
-        FASTPRIMS.put("theta:setminus", x -> {
-            Object[] a = seq(at(x, 0)), b = seq(at(x, 1));
-            java.util.Set<String> drop = new java.util.HashSet<String>();
-            for (Object e : b) drop.add(key(e));
-            List<Object> out = new ArrayList<Object>();
-            for (Object e : a) if (!drop.contains(key(e))) out.add(e);
-            return out.toArray(); });
-        FASTPRIMS.put("theta:flatten", x -> {
-            List<Object> out = new ArrayList<Object>();
-            for (Object s : seq(x)) for (Object e : seq(s)) out.add(e);
-            return out.toArray(); });
-        // rmap:msort is a sequence to its members ordered by their firsts (le), stably: a bottom-up merge of runs, each
-        // comparison and each push an application lambda makes. Where every member is a sequence with a first and the
-        // firsts are all numbers or all texts, le orders them as cmpAtoms does, and the DEF's answer is the stable sort by
-        // the first, which this is. A sequence of fewer than two members is answered as it is, as the DEF answers it
-        // without a comparison. Anything else runs the DEF, which throws where le or a selector does.
-        // MEASURED: a large app's in-place check, 3,841 s profiled, was 38.8% inside rmap:msort, the readings' rows
-        // sorted again each time a derived fact type's players were asked.
-        FASTPRIMS.put("rmap:msort", x -> {
-            if (x instanceof Object[]) {
-                Object[] l = (Object[]) x;
-                if (l.length < 2) return x;
-                boolean nums = true, texts = true;
-                for (Object m : l) {
-                    if (!(m instanceof Object[]) || ((Object[]) m).length == 0) { nums = false; texts = false; break; }
-                    Object f = ((Object[]) m)[0];
-                    if (!(f instanceof Long)) nums = false;
-                    if (!(f instanceof String)) texts = false;
-                    if (!nums && !texts) break;
-                }
-                if (nums || texts) {
-                    Object[] out = l.clone();
-                    if (nums) java.util.Arrays.sort(out, (a, b) -> ((Long) ((Object[]) a)[0]).compareTo((Long) ((Object[]) b)[0]));
-                    else java.util.Arrays.sort(out,
-                        (a, b) -> order((String) ((Object[]) a)[0], (String) ((Object[]) b)[0]));
-                    return out;
-                }
-            }
-            return Ev(DEFS.get("rmap:msort"), x); });
-        // THE FUNCTION FROM A KEY TO ITS ROWS. theta:keyed gives each row the text of its key (rmap:vtext), orders the rows
-        // by it (rmap:msort), takes each text's rows together (rmap:runs) and makes of them a condition on the text
-        // halved at each step (theta:tree), which theta:at_key applies to a key's text. Each twin answers what its DEF
-        // answers: rmap:vtext of a number, a text or a sequence of them; rmap:runs of members that all have a first;
-        // theta:tree of places the leaves have, each leaf with a text; theta:at_key by the same conditions. Anything
-        // else runs the DEF, which throws where a primitive does.
-        // MEASURED on a large app's change of its readings: a third of the store's part of it was inside rmap:vtext.
-        FASTPRIMS.put("rmap:vtext", x -> {
-            if (!plain(x)) return Ev(DEFS.get("rmap:vtext"), x);
-            StringBuilder b = new StringBuilder();
-            vtext(x, b);
-            return b.toString(); });
-        FASTPRIMS.put("rmap:runs", x -> {
-            if (x instanceof Object[]) {
-                Object[] l = (Object[]) x;
-                if (l.length == 0) return new Object[0];
-                if (l.length == 1) return new Object[] { l };
-                boolean ok = true;
-                for (Object m : l) if (!(m instanceof Object[]) || ((Object[]) m).length == 0) { ok = false; break; }
-                if (ok) {
-                    List<Object> out = new ArrayList<Object>();
-                    int from = 0;
-                    for (int i = 1; i <= l.length; i++)
-                        if (i == l.length || !deepEq(((Object[]) l[i - 1])[0], ((Object[]) l[i])[0])) { out.add(slice(l, from, i)); from = i; }
-                    return out.toArray();
-                }
-            }
-            return Ev(DEFS.get("rmap:runs"), x); });
-        FASTPRIMS.put("theta:tree", x -> {
-            if (x instanceof Object[] && ((Object[]) x).length >= 3) {
-                Object[] a = (Object[]) x;
-                if (a[0] instanceof Object[] && a[1] instanceof Long && a[2] instanceof Long) {
-                    Object[] leaves = (Object[]) a[0];
-                    long at = (Long) a[1], n = (Long) a[2];
-                    boolean ok = at >= 1 && n >= 1 && at + n - 1 <= leaves.length;
-                    for (long i = at; ok && i < at + n; i++) ok = leaves[(int) i - 1] instanceof Object[] && ((Object[]) leaves[(int) i - 1]).length >= 2;
-                    if (ok) return tree(leaves, (int) at, (int) n);
-                }
-            }
-            return Ev(DEFS.get("theta:tree"), x); });
-        FASTPRIMS.put("theta:at_key", x -> {
-            if (x instanceof Object[] && ((Object[]) x).length >= 2 && plain(((Object[]) x)[0])) {
-                StringBuilder b = new StringBuilder();
-                vtext(((Object[]) x)[0], b);
-                String t = b.toString();
-                Object f = ((Object[]) x)[1];
-                while (f instanceof Object[]) {
-                    Object[] g = (Object[]) f;
-                    if (g.length == 4 && "COND".equals(g[0]) && g[1] instanceof Object[]) {
-                        Object[] p = (Object[]) g[1];
-                        if (p.length != 2 || !"theta:past".equals(p[0]) || !(p[1] instanceof String)) break;
-                        f = order((String) p[1], t) <= 0 ? g[2] : g[3];
-                    } else if (g.length == 3 && "theta:leaf".equals(g[0]) && g[1] instanceof String) return t.equals(g[1]) ? g[2] : new Object[0];
-                    else if (g.length == 2 && "CONST".equals(g[0])) return g[1];
-                    else break;
-                }
-            }
-            return Ev(DEFS.get("theta:at_key"), x); });
-        // a constant table is written as the function it is (Core.Share: Den_tabled), so its conditions and its leaves are
-        // applied by the mu itself, each twin where its operand is <<theta:past, a>, text> or <<theta:leaf, a, rows>, text>
-        FASTPRIMS.put("theta:past", x -> {
-            Object[] p = applied(x, 2);
-            return p != null ? bool(order((String) p[1], (String) ((Object[]) x)[1]) <= 0) : Ev(DEFS.get("theta:past"), x); });
-        FASTPRIMS.put("theta:leaf", x -> {
-            Object[] p = applied(x, 3);
-            return p == null ? Ev(DEFS.get("theta:leaf"), x) : p[1].equals(((Object[]) x)[1]) ? p[2] : new Object[0]; });
-        // CONS and CONST are lambda's own definitions of construction and constant (Backus 13.3.2): alpha apply o tl o
-        // distr over <<CONS, f1..fn>, x>, and 2 o 1. Each construction so makes n + 2 sequences to throw away. The twins
-        // apply f1..fn to x in that order and take the constant.
-        FASTPRIMS.put("CONS", x -> {
-            Object[] f = seq(at(x, 0));
-            if (f.length == 0) return Ev(DEFS.get("CONS"), x);
-            Object y = at(x, 1);
-            Object[] out = new Object[f.length - 1];
-            for (int i = 0; i < out.length; i++) out[i] = Ev(f[i + 1], y);
-            return out; });
-        FASTPRIMS.put("CONST", x -> at(at(x, 0), 1));
-        // THE KERNEL'S LIST HELPERS. The kernel writes membership, concatenation, lookup, its sets and its bisection in
-        // the combining forms (k:has, k:flat, k:assoc, k:msort, k:msort_k, k:union, k:minus, k:inter, k:bs), and every
-        // check a write plans and every table a boot binds goes through them an application at a time. Each twin
-        // answers what its DEF answers where its operand has the DEF's shape and, where an order is asked, holds only
-        // numbers, texts and sequences of them (plain): k:has is one walk with eq; k:flat one copy; k:assoc the second
-        // of the first pair whose first is the key; k:msort the numbers, then the texts, then the sequences, each in
-        // k:lt2's order with duplicates merged away, and k:msort_k the same keeping them, stably; k:union, k:minus and
-        // k:inter one walk over two such sets; k:bs the DEF's own bisection, probe for probe. Anything else runs the
-        // DEF, which throws where a primitive does.
-        // MEASURED on a large app's store: these were a third of a served write (k:has alone 35% of one) and two
-        // fifths of the server's boot (k:msort 20%, k:bs 14%, k:assoc 14%).
-        FASTPRIMS.put("k:has", x -> {
-            if (x instanceof Object[] && ((Object[]) x).length >= 2 && ((Object[]) x)[1] instanceof Object[]) {
-                Object needle = ((Object[]) x)[0];
-                for (Object e : (Object[]) ((Object[]) x)[1]) if (deepEq(needle, e)) return "T";
-                return "F";
-            }
-            return Ev(DEFS.get("k:has"), x); });
-        FASTPRIMS.put("k:flat", x -> {
-            if (x instanceof Object[]) {
-                int n = 0;
-                boolean ok = true;
-                for (Object e : (Object[]) x) { if (!(e instanceof Object[])) { ok = false; break; } n += ((Object[]) e).length; }
-                if (ok) {
-                    Object[] out = new Object[n];
-                    int i = 0;
-                    for (Object e : (Object[]) x) { Object[] a = (Object[]) e; System.arraycopy(a, 0, out, i, a.length); i += a.length; }
-                    return out;
-                }
-            }
-            return Ev(DEFS.get("k:flat"), x); });
-        FASTPRIMS.put("k:assoc", x -> {
-            if (x instanceof Object[] && ((Object[]) x).length >= 2 && ((Object[]) x)[1] instanceof Object[]) {
-                Object key = ((Object[]) x)[0];
-                Object[] pairs = (Object[]) ((Object[]) x)[1];
-                Object[] hit = null;
-                boolean ok = true;
-                for (Object p : pairs) {
-                    if (!(p instanceof Object[]) || ((Object[]) p).length == 0) { ok = false; break; }
-                    if (hit == null && deepEq(key, ((Object[]) p)[0])) hit = (Object[]) p;
-                }
-                if (ok && hit == null) return new Object[0];
-                if (ok && hit.length >= 2) return hit[1];
-            }
-            return Ev(DEFS.get("k:assoc"), x); });
-        FASTPRIMS.put("k:msort", x -> x instanceof Object[] && plain(x) ? sorted2((Object[]) x, true) : Ev(DEFS.get("k:msort"), x));
-        FASTPRIMS.put("k:msort_k", x -> x instanceof Object[] && plain(x) ? sorted2((Object[]) x, false) : Ev(DEFS.get("k:msort_k"), x));
-        FASTPRIMS.put("k:union", x -> { Object r = sets2(x, 0); return r != null ? r : Ev(DEFS.get("k:union"), x); });
-        FASTPRIMS.put("k:minus", x -> { Object r = sets2(x, 1); return r != null ? r : Ev(DEFS.get("k:minus"), x); });
-        FASTPRIMS.put("k:inter", x -> { Object r = sets2(x, 2); return r != null ? r : Ev(DEFS.get("k:inter"), x); });
-        FASTPRIMS.put("k:bs", x -> { Object r = bisect2(x); return r != null ? r : Ev(DEFS.get("k:bs"), x); });
-        // k:sq is a text to its pieces between double quotes, a char at a time in the DEF: one split here, an empty piece
-        // between two quotes together and at either end, as the DEF gives them. Anything but a text runs the DEF.
-        FASTPRIMS.put("k:sq", x -> {
-            if (!(x instanceof String)) return Ev(DEFS.get("k:sq"), x);
-            String[] parts = ((String) x).split("\"", -1);
-            Object[] out = new Object[parts.length];
-            System.arraycopy(parts, 0, out, 0, parts.length);
-            return out; });
-        FASTPRIMS.put("theta:find_desc", x -> {
-            Object name = at(x, 0);
-            Object[] descs = seq(at(x, 1));
-            Map<String, Object> idx = DESCIDX.get(descs);
-            if (idx == null) {
-                idx = new HashMap<String, Object>();
-                for (Object dd : descs) {
-                    if (!(dd instanceof Object[]) || ((Object[]) dd).length == 0) continue;
-                    String k = key(((Object[]) dd)[0]);
-                    if (!idx.containsKey(k)) idx.put(k, dd);   // first-named-wins
-                }
-                DESCIDX.put(descs, idx);
-            }
-            Object hit = idx.get(key(name));
-            return hit == null ? new Object[0] : hit; });
-    }
-
     public static Object DEF(String name, Object body) {
         // a duplicate throws by collection semantics; test:one_name is the law
         if (DEFS.containsKey(name)) throw new RuntimeException("duplicate DEF: " + name);
@@ -489,89 +40,17 @@ public class Arest {
     }
 
     public static Object A(String s) { return s; }
-    // A number is a 64-bit integer: lambda's decimals carry their mantissas as
-    // numbers (dec:round), and a mantissa of ten digits is past 32 bits.
+    // a number is a 64-bit integer
     public static Object N(long n) { return Long.valueOf(n); }
     public static Object K(Object x) { return new Object[] { "CONST", x }; }
     public static Object PHI() { return new Object[0]; }
 
-    // Backus 13.2 rule 4: a sequence has arbitrary length n, and S of any length
-    // writes it; a sequence must not encode its length as depth, because depth
-    // already means tenancy here (backus78 14.7, AREST.tex prop:tenant).
+    // Backus 13.2, rule 4: a sequence of any length
     public static Object S(Object... a) { return a; }
-
 
     public static Object[] LAMBDA(Object... xs) { return xs; }
 
     // ---- the mu ------------------------------------------------------------
-
-    // The kernel's order over plain values (k:lt2): two numbers and two texts by the primitive lt, a number before a
-    // text, an atom before a sequence, and two sequences field by field, the one that begins the other first.
-    static int cmp2(Object a, Object b) {
-        boolean sa = a instanceof Object[], sb = b instanceof Object[];
-        if (!sa && !sb) {
-            if (a instanceof Long) return b instanceof Long ? ((Long) a).compareTo((Long) b) : -1;
-            return b instanceof Long ? 1 : order((String) a, (String) b);
-        }
-        if (!sa) return -1;
-        if (!sb) return 1;
-        Object[] x = (Object[]) a, y = (Object[]) b;
-        int n = Math.min(x.length, y.length);
-        for (int i = 0; i < n; i++) if (!deepEq(x[i], y[i])) return cmp2(x[i], y[i]);
-        return Integer.compare(x.length, y.length);
-    }
-
-    // a plain sequence in the kernel's sorted form: its numbers, then its texts, then its sequences, each in order,
-    // duplicates merged away for a set and kept, in the order they came, otherwise
-    static Object[] sorted2(Object[] l, boolean set) {
-        List<Object> nums = new ArrayList<Object>(), texts = new ArrayList<Object>(), seqs = new ArrayList<Object>();
-        for (Object e : l) (e instanceof Long ? nums : e instanceof String ? texts : seqs).add(e);
-        java.util.Comparator<Object> c = Arest::cmp2;
-        nums.sort(c); texts.sort(c); seqs.sort(c);
-        List<Object> out = new ArrayList<Object>(l.length);
-        for (List<Object> part : java.util.Arrays.asList(nums, texts, seqs))
-            for (Object e : part) if (!set || out.isEmpty() || !deepEq(out.get(out.size() - 1), e)) out.add(e);
-        return out.toArray();
-    }
-
-    // <A, B>, two plain sequences, as sets: 0 their union, 1 A less B, 2 what both hold; null where the operand is not that
-    static Object sets2(Object x, int op) {
-        if (!(x instanceof Object[]) || ((Object[]) x).length < 2) return null;
-        Object pa = ((Object[]) x)[0], pb = ((Object[]) x)[1];
-        if (!(pa instanceof Object[]) || !(pb instanceof Object[]) || !plain(pa) || !plain(pb)) return null;
-        Object[] a = sorted2((Object[]) pa, true), b = sorted2((Object[]) pb, true);
-        List<Object> out = new ArrayList<Object>();
-        int i = 0, j = 0;
-        while (i < a.length && j < b.length) {
-            int c = cmp2(a[i], b[j]);
-            if (c == 0) { if (op != 1) out.add(a[i]); i++; j++; }
-            else if (c < 0) { if (op != 2) out.add(a[i]); i++; }
-            else { if (op == 0) out.add(b[j]); j++; }
-        }
-        if (op != 2) for (; i < a.length; i++) out.add(a[i]);
-        if (op == 0) for (; j < b.length; j++) out.add(b[j]);
-        return out.toArray();
-    }
-
-    // <key, table>: the kernel's bisection (k:bs), probe for probe; null where a probe meets what the DEF must answer
-    static Object bisect2(Object x) {
-        if (!(x instanceof Object[]) || ((Object[]) x).length < 2 || !(((Object[]) x)[1] instanceof Object[])) return null;
-        Object key = ((Object[]) x)[0];
-        Object[] t = (Object[]) ((Object[]) x)[1];
-        if (t.length == 0) return new Object[0];
-        if (!plain(key)) return null;
-        long lo = 1, hi = t.length;
-        while (lo < hi) {
-            long mid = (lo + hi) / 2;
-            Object row = t[(int) mid - 1];
-            if (!(row instanceof Object[]) || ((Object[]) row).length == 0 || !plain(((Object[]) row)[0])) return null;
-            if (cmp2(((Object[]) row)[0], key) < 0) lo = mid + 1; else hi = mid;
-        }
-        Object row = t[(int) lo - 1];
-        if (!(row instanceof Object[]) || ((Object[]) row).length == 0) return null;
-        if (!deepEq(((Object[]) row)[0], key)) return new Object[0];
-        return ((Object[]) row).length >= 2 ? ((Object[]) row)[1] : null;
-    }
 
     public static boolean deepEq(Object a, Object b) {
         if (a == b) return true;
@@ -587,6 +66,12 @@ public class Arest {
     }
 
     static String bool(boolean b) { return b ? "T" : "F"; }
+
+    static Object at(Object x, int i) {
+        Object[] a = seq(x);
+        if (i < 0 || i >= a.length) throw new RuntimeException("index " + i + " out of " + a.length);
+        return a[i];
+    }
 
     static Object[] seq(Object x) {
         if (!(x instanceof Object[])) throw new RuntimeException("expected sequence, got atom: " + x);
@@ -606,12 +91,8 @@ public class Arest {
         return a.length() - b.length();
     }
 
-    // both numbers -> numeric; both strings -> in the order of their characters; anything else THROWS
-    // Does NOT coerce a numeric-looking string: lambda's eq does not coerce
-    // (eq<1,"1"> = F), and a coercing <= would give le<1,"1"> = le<"1",1> = T
-    // with eq<1,"1"> = F — antisymmetry violated, so <= would not be an order.
-    // The engine kernels coerce and are the ones carrying the drift; mixed
-    // int/lexical atoms are a READING-BOUNDARY defect.
+    // two numbers as numbers, two texts in the order of their characters, and nothing else: read as the number it spells, a
+    // text would be no later than the number and no earlier, and still not equal to it, so there would be no order
     static int cmpAtoms(Object a, Object b) {
         if (a instanceof Long && b instanceof Long) return ((Long) a).compareTo((Long) b);
         if (a instanceof String && b instanceof String) return order((String) a, (String) b);
@@ -643,16 +124,10 @@ public class Arest {
         // the second member is asked first, so what is no pair has no answer
         PRIMS.put("and", x -> { Object[] p = seq(x); return bool("T".equals(p[1]) && "T".equals(p[0])); });
         PRIMS.put("length", x -> Long.valueOf(seq(x).length));
-        // lt completes the comparison quartet; reverse and trans are Backus
-        // 11.2.3 base functions. All three were registered by the python host
-        // and referenced by lambda (lt <- constraints:vr_lo, constraints:fq_lo,
-        // system:rp_match, test:setalgebra; reverse <- system:keep_first,
-        // system:partition; trans <- system:ftid, system:ft_rows) but absent
-        // here, so those DEFs answered bottom on every station.
         PRIMS.put("lt", x -> { Object[] p = seq(x); return bool(cmpAtoms(p[0], p[1]) < 0); });
+        // reverse and trans: Backus 11.2.3
         PRIMS.put("reverse", x -> { Object[] a = seq(x); Object[] r = new Object[a.length];
             for (int i = 0; i < a.length; i++) r[i] = a[a.length - 1 - i]; return r; });
-        // trans: transpose a sequence of equal-length sequences (Backus 11.2.3)
         PRIMS.put("trans", x -> { Object[] rows = seq(x);
             if (rows.length == 0) return new Object[0];
             int w = seq(rows[0]).length;
@@ -673,14 +148,10 @@ public class Arest {
         PRIMS.put("*", x -> { Object[] p = seq(x); return Long.valueOf(Math.multiplyExact((Long) p[0], (Long) p[1])); });
         PRIMS.put("/", x -> { Object[] p = seq(x); return Long.valueOf(Math.divideExact((Long) p[0], (Long) p[1])); });
         PRIMS.put("apply", x -> { Object[] p = seq(x); return Ev(p[0], p[1]); });
-        // lex yields TOKEN-RECORDS, ten fields per token, as
-        // metamodel/resolution.md types it. This station answered a flat word
-        // list, so lambda's system: family — sqlname reads field 5 of token 1,
-        // rp_step field 8, cf_dropw field 1 — read CHARACTERS here and FIELDS
-        // in the engine kernels: one name, two functions, split by lineage.
-        // Fields: tok, nopunct, base, ordinal-suffix, lower, quoted-text,
-        // initial-cap, hyphen-template, is-quoted, quote-index. A to Z are lowered
-        // and no other letter: the contract is ASCII, never the host's culture.
+        // lex: the words of a text, each with ten fields as metamodel/resolution.md types them: the word, the word less
+        // its punctuation, its base, its ordinal suffix, the word in small letters, the text its quotes hold, whether its
+        // base starts with a capital, the hyphen template, whether it is quoted, and which quote it is in. A to Z are made
+        // small and no other letter, whatever the host's culture.
         PRIMS.put("lex", x -> {
             String text = (String) x;
             List<int[]> spans = new ArrayList<int[]>();
@@ -724,168 +195,17 @@ public class Arest {
             for (int i = 0; i < parts.length; i++) { if (parts[i] instanceof Object[]) throw new RuntimeException("implode on sequence");
                 if (i > 0) sb.append(sep); sb.append(String.valueOf(parts[i])); }
             return sb.toString(); });
-        // slug yields an IDENTIFIER (resolution.md). Lambda defines the same
-        // function as sl:slug; this stays until both carriers regenerate.
-        // slug is LAMBDA -- DEF("slug"). Deleted here.
         // a text's characters, each an atom, one past 16 bits as the one character it is
         PRIMS.put("chars", x -> { String s = (String) x; Object[] out = new Object[s.codePointCount(0, s.length())];
             for (int i = 0, k = 0; k < out.length; k++) {
                 int c = s.codePointAt(i); out[k] = Character.toString(c); i += Character.charCount(c);
             }
             return out; });
-        // the EMPTY atom passes through and answers "F" — js, python and all
-        // three engine kernels do that; charAt(0) alone refused it here.
-        // charup is LAMBDA -- literal alphabet relation (Codd 2.3.5). Deleted here.
-        // chardown is LAMBDA -- literal alphabet relation (Codd 2.3.5). Deleted here.
-        // charisup is LAMBDA -- range test over 1 . chars. Deleted here.
-        // charislow is LAMBDA -- range test over 1 . chars. Deleted here.
-        // charisdigit is LAMBDA -- range test over 1 . chars. Deleted here.
-        // escape_html is LAMBDA -- char fold over chars/implode. Deleted here.
-        // policy-free: <prefix, s> -> tail-or-s. At
-        // pre.equals(t) the answer is "", not t — no strictly-longer guard.
-        // strip_prefix is LAMBDA -- DEF("strip_prefix"). Deleted here.
-        // ntoa is LAMBDA -- DEF("ntoa"). Deleted here.
-        // quote_str is LAMBDA -- DEF("quote_str"). Deleted here.
         // Backus 11.2.3: the last of <> is bottom
         PRIMS.put("1r", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("1r of <>"); return a[a.length - 1]; });
         PRIMS.put("tlr", x -> { Object[] a = seq(x); if (a.length == 0) throw new RuntimeException("tlr of <>");
             Object[] r = new Object[a.length - 1];
             System.arraycopy(a, 0, r, 0, r.length); return r; });
-    }
-
-    // ---- the profile (AREST_PROFILE): measurement, no meaning. Each named
-    // application pushes its name; a sampler counts, about every millisecond,
-    // the name on top (self) and each name on the stack once (inclusive), and
-    // the counts print to stderr at exit. Off, it costs one branch.
-    static final boolean PROFILE = System.getenv("AREST_PROFILE") != null;
-    static String[] PSTACK = new String[1 << 16];
-    static volatile int PSP = 0;
-    // the thread that evaluates, and, under AREST_PROFILE_ALLOC, the bytes it allocated charged to the names on its stack
-    static volatile Thread PTHREAD = null;
-    static final boolean PALLOC = System.getenv("AREST_PROFILE_ALLOC") != null;
-    static final Map<String, long[]> ALLOCS = new HashMap<String, long[]>();
-    // the name whose askers the profile also shows (AREST_PROFILE_OF), and the samples of it by the names above it
-    static final String PROFILE_OF = System.getenv("AREST_PROFILE_OF");
-    static final Map<String, Long> WAYS = new HashMap<String, Long>();
-    static {
-        if (PROFILE) {
-            final Map<String, long[]> counts = new HashMap<String, long[]>();
-            final long[] total = new long[1];
-            final long t0 = System.nanoTime();
-            Thread sampler = new Thread(() -> {
-                java.util.Set<String> seen = new java.util.HashSet<String>();
-                com.sun.management.ThreadMXBean mx = PALLOC ? (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean() : null;
-                long lastBytes = -1; Thread lastThread = null;
-                while (true) {
-                    try { Thread.sleep(1); } catch (InterruptedException e) { return; }
-                    String[] s = PSTACK;
-                    int sp = Math.min(PSP, s.length);
-                    if (sp == 0) continue;
-                    long delta = 0;
-                    if (mx != null && PTHREAD != null) {
-                        long b = mx.getThreadAllocatedBytes(PTHREAD.getId());
-                        if (PTHREAD == lastThread && lastBytes >= 0 && b >= lastBytes) delta = b - lastBytes;
-                        lastBytes = b; lastThread = PTHREAD;
-                    }
-                    synchronized (counts) {
-                        total[0]++;
-                        if (delta > 0) {
-                            java.util.Set<String> aseen = new java.util.HashSet<String>();
-                            for (int i = 0; i < sp; i++) { String n = s[i]; if (n != null && aseen.add(n)) addAlloc(n, 1, delta); }
-                            if (s[sp - 1] != null) addAlloc(s[sp - 1], 0, delta);
-                            addAlloc("(all)", 1, delta);
-                        }
-                        seen.clear();
-                        for (int i = 0; i < sp; i++) {
-                            String n = s[i];
-                            if (n != null && seen.add(n)) count(counts, n, 1);
-                        }
-                        if (s[sp - 1] != null) count(counts, s[sp - 1], 0);
-                        if (PROFILE_OF != null && PROFILE_OF.equals(s[sp - 1])) {
-                            StringBuilder way = new StringBuilder();
-                            for (int i = sp - 2, n = 0; i >= 0 && n < 6; i--)
-                                if (s[i] != null && !s[i].equals(s[i + 1]) && !"CONS".equals(s[i])) { way.append(n++ == 0 ? "" : " < ").append(s[i]); }
-                            WAYS.merge(way.toString(), 1L, Long::sum);
-                        }
-                    }
-                }
-            });
-            sampler.setDaemon(true);
-            sampler.start();
-            // AREST_PROFILE names a file: the profile is written there every 30 s
-            // as well, so a long run can be read while it runs
-            final String file = System.getenv("AREST_PROFILE");
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> System.err.print(profileText(counts, total, t0) + hostText())));
-            if (!"1".equals(file)) {
-                Thread writer = new Thread(() -> {
-                    while (true) {
-                        try { Thread.sleep(30000); } catch (InterruptedException e) { return; }
-                        try { java.nio.file.Files.write(java.nio.file.Paths.get(file), profileText(counts, total, t0).getBytes("UTF-8")); }
-                        catch (Exception e) { }
-                    }
-                });
-                writer.setDaemon(true);
-                writer.start();
-            }
-        }
-    }
-    static String profileText(Map<String, long[]> counts, long[] total, long t0) {
-        StringBuilder b = new StringBuilder();
-        synchronized (counts) {
-            b.append("profile: ").append(total[0]).append(" samples over ")
-             .append((System.nanoTime() - t0) / 1000000000L).append(" s\n");
-            for (int k = 0; k < 2; k++) {
-                final int by = k;
-                List<Map.Entry<String, long[]>> es = new ArrayList<Map.Entry<String, long[]>>(counts.entrySet());
-                es.sort((p, q) -> Long.compare(q.getValue()[by], p.getValue()[by]));
-                b.append(by == 0 ? "-- self\n" : "-- inclusive\n");
-                for (int i = 0; i < Math.min(PROFILE_ROWS, es.size()); i++)
-                    b.append(String.format("%6.2f%%  %s%n", 100.0 * es.get(i).getValue()[by] / Math.max(1, total[0]), es.get(i).getKey()));
-            }
-            if (PROFILE_OF != null) {
-                List<Map.Entry<String, Long>> es = new ArrayList<Map.Entry<String, Long>>(WAYS.entrySet());
-                es.sort((p, q) -> Long.compare(q.getValue(), p.getValue()));
-                b.append("-- what asks for ").append(PROFILE_OF).append("\n");
-                for (int i = 0; i < Math.min(PROFILE_ROWS, es.size()); i++)
-                    b.append(String.format("%6.2f%%  %s%n", 100.0 * es.get(i).getValue() / Math.max(1, total[0]), es.get(i).getKey()));
-            }
-            if (PALLOC) for (int k = 0; k < 2; k++) {
-                final int by = k;
-                List<Map.Entry<String, long[]>> es = new ArrayList<Map.Entry<String, long[]>>(ALLOCS.entrySet());
-                es.sort((p, q) -> Long.compare(q.getValue()[by], p.getValue()[by]));
-                b.append(by == 0 ? "-- allocated self (MB)\n" : "-- allocated inclusive (MB)\n");
-                for (int i = 0; i < Math.min(PROFILE_ROWS, es.size()); i++)
-                    b.append(String.format("%9.1f  %s%n", es.get(i).getValue()[by] / 1048576.0, es.get(i).getKey()));
-            }
-        }
-        return b.toString();
-    }
-    // The host's own optimizations a run used, so that no time measured with them is taken for lambda's: each twin
-    // consulted and how often, and the statements run on a kept connection. AREST_NO_OVERRIDE turns them all off.
-    // how many names each list of the profile shows (AREST_PROFILE_ROWS, 80 where unset)
-    static final int PROFILE_ROWS = System.getenv("AREST_PROFILE_ROWS") == null ? 80 : Integer.parseInt(System.getenv("AREST_PROFILE_ROWS"));
-
-    static String hostText() {
-        StringBuilder b = new StringBuilder();
-        if (NO_OVERRIDE) return b.append("-- host optimizations: none (AREST_NO_OVERRIDE)\n").toString();
-        b.append("-- host optimizations used (AREST_NO_OVERRIDE turns them off)\n");
-        List<Map.Entry<String, long[]>> es = new ArrayList<Map.Entry<String, long[]>>(TWINUSE.entrySet());
-        es.sort((p, q) -> Long.compare(q.getValue()[0], p.getValue()[0]));
-        for (Map.Entry<String, long[]> e : es) b.append(String.format("%12d  twin %s%n", e.getValue()[0], e.getKey()));
-        b.append(String.format("%12d  statements on a kept read connection%n", Registrations.KEPT_READS));
-        b.append(String.format("%12d  writes and programs on a kept write connection%n", Registrations.KEPT_WRITES));
-        return b.toString();
-    }
-    static void addAlloc(String n, int at, long bytes) {
-        long[] c = ALLOCS.get(n);
-        if (c == null) { c = new long[2]; ALLOCS.put(n, c); }
-        c[at] += bytes;
-    }
-
-    static void count(Map<String, long[]> counts, String n, int at) {
-        long[] c = counts.get(n);
-        if (c == null) { c = new long[2]; counts.put(n, c); }
-        c[at]++;
     }
 
     // an error names the definitions it arose in, innermost first, as it unwinds out of them; the
@@ -900,14 +220,22 @@ public class Arest {
     }
 
     public static Object Ev(Object f, Object x) {
-        if (PROFILE && f instanceof String) {
-            if (PSP == PSTACK.length) PSTACK = java.util.Arrays.copyOf(PSTACK, PSP * 2);
-            if (PSP == 0) PTHREAD = Thread.currentThread();
-            PSTACK[PSP] = (String) f;
-            PSP = PSP + 1;
-            try { return Ev0(f, x); } finally { PSP = PSP - 1; }
+        if (Profile.ON && f instanceof String) {
+            Profile.enter((String) f);
+            try { return Ev0(f, x); } finally { Profile.leave(); }
         }
         return Ev0(f, x);
+    }
+
+    // INSERT cat over n sequences: cat is associative, so they are joined in one pass (Core.Bridge: insL_cat). Folded, each
+    // step copies what is joined already.
+    static Object joined(Object[] xs) {
+        int n = 0;
+        for (Object e : xs) n = Math.addExact(n, seq(e).length);
+        Object[] r = new Object[n];
+        int at = 0;
+        for (Object e : xs) { Object[] a = (Object[]) e; System.arraycopy(a, 0, r, at, a.length); at += a.length; }
+        return r;
     }
 
     static Object Ev0(Object f, Object x) {
@@ -923,12 +251,7 @@ public class Arest {
             Object body = DEFS.get(fn);
             if (body instanceof Reader.Later) { body = ((Reader.Later) body).read(); DEFS.put(fn, body); }
             if (body != null) try {
-                Function<Object, Object> fp = NO_OVERRIDE ? null : FASTPRIMS.get(fn);
-                if (fp != null) {
-                    if (PROFILE) TWINUSE.computeIfAbsent(fn, k -> new long[1])[0]++;
-                    return fp.apply(x);
-                }
-                return Ev(body, x);
+                return body instanceof Overrides.Override ? ((Overrides.Override) body).apply(x) : Ev(body, x);
             } catch (Traced t) { t.add(fn); throw t; } catch (RuntimeException e) { Traced t = new Traced(e); t.add(fn); throw t; }
             Function<Object, Object> prim = PRIMS.get(f);
             if (prim != null) return prim.apply(x);
@@ -936,27 +259,22 @@ public class Arest {
         }
         Object[] form = seq(f);
         String head = form[0] instanceof String ? (String) form[0] : null;
-        // tau clause (c): METACOMPOSITION (Backus 13.3.2, 13.4).
-        //     (rho <x1..xn>):y = (rho x1):<<x1..xn>, y>
-        // FETCH the head, do not MATCH it. Matching is what made the combining
-        // forms host code by construction: DEF("CONS", ...) was unreachable
-        // because the chain below intercepted before any lookup. That is an FP
-        // system with a fixed form set (13.1), not FFP, where metacomposition
-        // "permits the definition of new functional forms, in effect, merely by
-        // defining new functions" (13.3.2) -- the mechanism the paper calls
-        // "the only mechanism in the paper". The chain below is now the
-        // PRIMITIVE ARM of this rule, reached only when lambda does not define
-        // the form, exactly as an atom in operator position already resolves
-        // DEFS-then-prim a few lines above. A non-string head (a computed form)
-        // takes the general path, which the chain could never express at all.
+        // Metacomposition (Backus 13.3.2): a sequence applies its first member to the whole sequence and the operand, so
+        // lambda defines a form as it defines any function. The forms below are the ones it leaves to the mu. Construction
+        // and the constant it defines, and they are applied here as what those definitions are proved to be (Algebra:
+        // Den_cons, Den_const).
+        if ("CONS".equals(head)) {
+            Object[] out = new Object[form.length - 1];
+            for (int i = 0; i < out.length; i++) out[i] = Ev(form[i + 1], x);
+            return out;
+        }
+        if ("CONST".equals(head)) return form[1];
         if (head == null || DEFS.containsKey(head)) return Ev(form[0], new Object[]{ f, x });
         if ("COMP".equals(head)) {
             Object v = x;
             for (int i = form.length - 1; i >= 1; i--) v = Ev(form[i], v);
             return v;
         }
-        // CONS and CONST are LAMBDA now (Backus 13.3.2 verbatim) and reach this
-        // host through tau clause (c) above. See the note in head.part.js.
         if ("COND".equals(head)) return "T".equals(Ev(form[1], x)) ? Ev(form[2], x) : Ev(form[3], x);
         if ("ALPHA".equals(head)) {
             Object[] xs = seq(x);
@@ -966,6 +284,7 @@ public class Arest {
         }
         if ("INSERT".equals(head)) {
             Object[] xs = seq(x);
+            if (xs.length > 2 && "cat".equals(form[1]) && !DEFS.containsKey("cat")) return joined(xs);
             Object acc = xs[xs.length - 1];
             for (int i = xs.length - 2; i >= 0; i--) acc = Ev(form[1], new Object[] { xs[i], acc });
             return acc;

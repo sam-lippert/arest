@@ -1,0 +1,396 @@
+# Every kind of constraint, each with what it accepts and what it refuses.
+app: constraints.md
+= accepted
+! ten sentences are not read, each named by the compile
+# Values. 9 is between 1 and 10, 0 and 11 are not, and 10 is more than 9 although it reads before it.
+add: Person 'Ann' has Fitness Rating '9'.
+= accepted
+add: Person 'Ann' has Fitness Rating '10'.
+= accepted
+add: Person 'Ann' has Fitness Rating '0'.
+= rejected: The possible values of Fitness Rating are at least 1 to at most 10. (Fitness Rating '0')
+add: Person 'Ann' has Fitness Rating '11'.
+= rejected: The possible values of Fitness Rating are at least 1 to at most 10. (Fitness Rating '11')
+add: Person 'Ann' has Fitness Rating 'good'.
+= rejected: The possible values of Fitness Rating are at least 1 to at most 10. (Fitness Rating 'good')
+add: Freezer 'F1' is at Celsius '-273.15'.
+= accepted
+add: Freezer 'F1' is at Celsius '-0.5'.
+= accepted
+add: Freezer 'F1' is at Celsius '0'.
+= rejected: The possible values of Celsius are at least -273.15 and below 0. (Celsius '0')
+add: Freezer 'F1' is at Celsius '-273.2'.
+= rejected: The possible values of Celsius are at least -273.15 and below 0. (Celsius '-273.2')
+add: Person 'Ann' has Mark 'absent'.
+= accepted
+add: Person 'Ann' has Mark '100'.
+= accepted
+add: Person 'Ann' has Mark '101'.
+= rejected: The possible values of Mark are [0..100], 'absent'. (Mark '101')
+add: Person 'Ann' has Mark 'present'.
+= rejected: The possible values of Mark are [0..100], 'absent'. (Mark 'present')
+add: Person 'Ann' holds Share '1'.
+= accepted
+add: Person 'Ann' holds Share '0'.
+= rejected: The possible values of Share are (0..1]. (Share '0')
+add: Person 'Ann' got Grade 'B'.
+= accepted
+add: Person 'Ann' got Grade 'F'.
+= accepted
+add: Person 'Ann' got Grade 'D'.
+= rejected: The possible values of Grade are 'A' to 'C', 'F'. (Grade 'D')
+add: Person 'Ann' has Height '270'.
+= accepted
+add: Person 'Ann' has Height '271'.
+= rejected: The possible values of Person.height(cm) are [20..270]. (Person 'Ann', Height '271')
+! a type said by its dot and its unit is not checked yet
+add: Person 'Ann' got Score '10' in Movie 'Vertigo'.
+= accepted
+add: Person 'Ann' got Score '4.5' in Movie 'Psycho'.
+= accepted
+add: Person 'Ann' got Score '5' in Movie 'Psycho'.
+= rejected: The possible values of Score in Person got Score in Movie are above 0 to below 5, 10. (Person 'Ann', Score '5', Movie 'Psycho')
+add: Person 'Ann' has Weight '300'.
+= accepted
+= warning: It is obligatory that the possible values of Person.weight are at least 1 to at most 200. (Person 'Ann', Weight '300')
+! a type said by its dot is not checked yet
+begin
+add: Room '69.301' has Building '69'.
+add: Room '69.301' has Room Nr '301'.
+add: Room '69.301' has Seat Count '20'.
+end
+= accepted
+begin
+add: Room '69.42' has Building '69'.
+add: Room '69.42' has Room Nr '42'.
+add: Room '69.42' has Seat Count '20'.
+end
+= rejected: The possible values of Room Nr are at least 100. (Room Nr '42')
+! at least, without at most, is not read yet
+# Uniqueness, said from the other side, over a combination, in a population, and in a context.
+add: Person 'Ann' was born in Country 'AU'.
+= accepted
+add: Person 'Ann' was born in Country 'NL'.
+= rejected: For each Person, it is impossible that that Person was born in more than one Country. (Person 'Ann': Country 'AU', 'NL')
+add: Person 'Bob' was born in Country 'AU'.
+= accepted
+add: Person 'Ann' is a citizen of Country 'AU'.
+= accepted
+add: Person 'Ann' is a citizen of Country 'NL'.
+= accepted
+add: Person 'Ann' played for Country 'AU' in Year '1990'.
+= accepted
+add: Person 'Ann' played for Country 'AU' in Year '1991'.
+= accepted
+add: Person 'Ann' played for Country 'NL' in Year '1991'.
+= rejected: In each population of Person played for Country in Year, each Person, Year combination occurs at most once. (Person 'Ann', Country 'NL', Year '1991')
+begin
+add: Employee '1' is in Building '69'.
+add: Employee '1' has Extension '2301'.
+add: Employee '2' is in Building '69'.
+add: Employee '2' has Extension '2302'.
+add: Employee '3' is in Building '70'.
+add: Employee '3' has Extension '2301'.
+end
+= accepted
+add: Employee '2' has Extension '2301'.
+= rejected: Context: Employee is in Building; Employee has Extension. In this context, each Building, Extension combination is associated with at most one Employee. (Employee '2', Building '69', Extension '2301', Employee '1')
+begin
+add: State 'us-wa' is in Country 'US'.
+add: State 'us-wa' has State Code 'WA'.
+add: State 'au-wa' is in Country 'AU'.
+add: State 'au-wa' has State Code 'WA'.
+end
+= accepted
+begin
+add: State 'us-xx' is in Country 'US'.
+add: State 'us-xx' has State Code 'WA'.
+end
+= rejected: For each Country and State Code, at most one State is in that Country and has that State Code. (State 'us-xx', Country 'US', State Code 'WA', State 'us-wa')
+# Mandatory: said from the other side, and one of several.
+add: Doctor 'Dee' is on call.
+= rejected: It is impossible that any Doctor has no Phone Nr. (Doctor 'Dee')
+begin
+add: Doctor 'Dee' is on call.
+add: Doctor 'Dee' has Phone Nr '333'.
+end
+= accepted
+del: Doctor 'Dee' has Phone Nr '333'.
+= rejected: It is impossible that any Doctor has no Phone Nr. (Doctor 'Dee')
+add: Vehicle 'V1' is rented.
+= accepted
+add: Vehicle 'V2' was sold by Dealer 'Don'.
+= accepted
+add: Vehicle 'V3' is red.
+= rejected: Each Vehicle was sold by some Dealer or is rented. (Vehicle 'V3')
+# How often: two or three reviewers a paper, two papers a reviewer.
+add: Paper 'P1' is reviewed by Reviewer 'Rae'.
+= rejected: Each Paper in the population of "Paper is reviewed by Reviewer" occurs there at least 2 and at most 3 times. (Paper 'P1')
+begin
+add: Paper 'P1' is reviewed by Reviewer 'Rae'.
+add: Paper 'P1' is reviewed by Reviewer 'Sam'.
+end
+= accepted
+add: Paper 'P1' is reviewed by Reviewer 'Tom'.
+= accepted
+add: Paper 'P1' is reviewed by Reviewer 'Una'.
+= rejected: Each Paper in the population of "Paper is reviewed by Reviewer" occurs there at least 2 and at most 3 times. (Paper 'P1')
+begin
+add: Paper 'P2' is reviewed by Reviewer 'Rae'.
+add: Paper 'P2' is reviewed by Reviewer 'Una'.
+end
+= accepted
+begin
+add: Paper 'P3' is reviewed by Reviewer 'Rae'.
+add: Paper 'P3' is reviewed by Reviewer 'Una'.
+end
+= rejected: Each Reviewer in the population of "Paper is reviewed by Reviewer" occurs there at most 2 times. (Reviewer 'Rae')
+del: Paper 'P2' is reviewed by Reviewer 'Una'.
+= rejected: Each Paper in the population of "Paper is reviewed by Reviewer" occurs there at least 2 and at most 3 times. (Paper 'P2')
+begin
+add: Reviewer 'Rae' sat on Panel 'Data' in Year '2001'.
+add: Reviewer 'Rae' sat on Panel 'Data' in Year '2002'.
+end
+= accepted
+add: Reviewer 'Rae' sat on Panel 'Data' in Year '2003'.
+= rejected: Each Reviewer, Panel combination in the population of "Reviewer sat on Panel in Year" occurs there exactly 2 times. (Reviewer 'Rae', Panel 'Data')
+add: Reviewer 'Rae' sat on Panel 'Law' in Year '2003'.
+= rejected: Each Reviewer, Panel combination in the population of "Reviewer sat on Panel in Year" occurs there exactly 2 times. (Reviewer 'Rae', Panel 'Law')
+begin
+add: Jury 'J' has as member Person 'Ann'.
+add: Jury 'J' has as member Person 'Bob'.
+end
+= rejected: Each Jury has as member exactly 3 instances of Person. (Jury 'J')
+begin
+add: Jury 'J' has as member Person 'Ann'.
+add: Jury 'J' has as member Person 'Bob'.
+add: Jury 'J' has as member Person 'Cas'.
+end
+= accepted
+# How many: two advisors at any one time, and one president.
+add: Advisor 'A1' works in Country 'NL'.
+= accepted
+add: Advisor 'A2' works in Country 'NL'.
+= accepted
+add: Advisor 'A3' works in Country 'NL'.
+= rejected: Each population of Advisor contains at most 2 instances.
+begin
+del: Advisor 'A1' works in Country 'NL'.
+add: Advisor 'A3' works in Country 'NL'.
+end
+= accepted
+add: Politician 'Pol' is president.
+= accepted
+add: Politician 'Pia' is president.
+= rejected: For each population of "Politician is president", the number of Politician instances is at most 1.
+# Rings.
+add: Person 'Ann' is a parent of Person 'Bob'.
+= accepted
+add: Person 'Bob' is a parent of Person 'Cas'.
+= accepted
+add: Person 'Cas' is a parent of Person 'Ann'.
+= rejected: No Person may cycle back to itself via one or more traversals through Person is a parent of Person. (Person 'Cas', Person 'Ann')
+add: Person 'Ann' is a sibling of Person 'Ann'.
+= rejected: No Person is a sibling of itself. (Person 'Ann')
+add: Person 'Ann' is a sibling of Person 'Bob'.
+= rejected: If Person1 is a sibling of Person2 then Person2 is a sibling of Person1. (Person 'Ann', Person 'Bob')
+begin
+add: Person 'Ann' is a sibling of Person 'Bob'.
+add: Person 'Bob' is a sibling of Person 'Ann'.
+end
+= accepted
+add: Person 'Bob' is a father of Person 'Cas'.
+= accepted
+add: Person 'Cas' is a father of Person 'Bob'.
+= rejected: If Person1 is a father of Person2 then it is impossible that Person2 is a father of Person1. (Person 'Cas', Person 'Bob')
+add: Set 'S' includes Set 'S'.
+= accepted
+add: Set 'S' includes Set 'T'.
+= accepted
+add: Set 'T' includes Set 'S'.
+= rejected: If Set1 includes Set2 and Set1 is not Set2 then it is impossible that Set2 includes Set1. (Set 'T', Set 'S')
+! it is impossible that, after then, is not checked yet
+begin
+add: Person 'Ann' is a mother of Person 'Bob'.
+add: Person 'Bob' is a mother of Person 'Cas'.
+end
+= accepted
+add: Person 'Ann' is a mother of Person 'Cas'.
+= rejected: If Person1 is a mother of Person2 and Person2 is a mother of Person3 then it is impossible that Person1 is a mother of Person3. (Person 'Ann', Person 'Bob', Person 'Cas')
+add: Person 'Ann' is older than Person 'Bob'.
+= accepted
+add: Person 'Bob' is older than Person 'Cas'.
+= rejected: Person is older than Person is transitive. (Person 'Ann', Person 'Bob', Person 'Cas')
+begin
+add: Person 'Bob' is older than Person 'Cas'.
+add: Person 'Ann' is older than Person 'Cas'.
+end
+= accepted
+add: Person 'Ann' knows Person 'Bob'.
+= rejected: Person knows Person is reflexive. (Person 'Ann', Person 'Bob')
+begin
+add: Person 'Ann' knows Person 'Bob'.
+add: Person 'Ann' knows Person 'Ann'.
+add: Person 'Bob' knows Person 'Bob'.
+end
+= accepted
+add: Person 'Ann' equals Person 'Ann'.
+= accepted
+add: Person 'Ann' equals Person 'Bob'.
+= rejected: Person equals Person is purely reflexive. (Person 'Ann', Person 'Bob')
+! not checked yet
+begin
+add: Part '1' directly contains Part '2'.
+add: Part '2' directly contains Part '3'.
+add: Part '3' directly contains Part '4'.
+end
+= accepted
+add: Part '1' directly contains Part '4'.
+= rejected: Part directly contains Part is strongly intransitive. (Part '1', Part '4', Part '2')
+! not checked yet
+# Subset, equality and exclusion.
+add: Person 'Ann' drives Vehicle 'V1'.
+= rejected: If some Person drives some Vehicle then that Person has some Licence Nr. (Person 'Ann', Vehicle 'V1')
+begin
+add: Person 'Ann' drives Vehicle 'V1'.
+add: Person 'Ann' has Licence Nr 'L1'.
+end
+= accepted
+add: Person 'Ann' worked in Year '1990'.
+= rejected: For each Person and Year, that Person worked in that Year if and only if that Person was paid in that Year. (Person 'Ann', Year '1990')
+add: Person 'Ann' was paid in Year '1990'.
+= rejected: For each Person and Year, that Person worked in that Year if and only if that Person was paid in that Year. (Person 'Ann', Year '1990')
+begin
+add: Person 'Ann' worked in Year '1990'.
+add: Person 'Ann' was paid in Year '1990'.
+end
+= accepted
+add: Patient '1' has Pulse '60'.
+= accepted
+add: Patient '1' has systolic Pressure '120'.
+= rejected: For each Patient, all or none of the following hold: that Patient has some systolic Pressure; that Patient has some diastolic Pressure. (Patient '1', Pressure '120')
+! not checked yet where a hyphen binds a word
+begin
+add: Patient '1' has systolic Pressure '120'.
+add: Patient '1' has diastolic Pressure '80'.
+end
+= accepted
+add: Person 'Ann' wrote Book 'B1'.
+= accepted
+add: Person 'Ann' reviewed Book 'B2'.
+= accepted
+add: Person 'Ann' reviewed Book 'B1'.
+= rejected: No Person wrote and reviewed the same Book. (Person 'Ann', Book 'B1')
+add: Account '1' is held by Person 'Ann'.
+= rejected: For each Account, exactly one of the following holds: that Account is open; that Account is closed. (Account '1')
+begin
+add: Account '1' is held by Person 'Ann'.
+add: Account '1' is open.
+end
+= accepted
+add: Account '1' is closed.
+= rejected: For each Account, exactly one of the following holds: that Account is open; that Account is closed. (Account '1')
+add: Tutor 'Ann' teaches Year '1'.
+= accepted
+add: Student 'Bob' enrolled in Year '1'.
+= accepted
+add: Student 'Ann' enrolled in Year '1'.
+= rejected: Tutor, Student are mutually exclusive subtypes of Person. (Tutor 'Ann')
+! not checked yet
+# A comparison of values.
+begin
+add: Project 'P' has Start Date '2001-03-01'.
+add: Project 'P' has End Date '2001-04-01'.
+end
+= accepted
+begin
+add: Project 'Q' has Start Date '2001-05-01'.
+add: Project 'Q' has End Date '2001-04-01'.
+end
+= rejected: For each Project, existing endDate >= startDate. (Project 'Q', End Date '2001-04-01', Start Date '2001-05-01')
+! not checked yet
+# What ought not to be is taken in, with a warning.
+add: Person 'Bob' smokes.
+= accepted
+= warning: It is forbidden that some Person smokes. (Person 'Bob')
+add: Person 'Ann' is married to Person 'Bob'.
+= accepted
+add: Person 'Ann' is married to Person 'Cas'.
+= accepted
+= warning: It is obligatory that each Person is married to at most one Person. (Person 'Ann', Person 'Cas', Person 'Bob')
+waits for: what may become of a value when it changes
+# What changes: a salary does not go down, and a child becomes an adult but not the other way round.
+add: Employee '1' has Salary '900'.
+= accepted
+begin
+del: Employee '1' has Salary '900'.
+add: Employee '1' has Salary '1000'.
+end
+= accepted
+begin
+del: Employee '1' has Salary '1000'.
+add: Employee '1' has Salary '950'.
+end
+= rejected: For each Employee, new salary >= old salary. (Employee '1', Salary '950', Salary '1000')
+add: Citizen '1' has Age Status 'child'.
+= accepted
+begin
+del: Citizen '1' has Age Status 'child'.
+add: Citizen '1' has Age Status 'adult'.
+end
+= accepted
+begin
+del: Citizen '1' has Age Status 'adult'.
+add: Citizen '1' has Age Status 'child'.
+end
+= rejected: For each Citizen, in case old ageStatus = 'child': new ageStatus = 'adult' end cases. (Citizen '1', Age Status 'adult', Age Status 'child')
+add: Citizen '1' has Marital Status 'single'.
+= accepted
+begin
+del: Citizen '1' has Marital Status 'single'.
+add: Citizen '1' has Marital Status 'widowed'.
+end
+= rejected: For each Citizen, in case old maritalStatus = 'single': new maritalStatus = 'married' 'married': new maritalStatus in ('widowed', 'divorced') 'widowed': new maritalStatus = 'married' 'divorced': new maritalStatus = 'married' end cases. (Citizen '1', Marital Status 'single', Marital Status 'widowed')
+begin
+del: Citizen '1' has Marital Status 'single'.
+add: Citizen '1' has Marital Status 'married'.
+end
+= accepted
+begin
+del: Citizen '1' has Marital Status 'married'.
+add: Citizen '1' has Marital Status 'divorced'.
+end
+= accepted
+read back
+= 52 of 52 sentences read back as they were
+# A number said in a condition is part of the condition.
+read: Person is a cosmopolitan. * Person is a cosmopolitan iff that Person is a citizen of at least 2 instances of Country. *
+= accepted
+what Person is a cosmopolitan?
+= Ann
+read: Person is a homebody. * Person is a homebody iff that Person was born in some Country and that Person is a citizen of at most one Country.
+= accepted
+what Person is a homebody?
+= Bob
+read: If some Person is a cosmopolitan then that Person drives at most one Vehicle.
+= accepted
+add: Person 'Ann' drives Vehicle 'V2'.
+= rejected: If some Person is a cosmopolitan then that Person drives at most one Vehicle. (Person 'Ann')
+# The greatest of 9 and 10 is 10.
+read: Person has best- Fitness Rating. * Person has best Fitness Rating1 iff Fitness Rating1 is the greatest of Fitness Rating2 where that Person has Fitness Rating2.
+= accepted
+Person 'Ann' has what best Fitness Rating?
+= 10
+# What is not read is named, and never taken for something else.
+read: The possible values of Pulse are high.
+= rejected: The possible values of Pulse are high. (“high” is no value)
+read: The possible values of Pulse are at least 200 to at most 100.
+= rejected: The possible values of Pulse are at least 200 to at most 100. (no value is from 200 to 100)
+read: The possible values of Person.pulse are at least 200.
+= rejected: The possible values of Person.pulse are at least 200. (Person has no pulse)
+read: In each population of Person is a citizen of Country, each Person is happy.
+= rejected: In each population of Person is a citizen of Country, each Person is happy. (it says not how often)
+read: No Person may cycle back to itself without shame through Person is a parent of Person.
+= rejected: No Person may cycle back to itself without shame through Person is a parent of Person. (no fact type to go through)
+read: If each Person smokes then some Person has some Licence Nr.
+= rejected: If each Person smokes then some Person has some Licence Nr. (each stands where only some can)

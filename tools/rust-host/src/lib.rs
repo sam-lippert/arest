@@ -49,7 +49,7 @@ pub enum V {
 pub struct Text { text: Box<str>, named: OnceCell<Named> }
 
 /// What a name is: a DEF's body, a registration, a primitive, or a primitive form.
-enum Named { Def(V), Host(Prim), Base(fn(&V) -> R), Form(Form) }
+enum Named { Def(V), Cons(V), Const(V), Host(Prim), Base(fn(&V) -> R), Form(Form) }
 
 #[derive(Clone, Copy)]
 enum Form { Comp, Cond, Alpha, Insert, While }
@@ -66,7 +66,8 @@ impl Text {
     fn new(s: &str) -> Rc<Text> { Rc::new(Text { text: Box::from(s), named: OnceCell::new() }) }
     fn named(&self) -> Option<&Named> {
         if let Some(n) = self.named.get() { return Some(n); }
-        let n = DEFS.with(|d| d.borrow().get(&*self.text).cloned()).map(Named::Def)
+        let defined = |body| match &*self.text { "CONS" => Named::Cons(body), "CONST" => Named::Const(body), _ => Named::Def(body) };
+        let n = DEFS.with(|d| d.borrow().get(&*self.text).cloned()).map(defined)
             .or_else(|| PRIMS.with(|p| p.borrow().get(&*self.text).cloned()).map(Named::Host))
             .or_else(|| base(&self.text).map(Named::Base))
             .or_else(|| form(&self.text).map(Named::Form))?;
@@ -501,7 +502,7 @@ pub fn ev(f: &V, x: &V) -> R {
             Ok(xs[*n as usize - 1].clone())
         }
         V::S(s) => match s.named() {
-            Some(Named::Def(body)) => defined_as(s, body, x),
+            Some(Named::Def(body) | Named::Cons(body) | Named::Const(body)) => defined_as(s, body, x),
             Some(Named::Host(p)) => p(x),
             Some(Named::Base(p)) => p(x),
             _ => Err(format!("unresolved atom: {}", s)),
@@ -518,6 +519,10 @@ pub fn ev(f: &V, x: &V) -> R {
             let part = |i: usize| form.get(i).ok_or_else(|| format!("{} lacks a part", h));
             match h.named() {
                 Some(Named::Def(body)) => defined_as(h, body, &q(vec![f.clone(), x.clone()])),
+                // construction and the constant are lambda's too, and are applied here as what they are proved to be
+                // (Algebra: Den_cons, Den_const)
+                Some(Named::Cons(_)) => { let mut o = Vec::with_capacity(form.len() - 1); for g in &form[1..] { o.push(ev(g, x)?); } Ok(q(o)) }
+                Some(Named::Const(_)) => Ok(part(1)?.clone()),
                 Some(Named::Form(Form::Comp)) => {
                     let mut fs = form[1..].iter().rev();
                     let mut v = match fs.next() { None => return Ok(x.clone()), Some(g) => ev(g, x)? };
@@ -529,6 +534,13 @@ pub fn ev(f: &V, x: &V) -> R {
                 Some(Named::Form(Form::Insert)) => {
                     let xs = items(x)?;
                     let Some((last, rest)) = xs.split_last() else { return Err("INSERT on empty".to_string()) };
+                    // cat is associative, so n sequences are joined in one pass (Core.Bridge: insL_cat), where the fold
+                    // copies at each step what is joined already
+                    if rest.len() > 1 && matches!(part(1)?, V::S(f) if &**f == "cat" && matches!(f.named(), Some(Named::Base(_)))) {
+                        let mut all = Vec::new();
+                        for e in xs { all.extend_from_slice(items(e)?); }
+                        return Ok(q(all));
+                    }
                     let mut acc = last.clone();
                     for e in rest.iter().rev() { acc = ev(part(1)?, &q(vec![e.clone(), acc]))?; }
                     Ok(acc)

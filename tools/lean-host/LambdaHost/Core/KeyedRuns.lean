@@ -412,20 +412,20 @@ theorem k_leafA (r : List (String × Obj)) (hr : r ≠ []) :
   refine congrArg some (Prod.ext ?_ (by simp only; omega))
   simp [leafV, leafO, leafOf, Function.comp_def]
 
-/-- theta:keyed of rows keyed by their first, fewer than 2^62: the function from a text to the rows it is the first's
-text of (keyedP), in at most keyedK steps. -/
-theorem k_keyed (rows : List Obj) (es : List (String × Obj)) (hm : rows.mapM keyEnt = some es)
+/-- theta:keyed of rows, fewer than 2^62, by any key: the function from a text to the rows it is the key's text of, where
+the key of each row is found and its text made in c steps for all of them. -/
+theorem k_keyedBy (key : Obj) (rows : List Obj) (es : List (String × Obj)) (c : Nat) (hlen : es.length = rows.length)
+    (hk : seqK (DenK defs reg keyedA) (rows.map fun r => (Obj.q [key, r]).toV) = some (es.map encE, c))
     (hn : rows.length < 2 ^ 62) :
-    Within defs reg (.s "theta:keyed") (Obj.q [.n 1, .q rows]).toV (treeO (groupsL (DS.isort leE es))).toV
-      (keyedK rows) := by
-  have hlen := keyEnt_length rows es hm
-  have hl : DenK defs reg (.s "distl") (Obj.q [.n 1, .q rows]).toV =
-      some ((Obj.q (rows.map fun z => .q [.n 1, z])).toV, 1) := by
+    Within defs reg (.s "theta:keyed") (Obj.q [key, .q rows]).toV (treeO (groupsL (DS.isort leE es))).toV
+      (26 + 201 * rows.length + c + sortK rows.length + runsK rows.length) := by
+  have hl : DenK defs reg (.s "distl") (Obj.q [key, .q rows]).toV =
+      some ((Obj.q (rows.map fun z => .q [key, z])).toV, 1) := by
     rw [kP hd.distl (by decide), Den_distl hd.toBaseDefs]; rfl
-  have hA : DenK defs reg (.q #[.s "ALPHA", keyedA]) (Obj.q (rows.map fun z => .q [.n 1, z])).toV =
-      some (.q (es.map encE).toArray, 1 + (12 * rows.length + (rows.map rowTextK).sum)) := by
+  have hA : DenK defs reg (.q #[.s "ALPHA", keyedA]) (Obj.q (rows.map fun z => .q [key, z])).toV =
+      some (.q (es.map encE).toArray, 1 + c) := by
     rw [toV_q, kA hd.base, List.toList_toArray, List.map_map]
-    rw [show (Obj.toV ∘ fun z => Obj.q [.n 1, z]) = fun r => (Obj.q [.n 1, r]).toV from rfl, k_keyRows hd rows es hm]
+    rw [show (Obj.toV ∘ fun z => Obj.q [key, z]) = fun r => (Obj.q [key, r]).toV from rfl, hk]
     rfl
   have hc : Cmp (defs := defs) (reg := reg) (fun v => V.s (keyS v)) leV (es.map encE) := by
     intro x hx y hy
@@ -497,12 +497,49 @@ theorem k_keyed (rows : List Obj) (es : List (String × Obj)) (hm : rows.mapM ke
       simp only [isT_tv, Option.bind_some, Bool.false_eq_true, ite_false, kC hd.base, Steps.compR, hs, ht,
         Option.map_some]
   obtain ⟨ct, hct, hctle⟩ := hT
-  refine ⟨1 + (1 + (0 + 1 + (1 + (12 * rows.length + (rows.map rowTextK).sum)) + cs + cr +
+  refine ⟨1 + (1 + (0 + 1 + (1 + c) + cs + cr +
     (1 + (18 * (groupsL srt).length + rows.length)) + ct)), ?_, ?_⟩
   · rw [kD hd.keyed, keyed_body, kC hd.base]
     simp only [Steps.compR, hl, hA, hs, hr, kA hd.base, hleaves, hct, Option.bind_some, Option.map_some]
-  · unfold keyedK sortK
+  · unfold sortK
     omega
+
+/-- theta:keyed of rows keyed by their first, fewer than 2^62: the function from a text to the rows it is the first's
+text of (keyedP), in at most keyedK steps. -/
+theorem k_keyed (rows : List Obj) (es : List (String × Obj)) (hm : rows.mapM keyEnt = some es)
+    (hn : rows.length < 2 ^ 62) :
+    Within defs reg (.s "theta:keyed") (Obj.q [.n 1, .q rows]).toV (treeO (groupsL (DS.isort leE es))).toV
+      (keyedK rows) := by
+  obtain ⟨c, h, hle⟩ := k_keyedBy hd (.n 1) rows es _ (keyEnt_length rows es hm) (k_keyRows hd rows es hm) hn
+  exact ⟨c, h, by unfold keyedK; omega⟩
+
+/-- theta:keyed of objects by themselves: the function from a text to the objects it is the text of. -/
+theorem k_keyedSelf (rows : List Obj) (hn : rows.length < 2 ^ 62) :
+    ∃ n, Within defs reg (.s "theta:keyed") (Obj.q [.a "id", .q rows]).toV
+      (treeO (groupsL (DS.isort leE (rows.map fun r => (DS.vt r, r))))).toV n := by
+  have one : ∀ r : Obj, ∃ c, DenK defs reg keyedA (Obj.q [.a "id", r]).toV = some (encE (DS.vt r, r), c) := by
+    intro r
+    have hv := k_vtext hd.toDedupDefs (reg := reg) r
+    have ha : DenK defs reg (.s "apply") (V.q (V.s "id" :: r.toV :: []).toArray) = some (r.toV, 2) := by
+      have := k_apply hd.toDedupDefs (reg := reg) (.s "id") r.toV
+      rw [kId hd.base] at this
+      exact this
+    have hx : (Obj.q [.a "id", r]).toV = V.q (V.s "id" :: r.toV :: []).toArray := by simp [Obj.toV, Obj.toVL]
+    rw [hx]
+    simp only [keyedA, kS hd.base, kC hd.base, Steps.compR, seqK, kN2, ha, hv, Option.bind_some, Option.map_some]
+    exact ⟨_, rfl⟩
+  have all : ∀ rows : List Obj, ∃ c, seqK (DenK defs reg keyedA) (rows.map fun r => (Obj.q [.a "id", r]).toV) =
+      some ((rows.map fun r => (DS.vt r, r)).map encE, c) := by
+    intro rows
+    induction rows with
+    | nil => exact ⟨0, rfl⟩
+    | cons r rows ih =>
+      obtain ⟨a, ha⟩ := one r
+      obtain ⟨b, hb⟩ := ih
+      simp only [List.map_cons, seqK, ha, hb, Option.bind_some, Option.map_some]
+      exact ⟨_, rfl⟩
+  obtain ⟨c, hc⟩ := all rows
+  exact ⟨_, k_keyedBy hd (.a "id") rows _ c (by simp) hc hn⟩
 
 end keyed
 

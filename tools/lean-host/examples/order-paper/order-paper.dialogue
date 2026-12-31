@@ -1,0 +1,20 @@
+# Table 1 of the paper: create, place, ship.
+app: order-paper.md
+add: Order 'o' exists.
+= accepted
+Order 'o' is currently in what Status?
+= In Cart
+next Order 'o'
+= place: Customer places Order. To Placed.
+do place Order 'o' Customer 'c'
+= accepted
+Order 'o' is currently in what Status?
+= Placed
+next Order 'o'
+= ship: Customer ships Order. To Shipped.
+do ship Order 'o' Customer 'c'
+= accepted
+Order 'o' is currently in what Status?
+= Shipped
+next Order 'o'
+= none

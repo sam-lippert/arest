@@ -103,11 +103,20 @@ def participation (controls : List Fact) (primaries : List (Verbalization.BReadi
   let free := ofType controls independent
   { ps with implied := ps.implied.filter fun row => !free.contains [row.1] }
 
-/-- An object type whose facts the store may lack is not asked to play a role here: that an instance of it plays none is
-only unknown (Core.Unknown), so for this check it is as one that is independent. How it is stored stays as it is. -/
-def excused (opened : List Fact) : List Fact :=
-  (ofType opened Unknown.assumption).filterMap fun
+/-- The object type a state machine is for, and the Status an instance of it starts in. -/
+def machineOf := "StateMachineDefinitionIsForObjectType"
+def machineStart := "StatusIsInitialInStateMachineDefinition"
+
+/-- For this check two kinds of object type are as one that is independent, and how they are stored stays as it is. Where
+the store may lack facts of a type, that an instance of it plays no role is only unknown (Core.Unknown). And an instance
+that a state machine is for has a Status once it is there, which is a fact it plays a role in. -/
+def excused (said : List Fact) : List Fact :=
+  let begun := (ofType said machineStart).filterMap (·[1]?)
+  ((ofType said Unknown.assumption).filterMap fun
     | [n, "open"] => some (independent, [n])
+    | _ => none) ++
+  (ofType said machineOf).filterMap fun
+    | [d, n] => if begun.contains d then some (independent, [n]) else none
     | _ => none
 
 /-- Independence removes exactly this type's implied obligation. The

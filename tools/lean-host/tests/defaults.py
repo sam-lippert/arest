@@ -326,11 +326,11 @@ class Defaults(unittest.TestCase):
         cls.build(cls.base)
 
     @classmethod
-    def build(cls, store):
+    def build(cls, store, limit=240):
         """Compile the package into a store. Answer how many facts it carried, that it changed the store in place, or that
         nothing it reads had changed."""
         built = subprocess.run([*effects.JAVA, "Compile", cls.root / "package", store], cwd=cls.root, env=cls.env,
-                               timeout=240, capture_output=True, encoding="utf-8", errors="replace")
+                               timeout=limit, capture_output=True, encoding="utf-8", errors="replace")
         if built.returncode:
             raise RuntimeError(built.stderr[-1800:] + built.stdout[-500:])
         last = built.stdout.strip().splitlines()[-1]
@@ -572,7 +572,10 @@ class Defaults(unittest.TestCase):
         # What is derived of the subtype is a fact of its supertype.
         self.write("assert", ["FreightIsInspected", "s1"])
         self.assertIn("ShipmentIsReleased", self.held("s1"))
-        # An instance leaves the subtype when what makes it one no longer holds.
+        # An instance leaves the subtype when what makes it one no longer holds, and no fact says something of it as one.
+        self.assertEqual(self.call("replace", [["Shipment", "s1"], [weighs, "50"]])[1][0][1],
+                         [["Freight participates", "s1"]])
+        self.write("retract", ["Freight", "s1"], ["FreightIsInspected", "T"])
         self.write("replace", ["Shipment", "s1"], [weighs, "50"])
         self.assertNotIn("ShipmentIsFreight", self.held("s1"))
 

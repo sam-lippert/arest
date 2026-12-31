@@ -22,6 +22,7 @@ import LambdaHost.Core.Seed
 import LambdaHost.Core.FP
 import LambdaHost.Core.Derive
 import LambdaHost.Core.Create
+import LambdaHost.Core.Difference
 import LambdaHost.Core.Emit
 import LambdaHost.Core.Cost
 import LambdaHost.Core.UCv
@@ -34,6 +35,8 @@ import LambdaHost.Core.BuildCost
 import LambdaHost.Core.DedupSort
 import LambdaHost.Core.Dedup
 import LambdaHost.Core.DedupRuns
+import LambdaHost.Core.Rewrite
+import LambdaHost.Core.Theta
 import LambdaHost.Core.Keyed
 import LambdaHost.Core.KeyedRuns
 import LambdaHost.Core.Root

@@ -1,3 +1,4 @@
+import LambdaHost.Core.Defined
 import LambdaHost.Core.Program
 import LambdaHost.Core.ReadingMeaning
 
@@ -104,16 +105,19 @@ private def pathsOf (objs : List Verbalization.Obj) : List Fact :=
     return (preferred, [subName (text a) (text b)])
   links ++ modes ++ used
 
-/-- Absorption choices are authored binary facts. Resolve them like other
-populations, so an alternate reading cannot swap the target and the choice. -/
-def absorptionFacts (objs : List Verbalization.Obj) : List Fact :=
+/-- The facts said of some fact types that the design is made from. Resolve them like other populations, so an alternate
+reading cannot swap two roles, as the target and the choice of an absorption. -/
+def saidOf (ks : List String) (objs : List Verbalization.Obj) : List Fact :=
   let asked := (Reader.of (namedOf objs) (altsOf objs) (subtypePairs objs)).asked objs
   let reader := asked.instanceOf
   (objs.filterMap fun o => do
     let .fact _ _ := o | none
     let some (f, _) := reader o | none
-    guard (f.1 == absorption)
+    guard (ks.contains f.1)
     return f).eraseDups
+
+/-- The absorption choices: authored binary facts. -/
+def absorptionFacts : List Verbalization.Obj → List Fact := saidOf [absorption]
 
 /-- Each declared type contributes one kind. A subtype of a value type
 inherits its kind, including over a non-preferred identification path. -/
@@ -147,31 +151,78 @@ def identityFacts (objs : List Verbalization.Obj) : List Fact :=
     | _ => none).eraseDups
 
 private def typeFacts (objs : List Verbalization.Obj) : List Fact :=
-  pathsOf objs ++ kindFacts objs ++ identityFacts objs ++
+  pathsOf objs ++ kindFacts objs ++ identityFacts objs ++ saidOf [machineOf, machineStart] objs ++
     ((Verbalization.independentOf objs).map fun n => (independent, [" ".intercalate n])) ++
     (Unknown.openSaid objs).map fun n => (Unknown.assumption, [" ".intercalate n, "open"])
+
+/-- The fact types that are declared to be entered, in full or in part, each with the players of its roles. -/
+def assertedOf (objs : List Verbalization.Obj) : List (String × List Verbalization.Words) :=
+  let ds := namedOf objs
+  objs.filterMap fun
+    | .factType r false | .readings r _ false =>
+      (ftKeyIn ds r).map fun k => (k, Join.nounsOf r)
+    | _ => none
 
 /-- The mandatory checks over typed instances complement those over
 values found through roles. Both the reader and replay use assertion
 order to enumerate the roles, including roles on semi-derived types. -/
 def participationOf (objs : List Verbalization.Obj) (cs : CSchema) : Participation :=
   let ds := namedOf objs
-  let asserted := objs.filterMap fun
-    | .factType r false | .readings r _ false =>
-      (ftKeyIn ds r).map fun k => (k, Join.nounsOf r)
-    | _ => none
+  let asserted := assertedOf objs
   let primaries := ds.list.mapIdx fun i (r, _) => (r, nameAt ds r i)
   let ts := typeFacts objs
   participation (ts ++ excused ts) primaries asserted (cs.mcs.map Prod.snd)
 
+/-- The subtypes whose members the definitions say, all of them, each with the fact type that says who they are
+(InFull.memberObjs): nobody is entered as a member of one. A subtype of which a rule says only some members has a rule
+for those entered. -/
+def definedOf (objs : List Verbalization.Obj) : List (Words × String) :=
+  let ds := namedOf objs
+  let subs := Std.HashSet.ofList ((subtypePairs objs).map Prod.fst)
+  let entered : Std.HashSet BReading := .ofList (objs.filterMap fun
+    | .drule _ c as => if as.any (·.2.r == instReading) then some c.r else none
+    | _ => none)
+  (objs.filterMap fun
+    | .factType r true => match r.mids with
+      | [(["is"], [], n)] =>
+        if r.tail.isEmpty && subs.contains n && !entered.contains r then (ftKeyIn ds r).map (n, ·) else none
+      | _ => none
+    | _ => none).eraseDups
+
+/-- What a role asks that is said to be of a defined subtype, or of one of its subtypes that no definition says: whoever
+plays it is a member. Each under the fact type that says who the members are. -/
+private def membersPlay (objs : List Verbalization.Obj) (short : List String) : List (String × List Join.JRule) :=
+  let defined := definedOf objs
+  if defined.isEmpty then [] else
+  let sp := Join.subPairs objs
+  let roles := eraseDupsH ((assertedOf objs).flatMap fun (k, ns) => ns.zipIdx.map fun (n, i) => (n, k, ns.length, i))
+  (defined.filter fun d => !short.contains d.2).map fun (n, key) =>
+    (key, (roles.filter fun (p, k, _) => k != key && k != instances &&
+      (p == n || Join.isSubOf sp sp.length p n && !defined.any (·.1 == p))).map fun (_, role) =>
+        playerTest (" ".intercalate n ++ " participates") role [(key, 2, 0)])
+
+/-- What each role of a defined subtype asks of its members where it is mandatory, each of them, whether it plays another
+role of the subtype or none. -/
+private def membersOwe (objs : List Verbalization.Obj) (short : List String) : List ((String × Nat) × Join.JRule) :=
+  let defined := (definedOf objs).filter fun d => !short.contains d.2
+  if defined.isEmpty then [] else
+  (assertedOf objs).flatMap fun (k, ns) => if short.contains k then [] else ns.zipIdx.filterMap fun (n, j) =>
+    (defined.lookup n).map fun key =>
+      ((k, j), playerTest (" ".intercalate n ++ " participates") (key, 2, 0) [(k, ns.length, j)])
+
+/-- What these mandatory roles ask of the members (membersOwe). -/
+private def owedAt (owe : List ((String × Nat) × Join.JRule)) (must : List (String × Nat)) : List Join.JRule :=
+  (must.filter fun m => owe.any (·.1 == m)).eraseDups.filterMap fun m => owe.lookup m
+
 /-- An explicitly declared disjunction also quantifies over the reference
 population: the test each of the sentences os gives over it. Independence leaves
 this constraint in force. A disjunction over a fact type short of facts, which
-the rules derive, tests nothing. -/
+the rules derive, tests nothing. And the first definition of a subtype that is defined in full says who plays its
+roles (membersPlay). -/
 private def filedTests (objs : List Verbalization.Obj) (short : List String) (os : List Verbalization.Obj) :
-    List (Option Join.JRule) :=
+    List (List Join.JRule) :=
   let ds := namedOf objs
-  if (ftKeyIn ds instReading).isNone then os.map fun _ => none else
+  if (ftKeyIn ds instReading).isNone then os.map fun _ => [] else
   let resolve := resolveIn ds (altsOf objs)
   let roots := Verbalization.primitiveNouns objs
   let typed := fun (n : Words) (rs : Option RoleSet) (subs : List String) => do
@@ -180,7 +231,15 @@ private def filedTests (objs : List Verbalization.Obj) (short : List String) (os
     guard (subs.isEmpty || !short.contains instances)
     return participationTest instances (" ".intercalate n) roles subs
   let clauses := clausesIn (Join.subPairs objs) (valueNouns objs).contains resolve
-  os.map fun
+  let play := membersPlay objs short
+  let first := fun (o : Verbalization.Obj) (r : BReading) => (objs.find? fun
+    | .drule _ c _ => c.r == r
+    | _ => false) == some o
+  os.map fun o => match o with
+    | .drule _ c _ => match (ftKeyIn ds c.r).bind fun k => play.lookup k with
+      | some tests => if first o c.r then tests else []
+      | none => []
+    | o => Option.toList <| match o with
     | .disj e x as => typed x (jointRoles resolve e x as) []
     | .choiceOf h [] x as => if inclH h then typed x (disjRoles resolve false x as) [] else none
     | .choice h x ks => do
@@ -191,9 +250,9 @@ private def filedTests (objs : List Verbalization.Obj) (short : List String) (os
         ((said.filter filed).flatMap fun k => k.after.filterMap id)
     | _ => none
 
-/-- The schema with the tests of its disjunctions over the reference population. -/
+/-- The schema with the tests of its disjunctions over the reference population, and those of its defined subtypes. -/
 private def withChoices (objs : List Verbalization.Obj) (c : CSchema × List String) : CSchema :=
-  { c.1 with tests := c.1.tests ++ (filedTests objs c.2 objs).filterMap id }
+  { c.1 with tests := c.1.tests ++ (filedTests objs c.2 objs).flatten ++ owedAt (membersOwe objs c.2) (c.1.mcs.map Prod.snd) }
 
 /-- The schema with its tests over typed instances: those of its disjunctions and
 those of its mandatory roles. -/
@@ -205,15 +264,19 @@ one of the others is. over is participationOf of the readings and the schema, wh
 def withFiled (objs : List Verbalization.Obj) (c : CSchema × List String) (over : Participation)
     (held : List (Verbalization.Obj × CSchema)) : List CSchema :=
   let required := over.explicit
+  let owe := membersOwe objs c.2
   (held.zip (filedTests objs c.2 (held.map Prod.fst))).map fun ((_, g), t) =>
     let roles := required.filter fun p => p.2.any fun r => g.mcs.any fun m => m.2 == (r.1, r.2.2)
-    { g with tests := g.tests ++ t.toList ++ roles.map fun (noun, rs) => participationTest instances noun rs }
+    { g with tests := g.tests ++ t ++ owedAt owe (g.mcs.map Prod.snd) ++
+        roles.map fun (noun, rs) => participationTest instances noun rs }
 
 /-- The obligations with their tests over typed instances, as the constraints that refuse have theirs. An instance that
-plays no role is only there where its type is independent, and any other is found at the roles it plays. -/
+plays no role is only there where its type is independent or excused, and any other is found at the roles it plays. -/
 def withDuties (objs : List Verbalization.Obj) (short : List String) (D : CSchema) : CSchema :=
-  let free := (Verbalization.independentOf objs).map (" ".intercalate ·)
-  { D with tests := D.tests ++ (filedTests objs short (objs.flatMap obliged)).filterMap id ++
+  let free := (Verbalization.independentOf objs).map (" ".intercalate ·) ++
+    (excused (typeFacts objs)).flatMap Prod.snd
+  { D with tests := D.tests ++ (filedTests objs short (objs.flatMap obliged)).flatten ++
+      owedAt (membersOwe objs short) (D.mcs.map Prod.snd) ++
       ((participationOf objs D).explicit.filter (free.contains ·.1)).map fun (noun, roles) =>
         participationTest instances noun roles }
 

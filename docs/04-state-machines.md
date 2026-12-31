@@ -10,20 +10,22 @@ Order is shipped.
 
 State Machine Definition 'Order' is for Object Type 'Order'.
 Status 'In Cart' is initial in State Machine Definition 'Order'.
-Transition 'place' is defined in State Machine Definition 'Order'.
 Transition 'place' is from Status 'In Cart'.
 Transition 'place' is to Status 'Placed'.
 Transition 'place' is triggered by Event Type 'Order is confirmed'.
-Transition 'ship' is defined in State Machine Definition 'Order'.
 Transition 'ship' is from Status 'Placed'.
 Transition 'ship' is to Status 'Shipped'.
 Transition 'ship' is triggered by Event Type 'Order is shipped'.
 Status 'Shipped' is terminal in State Machine Definition 'Order'.
 ```
 
-A transition names its machine, the status it leaves, the status it reaches and its trigger. The statuses follow from the transitions, so only the initial and terminal ones need a sentence of their own.
+A transition names the status it leaves, the status it reaches and its trigger. It belongs to the machine whose statuses it joins, starting from the initial one. The statuses follow from the transitions, so only the initial and terminal ones need a sentence of their own.
 
-An object type has at most one machine. Where an order has a payment and a delivery that each go their own way, make `Payment` and `Delivery` object types with a machine each. Two machines may use the same status name.
+An object type has at most one machine. Where an order has a payment and a delivery that each go their own way, make `Payment` and `Delivery` object types with a machine each. Two machines may use the same status name. A transition that leaves such a status names its machine:
+
+```forml2
+Transition 'ship' is defined in State Machine Definition 'Order'.
+```
 
 ## Facts are events
 

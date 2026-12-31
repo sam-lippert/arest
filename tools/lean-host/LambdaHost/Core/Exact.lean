@@ -150,8 +150,8 @@ theorem evF_holdsRowF (f : Fact) (rs : List (List String)) :
   rw [evF_prim, prim_member, any_beq_emb row beq_rows_eq]
   congr
 
-/-- Over ⟨table, added facts⟩: the rows of a fact type's added facts that the table lacks (lacksF). -/
-def rdN (ft : String) : Form := .comp lacksF (.pair (rdA ft) (rdT ft))
+/-- Over ⟨table, added facts⟩: the rows of a fact type's added facts that the table lacks (diffF). -/
+def rdN (ft : String) : Form := .comp diffF (.pair (rdA ft) (rdT ft))
 
 theorem ofType_filter (P : List Fact) (p : Fact → Bool) (ft : String) :
     ofType (P.filter p) ft = (ofType P ft).filter fun v => p (ft, v) := by
@@ -174,7 +174,7 @@ theorem rdN_reads (L : Tbl) (A : List Fact) :
     rw [evF_pair, rdA_reads L A ft, rdT_reads L A ft]
     rfl
   rw [rdN, evF_comp, hp, Option.bind_some, ofType_filter,
-    lacksF_emb_of row beq_rows_eq (ofType A ft) (ofType (tblFacts L) ft) (fun v => !decide ((ft, v) ∈ tblFacts L))
+    diffF_emb_of row beq_rows_eq (ofType A ft) (ofType (tblFacts L) ft) (fun v => !decide ((ft, v) ∈ tblFacts L))
       (fun _ => congrArg (!·) (decide_eq_decide.mpr mem_ofType.symm))]
 
 /-- Over ⟨table, added facts⟩: what the rule r derives, its denied leg l said and reading the added facts the table

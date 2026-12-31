@@ -97,6 +97,37 @@ Course(.code) is an entity type.
 Student enrolled in Course.
 Student passed Course.
   Student passed Course only if Student enrolled in Course.
+Shipment(.nr) is an entity type.
+Shipment is paid.
+Shipment is free.
+Shipment is insured.
+Shipment is returned.
+Shipment is refunded.
+Shipment is sent.
+Shipment is stamped.
+  It is impossible that some Shipment is insured unless that Shipment is paid.
+  It is impossible that some Shipment is refunded and it is not true that that Shipment is returned.
+  If some Shipment is sent then that Shipment is paid unless that Shipment is free.
+  If some Shipment is stamped then that Shipment is paid or that Shipment is free.
+Crate(.nr) is an entity type.
+Crate is sealed.
+Crate is weighed.
+Crate is empty.
+  Each Crate is weighed unless that Crate is empty.
+Patient(.nr) is an entity type.
+Gender(.code) is an entity type.
+Prostate Status is a value type.
+Pregnancy Count is a value type.
+Patient has Gender.
+  Each Patient has at most one Gender.
+Male Patient is a subtype of Patient.
+* Each Male Patient is a Patient that has Gender 'M'.
+Male Patient has Prostate Status.
+  Each Male Patient has at most one Prostate Status.
+Female Patient is a subtype of Patient.
+* Each Female Patient is a Patient that has Gender 'F'.
+Female Patient has Pregnancy Count.
+  Each Female Patient has exactly one Pregnancy Count.
 Advisor(.name) is an entity type.
 Language(.name) is an entity type.
 Advisor serves in Country.
@@ -269,6 +300,26 @@ STEPS = """
 + Student '1' enrolled in Course 'C1'; Student '1' passed Course 'C1'.
 + Student '1' passed Course 'C2'. → Student passed Course only if Student enrolled in Course.
 - Student '1' enrolled in Course 'C1'. → Student passed Course only if Student enrolled in Course.
++ Shipment '1' is insured. → It is impossible that some Shipment is insured unless that Shipment is paid.
++ Shipment '1' is insured; Shipment '1' is paid.
+- Shipment '1' is paid. → It is impossible that some Shipment is insured unless that Shipment is paid.
++ Shipment '2' is refunded. → It is impossible that some Shipment is refunded and it is not true that that Shipment is returned.
++ Shipment '2' is refunded; Shipment '2' is returned.
++ Shipment '3' is sent. → If some Shipment is sent then that Shipment is paid unless that Shipment is free.
++ Shipment '3' is sent; Shipment '3' is free.
++ Shipment '1' is sent.
+- Shipment '3' is free. → If some Shipment is sent then that Shipment is paid unless that Shipment is free.
++ Shipment '4' is stamped. → If some Shipment is stamped then that Shipment is paid or that Shipment is free.
++ Shipment '4' is stamped; Shipment '4' is free.
++ Crate '1' is sealed. → Each Crate is weighed unless that Crate is empty.
++ Crate '1' is sealed; Crate '1' is empty.
++ Crate '2' is sealed; Crate '2' is weighed.
++ Patient '1' has Gender 'M'.
++ Male Patient '1' has Prostate Status 'normal'.
+- Patient '1' has Gender 'M'. ⇒ Each Male Patient is a Patient that has Gender 'M'.
++ Patient '2' has Gender 'F'. → Each Female Patient has exactly one Pregnancy Count.
++ Patient '2' has Gender 'F'; Female Patient '2' has Pregnancy Count '0'.
++ Male Patient '2' has Prostate Status 'normal'. ⇒ Each Male Patient is a Patient that has Gender 'M'.
 + Language 'French' is used by Country 'CA'; Language 'English' is used by Country 'US'; Advisor 'A' speaks Language 'French'.
 + Advisor 'A' serves in Country 'CA'.
 + Advisor 'A' serves in Country 'US'. → If some Advisor serves in some Country then that Advisor speaks some Language that is used by that Country.
@@ -393,8 +444,8 @@ class Toolbox(unittest.TestCase):
     stop_host = effects.Effects.stop_host
     build = classmethod(defaults.Defaults.build.__func__)
 
-    def compiled(self, readings):
-        """A store of an app of these readings."""
+    def packaged(self, readings):
+        """The package of an app of these readings, and the place of its store."""
         cls = type(self)
         cls.root = defaults.EXE.parent.parent.resolve() / ("toolbox-" + os.urandom(12).hex())
         package = cls.root / "package"
@@ -407,9 +458,13 @@ class Toolbox(unittest.TestCase):
         cls.env.update(AREST_BASE=str(effects.ROOT / "lambda/base"), AREST_CENSUS=str(defaults.EXE),
                        CENSUS_METAMODEL=str(effects.ROOT / "metamodel"), AREST_MASTER_KEY=os.urandom(32).hex())
         self.store = cls.root / "store"
-        self.build(self.store)
         self.host = None
         self.addCleanup(self.stop_host)
+
+    def compiled(self, readings):
+        """A store of an app of these readings."""
+        self.packaged(readings)
+        self.build(self.store)
 
     def write(self, adds, said):
         """The answer to a step. An object that is said alone is created, and a fact is taken back by its first object."""

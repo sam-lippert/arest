@@ -113,9 +113,10 @@ def cases : List Case := List.flatten [
       t "b"]].map
       fun x => ⟨"applyToAll", f, x⟩),
   ([q [t "INSERT", t "+"], q [t "INSERT", t "-"], q [t "INSERT", t "id"], q [t "INSERT", t "case:none"], q [t "INSERT"],
-    q [t "INSERT", i 1], q [t "INSERT", t "apndl"]].flatMap
+    q [t "INSERT", i 1], q [t "INSERT", t "apndl"], q [t "INSERT", t "cat"]].flatMap
     fun f => [t "a", i 1, q [], q [i 5], q [t "a"], q [i 1, i 2], q [i 1, i 2, i 4, i 8], q [t "a", t "b",
-      q [t "c"]]].map
+      q [t "c"]], q [q [t "a"], q []], q [q [t "a", i 1], q [], q [t "b"], q [q []]], q [q [], q [], q []],
+      q [t "a", q [t "b"], q [t "c"]], q [q [t "a"], q [t "b"], t "c"]].map
       fun x => ⟨"insert", f, x⟩),
   ([q [t "WHILE", q [t "COMP", t "not", t "null"], t "tl"], q [t "WHILE", t "case:fails", t "id"], q [t "WHILE",
     t "null"],

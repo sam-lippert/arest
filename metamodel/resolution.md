@@ -1,14 +1,10 @@
 # Resolution Registry Catalog
 
-<!-- The lambda side of the Resolution Registry: which named
-     operations admit a certified per-platform override. An operation's
-     reference implementation is the lambda DEF carrying its name (or, for a
-     verb, the lambda pipeline the verb reduces); a platform's fast override
-     is held byte-equal to that reference by a parity pin behind the one
-     kill switch (AREST_NO_OVERRIDE). The catalog is data so a target can
-     enumerate what it is expected to twin and the parity-pin list can
-     generate from it. The override bindings themselves are per-platform
-     code, never lambda data. -->
+<!-- The operations that a host may answer itself. What each means is the lambda that carries its name, or for a verb
+     the program that the census writes for it. A host's own version adds nothing where the two are proved equal (AREST,
+     Closure and the Enumerable Boundary), and one switch leaves every operation to its lambda (AREST_NO_OVERRIDE), so
+     that the two are compared. Which of them a host answers itself is the host's to say (tools/java-runner/
+     Overrides.java), and tools/thin-hosts.py checks that this catalog has each. -->
 
 ## Domain Metadata
 
@@ -26,60 +22,31 @@ Operation is registrable.
 Operation is registered.
 Operation awaits a driver. **
 
-<!-- WHAT MAY BE REGISTERED IS NOT WHAT IS. `is registrable` says a host MAY
-     fill this seam; nothing said whether one had, so Cor 6's honest list of where unverified
-     computation enters could not be derived, and test:origin_boundary compares the manifest
-     against the store's own declarations -- declaration against declaration, never against a
-     host. Measured: of the seven registrable Operations FIVE are empty
-     (compile, apps_compile and the three csdp seams) and THREE operations the host really
-     does register -- clock, crypt:encrypt, crypt:decrypt -- are not in the registrable list
-     at all. The boundary was unsound in both directions.
-
-     A HOST ASSERTS WHAT IT FILLED. It knows its own table, so `Operation is registered` is a
-     fact it can state at boot, and the awaiting list is then a DERIVATION rather than a
-     comment. The LLM seams do not need wiring into the mu -- Ev is
-     synchronous and no primitive is async -- they have to be driven manually by an llm or a
-     person at those points. Driving them manually requires knowing where the points ARE, and
-     that is what this derives. The negated clause follows `Domain Change is
-     valid` exactly, which the oracle builds as a finite anti-join. -->
-<!-- AND THE MARKER IS `**`, NOT `*`. The awaiting list has to be READABLE
-     FROM THE TABLES -- a person or an llm driving these seams does not boot the closure
-     to find out where the points are -- and `*` is defined as `derive at runtime`
-     (core.md's markers: the four are orthogonal, `*` derive,
-     `**` derive and store, `+` derive or assert, `++` both). A `*` derived fact type therefore LEAVES
-     THE STORED SCHEMA in both directions: the oracle drops it from state:fts citing Codd
-     1970 1.5, a stored derivable relation is strong redundancy, and lambda's rmap:gate
-     drops it from the relational map, which is NORMA's own GATE:187-188. So this derived fact type had
-     no table AT ALL -- absent, not empty -- while both of its inputs were stored and
-     correct, and the list this derivation exists to give was readable only by booting the
-     rules. `**` is the marker that says derive AND store, and it stays unassertable,
-     which is right for a derived fact type that is nothing but a consequence of the other two.
-     The price is stated where the markers are: a stored cell is materialized and
-     persists, so between materializations the table GROWS under the rule and does not
-     shrink -- a stored row seeds the closure and derivation is monotone. Retraction is
-     the next materialization, which builds from the carriers with an empty seed. -->
+<!-- `Operation is registrable` says that a host may fill the seam, and `Operation is registered` that one has. What
+     awaits a driver follows: the seams that a person or an LLM fills by hand. The list is stored (`**`), so it can be
+     read from the tables, and nobody can enter one, since it only follows from the other two. -->
 ** Operation awaits a driver iff that Operation is registrable and it is not true that that Operation is registered.
 
 ## The catalog
 
-<!-- DEF-level: the operation name is the lambda DEF the override twins. -->
-Operation 'system:ev_cols' is overridable.
-Operation 'system:entity_view' is overridable.
-Operation 'system:vb_fetch' is overridable.
+<!-- Definitions of lambda/base. -->
+Operation 'CONS' is overridable.
+Operation 'CONST' is overridable.
 Operation 'theta:NatJoin' is overridable.
 Operation 'theta:append_phi' is overridable.
 Operation 'theta:flatten' is overridable.
 Operation 'theta:join_combine' is overridable.
 Operation 'theta:member' is overridable.
-Operation 'rmap:vtext' is overridable.
-Operation 'CONS' is overridable.
-Operation 'CONST' is overridable.
 Operation 'theta:dedup' is overridable.
+Operation 'theta:at_key' is overridable.
+Operation 'theta:keyed' is overridable.
+Operation 'rmap:vtext' is overridable.
+Operation 'rmap:msort' is overridable.
+Operation 'rmap:runs' is overridable.
 Operation 'csdp' is overridable.
-Operation 'rmap' is overridable.
 
-<!-- Verb-level: the operation is a verb whose reference is the lambda
-     pipeline it reduces; the override is the host's native route. -->
+<!-- Verbs. -->
+Operation 'rmap' is overridable.
 Operation 'query' is overridable.
 Operation 'synthesize' is overridable.
 Operation 'apps_compile' is overridable.
@@ -801,19 +768,8 @@ Function 'crypt:keyed' has Definition Origin 'registered'.
 Function 'crypt:keyed' accepts Type Expression 'object'.
 Function 'crypt:keyed' yields Type Expression 'boolean'.
 
-<!-- The boundary is only a query over P if every registered function has an
-     origin fact. Enumerating the runners' registration tables against lambda's
-     own DEF names found six that had none: three js-host primitives (chars,
-     reverse, trans), two controls the web and wpf hosts register beyond the
-     eight ui:renderers names (render:button, render:textbox), and the durable
-     write itself. Origin-only, since at-most-one is the constraint and the
-     signature facts follow when the manifest lands.
-
-     The rule that decides which side a name falls on: a host name lambda does
-     NOT define is registered; a host name lambda DOES define is a native twin
-     (an acceleration, like the js host's FASTPRIMS for theta:member and
-     friends) and stays compiled. Getting that backwards would make Eq 5's
-     restriction meaningless by marking half of lambda as boundary. -->
+<!-- Every function that a host registers has its origin here, so what runs outside lambda is a query over the store. A
+     name that lambda defines is not registered but compiled, whether or not a host overrides it. -->
 
 Function 'chars' has Definition Origin 'registered'.
 Function 'reverse' has Definition Origin 'registered'.

@@ -1064,11 +1064,14 @@ class Effects(unittest.TestCase):
         self.assertEqual([r for c, r in d["ConstraintSpan"] if c == uc], [role])
         self.assertIn([uc + "." + role, "1"], d["ConstraintSpanHasPosition"])
         self.assertIn([uc + "." + role, "1"], d["ConstraintSpanHasSequenceNumber"])
-        implied = dict(d["ObjectTypeImpliesMandatoryConstraint"])
-        self.assertEqual(set(implied), {"Parcel", "Dispatch"})
-        for player, r in d["ObjectTypePlaysRole"]:
-            self.assertIn([implied[player], r], d["ConstraintSpan"])
-            self.assertIn([implied[player], "MC"], d["ConstraintIsOfConstraintType"])
+        # A Dispatch and a Parcel each have a Status once they are there, so neither owes another role. An App does.
+        self.assertEqual(d.get("ObjectTypeImpliesMandatoryConstraint", []), [])
+        app = dict(self.call("describe", "AppHasFormFactor"))
+        [[player, mandatory]] = app["ObjectTypeImpliesMandatoryConstraint"]
+        self.assertEqual(player, "App")
+        [owed] = [r for p, r in app["ObjectTypePlaysRole"] if p == "App"]
+        self.assertIn([mandatory, owed], app["ConstraintSpan"])
+        self.assertIn([mandatory, "MC"], app["ConstraintIsOfConstraintType"])
         self.assertIn([uc, "UC"], d["ConstraintIsOfConstraintType"])
         self.assertIn([uc, "Alethic"], d["ConstraintHasModalityOfModalityType"])
         self.assertIn(["synthesize", [role]], d["links"])

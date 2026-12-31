@@ -1,0 +1,73 @@
+# Links per caller: a control is emitted exactly where the caller may take it, and taking another is refused.
+waits for: links and addresses asked by a caller who is signed in
+app: shop.md
+= accepted
+as User 'cleo'
+add: Order 'ord-1' was placed by Customer 'acme'.
+= accepted
+links Order 'ord-1'
+= place: POST /orders/ord-1/place
+= peer: GET /customers/acme
+= collection: GET /orders
+= update: PATCH /orders/ord-1
+as User 'paco'
+links Order 'ord-1'
+= collection: GET /orders
+do place Order 'ord-1'
+= rejected: User 'paco' is not authorized to state: Order 'ord-1' is confirmed.
+as User 'eve'
+links Order 'ord-1'
+= none
+add: Customer 'bolt' has Phone Nr '555'.
+= rejected: User 'eve' is not authorized to state: Customer 'bolt' has Phone Nr '555'.
+as User 'cleo'
+do place Order 'ord-1'
+= accepted
+# Shipping has a grant of its own, and the clerk is not in it.
+links Order 'ord-1'
+= peer: GET /customers/acme
+= collection: GET /orders
+= update: PATCH /orders/ord-1
+do ship Order 'ord-1'
+= rejected: User 'cleo' is not authorized to state: Order 'ord-1' is shipped.
+as User 'paco'
+links Order 'ord-1'
+= ship: POST /orders/ord-1/ship
+= collection: GET /orders
+do ship Order 'ord-1'
+= accepted
+links Order 'ord-1'
+= collection: GET /orders
+# An order of which nothing is said affords nothing.
+links Order 'ord-9'
+= none
+# A right that follows from a rule comes and goes with its facts.
+as no one
+links Customer 'acme'
+= child: GET /customers/acme/OrderWasPlacedByCustomer
+= collection: GET /customers
+= update: PATCH /customers/acme
+= delete: DELETE /customers/acme
+as User 'ann'
+links Customer 'acme'
+= none
+as no one
+add: Customer 'acme' is User 'ann'.
+= accepted
+as User 'ann'
+links Customer 'acme'
+= collection: GET /customers
+# What may be entered or derived: the entered value stands before the one that follows.
+as no one
+Order 'ord-1' has what Priority?
+= normal
+add: Order 'ord-1' has Priority 'high'.
+= accepted
+Order 'ord-1' has what Priority?
+= high
+what Order has Priority 'normal'?
+= No Order
+del: Order 'ord-1' has Priority 'high'.
+= accepted
+what Order has Priority 'normal'?
+= ord-1
