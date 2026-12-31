@@ -1545,14 +1545,18 @@ each, so that what is printed is served as Core.serve_means says, or nothing and
 printed, and how many forms it gave a DEF of their own. -/
 def writeDefs (said : List (String × (Unit → V))) (cut : Nat) (put : String → IO Unit)
     (stamp : String → Nat → IO Unit := fun _ _ => pure ()) : IO (Nat × Nat) := do
-  let ds ← IO.ofExcept (Core.serve cut (← baseText) said)
+  -- Core.serve in its two parts: the lines of the definitions are made while these are admitted, and printed after
+  let ds := Core.rows cut said
   stamp "the definitions formed and written" ds.length
+  let base ← baseText
+  let admitted := Task.spawn fun _ => (Core.admitted base ds).map fun _ => ()
   let mut length := 0
   -- the lines of some definitions at a time, side by side
-  let size := 2000
+  let size := 250
   let lines := (List.range (ds.length / size + 1)).foldl (init := (#[], ds)) fun (ts, ds) _ =>
     let part := ds.take size
     (ts.push (Task.spawn fun _ => String.join (part.map fun d => Text.line d.1 d.2)), ds.drop size)
+  IO.ofExcept admitted.get
   for t in lines.1 do
     let t := t.get
     length := length + t.length
@@ -2228,6 +2232,105 @@ def designV (rows : List (String × List String)) : Core.Obj :=
 
 end Census
 
+/-- What stays empty in the calls' bodies whatever is known (Core.Calls.unfilled), so that none goes out short unnoticed. -/
+private def unfilledSections (xs : List (String × String × String)) : IO Unit := do
+  IO.println s!"parts of a call's body that no fact can fill: {xs.length}"
+  for (fn, path, ft) in xs do
+    IO.println s!"  no fact can fill: {fn} at {path}: {ft}, whose first role is not played by what the call is about"
+
+/-- A value marked as one that stays to the end of the run. Its uses are counted no more, so that what runs side by side
+over it does not wait at the count, which takes a third of a compile's time. The value is what it was. Nothing that is
+running may use a part of it while it is marked, so each call says why nothing does. -/
+private unsafe def keepImpl {α : Type} (a : α) : BaseIO α := Runtime.markPersistent a
+@[implemented_by keepImpl] private def keep {α : Type} (a : α) : BaseIO α := pure a
+
+open Census in
+/-- What each sentence says, and where the parser refuses one whose clauses compare a noun with a literal, what it says
+with each clause in full (Core.withLiterals). It depends on the sentence and the vocabulary alone, so some hundreds at a
+time are read side by side. -/
+private def readAll (S : Verbalization.Segmenter) (sents : Array (String × String × List Tok)) :
+    BaseIO (Array ((String × String × List Tok) × Option Obj × Option Obj)) := do
+  -- beside this only the compile before is read, which has no sentence of this one
+  let (S, sents) ← keep (S, sents)
+  let parts := (List.range (sents.size / 256 + 1)).map fun i =>
+    let part := sents.extract (i * 256) ((i + 1) * 256)
+    Task.spawn fun _ => part.map fun (_, _, ts) =>
+      let asSaid := ((parseSentence S ts).map Core.Wording.plain).filter (!oneRole ·)
+      (asSaid, if asSaid.isSome then none else Core.Apart.relatively (Core.withLiterals S) ts)
+  keep (sents.zip ((parts.map Task.get).foldl (· ++ ·) #[]))
+
+open Census in
+/-- What of the facts said breaks a uniqueness, and what things lack a fact that each of them must have. -/
+private def reportPopulation {β : Type} (nm : Core.Named) (sch : Core.CSchema) (boot : Option Core.Bootstrap.Result)
+    (readings : List (Obj × Option (Core.Fact × β))) (loose : List Core.Fact) : IO Unit := do
+  -- facts that give two values where a uniqueness allows one: the compile refuses them, so they are named here
+  let saidOf := (Core.eraseDupsH (readings.filterMap (·.2.map (·.1)) ++ loose)).foldl
+    (fun m f => m.insert f.1 (f.2 :: m.getD f.1 [])) ({} : Std.HashMap String (List (List String)))
+  let twice := sch.ucs.eraseDups.flatMap fun (k, ps) =>
+    let at_ := ((saidOf.getD k []).foldl (fun m vs => let c := ps.map (vs.getD · ""); m.insert c (vs :: m.getD c []))
+      ({} : Std.HashMap (List String) (List (List String))))
+    at_.toList.filterMap fun (c, rows) => if rows.length < 2 then none else some (k, c, rows)
+  IO.println s!"facts said that break a uniqueness: {twice.length}"
+  for (k, c, rows) in twice do
+    IO.println s!"  breaks a uniqueness: {k} says of {c} each of {(rows.map fun r => r.map (·.take 100)).reverse}"
+  -- things that lack a fact each of them must have: the compile refuses them too. What a rule concludes is not known here,
+  -- so a mandatory role that a rule's conclusion fills is left to the compile, as is a name that stands masked for its .env.
+  let ruled := (sch.lv.map (·.head)).foldl (fun (m : Std.HashSet String) h => m.insert h) {}
+  -- What the compile itself says of the readings' types and roles counts as said, so that a role or a fact type which no
+  -- reading declares is named here; that a thing is an instance of its type it says of everything.
+  let structural := ((boot.map (·.facts)).getD []).foldl (fun (m : Std.HashMap String (List (List String))) f =>
+    m.insert f.1 (f.2 :: m.getD f.1 [])) {}
+  -- a fact type may be named by its reading
+  let called := nm.list.foldl (fun (m : Std.HashMap String String) (r, k) =>
+    (Core.Bootstrap.referredBy r.words).foldl (fun m w => m.insertIfNew w k) m) {}
+  let lacks := sch.mcs.eraseDups.foldl (fun (m : Std.HashMap String (List String)) (plays, k, j) =>
+    if ruled.contains k || k == Core.Bootstrap.instances then m else
+    let has := (saidOf.getD k [] ++ structural.getD k []).foldl (fun (h : Std.HashSet String) vs => match vs[j]? with
+      | some v => h.insert (called.getD v v)
+      | none => h) {}
+    let without := plays.flatMap fun (g, i) => (saidOf.getD g []).filterMap fun vs =>
+      (vs[i]?.map fun v => called.getD v v).filter fun v => !has.contains v && (envRef v).isNone
+    if without.isEmpty then m else m.insert k (without ++ m.getD k [])) {}
+  let lacks := lacks.toList.map fun (k, xs) => (k, (Core.eraseDupsH xs).mergeSort)
+  IO.println s!"things named that lack a mandatory fact: {(lacks.map (·.2.length)).sum}"
+  for (k, xs) in lacks do
+    let more := if xs.length > 12 then s!" and {xs.length - 12} more" else ""
+    IO.println s!"  lacks a mandatory fact: {k} says nothing of {(xs.take 12).map (·.take 100)}{more}"
+
+/-- Where two of the store's tables or columns would have one name. -/
+private def reportNames (whole : Core.Bootstrap.Mapping) (stored : List (String × List Verbalization.Words)) : IO Unit := do
+  let es := Core.Sql.objEnts whole.top whole.group stored
+  let owns := Core.Sql.ownFts whole.group stored
+  let own := whole.own
+  let ons := owns.map fun x => own x.1
+  for n in ons.eraseDups do
+    if (ons.filter (· == n)).length > 1 then IO.println s!"APART\town table named twice\t{n}"
+  let names := stored.map (·.1)
+  for n in names.eraseDups do
+    if (names.filter (· == n)).length > 1 then IO.println s!"APART\tfact type named twice\t{n}"
+  for x in owns do
+    if (es.map (·.1)).contains (own x.1) then IO.println s!"APART\town table named as an object type's\t{x.1}"
+    let cs := (List.range x.2.length).map (Core.Sql.ownCol x.2)
+    if cs.eraseDups.length != cs.length then IO.println s!"APART\tcolumns named twice\t{x.1}\t{cs}"
+  for e in es do
+    if e.1 == e.2 then IO.println s!"APART\tcolumn named as its table's key\t{e.1}"
+
+/-- The change from what the compile before said to what this one says: the facts said then, the fact types that a read
+gave then and rules give now, and what to do in the store. What stands in the way of a change hides nothing of what the
+compile before read. -/
+private def changeFrom (account : Option Census.Account) (read : Except IO.Error (Except String Core.Serve.Install.Side))
+    (now : Option Core.Serve.Install.Side) := do
+  let read ← read
+  let some now := now | throw (IO.userError "nothing is said for a store")
+  let before := match read, account with
+    | .ok o, _ => some o
+    | .error _, some a => (do
+        let (m, S) ← Core.Bootstrap.replay (Core.Bootstrap.declarations (← a.facts "schema"))
+        return Core.Serve.Install.Side.of m S (← a.said) [] : Except String _).toOption
+    | _, _ => none
+  return ((account.bind (·.said.toOption)).getD [], (before.map (Core.Serve.Install.rederived · now)).getD [],
+    read.bind fun o => Core.Serve.Install.plan o now)
+
 open Census in
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 400000 in
@@ -2354,11 +2457,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let mut unparsed : Array String := #[]
   let mut nDefined := 0
   let mut nLiterals := 0
-  for (s, m, ts) in sents do
-    -- a sentence the parser refuses whose clauses compare a noun with a literal is read with each in full
-    -- (Core.withLiterals)
-    let asSaid := ((parseSentence S ts).map Core.Wording.plain).filter (!oneRole ·)
-    let inFull := if asSaid.isSome then none else Core.Apart.relatively (Core.withLiterals S) ts
+  for ((s, m, ts), (asSaid, inFull)) in ← readAll S sents do
     if inFull.isSome then
       nLiterals := nLiterals + 1
       if dump == some "literals" then dumped := dumped.push s
@@ -2638,6 +2737,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         if timed then IO.eprintln s!"the facts alone at {(← IO.monoMsNow) - t0} ms"
         return 0
   let (parsed, sh) := Core.compileFast objs.toList
+  mark s!"compiled {parsed.rules.length} rules"
   -- the constraints that warn, stored and read back beside those that refuse
   let sp := Core.Join.subPairs objs.toList
   let res := Core.resolveIn nm as
@@ -2662,6 +2762,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     throw (IO.userError (s!"One name stands for two things, so nothing is compiled: {names}. The list above says where " ++
       "each is declared. Give one of the two another name, or declare both in the same way."))
   let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored placed dsch)
+  mark s!"the readings as a schema {(boot.map (·.facts.length)).getD 0}"
   if let some b := boot then
     IO.println (s!"bootstrap: {b.model.schema.fts.length} fact types, {b.model.schema.ucs.length} keys, " ++
       s!"{b.model.mandatory.length} mandatory roles, {b.model.implications.length} comparisons, " ++
@@ -2689,39 +2790,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   IO.println (s!"facts said: {readings.length + loose.length}; read into their declared fact types: " ++
     s!"{readings.length + loose.length - unread.length}; unread: {unread.length} ({arityOff.length} with a number of values their " ++
     s!"reading does not have, {unread.length - arityOff.length} with no unambiguous reading)")
-  -- facts that give two values where a uniqueness allows one: the compile refuses them, so they are named here
-  let saidOf := (Core.eraseDupsH (readings.filterMap (·.2.map (·.1)) ++ loose)).foldl
-    (fun m f => m.insert f.1 (f.2 :: m.getD f.1 [])) ({} : Std.HashMap String (List (List String)))
-  let twice := sch.ucs.eraseDups.flatMap fun (k, ps) =>
-    let at_ := ((saidOf.getD k []).foldl (fun m vs => let c := ps.map (vs.getD · ""); m.insert c (vs :: m.getD c []))
-      ({} : Std.HashMap (List String) (List (List String))))
-    at_.toList.filterMap fun (c, rows) => if rows.length < 2 then none else some (k, c, rows)
-  IO.println s!"facts said that break a uniqueness: {twice.length}"
-  for (k, c, rows) in twice do
-    IO.println s!"  breaks a uniqueness: {k} says of {c} each of {(rows.map fun r => r.map (·.take 100)).reverse}"
-  -- things that lack a fact each of them must have: the compile refuses them too. What a rule concludes is not known here,
-  -- so a mandatory role that a rule's conclusion fills is left to the compile, as is a name that stands masked for its .env.
-  let ruled := (sch.lv.map (·.head)).foldl (fun (m : Std.HashSet String) h => m.insert h) {}
-  -- What the compile itself says of the readings' types and roles counts as said, so that a role or a fact type which no
-  -- reading declares is named here; that a thing is an instance of its type it says of everything.
-  let structural := ((boot.map (·.facts)).getD []).foldl (fun (m : Std.HashMap String (List (List String))) f =>
-    m.insert f.1 (f.2 :: m.getD f.1 [])) {}
-  -- a fact type may be named by its reading
-  let called := nm.list.foldl (fun (m : Std.HashMap String String) (r, k) =>
-    (Core.Bootstrap.referredBy r.words).foldl (fun m w => m.insertIfNew w k) m) {}
-  let lacks := sch.mcs.eraseDups.foldl (fun (m : Std.HashMap String (List String)) (plays, k, j) =>
-    if ruled.contains k || k == Core.Bootstrap.instances then m else
-    let has := (saidOf.getD k [] ++ structural.getD k []).foldl (fun (h : Std.HashSet String) vs => match vs[j]? with
-      | some v => h.insert (called.getD v v)
-      | none => h) {}
-    let without := plays.flatMap fun (g, i) => (saidOf.getD g []).filterMap fun vs =>
-      (vs[i]?.map fun v => called.getD v v).filter fun v => !has.contains v && (envRef v).isNone
-    if without.isEmpty then m else m.insert k (without ++ m.getD k [])) {}
-  let lacks := lacks.toList.map fun (k, xs) => (k, (Core.eraseDupsH xs).mergeSort)
-  IO.println s!"things named that lack a mandatory fact: {(lacks.map (·.2.length)).sum}"
-  for (k, xs) in lacks do
-    let more := if xs.length > 12 then s!" and {xs.length - 12} more" else ""
-    IO.println s!"  lacks a mandatory fact: {k} says nothing of {(xs.take 12).map (·.take 100)}{more}"
+  reportPopulation nm sch boot readings loose
   mark "the facts said read"
   if dump == some "unread" then
     for o in unread do
@@ -3242,15 +3311,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       A.withRoles (Core.Serve.filing ik fts ((ik.getD "", 2) :: held.map (·, 0)) sublinks valueTypes independent)
     if timed then stamp "the app" A.enters.length
     planReport A whole mapping stored fts planRows (dump == some "reach") fun n => if timed then stamp "what changes reach" n else pure ()
-    let ddl := storeDDL whole stored A
-    if timed then stamp "ddl" ddl.length
     -- what this compile leaves of itself for the next, beside the rest: its parts and the facts it said (Core.Install)
     let everySaid := said00 ++ loose
-    let nowSide := Task.spawn fun _ => boot.map fun b => Core.Serve.Install.Side.of b.model b.program everySaid ddl
+    -- the compile before is read by now, and nothing else runs beside this
+    if let some t := earlier then discard (IO.wait t)
+    let (boot, everySaid, said00, A, whole, stored) ← keep (boot, everySaid, said00, A, whole, stored)
+    let ddl := Task.spawn fun _ => storeDDL whole stored A
+    let nowSide := Task.spawn fun _ => boot.map fun b => Core.Serve.Install.Side.of b.model b.program everySaid ddl.get
     let listed (ps : List Core.Fact) : Task String := Task.spawn fun _ => factsText ps
     let saidText := listed (if installs then said00 else [])
     let schemaText := listed (if installs then (boot.map (·.facts)).getD [] else [])
-    if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.map (· ++ ";\n")))
     -- the facts by their fact type, gathered once: a declaration is read from some of forty of them
     let saidOf : Std.HashMap String (List (List String)) := said0.foldr (fun f h => h.insert f.1 (f.2 :: h.getD f.1 [])) {}
     let rowsOf (k : String) : List (List String) := saidOf.getD k []
@@ -3290,6 +3360,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     IO.println s!"what breaks the metamodel's constraints over schemas: {design.map fun (s, ks) => (ks.length, s)}"
     if timed then stamp "effects" (calls.length + reads.length)
     IO.println s!"effects: {calls.length} connected Functions, {views.length} federated object types"
+    unfilledSections (Core.Calls.unfilled callModel rowsOf A)
     let notRead := ruled ++ reads.flatMap fun r => r.unread.map (r.spec.src ++ ": " ++ ·)
     IO.println (s!"sync: {reads.length} Sources, {(reads.filter (·.spec.registered)).length} read through a " ++
       s!"registered Fetcher; {unresolved} yields of a fact type the store does not hold; {A.reads.length} fact types " ++
@@ -3363,36 +3434,29 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       else pure (sourceRules.map fun (r, s) => (r.head, Core.Publication.laid r s))
     if timed then stamp "notes" rules.length
     let targets := boot.toList.flatMap fun b => Core.Serve.targetsOf b.model
-    let serve := Task.spawn fun _ => (Core.Serve.verbs A targets).map fun (k, v) =>
-      if k == "actions" then (k, Core.Serve.Commands.actionsFor A moments)
+    let serve : List (String × (Unit → Core.Form)) := (Core.Serve.verbs A targets).map fun (k, v) =>
+      if k == "actions" then (k, fun _ => Core.Serve.Commands.actionsFor A moments)
       else if k == "declarations" then
         let available := if privateDesign then Core.SurfacePlan.relations else Core.Publication.extra
         let extras := available.filter held.contains
-        (k, Core.Publication.declarations extras publication)
+        (k, fun _ => Core.Publication.declarations extras publication)
       else if armed && ["assert", "create", "replace", "retract"].contains k then
-        (k, Core.Calls.afterF v (.prim "app:effects"))
+        (k, fun _ => Core.Calls.afterF (v ()) (.prim "app:effects"))
       else (k, v)
     for b in boot do
       unless Core.Serve.speakable b.model do throw (IO.userError "a reading does not visit its roles, so no store is made")
-    let spoken := boot.toList.flatMap fun b =>
-      [("say", Core.Serve.sayF b.model), ("consequences", Core.Serve.consequencesF b.model)]
+    let spoken : List (String × (Unit → Core.Form)) := boot.toList.flatMap fun b =>
+      [("say", fun _ => Core.Serve.sayF b.model), ("consequences", fun _ => Core.Serve.consequencesF b.model)]
     let impact := Core.impactOf A.whole (A.ik :: A.cur :: A.passed :: A.places.map Prod.fst)
     let backward : Core.Serve.Abduction.Over := { m := mapping, fts, A, impact }
     let steps := Task.spawn fun _ => backward.steps
     let resource := Task.spawn fun _ => Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
       (Core.Publication.captions A.says.rd) A.sealed
-    let serve := serve.get
-    if timed then stamp "serve" serve.length
-    let steps := steps.get
-    IO.println (s!"explain: {steps.length} ways back from the {(steps.map (·.head)).eraseDups.length} fact types " ++
-      s!"that can follow from events, {(steps.map (·.sql.length)).sum} bytes of statements")
-    if timed then stamp "ways back" steps.length
     -- each verb, formed where it is written (Share.rowsOf)
-    let ready : List (String × (Unit → Core.Form)) := (serve ++ spoken).map fun p => (p.1, fun (_ : Unit) => p.2)
     let more : List (String × (Unit → Core.Form)) :=
       if reads.isEmpty then [] else [("sync", fun (_ : Unit) => Core.Fed.syncF reads held)]
-    let served : List (String × (Unit → Core.Form)) := ready ++
-      [("explain", fun (_ : Unit) => Core.Serve.Abduction.explainF A steps),
+    let served : List (String × (Unit → Core.Form)) := serve ++ spoken ++
+      [("explain", fun (_ : Unit) => Core.Serve.Abduction.explainF A steps.get),
        ("resource", fun (_ : Unit) => resource.get),
        ("navigate", fun (_ : Unit) => Core.Serve.navigateWith (Core.SurfacePlan.resolve said0)),
        ("panes", fun (_ : Unit) => Core.PaneProgram.verb), ("submit", fun (_ : Unit) => Core.Serve.Commands.submit A moments)] ++ more
@@ -3400,22 +3464,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     IO.println (s!"store: {whole.tables.length} tables, {planRows.length} fact types with statements, names apart: " ++
       s!"{apart}")
     stamp "the store's statements" planRows.length
-    if !apart then
-      let es := Core.Sql.objEnts whole.top whole.group stored
-      let owns := Core.Sql.ownFts whole.group stored
-      let own := whole.own
-      let ons := owns.map fun x => own x.1
-      for n in ons.eraseDups do
-        if (ons.filter (· == n)).length > 1 then IO.println s!"APART\town table named twice\t{n}"
-      let names := stored.map (·.1)
-      for n in names.eraseDups do
-        if (names.filter (· == n)).length > 1 then IO.println s!"APART\tfact type named twice\t{n}"
-      for x in owns do
-        if (es.map (·.1)).contains (own x.1) then IO.println s!"APART\town table named as an object type's\t{x.1}"
-        let cs := (List.range x.2.length).map (Core.Sql.ownCol x.2)
-        if cs.eraseDups.length != cs.length then IO.println s!"APART\tcolumns named twice\t{x.1}\t{cs}"
-      for e in es do
-        if e.1 == e.2 then IO.println s!"APART\tcolumn named as its table's key\t{e.1}"
+    unless apart do reportNames whole stored
     -- the app's DEFs, each formed and written on its own (Core.Share)
     let verbDefs : List (String × (Unit → V)) := served.map fun v => ("verb:" ++ v.1, fun _ => (v.2 ()).toV)
     -- what the host applies under its key to a value stored through a Function, and where the package is, whose .env may
@@ -3425,7 +3474,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (if through.isEmpty then [] else [("hook:write", fun (_ : Unit) => (Core.Serve.throughF through).toV)]) ++
       (home.toList.map fun p => ("app:package", fun (_ : Unit) => (Core.Form.const (.a p)).toV))
     let initDefs : Core.Publication.Definitions := Core.Serve.Install.serves A ++ ([
-        ("app:init_db", fun _ => (Core.Sql.initF ddl).toV),
+        ("app:init_db", fun _ => (Core.Sql.initF ddl.get).toV),
         ("app:plain", fun _ => (constant (saidRead.filter fun f => !sealing f)).toV),
         ("app:said", fun _ => (Core.Form.comp (Core.Serve.saidF A)
           (sayBy envAt (fun _ => .comp (.prim "concat") (.pair (.prim "app:plain") (.prim Core.Loose.name))) saidRead)).toV),
@@ -3452,13 +3501,22 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let h ← IO.FS.Handle.mk path .write
     let size ← IO.mkRef 0
     let put := fun (s : String) => do size.modify (· + s.utf8ByteSize); h.putStr s
+    let readNow ← match earlier with
+      | some t => pure t
+      | none => IO.asTask readBefore
+    let change := Task.spawn fun _ => changeFrom account readNow.get nowSide.get
+    stamp "what is to be written" mk.length
     let (nbytes, shared) ← writeDefs mk cut put stamp
+    let steps := steps.get
+    IO.println (s!"explain: {steps.length} ways back from the {(steps.map (·.head)).eraseDups.length} fact types " ++
+      s!"that can follow from events, {(steps.map (·.sql.length)).sum} bytes of statements")
     let looseAt ← size.get
     let _ ← writeDefs (looseDef loose) 0 put
     h.flush
     stamp "the definitions printed" nbytes
     IO.println s!"wrote {mk.length} DEFs and {shared} forms of theirs, {nbytes} bytes, to {path}"
     IO.println s!"rules that say no leg: {(sch.rules.filter fun r => !r.legs.any (!·.neg)).length}"
+    if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.get.map (· ++ ";\n")))
     -- what this compile says, from which the next one reads it back, and the change from the one before (Core.Install)
     if let some now := nowSide.get then
       writeAccount (path ++ ".said") (fields ++ [("reads", Lean.toJson now.mark),
@@ -3466,22 +3524,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         (("loose", factsText loose) :: sentences () ++
          [("entered", (Lean.toJson (A.enters.map fun d => (d.ft, d.mark))).compress), ("said", saidText.get), ("schema", schemaText.get)])
       if servedNow.isSome then
-        let read ← match earlier with
-          | some t => IO.ofExcept t.get
-          | none => readBefore
-        if timed then stamp "the compile before" ((read.toOption.map (·.said.length)).getD 0)
-        let saidBefore := (account.bind (·.said.toOption)).getD []
+        let (saidBefore, again, planned) ← IO.ofExcept change.get
+        if timed then stamp "the compile before" saidBefore.length
         for note in unruledNote saidBefore now.said do IO.println note
-        -- what stands in the way of a change hides nothing of what the compile before read
-        let before := match read, account with
-          | .ok o, _ => some o
-          | .error _, some a => (do
-              let (m, S) ← Core.Bootstrap.replay (Core.Bootstrap.declarations (← a.facts "schema"))
-              return Core.Serve.Install.Side.of m S (← a.said) [] : Except String _).toOption
-          | _, _ => none
-        let again := (before.map (Core.Serve.Install.rederived · now)).getD []
         unless again.isEmpty do IO.println s!"given by a read before and by rules now, so what was read is left behind: {", ".intercalate again}"
-        match read.bind fun o => Core.Serve.Install.plan o now with
+        match planned with
         | .error why =>
           IO.println s!"install: the store is built from the start: {why}"
           -- the facts carried into it are told apart by the same constraints

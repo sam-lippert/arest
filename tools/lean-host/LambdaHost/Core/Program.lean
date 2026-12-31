@@ -8,6 +8,21 @@ first leg reads. -/
 def testOwner (t : Join.JRule) : String :=
   if t.head.endsWith "." then ((t.legs.head?).map (·.ft)).getD t.head else t.head
 
+/-- Things that wait for what is theirs, by a name each has, those of one name in their order. -/
+structure Waiting (α : Type) where
+  under : Std.HashMap String (List α) := {}
+
+def Waiting.of {α : Type} (name : α → String) (xs : List α) : Waiting α :=
+  ⟨xs.foldr (fun x m => m.insert (name x) (x :: m.getD (name x) [])) {}⟩
+
+/-- The first of a name that a test holds of, and what waits without it. -/
+def Waiting.take {α : Type} (w : Waiting α) (name : String) (p : α → Bool) : Option (α × Waiting α) :=
+  let xs := w.under.getD name []
+  (xs.find? p).map fun x => (x, ⟨w.under.insert name (xs.eraseP p)⟩)
+
+#guard ((Waiting.of (·.1) [("a", 1), ("b", 2), ("a", 3)]).take "a" (·.2 > 1)).map (fun x => (x.1, x.2.under.getD "a" [])) ==
+  some (("a", 3), [("a", 1)])
+
 /-- Emit one occurrence per source constraint in diagnostic order. The
 spanned implications use the same positions whether checked or completed.
 A path records a join that needs distinct occurrences, a comparison,
@@ -28,11 +43,19 @@ def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List I
       | throw s!"unknown mandatory occurrence of {k}"
     rows := rows.push (occurs, [role ++ ".mc", toString n])
     n := n + 1
-  let mut todo := sentences
+  -- the sentences that fill what a rule derives, by that, and the others by what the first of their tests is of, so each
+  -- rule and test looks among those alone that may be its own
+  let derived := Std.HashSet.ofList (modes.map Prod.fst)
+  let (filling, checking) := sentences.partition fun a => derived.contains a.rule.head
+  let mut fills := Waiting.of (·.rule.head) filling
+  let mut checks := Waiting.of (fun (x : Implication × List Join.JRule) => (x.2.head?.map testOwner).getD "")
+    (checking.map fun a => (a, a.tests))
+  let mut used : Std.HashSet String := {}
   for r in cs.rules do
-    if let some a := todo.find? (fun a => a.fills modes && a.rule == r) then
+    if let some (a, rest) := fills.take r.head (·.rule == r) then
       rows := rows.push (occurs, [a.name, toString n])
-      todo := todo.erase a
+      fills := rest
+      used := used.insert a.name
     else
       let (id, s) := seen.next r.head ".path."
       seen := s
@@ -41,10 +64,11 @@ def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List I
   let mut tests := cs.tests
   for _ in cs.tests do
     let t :: ts := tests | break
-    if let some a := todo.find? (fun a => !a.fills modes && tests.take a.tests.length == a.tests) then
+    if let some ((a, own), rest) := checks.take (testOwner t) (fun x => tests.take x.2.length == x.2) then
       rows := rows.push (occurs, [a.name, toString n])
-      tests := tests.drop a.tests.length
-      todo := todo.erase a
+      tests := tests.drop own.length
+      checks := rest
+      used := used.insert a.name
     else
       let (id, s) := match comparisons.find? (·.2 == t) with
         | some (v, _) => (v.path, seen)
@@ -53,7 +77,7 @@ def programFacts (s : Schema) (cs : CSchema) (modes : Modes) (sentences : List I
       rows := rows ++ (pathFacts id n "prohibition" t).toArray
       tests := ts
     n := n + 1
-  if let a :: _ := todo then throw s!"no occurrence of {a.name}"
+  if let some a := sentences.find? (!used.contains ·.name) then throw s!"no occurrence of {a.name}"
   for f in cs.lits do
     let (id, s) := seen.next (f.1.drop 3).toString ".range."
     seen := s
@@ -211,8 +235,14 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
   let ix := planIndex p
   let keys := (m.schema.ucs.map (·.name)).zip m.keys
   let mandatory ← coverage m p
-  let mut remaining := (keys.map Prod.fst) ++ mandatory.map Prod.fst ++ m.implications.map (·.name) ++
+  let named := (keys.map Prod.fst) ++ mandatory.map Prod.fst ++ m.implications.map (·.name) ++
     m.comparisons.map (·.name)
+  if (Std.HashSet.ofList named).size != named.length then throw "two constraints of one name"
+  let mut occurring : Std.HashSet String := {}
+  let keyOf := Std.HashMap.ofList keys
+  let mandatoryOf := Std.HashMap.ofList mandatory
+  let impliedOf := Std.HashMap.ofList (m.implications.map fun a => (a.name, a))
+  let derived := Std.HashSet.ofList (m.modes.map Prod.fst)
   let mut ucs := #[]
   let mut mcs := #[]
   let mut rules := #[]
@@ -228,11 +258,11 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
   for (k, id) in ← schedule p do
     if duties.holds k id then continue
     if k == occurs then
-      remaining := remaining.erase id
-      if let some key := keys.lookup id then ucs := ucs.push key
-      else if let some mc := mandatory.lookup id then mcs := mcs.push mc
-      else if let some a := m.implications.find? (·.name == id) then
-        if a.fills m.modes then rules := rules.push a.rule
+      occurring := occurring.insert id
+      if let some key := keyOf[id]? then ucs := ucs.push key
+      else if let some mc := mandatoryOf[id]? then mcs := mcs.push mc
+      else if let some a := impliedOf[id]? then
+        if derived.contains a.rule.head then rules := rules.push a.rule
         else tests := tests ++ a.tests.toArray
       else throw s!"unknown constraint occurrence {id}"
     else if k == rangeOrder then
@@ -248,13 +278,13 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
       if pending.isSome && kind != "superset" then throw s!"missing superset before {id}"
       match kind with
       | "implication" =>
-        if (m.modes.lookup r.head).isSome then rules := rules.push r
+        if derived.contains r.head then rules := rules.push r
         else if testable r then tests := tests.push (testOfJ r)
         else throw s!"uncheckable implication {id}"
       | "prohibition" =>
         if let some v := m.comparisons.find? (·.path == id) then
           unless (ValueComparison.of m.schema.fts v.name r).any v.agrees do throw s!"{id} is no path of {v.name}"
-          remaining := remaining.erase v.name
+          occurring := occurring.insert v.name
         tests := tests.push r
       | "external uniqueness" => xucs := xucs.push r
       | "subset" => pending := some r
@@ -265,7 +295,7 @@ private def executable (m : Model) (p : List Fact) : Except String CSchema := do
       | "aggregate" => aggs := aggs.push (← readFold ix id r)
       | _ => throw s!"unknown path kind at {id}"
   if pending.isSome then throw "missing superset"
-  if let c :: _ := remaining then throw s!"missing occurrence of {c}"
+  if let some c := named.find? (!occurring.contains ·) then throw s!"missing occurrence of {c}"
   let ours := (ofType p pathKind).filter fun row => !duties.paths.contains (row.headD "")
   if paths.size != ours.length then throw "missing path order"
   if lits.size != values.length then throw "missing order of a value range"

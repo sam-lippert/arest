@@ -201,14 +201,19 @@ def subjects (rows : Rows) (fn : String) : List String :=
     | _ => none
   (moved ++ taken).eraseDups
 
+/-- The object types of what a call is about: the subject's own, or where it is reached through a fact, that of the
+fact's other role. -/
+def aboutOf (A : Serve.App) (types : List String) (s : Spec) : List String :=
+  match s.via with
+  | some (k, i) => (((A.fts.lookup k).getD [])[1 - i]?).toList
+  | none => types
+
 /-- Of the two roles of a binary, the one sent is the subject's own where the type that the call is about can play it and
 cannot play the other. Where it can play both, the value is that of the other role. -/
 def ownRoles (A : Serve.App) (types : List String) (s : Spec) : List (String × Nat) :=
   let players (k : String) := (A.fts.lookup k).getD []
   let above (t : String) := t :: (A.up.lookup t).getD []
-  let about := match s.via with
-    | some (k, i) => ((players k)[1 - i]?).toList
-    | none => types
+  let about := aboutOf A types s
   let plays (k : String) (i : Nat) := (players k)[i]?.any fun p =>
     about.any fun t => (above t).contains p || (above p).contains t
   ((s.sends ++ s.queryRoles ++ s.headerRoles).map fun x => (x.1, x.2.1)).eraseDups.filter fun (k, i) =>

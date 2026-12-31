@@ -116,18 +116,36 @@ theorem correspondence (e : Entry) (S : Segmenter) (hw : Verbalization.wfB S e.p
 A reflected subtype link has its own role pair and is not an additional
 population table. This check is for declared fact types only. -/
 def resolves (ds : Named) (alts : List (BReading × BReading)) (e : Entry) : Bool :=
-  (ds.list.map Prod.fst ++ alts.map Prod.snd).contains e.phrase &&
+  (ds.first[e.phrase]?.isSome || alts.any (·.2 == e.phrase)) &&
     resolveIn ds alts e.phrase == some (e.key,e.placement)
+
+/-- What the index of the declared readings holds, or an alternate says, is among the readings listed. -/
+theorem listed {ds : Named} {alts : List (BReading × BReading)} {r : BReading}
+    (h : (ds.first[r]?.isSome || alts.any (·.2 == r)) = true) :
+    r ∈ ds.list.map Prod.fst ++ alts.map Prod.snd := by
+  rw [Bool.or_eq_true] at h
+  rw [List.mem_append]
+  rcases h with h | h
+  · refine Or.inl ?_
+    have hf : ds.first = firstFrom ds.list 0 := ds.formed.2.1
+    rw [hf, firstFrom_get, Option.isSome_map, List.findIdx?_isSome, List.any_eq_true] at h
+    obtain ⟨x, hx, he⟩ := h
+    exact List.mem_map.mpr ⟨x, hx, by simpa using he⟩
+  · refine Or.inr ?_
+    rw [List.any_eq_true] at h
+    obtain ⟨x, hx, he⟩ := h
+    exact List.mem_map.mpr ⟨x, hx, by simpa using he⟩
 
 theorem instance_agrees (e : Entry) (S : Segmenter) (objs : List Verbalization.Obj)
     (hr : resolves (namedOf objs) (altsOf objs) e) (hw : Verbalization.wfB S e.phrase)
     {vs : List String} (hv : vs.length = e.width) :
     e.read S (e.words vs) = instanceOf objs (.fact e.phrase vs) := by
   rw [e.parsed S hw hv]
-  simp only [resolves, Bool.and_eq_true, List.contains_iff_mem, beq_iff_eq, ← resolve_eq] at hr
+  simp only [resolves, Bool.and_eq_true, beq_iff_eq, ← resolve_eq] at hr
+  have hl := listed hr.1
   apply Eq.symm
   apply instanceOf_exact _ hr.2 hv
-  simpa [namedOf, named, Function.comp_def] using hr.1
+  simpa [namedOf, named, Function.comp_def] using hl
 
 end Entry
 

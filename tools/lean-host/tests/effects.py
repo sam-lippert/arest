@@ -3232,6 +3232,34 @@ class PackageKey(unittest.TestCase):
         self.assertIn("One name stands for two things, so nothing is compiled: Hue.", said.stderr)
         self.assertIn("  is declared in two ways: Hue: ", said.stdout)
 
+    def test_a_part_that_no_fact_fills(self):
+        """A compile names each part of a call's body that stays empty whatever is known: a list or a sentence is found by
+        the first role of its fact type, which what the call, or the element of its list, is about has to play."""
+        root = CENSUS.parent.parent.resolve() / ("parts-" + os.urandom(12).hex())
+        self.addCleanup(shutil.rmtree, root)
+        root.mkdir()
+        (root / "package.json").write_text("{}", encoding="utf-8")
+        def read(more):
+            (root / "trial.md").write_text(READINGS.replace("SERVER", "http://127.0.0.1:9") + more, encoding="utf-8")
+            said = subprocess.run([CENSUS, root], cwd=root, capture_output=True, encoding="utf-8", timeout=240,
+                                  env=dict(os.environ, CENSUS_METAMODEL=str(ROOT / "metamodel"),
+                                           CENSUS_EMIT=str(root / "app.lam")))
+            self.assertEqual(said.returncode, 0, said.stderr)
+            return [line for line in said.stdout.splitlines() if "no fact can fill" in line]
+        self.assertEqual(read(""), ["parts of a call's body that no fact can fill: 0"])
+        late = ", whose first role is not played by what the call is about"
+        self.assertEqual(read("""
+Clerk is an entity type.
+Clerk weighs Parcel.
+Function 'list pieces' fills JSON Path 'by' with Body Template '{?#Clerk weighs Parcel}By {#Clerk weighs Parcel}{/#Clerk weighs Parcel}'.
+Function 'list pieces' lists Fact Type 'Clerk weighs Parcel' at JSON Path 'clerks'.
+Function 'list pieces' fills JSON Path 'lines.*.within' with Body Template '{#Parcel contains Piece}'.
+Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Piece has Piece Text}'.
+"""), ["parts of a call's body that no fact can fill: 3",
+       "  no fact can fill: list pieces at clerks: ClerkWeighsParcel" + late,
+       "  no fact can fill: list pieces at by: ClerkWeighsParcel" + late,
+       "  no fact can fill: list pieces at lines.*.within: ParcelContainsPiece" + late])
+
     def test_a_thing_that_lacks_a_fact(self):
         """The census names each thing without a fact that it must have, but for a fact that a rule may conclude and a
         thing whose facts may be unknown. A fact type that a function gives and no reading declares lacks its reading."""

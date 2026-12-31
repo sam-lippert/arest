@@ -1,4 +1,4 @@
-import LambdaHost.Core.CallSpec
+import LambdaHost.Core.CallPlan
 
 /- A performed Function's request. Each read is the store's own projection, with its roles in primary
 order. The instance is bound once, at ?1. The only SQL supplied by the model is its compiled projections.
@@ -247,6 +247,28 @@ private def scopeFor (m : Model) (src : List Source) (s : Spec) (scope : Option 
     (".".intercalate ((within scope p).getD []), v)
   let closed := (sends.zip (vals.map Prod.snd)).filterMap fun ((k, _), v) => if m.closed k then some v else none
   ⟨table, s!"{table} AS MATERIALIZED (SELECT u.*{String.join cols} FROM ({rows}) AS u)", vals ++ localVals, closed⟩
+
+/-- What of a call's body stays empty whatever is known, as the Function, the path and the fact type: a list's facts are
+found by their first role, and so are those said in a text (sentences), and here nothing that the call, or the element of
+the list that the text stands in, is about can play that role. -/
+def unfilled (m : Model) (rows : Rows) (A : Serve.App) : List (String × String × String) :=
+  let players := fun (k : String) => (A.fts.lookup k).getD []
+  let above := fun (t : String) => t :: (A.up.lookup t).getD []
+  let first := fun (about : List String) (k : String) => (players k).head?.all fun p =>
+    about.any fun t => (above t).contains p || (above p).contains t
+  (plans m rows A).flatMap fun s =>
+    let about := aboutOf A (subjects rows s.base.fn) s
+    if about.isEmpty then [] else
+    let lists := s.lists.filterMap fun (k, p) => if first about k then none else some (s.base.fn, p, k)
+    let texts := s.fills.flatMap fun (p, text) =>
+      let about := match s.lists.find? fun l => (within (some l.2) p).isSome with
+        | some (k, _) => ((players k)[1]?).toList
+        | none => about
+      ((lex text).getD []).filterMap fun (slot, t) =>
+        let n := slotName t
+        if !slot || !n.startsWith "#" then none else
+        ((m.name (tail1 n)).filter fun k => !first about k).map fun k => (s.base.fn, p, k)
+    (lists ++ texts).eraseDups
 
 /-- Whether a text is a number as JSON writes one without an exponent. -/
 private def numeral (s : String) : Bool :=

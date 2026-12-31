@@ -70,14 +70,16 @@ needs a role path instead uses the name of that path (Bootstrap.programFacts).
 The order of the input populations is immaterial.
 A sealed conclusion or antecedent excludes the whole explanation. -/
 def explainable (m : Bootstrap.Model) (A : App) : List (String × Join.JRule) := Id.run do
-  let mut remaining := m.implications
+  let derived := Std.HashSet.ofList (m.modes.map Prod.fst)
+  let mut remaining := Bootstrap.Waiting.of (·.rule.head) (m.implications.filter fun a => derived.contains a.rule.head)
   let mut out := #[]
   let mut seen : Bootstrap.Counts := {}
-  let hidden := fun k => (A.fts.lookup k).any (·.any A.sealed.contains)
+  let closed := Std.HashSet.ofList ((A.fts.filter (·.2.any A.sealed.contains)).map Prod.fst)
+  let hidden := closed.contains
   for r in A.S.rules do
     let mut source := ""
-    if let some x := remaining.find? (fun a => a.fills m.modes && a.rule == r) then
-      remaining := remaining.erase x
+    if let some (x, rest) := remaining.take r.head (·.rule == r) then
+      remaining := rest
       source := x.name
     else (source, seen) := seen.next r.head ".path."
     if hidden r.head || r.legs.any (fun l => hidden l.ft) then continue
@@ -88,11 +90,11 @@ def explainable (m : Bootstrap.Model) (A : App) : List (String × Join.JRule) :=
 The wording supplies no executable code or authority. -/
 def wording (index : List (String × Join.JRule)) (source : List (Join.JRule × String)) :
     List Fact := Id.run do
-  let mut remaining := index
+  let mut remaining := Bootstrap.Waiting.of (·.2.head) index
   let mut out := #[]
   for (r,text) in source do
-    let some entry := remaining.find? (·.2 == r) | continue
-    remaining := remaining.erase entry
+    let some (entry, rest) := remaining.take r.head (·.2 == r) | continue
+    remaining := rest
     out := out.push (ruleText, [entry.1, text])
   return out.toList
 

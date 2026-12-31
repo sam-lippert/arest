@@ -1980,15 +1980,16 @@ def sayF (m : Bootstrap.Model) : Form :=
   .comp (.alpha (.pair (.comp (.sel 2) (.sel 1)) words)) (.comp (.filter arity)
     (.comp (.prim "distr") (.pair (.comp (.prim "theta:at_key") (.pair (argF 1) (.const tbl))) (argF 2))))
 
-/-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩. -/
-def verbs (A : App) (targets : List String := []) : List (String × Form) :=
-  [("query", queryF), ("assert", assertF A), ("create", createF A), ("cells", cellLinksF A.shown),
-    ("get", briefedF A (getF A.roles)), ("retract", retractF A), ("replace", replaceF A), ("orient", orientF A {}),
-    ("actions", actionsF A {}), ("facts", factsVerbF A), ("ask", askF A.shown), ("validate", validateVerbF A),
-    ("verify", verifyF A), ("schema", schemaF A), ("rmap", rmapF A), ("nav", navF A), ("derive", deriveF A),
-    ("propose", proposeF A), ("describe", describeIn A.names true targets), ("declarations", cellsF Bootstrap.exported),
-    ("tutor", tutorF A), ("synthesize", synthesizeF A),
-    ("drive", driveF A)]
+/-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩, formed where it is asked for. -/
+def verbs (A : App) (targets : List String := []) : List (String × (Unit → Form)) :=
+  [("query", fun _ => queryF), ("assert", fun _ => assertF A), ("create", fun _ => createF A),
+    ("cells", fun _ => cellLinksF A.shown), ("get", fun _ => briefedF A (getF A.roles)), ("retract", fun _ => retractF A),
+    ("replace", fun _ => replaceF A), ("orient", fun _ => orientF A {}), ("actions", fun _ => actionsF A {}),
+    ("facts", fun _ => factsVerbF A), ("ask", fun _ => askF A.shown), ("validate", fun _ => validateVerbF A),
+    ("verify", fun _ => verifyF A), ("schema", fun _ => schemaF A), ("rmap", fun _ => rmapF A), ("nav", fun _ => navF A),
+    ("derive", fun _ => deriveF A), ("propose", fun _ => proposeF A),
+    ("describe", fun _ => describeIn A.names true targets), ("declarations", fun _ => cellsF Bootstrap.exported),
+    ("tutor", fun _ => tutorF A), ("synthesize", fun _ => synthesizeF A), ("drive", fun _ => driveF A)]
 
 /-- A database to the tools a host lists: the rows of Function has Description whose Function is one of the verbs
 served. -/

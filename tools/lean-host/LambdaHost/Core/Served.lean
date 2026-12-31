@@ -75,8 +75,7 @@ def asksHost : List String := ["sqlite:query", "sqlite:program", "fetch", "mbox"
 /-- The definitions an app is to be served as, over lambda/base's text: refused where that text is not of lambda's
 grammar, where a name is written twice or a number is past the mu's, and where the table both make does not
 extend coreTable or defines a function that is asked of the host. -/
-def serve (cut : Nat) (baseText : String) (said : List (String × (Unit → V))) : Except String (List (String × V)) :=
-  let ds := rows cut said
+def admitted (baseText : String) (ds : List (String × V)) : Except String (List (String × V)) :=
   match Text.file baseText with
   | none => throw "lambda/base is not of lambda's grammar"
   | some bs =>
@@ -88,6 +87,10 @@ def serve (cut : Nat) (baseText : String) (said : List (String × (Unit → V)))
     else if asksHost.any made.contains then
       throw "lambda/base or the app defines a function that is asked of the host"
     else pure ds
+
+/-- The definitions said, written with their forms shared (rows), where they are admitted. -/
+def serve (cut : Nat) (baseText : String) (said : List (String × (Unit → V))) : Except String (List (String × V)) :=
+  admitted baseText (rows cut said)
 
 /-- What serving asks of the text an app is served as, over the text of lambda/base: read by lambda's grammar, the two
 make a table that extends the core's definitions and leaves what is asked of the host to the host, over which each name
@@ -102,7 +105,7 @@ serves, is served as ServedAs says. -/
 theorem serve_means (reg : Reg) {cut : Nat} {baseText : String} {said : List (String × (Unit → V))}
     {ds : List (String × V)} (h : serve cut baseText said = .ok ds) :
     ServedAs reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) (said.map fun p => (p.1, p.2 ())) := by
-  unfold serve at h
+  unfold serve admitted at h
   simp only at h
   split at h
   · cases h
