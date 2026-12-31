@@ -14,10 +14,11 @@ import java.nio.file.StandardCopyOption;
 // the store it replaces since that one was built (the verb facts, which a host answers over the DEFs that store was
 // built from) are asserted into it as one write the readings judge. Where the census fails or the readings refuse those
 // facts, nothing is replaced: the app's DEFs and store stay as they were. Nor is it where the readings' own facts break
-// a constraint the readings state (app:broken); an obligation the store does not meet is told (app:unmet). Nor is it
-// where another process holds the store open, or has written to it since. What was served is kept beside what replaces
-// it (app.lam.prev, store.db.prev), and there is a store at every moment, so a compile cut short loses none; a store
-// with no DEFs beside it was not built by the core, and is kept as store.db.lambda with none of its facts carried.
+// a constraint the readings state (app:broken); an obligation the store does not meet is told (app:unmet), or those that
+// a change of facts alone does not meet. Nor is it where another process holds the store open, or has written to it
+// since. What was served is kept beside what replaces it (app.lam.prev, store.db.prev), and there is a store at every
+// moment, so a compile cut short loses none; a store with no DEFs beside it was not built by the core, and is kept as
+// store.db.lambda with none of its facts carried.
 //
 // A DESIGN THE STORE HOLDS AS APPLIED IS READ WITH THE PACKAGE. A Schema Design is walked through the design procedure
 // in the store, as facts (metamodel/csdp.md), and its Design Note says its sentences. Where the store served holds
@@ -60,6 +61,9 @@ public class Compile {
         if (ours) new Thread(copied).start();
         // one that this compile stops waiting for ends with it
         Runtime.getRuntime().addShutdownHook(new Thread(reads::destroyForcibly));
+        String base = basePath();
+        Reader.load(base);
+        Registrations.register(base);
         String noted = ours ? designs(dir) : null;
         mark("compile: designs");
         if (!java.util.Objects.equals(before, noted == null ? null : Files.readString(file))) {
@@ -74,13 +78,12 @@ public class Compile {
         // nothing that is read changed: what is served is what this compile would write
         if (code == 3 && ours) return;
         if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
-        String base = basePath();
-        Reader.load(base);
-        Reader.loadDefs(blam);
+        // what the program served says, up to where this one differs from it, is read already
+        Reader.loadDefs(blam, lam);
+        Arest.forget();
         boolean installed = false;
         if (new File(blam + ".install").isFile()) Reader.loadDefs(blam + ".install");
         boolean change = Arest.DEFS.containsKey("app:install");
-        Registrations.register(base);
         mark("compile: definitions loaded");
         // the store served, changed as the census says: copied again where it was written to since
         Object said = "";
@@ -130,7 +133,10 @@ public class Compile {
             System.exit(1);
         }
         mark("compile: broken asked");
-        Object unmet = Arest.Ev("app:unmet", new Object[] { bdb });
+        // a change of facts alone says which obligations it does not meet, as every write does; after any other change
+        // they are asked of the store
+        boolean told = installed && ((Object[]) said).length > 1;
+        Object unmet = told ? ((Object[]) said)[1] : Arest.Ev("app:unmet", new Object[] { bdb });
         mark("compile: unmet asked");
         Registrations.unwatch(bdb);
         // what was served is kept beside what replaces it
@@ -146,7 +152,7 @@ public class Compile {
         }
         replace(lam, db);
         mark("compile: replaced");
-        if (!"T".equals(Arest.Ev("route:none", unmet))) Host.OUT.println(Router.say("route:unmet", unmet));
+        if (!"T".equals(Arest.Ev("route:none", unmet))) Host.OUT.println(Router.say(told ? "route:unmet_since" : "route:unmet", unmet));
         Host.OUT.println(installed ? Router.say("route:installed", said) : Router.say("route:carried", String.valueOf(n), answer));
     }
 
@@ -252,23 +258,18 @@ public class Compile {
 
     static boolean pair(Object row) { return row instanceof Object[] && ((Object[]) row).length >= 2; }
 
-    // What a store answers each query with, put to one host as a caller's messages are: its rows, and none where the
-    // store's readings do not declare what is asked.
+    // What a store answers each query with, put to its program as a caller's messages are: its rows, and none where the
+    // store's readings do not declare what is asked. The program stays read, for the one that takes its place.
     static java.util.List<Object[]> asked(String dir, String... queries) throws Exception {
-        ProcessBuilder pb = host(dir);
-        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-        Process h = pb.start();
+        Reader.loadDefs(dir + "/app.lam");
+        Host.db = dir + "/store.db";
         String call = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"query\",";
-        try (java.io.Writer to = new java.io.OutputStreamWriter(h.getOutputStream(), StandardCharsets.UTF_8)) {
-            for (String q : queries) to.write(call + "\"arguments\":{\"args\":" + q + "}}}\n");
-        }
-        String said = new String(h.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-        String[] lines = said.split("\\R");
-        if (h.waitFor() != 0 || lines.length != queries.length) refuse(said);
         java.util.List<Object[]> out = new java.util.ArrayList<Object[]>();
-        for (String line : lines) {
-            Object result = ((java.util.Map<?, ?>) Gui.Json.parse(line)).get("result");
-            if (!(result instanceof java.util.Map)) refuse(line);
+        for (String q : queries) {
+            Object msg = Gui.Json.parse(call + "\"arguments\":{\"args\":" + q + "}}}");
+            Object reply = Turn.take(() -> Host.handle((java.util.Map<?, ?>) msg));
+            Object result = ((java.util.Map<?, ?>) reply).get("result");
+            if (!(result instanceof java.util.Map)) refuse(Gui.Json.write(reply));
             java.util.Map<?, ?> answer = (java.util.Map<?, ?>) result;
             String text = String.valueOf(((java.util.Map<?, ?>) ((Object[]) answer.get("content"))[0]).get("text"));
             boolean failed = Boolean.TRUE.equals(answer.get("isError"));
@@ -276,6 +277,8 @@ public class Compile {
             Object rows = failed ? null : Gui.Json.parse(text);
             out.add(rows instanceof Object[] ? (Object[]) rows : new Object[0]);
         }
+        // the store is replaced after this, which an open connection would stand in the way of
+        Registrations.unwatch(Host.db);
         return out;
     }
 

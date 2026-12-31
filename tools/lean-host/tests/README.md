@@ -35,6 +35,13 @@ In a fact type that holds several facts for one object, the entered and the
 derived stand side by side. The suite also compiles the package again over a
 written store and checks that a default is still a default there.
 
+[install.py](install.py) changes the readings over a store that holds facts, and
+compares the store and the program with those a compile from the start gives.
+
+[lean.py](lean.py) has Lean prove what a package's readings conclude, and checks
+that the census runs each definition in the faster form proved equal to it
+(`proof-axioms --late`). Build `proof-axioms` as well for it.
+
 [explain.py](explain.py) covers the search for events that explain what was
 observed. One case judges every single event the fixture's names allow and
 checks that working back through the rules finds exactly those that explain.

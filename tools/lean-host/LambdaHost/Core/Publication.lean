@@ -211,8 +211,10 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
 /-- What a host asks beside the verbs, each formed where it is written (Share.rowsOf). -/
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     (appUsers armed : Bool) (aliases : List (String × String)) (edits : Unit → Form)
-    (known : Unit → Obj := fun _ => Resource.plans mapping fts) : Definitions :=
-  [("app:access", fun _ => (Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases).toV),
+    (known : Unit → Obj := fun _ => Resource.plans mapping fts)
+    (granted : Unit → Form := fun _ => Core.Serve.Commands.access mapping fts (some A) A.names A.ik appUsers aliases) :
+    Definitions :=
+  [("app:access", fun _ => (granted ()).toV),
    ("app:lists", fun _ => (Core.Serve.Commands.listed mapping fts).toV),
    ("app:watchPlan", fun _ => (Core.WatchPlan.plan mapping fts A).toV),
    ("app:watchWrites", fun _ => (Core.WatchPlan.writes mapping fts).toV),

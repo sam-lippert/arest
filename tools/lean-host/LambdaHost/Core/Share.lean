@@ -262,6 +262,45 @@ def consOf (v : V) : V :=
     | _ => v
   | _ => v
 
+/-- consOf, the function put into the construction where that stands. -/
+def consOfFast (v : V) : V :=
+  match v with
+  | .q xs => match xs.toList with
+    | [.s "COMP", .s "apndl", .q ys] => match ys.toList with
+      | [.s "CONS", f, .q gs] => match gs[0]? with
+        | some (V.s "CONS") => .q (gs.insertIdxIfInBounds 1 f)
+        | _ => consOf v
+      | _ => consOf v
+    | _ => consOf v
+  | _ => consOf v
+
+@[csimp] theorem consOf_eq_consOfFast : @consOf = @consOfFast := by
+  funext v
+  unfold consOfFast
+  split
+  · rename_i xs
+    split
+    · rename_i ys e
+      split
+      · rename_i f gs e'
+        split
+        · rename_i h0
+          rcases gs with ⟨gs⟩
+          cases gs with
+          | nil => simp at h0
+          | cons g gs =>
+            obtain rfl : g = .s "CONS" := by simpa using h0
+            have put : (⟨.s "CONS" :: gs⟩ : Array V).insertIdxIfInBounds 1 f = ⟨.s "CONS" :: f :: gs⟩ := by
+              have h1 : 1 ≤ (⟨.s "CONS" :: gs⟩ : Array V).size := by simp
+              rw [Array.insertIdxIfInBounds, dite_cond_eq_true (eq_true h1)]
+              apply Array.ext'
+              simp [Array.toList_insertIdx]
+            simp only [consOf, e, e', listOf?, form, put]
+        · rfl
+      · rfl
+    · rfl
+  · rfl
+
 /-- The same, asked before any of the value is copied: none where it is no apndl of two functions. -/
 def consV? (v : V) : Option V :=
   match v with
@@ -505,45 +544,6 @@ theorem isFormA_eq (xs : Array V) : isFormA xs = isForm xs.toList := by
   | [.s h, _, _] => simp [isFormA, isForm]
   | [.s h, _, _, _] => simp [isFormA, isForm]
   | .s h :: _ :: _ :: _ :: _ :: _ => simp [isFormA, isForm]
-
-/-- consOf, the function put into the construction where that stands. -/
-def consOfFast (v : V) : V :=
-  match v with
-  | .q xs => match xs.toList with
-    | [.s "COMP", .s "apndl", .q ys] => match ys.toList with
-      | [.s "CONS", f, .q gs] => match gs[0]? with
-        | some (V.s "CONS") => .q (gs.insertIdxIfInBounds 1 f)
-        | _ => consOf v
-      | _ => consOf v
-    | _ => consOf v
-  | _ => consOf v
-
-@[csimp] theorem consOf_eq_consOfFast : @consOf = @consOfFast := by
-  funext v
-  unfold consOfFast
-  split
-  · rename_i xs
-    split
-    · rename_i ys e
-      split
-      · rename_i f gs e'
-        split
-        · rename_i h0
-          rcases gs with ⟨gs⟩
-          cases gs with
-          | nil => simp at h0
-          | cons g gs =>
-            obtain rfl : g = .s "CONS" := by simpa using h0
-            have put : (⟨.s "CONS" :: gs⟩ : Array V).insertIdxIfInBounds 1 f = ⟨.s "CONS" :: f :: gs⟩ := by
-              have h1 : 1 ≤ (⟨.s "CONS" :: gs⟩ : Array V).size := by simp
-              rw [Array.insertIdxIfInBounds, dite_cond_eq_true (eq_true h1)]
-              apply Array.ext'
-              simp [Array.toList_insertIdx]
-            simp only [consOf, e, e', listOf?, form, put]
-        · rfl
-      · rfl
-    · rfl
-  · rfl
 
 /-- tableV, the names asked before any of the value is taken apart. -/
 def tableFast (v : V) : V :=

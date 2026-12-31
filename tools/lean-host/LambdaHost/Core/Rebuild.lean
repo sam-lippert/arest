@@ -336,6 +336,15 @@ def Model.mapping (m : Model) (stored : List (String × List Words) := m.fts) (u
   mapWith (place tableColumns u m.mandatory stored (keptParents m.controls m.parents) m.storageParents) m.pascal u
     m.mandatory m.independentTypes m.links stored shown
 
+/-- A reading of a fact type with these players, from its text and the order in which it visits the roles. -/
+def templateOf (name : String) (players : List Words) (id : String) (order : List Nat) (text : String) :
+    Except String Verbalization.Template := do
+  let some r := Verbalization.readingOfV players (text.splitOn " ") | throw s!"unreadable text of {id}"
+  let t : Verbalization.Template := ⟨order, r.mids.map Prod.fst, r.tail⟩
+  if t.texts.length + 1 != players.length || Verbalization.render ⟨name, players, [t]⟩ t != r then
+    throw s!"the text and the positioned players of {id} disagree"
+  return t
+
 /-- The stored positions specify the order, including when two players are the
 same noun. The words delimit the intervening predicate text only. -/
 private def speak (ft : FT) (texts : Std.HashMap String String) :
@@ -345,12 +354,7 @@ private def speak (ft : FT) (texts : Std.HashMap String String) :
   let mut ts := #[]
   for (id, rs) in (ft.primary, ids) :: ft.alts do
     let some text := texts[id]? | throw s!"missing text of {id}"
-    let some r := Verbalization.readingOfV players (text.splitOn " ") | throw s!"unreadable text of {id}"
-    let t : Verbalization.Template := ⟨rs.map ids.idxOf, r.mids.map Prod.fst, r.tail⟩
-    if t.texts.length + 1 != players.length ||
-        Verbalization.render ⟨ft.name, players, [t]⟩ t != r then
-      throw s!"the text and the positioned players of {id} disagree"
-    ts := ts.push t
+    ts := ts.push (← templateOf ft.name players id (rs.map ids.idxOf) text)
   return ⟨ft.name, players, ts.toList⟩
 
 private def pairs (p : List Fact) (name : String) : Except String (List (String × String)) :=

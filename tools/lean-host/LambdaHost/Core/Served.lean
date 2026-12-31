@@ -74,21 +74,30 @@ def whole (ss : List Text.Stmt) : Bool := ss.all fun
 would answer in the host's place, since the mu resolves a definition first. -/
 def asksHost : List String := ["sqlite:query", "sqlite:program", "fetch", "mbox", "clock"]
 
-/-- The definitions an app is to be served as, over lambda/base's text: refused where that text is not of lambda's
-grammar, where a name is written twice or a number is past the mu's, and where the table both make does not
-extend coreTable or defines a function that is asked of the host. -/
-def admitted (baseText : String) (ds : List (String × V)) : Except String (List (String × V)) :=
+/-- The definitions an app is to be served as, over what lambda/base's text says and the table that makes: refused where
+a name is written twice or a number is past the mu's, and where the table both make does not extend coreTable or defines
+a function that is asked of the host. -/
+def admittedOver (bs : List Text.Stmt) (base : Defs) (ds : List (String × V)) : Except String (List (String × V)) :=
+  let made := table base (ds.map fun d => .def d.1 d.2)
+  if !whole bs then throw "lambda/base names other files"
+  else if !servable ds then throw "a definition's name is written twice, or a number is past 64 bits"
+  else if !coreB made then
+    throw "lambda/base with the app's definitions does not hold the definitions the core is proved over"
+  else if asksHost.any made.contains then
+    throw "lambda/base or the app defines a function that is asked of the host"
+  else pure ds
+
+/-- What lambda/base's text says and the table it makes, or nothing where the text is not of lambda's grammar. -/
+def baseOf (baseText : String) : Except String (List Text.Stmt × Defs) :=
   match Text.file baseText with
   | none => throw "lambda/base is not of lambda's grammar"
-  | some bs =>
-    let made := table (table {} bs) (ds.map fun d => .def d.1 d.2)
-    if !whole bs then throw "lambda/base names other files"
-    else if !servable ds then throw "a definition's name is written twice, or a number is past 64 bits"
-    else if !coreB made then
-      throw "lambda/base with the app's definitions does not hold the definitions the core is proved over"
-    else if asksHost.any made.contains then
-      throw "lambda/base or the app defines a function that is asked of the host"
-    else pure ds
+  | some bs => pure (bs, table {} bs)
+
+/-- The definitions an app is to be served as, over lambda/base's text (baseOf, admittedOver). -/
+def admitted (baseText : String) (ds : List (String × V)) : Except String (List (String × V)) :=
+  match baseOf baseText with
+  | .error why => .error why
+  | .ok (bs, base) => admittedOver bs base ds
 
 /-- The definitions said, written with their forms shared (rows), where they are admitted. -/
 def serve (cut : Nat) (baseText : String) (said : List (String × (Unit → V))) : Except String (List (String × V)) :=
@@ -107,11 +116,12 @@ serves, is served as ServedAs says. -/
 theorem serve_means (reg : Reg) {cut : Nat} {baseText : String} {said : List (String × (Unit → V))}
     {ds : List (String × V)} (h : serve cut baseText said = .ok ds) :
     ServedAs reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) (said.map fun p => (p.1, p.2 ())) := by
-  unfold serve admitted at h
-  simp only at h
-  split at h
-  · cases h
-  · rename_i bs hb
+  unfold serve admitted baseOf at h
+  cases hb : Text.file baseText with
+  | none => rw [hb] at h; cases h
+  | some bs =>
+    rw [hb] at h
+    simp only [pure, Except.pure, admittedOver] at h
     split at h
     · cases h
     split at h

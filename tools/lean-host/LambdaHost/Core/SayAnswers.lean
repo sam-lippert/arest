@@ -195,10 +195,10 @@ section
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
 include hd
 
-/-- **say speaks a row in each reading of its fact type.** -/
-theorem sayF_run {m : Bootstrap.Model} (ok : speakable m = true) (db caller : Obj) (k : String) (vs : List String)
-    (more : List Obj) :
-    Ans defs reg (sayF m) (.q [db, caller, .q (.a k :: row vs :: more)])
+/-- say speaks a row in each reading of its fact type, whatever form gives it the readings. -/
+theorem sayOver_run {m : Bootstrap.Model} (ok : speakable m = true) {T : Form}
+    (given : ∀ x, Ans defs reg T x (sayTable m)) (db caller : Obj) (k : String) (vs : List String) (more : List Obj) :
+    Ans defs reg (sayOver (widest m) T) (.q [db, caller, .q (.a k :: row vs :: more)])
       (.q ((said m k vs).map fun s => .q [.a s.1, .q (s.2.map .a)])) := by
   simp only [speakable, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
   obtain ⟨few, fits⟩ := ok
@@ -216,16 +216,24 @@ theorem sayF_run {m : Bootstrap.Model} (ok : speakable m = true) (db caller : Ob
     rw [List.map_map]
     rfl
   let S := (sayings m).filter (·.ft == k)
-  have found : evF (.comp (.prim "theta:at_key") (.pair (argF 1) (.const tbl))) X = some (.q (S.map Saying.obj)) :=
-    Reach.keyed_find (sayings m) (fun s => .a s.ft)
-      (fun s => [.a s.id, .q (s.order.map fun i => .n (i + 1)), s.template]) few (.a k)
-  let enc := fun s : Saying => Obj.q [s.obj, row vs]
-  have each_ : evF (.comp (.prim "distr") (.pair (.comp (.prim "theta:at_key") (.pair (argF 1) (.const tbl)))
-      (argF 2))) X = some (.q (S.map enc)) := by
-    rw [evF_comp, evF_pair, found, show evF (argF 2) X = some (row vs) from rfl]
-    show prim "distr" (.q [.q (S.map Saying.obj), row vs]) = _
-    rw [prim_distr, List.map_map]
+  have table : sayTable m = tbl := by
+    rw [sayTable]
+    dsimp only
+    rw [hrows]
     rfl
+  have hT : Ans defs reg T X tbl := by
+    rw [← table]
+    exact given X
+  have found : Ans defs reg (.comp (.prim "theta:at_key") (.pair (argF 1) T)) X (.q (S.map Saying.obj)) :=
+    .op hd rfl (.pair hd (.pure (v := .a k) hd rfl rfl) hT)
+      (Reach.keyed_find (sayings m) (fun s => .a s.ft)
+        (fun s => [.a s.id, .q (s.order.map fun i => .n (i + 1)), s.template]) few (.a k))
+  let enc := fun s : Saying => Obj.q [s.obj, row vs]
+  have each_ : Ans defs reg (.comp (.prim "distr") (.pair (.comp (.prim "theta:at_key") (.pair (argF 1) T))
+      (argF 2))) X (.q (S.map enc)) :=
+    .op hd rfl (.pair hd found (.pure (v := row vs) hd rfl rfl)) (by
+      rw [prim_distr, List.map_map]
+      rfl)
   let order : Form := .comp (.sel 3) (.sel 1)
   let arity : Form := .comp (.prim "eq") (.pair (.comp (.prim "length") order) (.comp (.prim "length") (.sel 2)))
   have harity : ∀ s : Saying, evF arity (enc s) = some (tv (s.order.length == vs.length)) := by
@@ -279,21 +287,26 @@ theorem sayF_run {m : Bootstrap.Model} (ok : speakable m = true) (db caller : Ob
     rw [evF_pair, evF_comp (sayRowF n), h1, Option.bind_some, evF_sayRow _ (by simpa using h0) (by simpa using hn)
       (by simpa using hb)]
     rfl
-  have whole : evF (sayF m) X = some (.q (S'.map fun s =>
-      .q [.a s.id, .q ((spoken s.words (s.order.map (vs.getD · ""))).map .a)])) := by
-    rw [sayF]
-    dsimp only
-    rw [hrows, evF_comp, evF_comp]
-    show ((evF (.comp (.prim "distr") (.pair (.comp (.prim "theta:at_key") (.pair (argF 1) (.const tbl)))
-      (argF 2))) X).bind (evF (.filter arity))).bind _ = _
-    rw [each_, Option.bind_some, filter_ev fun s _ => harity s, Option.bind_some]
-    exact each_ev hwords
-  have pure_ : (sayF m).usesDedup = false := by
-    rw [sayF]
-    simp only [Form.usesDedup, sayRowF_noDedup, Ask.colF_noDedup]
-    rfl
   rw [said, List.map_map]
-  exact .pure hd pure_ whole
+  refine .comp hd (.comp hd each_ (.pure hd rfl (filter_ev fun s _ => harity s))) (.pure hd ?_ (each_ev hwords))
+  simp only [Form.usesDedup, sayRowF_noDedup, Ask.colF_noDedup]
+  rfl
+
+/-- **say speaks a row in each reading of its fact type.** -/
+theorem sayF_run {m : Bootstrap.Model} (ok : speakable m = true) (db caller : Obj) (k : String) (vs : List String)
+    (more : List Obj) :
+    Ans defs reg (sayF m) (.q [db, caller, .q (.a k :: row vs :: more)])
+      (.q ((said m k vs).map fun s => .q [.a s.1, .q (s.2.map .a)])) :=
+  sayOver_run hd ok (fun _ => .const hd) db caller k vs more
+
+/-- And so it does where a definition of its own holds the readings, which a compile can write again and leave every
+other as it was (Worded). -/
+theorem sayNamed_run {m : Bootstrap.Model} (ok : speakable m = true) {name : String} (called : primV name = .s name)
+    (stands : Reach.Stands defs reg name (Form.const (sayTable m))) (db caller : Obj) (k : String) (vs : List String)
+    (more : List Obj) :
+    Ans defs reg (sayOver (widest m) (.prim name)) (.q [db, caller, .q (.a k :: row vs :: more)])
+      (.q ((said m k vs).map fun s => .q [.a s.1, .q (s.2.map .a)])) :=
+  sayOver_run hd ok (fun _ => .named called stands (.const hd)) db caller k vs more
 
 end
 end Core.Serve

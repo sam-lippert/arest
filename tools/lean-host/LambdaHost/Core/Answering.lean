@@ -61,6 +61,8 @@ structure Answering (reg : Reg) : Prop where
   tools : ∀ defs, type_of% (@tools_run defs reg)
   /-- say speaks a row in each reading of its fact type, each value after the noun of its role -/
   say : ∀ defs, type_of% (@sayF_run defs reg)
+  /-- and where a definition of its own holds the readings -/
+  sayNamed : ∀ defs, type_of% (@sayNamed_run defs reg)
   /-- validate answers the constraints that the store violates, and the obligations it does not meet -/
   validate : ∀ defs, type_of% (@validateVerbF_run defs reg)
   /-- it names none exactly where the store has no violation -/
@@ -89,7 +91,7 @@ structure Answering (reg : Reg) : Prop where
 theorem answering (reg : Reg) : Answering reg :=
   ⟨Publication.standing reg, Sql.asks, Sql.writes reg, fun defs => @query_run defs,
     fun defs => @Subject.getF_run defs reg, Subject.mem_together,
-    fun defs => @askF_run defs reg, fun defs => @tools_run defs reg, fun defs => @sayF_run defs reg,
+    fun defs => @askF_run defs reg, fun defs => @tools_run defs reg, fun defs => @sayF_run defs reg, fun defs => @sayNamed_run defs reg,
     fun defs => @validateVerbF_run defs reg, checked_nil, fun defs => @signedF_run defs reg,
     fun defs => @assertF_run defs reg, fun defs => @createF_run defs reg, fun defs => @replaceF_run defs reg,
     fun defs => @retractF_run defs reg, Commands.opening reg, Commands.offering reg, fun defs => @submitF_run defs reg,

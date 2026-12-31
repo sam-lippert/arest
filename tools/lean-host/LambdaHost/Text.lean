@@ -459,24 +459,6 @@ theorem read_lines (defs : List (String × V)) (hf : ∀ d ∈ defs, fits d.2 = 
 def quoteTo (out : String) (s : String) : String :=
   (s.toList.foldl (fun out c => (esc c).foldl String.push out) (out.push '"')).push '"'
 
-mutual
-/-- A value in lambda's notation, onto a string. -/
-def writeTo (out : String) : V → String
-  | .s s => (quoteTo (out ++ "A(") s).push ')'
-  | .n k => (out ++ "N(" ++ toString k).push ')'
-  | .q ⟨[]⟩ => out ++ "PHI()"
-  | .q ⟨x :: xs⟩ => writeToL (writeTo (out ++ "S(") x) xs
-def writeToL (out : String) : List V → String
-  | [] => out.push ')'
-  | x :: xs => writeToL (writeTo (out ++ ", ") x) xs
-end
-
-/-- A value in lambda's notation. -/
-def write (v : V) : String := writeTo "" v
-
-/-- A definition as the census writes it. -/
-def line (name : String) (body : V) : String := writeTo (quoteTo "DEF(" name ++ ",\n    ") body ++ ");\n"
-
 theorem foldl_push : ∀ (cs : List Char) (out : String), (cs.foldl String.push out).toList = out.toList ++ cs
   | [], out => by simp
   | c :: cs, out => by rw [List.foldl_cons, foldl_push cs]; simp
@@ -562,6 +544,24 @@ def quoteToFast (out s : String) : String :=
     · rfl
   rw [step, String.foldl_eq_foldl_toList]
   rfl
+
+mutual
+/-- A value in lambda's notation, onto a string. -/
+def writeTo (out : String) : V → String
+  | .s s => (quoteTo (out ++ "A(") s).push ')'
+  | .n k => (out ++ "N(" ++ toString k).push ')'
+  | .q ⟨[]⟩ => out ++ "PHI()"
+  | .q ⟨x :: xs⟩ => writeToL (writeTo (out ++ "S(") x) xs
+def writeToL (out : String) : List V → String
+  | [] => out.push ')'
+  | x :: xs => writeToL (writeTo (out ++ ", ") x) xs
+end
+
+/-- A value in lambda's notation. -/
+def write (v : V) : String := writeTo "" v
+
+/-- A definition as the census writes it. -/
+def line (name : String) (body : V) : String := writeTo (quoteTo "DEF(" name ++ ",\n    ") body ++ ");\n"
 
 theorem digits_repr (k : Int) : k.repr.toList = digits k := by
   cases k with

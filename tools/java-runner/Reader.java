@@ -198,8 +198,18 @@ public final class Reader {
     }
 
     private static final byte[] DEF_AT = "DEF(\"".getBytes(StandardCharsets.UTF_8);
-    // the names each program defined, given back when it is read again
-    private static final java.util.Map<String, List<String>> NAMES = new java.util.HashMap<String, List<String>>();
+    // a program read: its bytes, the names it defines, where each DEF starts, and the texts that its DEFs share
+    private static final class Program {
+        final byte[] src;
+        final List<String> names;
+        final List<Integer> starts;
+        final java.util.Map<String, String> texts;
+        Program(byte[] src, List<String> names, List<Integer> starts, java.util.Map<String, String> texts) {
+            this.src = src; this.names = names; this.starts = starts; this.texts = texts;
+        }
+    }
+    // each by the path it was read from, given back when it is read again
+    private static final java.util.Map<String, Program> PROGRAMS = new java.util.HashMap<String, Program>();
 
     private static boolean defAt(byte[] b, int i) {
         if (i + DEF_AT.length > b.length) return false;
@@ -214,15 +224,33 @@ public final class Reader {
     }
 
     // An app's DEFs, each read when it is first applied. A program read before from the same file gives way to it.
-    public static void loadDefs(String path) {
+    public static void loadDefs(String path) { loadDefs(path, path, false); }
+
+    // The same in the place of the program read from another file, whose DEFs stay up to the first one that is not the
+    // same in both: a compile that changes the words of a fact type, or what is said of it, changes a program's end.
+    public static void loadDefs(String path, String before) { loadDefs(path, before, true); }
+
+    private static void loadDefs(String path, String old, boolean keep) {
         byte[] src = read(path);
-        List<String> before = NAMES.remove(path);
-        if (before != null) for (String n : before) Arest.DEFS.remove(n);
+        Program before = PROGRAMS.remove(old);
         List<String> names = new ArrayList<String>();
-        NAMES.put(path, names);
+        List<Integer> starts = new ArrayList<Integer>();
         java.util.Map<String, String> texts = new java.util.HashMap<String, String>();
-        int from = 0;
-        if (!defAt(src, 0)) {
+        int from = 0, stay = 0;
+        if (before != null && keep) {
+            int same = java.util.Arrays.mismatch(before.src, src);
+            // a DEF stays where the next one starts at the same place in both, and so do the texts before the first
+            while (stay + 1 < before.names.size() && (same < 0 || before.starts.get(stay + 1) + DEF_AT.length <= same)) stay++;
+            if (stay > 0) {
+                from = before.starts.get(stay);
+                names.addAll(before.names.subList(0, stay));
+                starts.addAll(before.starts.subList(0, stay));
+                texts = before.texts;
+            }
+        }
+        if (before != null) for (String n : before.names.subList(stay, before.names.size())) Arest.DEFS.remove(n);
+        PROGRAMS.put(path, new Program(src, names, starts, texts));
+        if (from == 0 && !defAt(src, 0)) {
             from = nextDef(src, 0);
             each(java.util.Arrays.copyOf(src, from), path, (n, b) -> { }, null, texts);
         }
@@ -236,6 +264,7 @@ public final class Reader {
             // a file cut short ends inside its last DEF, so that one is read now
             Arest.DEFS.put(name, to == src.length ? body.read() : body);
             names.add(name);
+            starts.add(from);
             from = to;
         }
     }

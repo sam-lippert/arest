@@ -1,6 +1,7 @@
-"""A package's readings written as a Lean module (CENSUS_LEAN), and what Lean proves from it.
+"""A package's readings written as a Lean module (CENSUS_LEAN), and what Lean proves from it. And that the census runs
+every definition in the faster form that is proved equal to it.
 
-Run with python -B tests/lean.py after lake build readings-census. It needs the Lean of this folder.
+Run with python -B tests/lean.py after lake build readings-census proof-axioms. It needs the Lean of this folder.
 """
 import os
 from pathlib import Path
@@ -155,6 +156,13 @@ class Module(unittest.TestCase):
         left = text.split("### Left out")[1]
         self.assertIn("greatest", left)
         self.assertIn("is loved by", left)
+
+
+class FasterForms(unittest.TestCase):
+    def test_each_stands_before_its_use(self):
+        told = subprocess.run(["lake", "env", EXE.with_name(EXE.name.replace("readings-census", "proof-axioms")), "--late"],
+                              cwd=HOST, env=ENV, capture_output=True, encoding="utf-8", timeout=300)
+        self.assertEqual((told.returncode, told.stdout), (0, "faster forms that stand too late 0\n"), told.stderr[-600:])
 
 
 if __name__ == "__main__":

@@ -131,6 +131,19 @@ def textAt (places : List ((String × String) × List Request)) (place : String 
   | some x => wantedText x.2
   | none => "{}"
 
+/-- The alternate readings asked of a place, beside those (NavPolicy.apart). -/
+def othersAt (others : List ((String × String) × List Request)) (place : String × String) : List Request :=
+  ((others.find? (·.1 == place)).map (·.2)).getD []
+
+/-- All that is asked of it. -/
+def askedAt (places others : List ((String × String) × List Request)) (place : String × String) : List Request :=
+  spellingsAt places place ++ othersAt others place
+
+def otherTextAt (others : List ((String × String) × List Request)) (place : String × String) : String :=
+  match others.find? (·.1 == place) with
+  | some x => wantedText x.2
+  | none => "[]"
+
 /-- Whether a fact type that an app names as the one that answers for its users holds the caller. -/
 def Entitled (P : List Fact) (who : String) : Prop :=
   who ≠ "" ∧ ∃ app k, (designated, [app, k]) ∈ P ∧ (k, [who]) ∈ P
@@ -145,7 +158,7 @@ def named (fts : Types) : Bool := !(gates fts).isEmpty
 
 /-- What SQLite answers for the policy's three statements, over a store that holds P. -/
 structure Policed (defs : Defs) (reg : Reg) (m : Bootstrap.Mapping) (fts : Types) (ik : String) (users : Bool)
-    (db : Obj) (P : List Fact) (who : String) (places : List ((String × String) × List Request))
+    (db : Obj) (P : List Fact) (who : String) (places others : List ((String × String) × List Request))
     (place : String × String) (governed known : Bool) (ps : List (String × String × String)) : Prop where
   governs : ∃ rs : List Obj, Ans defs reg (.prim "sqlite:query")
     (.q [db, .a (activation m fts ik users), .q (if named fts then [.a who] else [])]) (.q rs) ∧
@@ -156,10 +169,11 @@ structure Policed (defs : Defs) (reg : Reg) (m : Bootstrap.Mapping) (fts : Types
     rs.isEmpty = !known
   known : known = true ↔ who ≠ "" ∧ (auth, [who]) ∈ P
   grants : Ans defs reg (.prim "sqlite:query")
-    (.q [db, .a (permissions m fts), .q [.a who, .a (textAt places place), .a place.2]])
+    (.q [db, .a (permissions m fts), .q [.a who, .a (textAt places place), .a place.2, .a (otherTextAt others place)]])
     (.q (ps.map fun p => row [p.1, p.2.1, p.2.2]))
-  granted : ∀ op k, (("allow", op, k) ∈ ps ↔ ∃ r, (r, k, op) ∈ spellingsAt places place ∧ allowed P who op r) ∧
-    (("specific", op, k) ∈ ps ↔ ∃ r, (r, k, op) ∈ spellingsAt places place ∧ specific P op r)
+  granted : ∀ op k,
+    (("allow", op, k) ∈ ps ↔ ∃ r, (r, k, op) ∈ askedAt places others place ∧ allowed P who op r) ∧
+    (("specific", op, k) ∈ ps ↔ ∃ r, (r, k, op) ∈ askedAt places others place ∧ specific P op r)
 
 section
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
@@ -180,12 +194,31 @@ theorem textAt_ev {places : List ((String × String) × List Request)} (few : pl
   simp only [key, textAt]
   cases places.find? (·.1 == place) <;> rfl
 
-/-- **app:access answers the scope that the store's facts give the caller.** -/
-theorem accessF_run {m : Bootstrap.Mapping} {fts : Types} {places : List ((String × String) × List Request)}
-    (few : places.length < 2 ^ 62) {ik who : String} {db : Obj} {P : List Fact} {place : String × String}
+/-- And the text of the alternate readings, whatever form gives them by the place. -/
+theorem otherTextAt_run {others : List ((String × String) × List Request)} (few : others.length < 2 ^ 62) {T : Form}
+    {x : Obj} {place : String × String} (hx : evF (.sel 3) x = some (.q [.a place.1, .a place.2]))
+    (given : Ans defs reg T x (targets others)) :
+    Ans defs reg (.comp (.cond (.comp (.prim "null") (.prim "id")) (.const (.a "[]")) (.comp (.sel 2) (.sel 1)))
+      (.comp (.prim "theta:at_key") (.pair (.sel 3) T))) x (.a (otherTextAt others place)) := by
+  have key : ∀ x : (String × String) × List Request,
+      Obj.beq (.q [.a x.1.1, .a x.1.2]) (.q [.a place.1, .a place.2]) = (x.1 == place) := by
+    intro x
+    rw [Bool.eq_iff_iff, DS.beq_iff, beq_iff_eq]
+    simp [Prod.ext_iff]
+  refine .comp hd (.op hd rfl (.pair hd (.pure hd rfl hx) given)
+    (Reach.keyed_find others (fun x => .q [.a x.1.1, .a x.1.2]) (fun x => [.a (wantedText x.2)]) few _)) (.pure hd rfl ?_)
+  simp only [key, otherTextAt]
+  rw [← List.head?_filter]
+  cases others.filter (·.1 == place) <;> rfl
+
+/-- **app:access answers the scope that the store's facts give the caller**, whatever form gives it the alternate
+readings. -/
+theorem accessF_run {m : Bootstrap.Mapping} {fts : Types} {places others : List ((String × String) × List Request)}
+    (few : places.length < 2 ^ 62) (fewer : others.length < 2 ^ 62) {T : Form}
+    (given : ∀ x, Ans defs reg T x (targets others)) {ik who : String} {db : Obj} {P : List Fact} {place : String × String}
     {users governed known : Bool} {ps : List (String × String × String)}
-    (store : Policed defs reg m fts ik users db P who places place governed known ps) :
-    Ans defs reg (accessOver m fts places ik users) (.q [db, .a who, .q [.a place.1, .a place.2]])
+    (store : Policed defs reg m fts ik users db P who places others place governed known ps) :
+    Ans defs reg (accessOver m fts places ik users T) (.q [db, .a who, .q [.a place.1, .a place.2]])
       (scopeOf ((users && !named fts) || governed) known ps).obj := by
   let X := Obj.q [db, .a who, .q [.a place.1, .a place.2]]
   have some_ : ∀ {sql : String} {params : List Form} {vs rs : List Obj} {b : Bool},
@@ -231,7 +264,8 @@ theorem accessF_run {m : Bootstrap.Mapping} {fts : Types} {places : List ((Strin
     · rw [hk, ite_eq_left rfl]
       refine .comp hd (.comp hd (.cons hd (.pure (v := db) hd rfl rfl) (.cons hd (.const hd) (.cons hd
         (.cons hd (.pure (v := .a who) hd rfl rfl) (.cons hd (.pure hd rfl (textAt_ev hd few rfl)) (.cons hd
-          (.pure (v := .a place.2) hd rfl rfl) (.nil hd)))) (.nil hd)))) store.grants) ?_
+          (.pure (v := .a place.2) hd rfl rfl) (.cons hd (otherTextAt_run hd fewer rfl (given _)) (.nil hd))))) (.nil hd))))
+            store.grants) ?_
       exact .cons hd (.const hd) (.cons hd (names_ ..) (.cons hd (names_ ..) (.cons hd (names_ ..) (.cons hd (names_ ..)
         (.cons hd (names_ ..) (.cons hd (names_ ..) (.cons hd (names_ ..) (.cons hd (names_ ..) (.cons hd (names_ ..)
           (.cons hd (names_ ..) (.nil hd)))))))))))

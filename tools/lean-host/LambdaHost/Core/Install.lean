@@ -583,6 +583,14 @@ private def committed (verdict : Form) := bin "eq" (.comp (.sel 1) verdict) (.co
 private def rebuild (why : Form) := listF [.const (.a "rebuild"), why]
 private def installed := Form.const (.q [.a "installed"])
 
+/-- ⟨database, what was entered of the fact types derived anew, the verdict on the facts said and withdrawn⟩ to
+"installed" and the violations of obligations that the change adds, as a write that is made tells them
+(commitAfterF). -/
+private def installedTelling : Form :=
+  let tl := Form.comp (.prim "tl")
+  listF [.const (.a "installed"),
+    .comp (.prim "concat") (.comp (.alpha (.sel 2)) (tl (tl (tl (.comp (.prim "tl") (.sel 3))))))]
+
 /-- A database of the compile before to its facts of these fact types. -/
 private def readF (ks : List String) : Form :=
   .comp factsOfF (op readName (.pair (.prim "id") (names ks)))
@@ -637,9 +645,13 @@ def checkedF (ik : String) (player : String → Nat → String) (p : Plan) : For
 /-- A database of the compile before to ⟨"installed"⟩, where it is now one of this compile, or to ⟨"rebuild", why⟩.
 A constraint that reads a fact type derived anew can stand in the way of the facts said, as where a new instance has to
 have what only a rule gives it. Where nothing else does, they are put with nothing asked, and the constraints that await
-the derived facts are asked of the whole population after them. -/
+the derived facts are asked of the whole population after them.
+
+A change of facts alone, by the rules, the constraints and the obligations of the compile before, is a write like any
+other, so the obligations it does not meet are known with its verdict, and it answers them (installedTelling). After any
+other change the obligations are asked of the store (unmetF). -/
 def installF (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan)
-    (await : List String × CSchema) : Form :=
+    (await : List String × CSchema) (alone : Bool := false) : Form :=
   let held := fun (asked : List (String × String)) =>
     Form.comp (.filter (op "not" (op "null" (.sel 2)))) (listF (asked.map fun (what, sql) =>
       listF [.const (.a what), op "sqlite:query" (listF [.prim "id", .const (.a sql), nilF])]))
@@ -657,7 +669,8 @@ def installF (ik : String) (player : String → Nat → String) (say : List Fact
       xucs := p.checks.xucs ++ C.xucs, subs := p.checks.subs ++ C.subs } }
     .cond (op "null" others) (.comp (.cond (committed (.sel 3)) (derive (check all)) refused)
       (listF [.sel 1, .sel 2, op putName (theirsF say p)])) refused
-  let go := Form.comp (.cond (committed (.sel 3)) (derive (check p)) early) (saidF say p)
+  let go := Form.comp (.cond (committed (.sel 3)) (if alone then installedTelling else derive (check p)) early)
+    (saidF say p)
   let clearOf := fun (asked : List (String × String)) (go : Form) => if asked.isEmpty then go else
     .cond (op "null" (held asked)) go (rebuild (held asked))
   clearOf p.gone (clearOf p.clear go)
@@ -685,13 +698,13 @@ def rederivedDef (types : List String) : String × (Unit → V) :=
 
 /-- The definitions an install is run by, beside those of the program it installs. -/
 def definitions (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan)
-    (await : List String × CSchema := ([], { ucs := [], mcs := [], rules := [] })) (again : List String := []) :
-    List (String × (Unit → V)) :=
+    (await : List String × CSchema := ([], { ucs := [], mcs := [], rules := [] })) (again : List String := [])
+    (alone : Bool := false) : List (String × (Unit → V)) :=
   (if p.read.isEmpty then [] else [(readName, fun _ => (Sql.loadF (Sql.keyed p.read)).toV)]) ++
   (if p.heads.isEmpty then [] else [(modelName, fun _ => closeStrataAV (strataA p.rules))]) ++
   (if p.first.isEmpty && p.unruled.isEmpty then [] else [(firstName, fun _ => (Form.const (popObj p.first)).toV)]) ++
   [unruledDef p.unruled, rederivedDef again] ++
-  [("app:install", fun _ => (installF ik player say p await).toV)]
+  [("app:install", fun _ => (installF ik player say p await alone).toV)]
 
 /-! ## The statement -/
 

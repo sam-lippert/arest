@@ -116,7 +116,11 @@ that store: the census compares what is said now with what the compile before
 said and writes the difference (`app.lam.install`), and a copy of the store is
 changed so. Where only facts have changed that no definition is made from, the
 app's own and a judge's rules, the DEFs stay but for the one that says those
-facts (`Core.Loose`). Otherwise the DEFs that say what a change of a fact type
+facts (`Core.Loose`). Where the alternate readings of fact types have changed,
+the two DEFs that hold the wordings are written too (`Core.Worded`). Both stand
+at the end of `app.lam`, and the census reads the changed sentences alone.
+`Compile` keeps the DEFs it has read of the program served, up to the first one
+that differs. Otherwise the DEFs that say what a change of a fact type
 does are taken from `app.lam` as it was, for each whose rules, constraints and
 places are the ones it was written of (`Core.Change.Item`, found by number in
 `app.lam.kept`, `Core.Kept`), and the others are written. A form that is named
@@ -150,8 +154,9 @@ in a circle to something one of them denies have no order to apply them in, so
 the census refuses them and names the circle. What the readings say themselves
 is the store's first write. Where it breaks a constraint the readings state, the
 compile names the constraint with its violations and replaces nothing. An
-obligation the store does not meet refuses nothing: every compile names it, and
-so does `validate`.
+obligation the store does not meet refuses nothing: a compile names it, and so
+does `validate`. Where only facts or wordings changed, the compile names those
+that its change does not meet, as a write does.
 
 To discover a model through MCP, call `describe` with `[""]` and follow a
 returned `[verb, args]` link. Use `say` with a fact type and its row to see

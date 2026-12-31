@@ -85,7 +85,7 @@ def permissions (m : Bootstrap.Mapping) (fts : Types) : String :=
   -- between a denied address and a permitted address with no resource.
   "WITH wanted(raw, target, op) AS (" ++
     "SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]'), json_extract(value,'$[2]') " ++
-    "FROM json_each(?2) UNION ALL SELECT ?3, ?3, 'read' WHERE ?2 = '{}' AND ?3 <> '') " ++
+    "FROM (SELECT value FROM json_each(?2) UNION ALL SELECT value FROM json_each(?4)) UNION ALL SELECT ?3, ?3, 'read' WHERE ?2 = '{}' AND ?3 <> '') " ++
     "SELECT 'allow', w.op, w.target FROM wanted AS w WHERE " ++ named true ++ " OR " ++ general ++
     " UNION ALL SELECT 'specific', w.op, w.target FROM wanted AS w WHERE " ++ named false ++
     " OR " ++ shared roleGrant ++ " OR " ++ shared organizationGrant
@@ -217,6 +217,14 @@ def targetRows (m : Bootstrap.Mapping) (fts : Types) (routes : List (String × S
 /-- Spellings as the text a statement binds. -/
 def wantedText (ws : List (String × String × String)) : String :=
   (Lean.toJson (ws.map fun (raw, k, op) => [raw, k, op])).compress
+
+/-- The spellings to probe for each place, but those that are alternate readings, and those that are, by the places that
+have some. Both are probed (permissions), so a grant is found by either (projected_apart). -/
+def apart (alternate : String → Bool) (rows : List ((String × String) × List (String × String × String))) :
+    List ((String × String) × List (String × String × String)) ×
+      List ((String × String) × List (String × String × String)) :=
+  (rows.map fun x => (x.1, x.2.filter fun r => !alternate r.1),
+    (rows.map fun x => (x.1, x.2.filter fun r => alternate r.1)).filter fun x => !x.2.isEmpty)
 
 /-- Those texts by place. -/
 def targets (rows : List ((String × String) × List (String × String × String))) : Obj :=

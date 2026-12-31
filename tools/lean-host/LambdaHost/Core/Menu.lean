@@ -48,15 +48,15 @@ def Scope.allows (s : Scope) (tops : List (String × String)) (r : Route) : Bool
 whom it grants the reading of the collection and the event, by a grant of the event itself or, where nobody has one, of
 the collection's creating. -/
 theorem allows_iff {defs : Defs} {reg : Reg} {m : Bootstrap.Mapping} {fts : NavPolicy.Types} {ik who : String}
-    {db : Obj} {P : List Fact} {places : List ((String × String) × List NavPolicy.Request)} {place : String × String}
+    {db : Obj} {P : List Fact} {places others : List ((String × String) × List NavPolicy.Request)} {place : String × String}
     {users governed known : Bool} {ps : List (String × String × String)}
-    (store : Policed defs reg m fts ik users db P who places place governed known ps) {tops : List (String × String)}
+    (store : Policed defs reg m fts ik users db P who places others place governed known ps) {tops : List (String × String)}
     {r : Route} : (scopeOf governed known ps).allows tops r = true ↔ ¬ Governed users P ik who ∨
       (who ≠ "" ∧ (NavPolicy.auth, [who]) ∈ P) ∧
-      (∃ t ∈ spelled tops r.table, ∃ raw, (raw, t, "read") ∈ spellingsAt places place ∧
+      (∃ t ∈ spelled tops r.table, ∃ raw, (raw, t, "read") ∈ askedAt places others place ∧
         NavPolicy.allowed P who "read" raw) ∧
-      NavPolicy.projected (spellingsAt places place) P who "create" r.k
-        (∃ t ∈ spelled tops r.table, ∃ raw, (raw, t, "create") ∈ spellingsAt places place ∧
+      NavPolicy.projected (askedAt places others place) P who "create" r.k
+        (∃ t ∈ spelled tops r.table, ∃ raw, (raw, t, "create") ∈ askedAt places others place ∧
           NavPolicy.allowed P who "create" raw) := by
   rw [← store.governed, ← store.known]
   cases governed with
@@ -66,11 +66,11 @@ theorem allows_iff {defs : Defs} {reg : Reg} {m : Bootstrap.Mapping} {fts : NavP
     | false => simp [scopeOf, Scope.allows]
     | true =>
       have shared : ∀ (ts : List String) (op : String), ts.any (flagged ps "allow" op).contains = true ↔
-          ∃ t ∈ ts, ∃ raw, (raw, t, op) ∈ spellingsAt places place ∧ NavPolicy.allowed P who op raw := by
+          ∃ t ∈ ts, ∃ raw, (raw, t, op) ∈ askedAt places others place ∧ NavPolicy.allowed P who op raw := by
         intro ts op
         simp only [List.any_eq_true, List.contains_iff_mem, flagged_iff, (store.granted op _).1]
       have reserved : [r.k].any (flagged ps "specific" "create").contains = true ↔
-          ∃ raw, (raw, r.k, "create") ∈ spellingsAt places place ∧ NavPolicy.specific P "create" raw := by
+          ∃ raw, (raw, r.k, "create") ∈ askedAt places others place ∧ NavPolicy.specific P "create" raw := by
         simp only [List.any_eq_true, List.contains_iff_mem, flagged_iff, (store.granted "create" _).2,
           List.mem_singleton, exists_eq_left]
       simp only [scopeOf, ↓reduceIte, Scope.allows, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true,

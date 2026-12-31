@@ -119,6 +119,7 @@ import LambdaHost.Core.NavIndexes
 import LambdaHost.Core.Install
 import LambdaHost.Core.Kept
 import LambdaHost.Core.Loose
+import LambdaHost.Core.Worded
 import LambdaHost.Core.Frames
 import LambdaHost.Core.PaneProgram
 import LambdaHost.Core.WatchPlan
@@ -1503,6 +1504,22 @@ def baseText : IO String := do
   let here := (← IO.appPath).parent.getD "."
   IO.FS.readFile ((← IO.getEnv "AREST_BASE").getD (here / "../../../../../lambda/base").toString)
 
+/-- lambda/base as its text is read (Core.baseOf), once in a run. -/
+initialize baseRead : IO.Ref (Option (Task (Except String (List Text.Stmt × Mu.Defs)))) ← IO.mkRef none
+
+/-- Whether definitions are admitted over lambda/base (Core.admittedOver), found out beside what goes on. -/
+def admission (ds : List (String × V)) : IO (Task (Except String Unit)) := do
+  let base ← match ← baseRead.get with
+    | some t => pure t
+    | none => do
+      let text ← baseText
+      let t := Task.spawn fun _ => Core.baseOf text
+      baseRead.set (some t)
+      pure t
+  return Task.spawn fun _ => match base.get with
+    | .ok (bs, base) => (Core.admittedOver bs base ds).map fun _ => ()
+    | .error why => .error why
+
 /-- What a compile reads, in one number: lambda/base, and each file by its name and its bytes. -/
 def inputsOf (files : List String) : IO String := do
   let mut h := hash (← baseText)
@@ -1565,14 +1582,16 @@ def accountOf (file : System.FilePath) (wanted : List String := []) : IO (Option
       lists := (name, ((text.drop (name.length + 3)).dropEnd 1).toString) :: lists
   return some { fields, lists }
 
-/-- An account written: its fields, and each list as its text. -/
-def writeAccount (file : System.FilePath) (fields : List (String × Lean.Json)) (lists : List (String × String)) :
-    IO Unit :=
+/-- An account written: its fields, and each list as its text, with what follows them of another as it stands. -/
+def writeAccount (file : System.FilePath) (fields : List (String × Lean.Json)) (lists : List (String × String))
+    (rest : Option ByteArray := none) : IO Unit :=
   IO.FS.withFile file .write fun h => do
     h.putStr (((Lean.Json.mkObj fields).compress.dropEnd 1).toString)
     for (k, text) in lists do
       h.putStr ",\n\""; h.putStr k; h.putStr "\":"; h.putStr text
-    h.putStr "}\n"
+    match rest with
+    | some lists => h.putStr ",\n"; h.write lists
+    | none => h.putStr "}\n"
 
 /-- The text of a list of facts in an account. -/
 def factsText (ps : List Core.Fact) : String := (Lean.toJson (ps.map fun f => f.1 :: f.2)).compress
@@ -1586,8 +1605,7 @@ def writeDefs (said : List (String × (Unit → V))) (cut : Nat) (put : String �
   -- Core.serve in its two parts: the lines of the definitions are made while these are admitted, and printed after
   let ds := Core.rows cut said
   stamp "the definitions formed and written" ds.length
-  let base ← baseText
-  let admitted := Task.spawn fun _ => (Core.admitted base ds).map fun _ => ()
+  let admitted ← admission ds
   let mut length := 0
   -- the lines of some definitions at a time, side by side
   let size := 250
@@ -1618,15 +1636,15 @@ structure Before where
   -- whether two forms of one hash are in it, which are told apart by the order they are written in
   apart : Task Bool := Task.spawn fun _ => index.rows.any fun r => isForm r.name && r.name.contains '.'
 
-/-- The program of the compile before, whose index says by what it was written, how many of its first bytes it is of, and
-their digest. -/
-def programBefore (served by_ : String) : IO (Option Before) := do
+/-- The program of the compile before, from its bytes, where its index says by what it was written, how many of its first
+bytes it is of, and their digest. -/
+def programBefore (served by_ : String) (program : IO ByteArray) : IO (Option Before) := do
   let file : System.FilePath := served ++ ".kept"
   unless ← file.pathExists do return none
   let index := Core.Kept.Index.read (← IO.FS.readBinFile file)
   let [was, size, digest] := index.mark.splitOn "\t" | return none
   if was != by_ then return none
-  let bytes ← IO.FS.readBinFile served
+  let bytes ← program
   let some size := size.toNat? | return none
   if digestTo bytes size != digest then return none
   return some { index, bytes }
@@ -1727,9 +1745,8 @@ def writeProgram (first last : List (String × (Unit → V))) (items : List Form
     | (_, none) => match ← programOf first last items none cut stamp with
       | (ds, some w) => pure (ds, none, w)
       | (_, none) => throw (IO.userError "a definition is written in two ways")
-  let base ← baseText
   -- the definitions are admitted while they are written, and what is written of others is thrown away
-  let admitted := Task.spawn fun _ => (Core.admitted base ds).map fun _ => ()
+  let admitted ← admission ds
   let mut length := 0
   for t in w.lines do
     let (text, _) := t.get
@@ -2391,6 +2408,11 @@ def designRows (objs : List Obj) (fts : List (String × List Words)) (ucs : List
       (fun n v => modes.contains (n, v)))]
   rows.filterMap fun (k, ks) => if ks.isEmpty then none else some (said k, ks.eraseDups)
 
+/-- Where the wordings of its program begin, with the number of what stands before them. -/
+def Account.program (a : Account) : Option (Nat × String) := do
+  let [from_, first, _] := (← a.field "program").splitOn " " | none
+  return (← from_.toNat?, first)
+
 /-- Whether an account is of these bytes. A compiler before this one numbered them all at once. -/
 def Account.isOf (a : Account) (program : ByteArray) : Bool :=
   match a.field "program" with
@@ -2398,6 +2420,276 @@ def Account.isOf (a : Account) (program : ByteArray) : Bool :=
     | [some loose, _, _] => said == programDigest program loose
     | _ => said == toString (hash program)
   | none => false
+
+/-- The program served, read once for all that ask for it, and whether the account beside it is of these bytes. -/
+structure Program where
+  bytes : ByteArray := .empty
+  stands : Bool := false
+
+def programServed (served : Option String) : IO Program := do
+  let some path := served | return {}
+  unless ← System.FilePath.pathExists path do return {}
+  let bytes ← IO.FS.readBinFile path
+  return { bytes, stands := (← accountOf (path ++ ".said")).any (·.isOf bytes) }
+
+/-- What a sentence says, and where the parser refuses one whose clauses compare a noun with a literal, what it says with
+each clause in full (Core.withLiterals). -/
+def readOne (S : Segmenter) (ts : List Tok) : Option Obj × Option Obj :=
+  let asSaid := ((parseSentence S ts).map Core.Wording.plain).filter (!oneRole ·)
+  (asSaid, if asSaid.isSome then none else Core.Apart.relatively (Core.withLiterals S) ts)
+
+/-- Whether a sentence may say a fact of instances: it quotes one, and opens as no constraint and no rule does. One told
+wrongly costs time alone. -/
+def mayBeFact (s : String) : Bool :=
+  s.contains '\'' && !["*", "+", "Each ", "For ", "It is ", "The ", "In "].any fun w => s.startsWith w
+
+/-! ### Changed sentences alone
+
+A compile that reads every sentence again to find that a value or a wording changed spends all its time on what it
+knows. So a compile hands the next what its sentences were read by (Short), and the next tells from the sentences that
+are new, and those that are gone, whether they are of two kinds: one that says a loose fact in the words of a sentence
+that did (Shape), and a fact type's with other alternate readings than it had. Any other is read with all the rest. -/
+
+/-- The words of a sentence with each value left open, and its values. Sentences that differ in their values alone are
+read alike. -/
+def shapeOf (m : String) (raw : List Raw) : String × List String :=
+  (raw.foldl (fun t i => t ++ match i with
+    | .w s => "\x01w" ++ s
+    | .p c => "\x01p" ++ c.toString
+    | .ref s => "\x01r" ++ s
+    | .lit _ => "\x01") m, raw.filterMap fun | .lit v => some v | _ => none)
+
+/-- The facts that a sentence of a shape says: the fact type of each, and which of the sentence's values it is of. -/
+abbrev Shape := List (String × List Nat)
+
+def Shape.facts (p : Shape) (vals : List String) : List Core.Fact := p.map fun (k, is) => (k, is.map (vals.getD · ""))
+
+/-- The shapes of some sentences, each with the facts it says: a shape that says the facts of all that have it. -/
+def shapesOf (xs : List ((String × List String) × List Core.Fact)) : Std.HashMap String Shape :=
+  let first := xs.foldl (fun h ((key, vals), fs) =>
+    if h.contains key || vals.eraseDups.length != vals.length || !fs.all (·.2.all vals.contains) then h
+    else h.insert key (fs.map fun f => (f.1, f.2.map vals.idxOf))) ({} : Std.HashMap String Shape)
+  xs.foldl (fun h ((key, vals), fs) => match h[key]? with
+    | some p => if p.facts vals == fs then h else h.erase key
+    | none => h) first
+
+/-- A fact type's sentence without its alternate readings, which stand after a stroke: its primary reading, with the
+derivation mark. -/
+def bare (s : String) : String :=
+  match s.splitOn " / " with
+  | first :: _ :: _ => first ++ ([" **", " ++", " *", semiMark].find? fun m => s.endsWith m).getD ""
+  | _ => s
+
+#guard bare "A sends B / B is sent by A ++" == "A sends B ++"
+#guard bare "A sends B" == "A sends B"
+
+/-- Whether a fact type's sentence says alternate readings. -/
+def saysAlternates (s : String) : Bool := (s.splitOn " / ").length > 1
+
+/-- How a sentence is told from others in an account, a fact type's by its primary reading. -/
+def coded (declares : Bool) (s : String) : String := if declares then "/" ++ toString (hash (bare s)) else toString (hash s)
+
+/-- What sentences are read by (Short), as far as it is known before the definitions are formed. -/
+structure ReadBy where
+  S : Segmenter
+  words : Wordings
+  /-- each fact type in its primary reading -/
+  declared : List Verbalization.BReading
+  sub : List (Words × Words)
+  shapes : Std.HashMap String Shape
+  /-- the constraints that a definition is made from, and what is said of a rule for a judge by more than loose facts -/
+  signed : Std.HashSet String
+  held : List Core.Fact
+  /-- the nouns, the sentences beside those that say loose facts, how many of them were read, and how many were not -/
+  counts : Nat × Nat × Nat × Nat
+
+/-- What the next compile reads changed sentences by, with what it makes the wordings from (Core.Worded): the model in
+its primary readings, the names a grant may have, and the fact types probed for each view. -/
+structure Short extends ReadBy where
+  model : Core.Bootstrap.Model
+  names : List String
+  spots : Core.Worded.Spots
+
+/-- The alternate readings that some fact types' sentences say: the fact type, the roles in the order of each, and the
+reading. -/
+def alternatesOf (w : ReadBy) (primaries : Std.HashMap String String) (declaring : List String) :
+    Except String (List (String × List Nat × Verbalization.BReading)) := do
+  let mut out := #[]
+  for s in declaring do
+    let (m, raw) := body (semiBase s)
+    unless w.words.declaration m raw == [(m, raw)] do throw s!"a declaration in other words: {s}"
+    match (readOne w.S (tokens raw)).1 with
+    | some (.readings r alts d) =>
+      if Phrasing.doubts w.words.others raw (.readings r alts d) then throw s!"it may say something else: {s}"
+      let some k := primaries[" ".intercalate r.words]? | throw s!"not the primary reading: {s}"
+      for a in alts do
+        let some (order, _) := Core.Join.permOf r a | throw s!"an alternate that does not have the roles: {s}"
+        unless out.contains (k, order, a) do out := out.push (k, order, a)
+    | _ => throw s!"not read as a fact type's: {s}"
+  return out.toList
+
+def gathered (alts : List (String × List Nat × Verbalization.BReading)) : Core.Worded.Alternates :=
+  alts.foldr (fun (k, order, a) h => h.insert k ((order, " ".intercalate a.words) :: h.getD k [])) {}
+
+/-- The facts that declare them. -/
+def alternateFacts (alts : Core.Worded.Alternates) : List Core.Fact :=
+  Core.Worded.ordered (alts.toList.flatMap fun (k, xs) => Core.Worded.facts k xs)
+
+/-- The definition that holds the alternate readings to probe for each view. -/
+def spellingsDef (probed : List ((String × String) × List Core.Serve.NavPolicy.Request)) : String × (Unit → V) :=
+  (Core.Worded.spellings, fun _ => (Core.Form.const (Core.Serve.NavPolicy.targets probed)).toV)
+
+/-- The definitions that hold the wordings, the last of a program's but for the loose facts. -/
+def wordedDefs (m : Core.Bootstrap.Model) (probed : List ((String × String) × List Core.Serve.NavPolicy.Request)) :
+    Core.Publication.Definitions :=
+  [(Core.Worded.sayings, fun _ => (Core.Form.const (Core.Serve.sayTable m)).toV), spellingsDef probed]
+
+/-- The wordings of a model as its compile has them, and what the next one takes them from, where that gives the same. -/
+def wordedOf (m : Core.Bootstrap.Model) (schema : List Core.Fact) (names : List String)
+    (rows : List ((String × String) × List Core.Serve.NavPolicy.Request)) (read : ReadBy) (declaring : List String) :
+    List ((String × String) × List Core.Serve.NavPolicy.Request) × Core.Publication.Definitions × Option Short :=
+  let texts := Core.Worded.texts m
+  let alternate := Std.HashSet.ofList (texts.toList.flatMap (·.2))
+  let (own, others) := Core.Serve.NavPolicy.apart alternate.contains rows
+  let isFactType := Std.HashSet.ofList (m.speech.map (·.name))
+  let model := Core.Worded.primary m
+  let spots := Core.Worded.spots isFactType.contains own
+  let again := do
+    let alts := gathered (← alternatesOf read (Core.Worded.primaries model) declaring)
+    let same ← Core.Worded.worded model alts
+    return alternateFacts alts == Core.Worded.ordered (schema.filter Core.Worded.isAlternate) &&
+      same.speech == m.speech && same.schema.fts == m.schema.fts && Core.Worded.probed spots texts == others
+  (own, wordedDefs m others, if again.toOption == some true then some { read with model, names, spots } else none)
+
+/-- The same beside what goes on. An app that states no schema has names alone, and one that leaves nothing to a next
+compile has every spelling in one list. -/
+def wordedBy (boot : Option Core.Bootstrap.Result)
+    (rows : Task (List ((String × String) × List Core.Serve.NavPolicy.Request))) (names : List String)
+    (read : Option (Task ReadBy)) (declaring : List String) :
+    Task (List ((String × String) × List Core.Serve.NavPolicy.Request) × Core.Publication.Definitions × Option Short) :=
+  Task.spawn fun _ => match boot, read with
+    | some b, some r => wordedOf b.model b.facts names rows.get r.get declaring
+    | some b, none => (rows.get, wordedDefs b.model [], none)
+    | none, _ => (rows.get, [spellingsDef []], none)
+
+/-- What changed sentences give: the loose facts now, with those that declare the alternate readings, what each sentence
+that says one is told by, and the definitions that hold the wordings where those are others. -/
+structure Changed where
+  loose : List Core.Fact
+  saying : List (List (List String))
+  worded : Option Core.Publication.Definitions
+  news : Nat
+
+/-- Whether every clause of a sentence says one of these declared readings as it is declared. A sentence that says
+something of no clause has none to say. -/
+def saysOf (w : ReadBy) (known : Std.HashSet Verbalization.BReading) (b : Binding) (raw : List Raw) : Bool :=
+  let (asSaid, inFull) := readOne w.S (tokens raw)
+  match asSaid.orElse fun _ => inFull with
+  | some (.fact r _) | some (.factType r _) => known.contains r
+  | some (.entityType ..) | some (.valueType _) | some (.subtype ..) | some (.exclusiveSubtypes ..) | some (.values ..) => true
+  | some o => b.says o
+  | none => false
+
+/-- A word without the number that tells one instance of an object type from another. -/
+def numberless (w : String) : String :=
+  if w.front.isUpper then String.ofList (w.toList.reverse.dropWhile Char.isDigit).reverse else w
+
+/-- Whether a sentence has these words, one after the other, outside its quotes. -/
+def outsideQuotes (raw : List Raw) (text : String) : Bool :=
+  let said := " ".intercalate (raw.map fun | .w s => numberless s | _ => "'")
+  let text := " ".intercalate ((text.splitOn " ").map numberless)
+  s!" {said} ".contains s!" {text} "
+
+/-- An object type with those above and below it, by any of whose names a clause can call an instance of it. -/
+def kinOf (sub : List (Words × Words)) (n : Words) : List Words :=
+  let rec go (next : Words → List Words) : Nat → List Words → List Words → List Words
+    | 0, seen, _ => seen
+    | fuel + 1, seen, ns =>
+      match (ns.flatMap next).eraseDups.filter (!seen.contains ·) with
+      | [] => seen
+      | new => go next fuel (seen ++ new) new
+  let below := go (fun x => (sub.filter (·.2 == x)).map (·.1)) sub.length [n] [n]
+  go (fun x => (sub.filter (·.1 == x)).map (·.2)) sub.length below [n]
+
+/-- Whether nothing but the declarations is another thing where these alternate readings came or went: none binds an
+adjective, which names a column, none that came is what something else is called, and no other sentence says one, or
+could be read by one. A sentence that has the words of one between its nouns is read again to know. -/
+def onlyWords (w : Short) (raws : Array (String × String × List Raw)) (declaring : Std.HashSet String)
+    (now : List (String × List Nat × Verbalization.BReading)) (came gone : List (String × String)) : Except String Unit := do
+  let wordsOf := fun (t : String) => t.splitOn " "
+  let changed := came ++ gone
+  if let some x := changed.find? fun x => (wordsOf x.2).contains "-" then throw s!"it binds an adjective: {x.2}"
+  let primaries := Core.Worded.primaries w.model
+  let names := Std.HashSet.ofList w.names
+  let all := now.map fun (k, _, a) => (k, " ".intercalate a.words)
+  for (k, t) in came do
+    if names.contains t || primaries.contains t || all.any (fun x => x.2 == t && x.1 != k) then
+      throw s!"something else is called this: {t}"
+  let readings ← changed.mapM fun (_, t) => match (readOne w.S ((wordsOf t).map .word)).1 with
+    | some (.factType r _) => pure (t, r, (r.mids.map (" ".intercalate ·.1) ++ [" ".intercalate r.tail]).filter (· != ""),
+        r.nouns.eraseDups.map fun n => (kinOf w.sub n).map (" ".intercalate ·))
+    | _ => throw s!"not read alone: {t}"
+  let other := Std.HashSet.ofList (changed.map (·.2))
+  let both := w.declared ++ (now.filter fun x => !other.contains (" ".intercalate x.2.2.words)).map (·.2.2)
+  let known := Std.HashSet.ofList both
+  let b := Binding.of both w.sub
+  for (s, _, raw) in raws do
+    if declaring.contains s then continue
+    for (t, _, parts, players) in readings do
+      -- what stands in quotes is a value, whatever its words
+      if parts.all (s.contains ·) && parts.all (outsideQuotes raw) && players.all (·.any (outsideQuotes raw)) then
+        if outsideQuotes raw t || !saysOf w.toReadBy known b raw then throw s!"'{t}' may be said here: {s}"
+
+/-- What the sentences give where those that changed are of the two kinds, or why they are read with all the rest, and
+whether each that is new may still say a fact. The others stand as they stood, in their order. -/
+def Short.changed (w : Short) (a : Account) (raws : Array (String × String × List Raw)) (own : String → Bool) :
+    Except (Bool × String) Changed := do
+  let rest := fun (why : String) => (false, why)
+  let others := (← (a.rows String "others").mapError rest).toArray
+  let saying ← (a.rows (List (List String)) "saying").mapError rest
+  let known : Std.HashMap String (List (List String)) := saying.foldl (fun h x => match x with
+    | [n] :: fs => h.insert n fs
+    | _ => h) {}
+  let mut i := 0
+  let mut declaring : Array String := #[]
+  let mut lines : Array (List (List String)) := #[]
+  let mut news := 0
+  let mut unread : Option String := none
+  for (s, m, raw) in raws do
+    let n := toString (hash s)
+    if let some fs := known[n]? then lines := lines.push ([n] :: fs)
+    else if others[i]? == some n then i := i + 1
+    else if others[i]? == some (coded true s) then
+      i := i + 1
+      if saysAlternates s then declaring := declaring.push s
+    else
+      let (key, vals) := shapeOf m raw
+      let facts := (w.shapes[key]?.map (·.facts vals)).getD []
+      let free := fun (f : Core.Fact) => !(f.2.any fun v => (v.splitOn "⟦env:").length > 1) &&
+        (!Core.Loose.ofRule.contains f.1 || (!w.held.contains f && f.2.getLast? != some Core.Actor.kind &&
+          f.2.head?.any fun c => !c.contains '.' && !w.signed.contains c))
+      if own s && !facts.isEmpty && facts.all free then
+        news := news + 1
+        lines := lines.push ([n] :: facts.map fun f => f.1 :: f.2)
+      else if mayBeFact s then unread := unread <|> some s!"new, and in words of its own: {s}"
+      else throw (rest s!"new: {s}")
+  if i != others.size then throw (rest "a sentence that is not a loose fact's is gone, or stands elsewhere")
+  if let some why := unread then throw (true, why)
+  let alts ← (alternatesOf w.toReadBy (Core.Worded.primaries w.model) declaring.toList).mapError rest
+  let now := alternateFacts (gathered alts)
+  let was := ((← (a.facts "loose").mapError rest).filter Core.Worded.isAlternate)
+  let facts := lines.toList.flatMap fun x => x.tail.filterMap fun | k :: vs => some (k, vs) | [] => none
+  let loose := Core.Worded.ordered (facts ++ now)
+  if now == Core.Worded.ordered was then return { loose, saying := lines.toList, worded := none, news }
+  let texts := fun (fs : List Core.Fact) => fs.filterMap fun
+    | (r, [id, t]) => if r == Core.Bootstrap.textOf then some (((id.splitOn ".alt.").headD ""), t) else none
+    | _ => none
+  let (before, after) := (texts was, texts now)
+  (onlyWords w raws (.ofList declaring.toList) alts (after.filter (!before.contains ·)) (before.filter (!after.contains ·))).mapError rest
+  let model ← (Core.Worded.worded w.model (gathered alts)).mapError rest
+  unless Core.Serve.speakable model do throw (rest "a reading does not visit its roles")
+  return { loose, saying := lines.toList, news
+           worded := some (wordedDefs model (Core.Worded.probed w.spots (Core.Worded.texts model))) }
 
 /-- What a compile hands the next as it holds it (app.lam.state): what it said of its store with these loose facts, the
 parts of its schema for a store that was given others since, the facts its readings said but the loose ones, and the
@@ -2410,6 +2702,8 @@ structure State where
   footing : Core.Serve.Install.Footing
   said : List Core.Fact
   schema : List Core.Fact
+  /-- what changed sentences are read by alone, where it reads this compile's as the whole of it did -/
+  short : Option Short := none
 
 private unsafe def saveStateImpl (file : System.FilePath) (s : State) : IO Unit :=
   discard <| Lean.CompactedRegion.save file `arest s #[] none (allowClosures := true)
@@ -2433,8 +2727,9 @@ def stateBefore (served compiler : String) (a : Account) : IO (Option State) := 
     return if s.token == token then some s else none
   catch _ => return none
 
-/-- What the compile before said: the facts of its schema, those its readings said, and the parts of its schema, each as
-it was handed on or else read back from its account. -/
+/-- What the compile before said: the facts of its schema, with its alternate readings, which stand with the loose facts
+(Core.Worded), those its readings said, and the parts of its schema, each as it was handed on or else read back from its
+account. -/
 structure Earlier where
   schema : Thunk (Except String (List Core.Fact))
   said : Thunk (Except String (List Core.Fact))
@@ -2445,22 +2740,23 @@ structure Earlier where
 def Earlier.of (a : Account) : Option State → Earlier
   | some s =>
     let loose := (a.facts "loose").toOption.getD []
-    { schema := .pure (.ok s.schema), said := .mk fun _ => .ok (s.said ++ loose), footing := .pure (.ok s.footing)
+    { schema := .mk fun _ => .ok (s.schema ++ loose.filter Core.Worded.isAlternate), said := .mk fun _ => .ok (s.said ++ loose), footing := .pure (.ok s.footing)
       side := if loose == s.loose then some s.side else none }
   | none =>
-    let schema : Thunk (Except String (List Core.Fact)) := .mk fun _ => a.facts "schema"
+    let schema : Thunk (Except String (List Core.Fact)) := .mk fun _ => do
+      return (← a.facts "schema") ++ ((a.facts "loose").toOption.getD []).filter Core.Worded.isAlternate
     { schema, said := .mk fun _ => a.said
       footing := .mk fun _ => do
         let (m, S) ← Core.Bootstrap.replay (Core.Bootstrap.declarations (← schema.get))
-        return .of m S }
+        return .of (Core.Worded.primary m) S }
 
 /-- What the compile before left of itself (Core.Install), where its account is of the program served, or why it is not
 to be changed into this one: the .env has other values, or the account's declarations would be read another way. -/
-def sideBefore (served compiler env : String) (account : Option (Account × Earlier)) :
+def sideBefore (served compiler env : String) (program : IO Program) (account : Option (Account × Earlier)) :
     IO (Except String Core.Serve.Install.Side) := do
   let some (a, was) := account | return .error "the compile before left no account of what it said"
   if a.field "env" != some env then return .error "the .env changed"
-  if !(← System.FilePath.pathExists (served ++ ".ddl")) || !a.isOf (← IO.FS.readBinFile served) then
+  if !(← System.FilePath.pathExists (served ++ ".ddl")) || !(← program).stands then
     return .error "the account is of another program than the one served"
   if let some o := was.side then return .ok o
   let ddl := ((← IO.FS.readFile (served ++ ".ddl")).splitOn ";\n").filter (· != "")
@@ -2468,11 +2764,6 @@ def sideBefore (served compiler env : String) (account : Option (Account × Earl
     let o := (← was.footing.get).side (← was.said.get) ddl
     if a.field "compiler" == some compiler || a.field "reads" == some o.mark then return o
     throw "the compiler reads its declarations another way"
-
-/-- Whether a sentence may say a fact of instances: it quotes one, and opens as no constraint and no rule does. One told
-wrongly costs time alone. -/
-def mayBeFact (s : String) : Bool :=
-  s.contains '\'' && !["*", "+", "Each ", "For ", "It is ", "The ", "In "].any fun w => s.startsWith w
 
 /-- The definition that says the loose facts to a new store (Core.Loose), the last of a program's. -/
 def looseDef (loose : List Core.Fact) : Core.Publication.Definitions :=
@@ -2487,33 +2778,179 @@ def unruledNote (before now : List Core.Fact) : List String :=
   let gone := (Core.Serve.Install.unruled before now).filter duties.contains
   if gone.isEmpty then [] else [s!"obligations no longer declared, with what was entered about them: {", ".intercalate gone}"]
 
-/-- A compile whose readings differ from those of the one before in loose facts alone (Core.Loose): the program served,
-but the definition that says those facts, and the change of the store that they are. Answers what it says of the change,
-or nothing where the account is not of the program served. -/
-def factsAlone (path served : String) (a : Account) (loose : List Core.Fact) (fields : List (String × Lean.Json))
-    (sentences : List (String × String)) : IO (Option String) := do
-  let program ← IO.FS.readBinFile served
-  let some at_ := (a.fields.getObjValAs? Nat Core.Loose.name).toOption | return none
-  if !a.isOf program then return none
+/-- Where the list "entered" of an account begins, whose lists after it are of the schema and the facts that are not
+loose: what a compile that changes neither hands on as it stands. -/
+def enteredAt (account : ByteArray) : Option Nat := Id.run do
+  let mark := "\"entered\":".toUTF8
+  for i in [0:account.size - mark.size] do
+    if account.get! i == 10 && account.extract (i + 1) (i + 1 + mark.size) == mark then return some (i + 1)
+  return none
+
+/-- What an earlier run wrote where this one writes, removed: a file can stand under a second name (sameAs), and would be
+changed under both. -/
+def writeAnew (path : String) : IO Unit := do
+  for x in ["", ".ddl", ".places", ".kept", ".state", ".said", ".install"] do
+    if ← System.FilePath.pathExists (path ++ x) then IO.FS.removeFile (path ++ x)
+
+/-- A file that another is the same as: the same file under a second name, or a copy of it. -/
+def sameAs (file of : String) : IO Unit := do
+  if ← System.FilePath.pathExists of then
+    try IO.FS.hardLink of file catch _ => IO.FS.writeBinFile file (← IO.FS.readBinFile of)
+
+/-- A compile whose readings differ from those of the one before in loose facts alone (Core.Loose), or in the words of
+fact types as well, whose definitions are given then (wordedDefs): the program served, but those definitions and the one
+that says those facts, and the change of the store that they are. Answers what it says of the change, or nothing where
+the account is not of the program served. -/
+def factsAlone (path served : String) (program : IO Program) (a : Account) (loose : List Core.Fact) (fields : List (String × Lean.Json))
+    (sentences : List (String × String)) (worded : Option Core.Publication.Definitions := none)
+    (mark : String → IO Unit := fun _ => pure ()) : IO (Option String) := do
+  let some (from_, digest) := a.program | return none
+  let some after := (a.fields.getObjValAs? Nat "facts").toOption | return none
+  let program ← program
+  if !program.stands then return none
+  let program := program.bytes
+  mark "the program before"
+  let account ← IO.FS.readBinFile (served ++ ".said")
+  let some rest := enteredAt account | return none
   let p := Core.Loose.ofFacts (← IO.ofExcept (a.rows (String × String) "entered")) (← IO.ofExcept (a.facts "loose")) loose
   let text ← IO.mkRef ""
-  let _ ← writeDefs (looseDef loose) 0 fun s => text.modify (· ++ s)
-  let program := (program.extract 0 at_) ++ (← text.get).toUTF8
-  IO.FS.writeBinFile path program
-  for x in [".ddl", ".places", ".kept", ".state"] do
-    if ← System.FilePath.pathExists (served ++ x) then IO.FS.writeBinFile (path ++ x) (← IO.FS.readBinFile (served ++ x))
-  let handed := ["entered", "said", "schema"]
-  let some whole ← accountOf (served ++ ".said") handed | return none
-  let kept := handed.filterMap fun k => (whole.lists.lookup k).map (k, ·)
+  let put := fun s => text.modify (· ++ s)
+  if let some ds := worded then discard <| writeDefs ds 0 put
+  let formed ← text.get
+  let words := if worded.isSome then formed.toUTF8 else program.extract from_ after
+  text.set ""
+  let _ ← writeDefs (looseDef loose) 0 put
+  let tail := words ++ (← text.get).toUTF8
+  mark "its last definitions"
+  IO.FS.withFile path .write fun h => do
+    h.write (program.extract 0 from_)
+    h.write tail
+  mark "the program"
+  for x in [".ddl", ".places", ".kept", ".state"] do sameAs (path ++ x) (served ++ x)
   writeAccount (path ++ ".said") (fields ++ [("reads", Lean.toJson (a.field "reads")),
-    ("program", Lean.toJson (programDigest program at_)), (Core.Loose.name, Lean.toJson at_),
-    ("state", Lean.toJson (a.field "state"))])
-    (("loose", factsText loose) :: sentences ++ kept)
+    ("program", Lean.toJson s!"{from_} {digest} {digestTo tail tail.size}"), (Core.Loose.name, Lean.toJson from_),
+    ("facts", Lean.toJson (from_ + words.size)), ("state", Lean.toJson (a.field "state"))])
+    (("loose", factsText loose) :: sentences) (some (account.extract rest account.size))
   let h ← IO.FS.Handle.mk (path ++ ".install") .write
-  let _ ← writeDefs (Core.Serve.Install.definitions "" (fun _ _ => "") (Core.Form.const ∘ Core.popObj) p) 0 h.putStr
+  let _ ← writeDefs (Core.Serve.Install.definitions "" (fun _ _ => "") (Core.Form.const ∘ Core.popObj) p
+    (alone := true)) 0 h.putStr
   h.flush
   return some ("\n".intercalate (unruledNote (← IO.ofExcept (a.facts "loose")) loose ++ [s!"install: 0 statements change the tables; " ++
     s!"{p.adds.length} facts said, {p.drops.length} withdrawn; 0 fact types derived anew; new constraints asked: false"]))
+
+/-- The lists by which the next compile tells the sentences that changed: those that say loose facts, each with its
+facts, and the others in their order (coded). -/
+def sentenceLists (raws : Array (String × String × List Raw)) (loose : Std.HashMap String (List Core.Fact))
+    (declares : String → Bool) : List (String × String) :=
+  let saying := raws.toList.filterMap fun (s, _) => loose[s]?.map fun fs =>
+    [toString (hash s)] :: fs.map fun f => f.1 :: f.2
+  let others := raws.toList.filterMap fun (s, _) => if loose.contains s then none else some (coded (declares s) s)
+  [("saying", (Lean.toJson saying).compress), ("others", (Lean.toJson others).compress)]
+
+/-- The sentences that say loose facts and nothing else, each with its facts. -/
+def looseSaid (said : List (String × Option Core.Fact)) : Std.HashMap String (List Core.Fact) :=
+  let all := said.foldl (fun h (s, f) => match f with
+    | some f => let fs := h.getD s []; if fs.contains f then h else h.insert s (fs ++ [f])
+    | none => h) ({} : Std.HashMap String (List Core.Fact))
+  said.foldl (fun h (s, f) => if f.isNone && h.contains s then h.erase s else h) all
+
+/-- What the next compile reads changed sentences by, worked out beside what goes on. -/
+def readingOf (S : Segmenter) (words : Wordings) (declared : List Verbalization.BReading) (sub : List (Words × Words))
+    (signed : Std.HashSet String) (kept : List Core.Fact) (raws : Array (String × String × List Raw))
+    (loose : Std.HashMap String (List Core.Fact)) (counts : Nat × Nat × Nat × Nat) : Task ReadBy := Task.spawn fun _ =>
+  let lines := raws.toList.filterMap fun (s, m, raw) => loose[s]?.map (shapeOf m raw, ·)
+  let (nouns, sentences, parsed, refused) := counts
+  { S, words, declared, sub, signed, shapes := shapesOf lines, held := kept.filter fun f => Core.Loose.ofRule.contains f.1
+    counts := (nouns, sentences - lines.length, parsed - lines.length, refused) }
+
+/-- What the readings say without the sentences of loose facts, which are told apart (Core.Loose), each with its facts,
+and what the next compile reads changed sentences by. -/
+structure Taken where
+  loose : List Core.Fact
+  saying : Std.HashMap String (List Core.Fact)
+  readings : List (Obj × Option (Core.Fact × List Words))
+  said : Array (String × Obj)
+  objs : Array Obj
+  reading : Task ReadBy
+
+def takenApart (nm : Core.Named) (sublinks : List (Words × Words)) (inFull : Obj → Obj) (ofLibraries : List String)
+    (own : String → Bool) (said : Array (String × Obj)) (objs : Array Obj)
+    (readings : List (Obj × Option (Core.Fact × List Words))) (S : Segmenter) (words : Wordings)
+    (raws : Array (String × String × List Raw)) (counts : Nat × Nat × Nat × Nat) (mark : String → IO Unit) : IO Taken := do
+  let factOf : Obj → Option (Verbalization.BReading × List String) := fun
+    | .fact r vs => some (r, vs)
+    | _ => none
+  let signed := Core.Loose.signed (readings.filterMap fun x => x.2.map (·.1))
+  let metamodel := Std.HashSet.ofList ofLibraries
+  let players := Std.HashMap.ofList (typesIn nm (Core.declared objs.toList))
+  let named := factTypeNouns sublinks
+  mark s!"players {players.size} {metamodel.size} {signed.size}"
+  let keyed := said.toList.map fun x => (x.1, factOf (inFull x.2))
+  let (mine, theirs) := keyed.partition fun x => own x.1
+  let facts := fun (xs : List (String × Option (Verbalization.BReading × List String))) =>
+    Std.HashSet.ofList (xs.filterMap (·.2))
+  let (mine, theirs) := (facts mine, facts theirs)
+  mark s!"whose {mine.size} {theirs.size}"
+  let (apart, kept) := readings.partition fun (o, f) => match factOf o, f with
+    | some k, some (f, ns) => mine.contains k && !theirs.contains k &&
+      Core.Loose.isLoose metamodel.contains signed.contains (fun n => named.contains (" ".intercalate n))
+        (players.getD f.1 []) ns f
+    | _, _ => false
+  let gone := Std.HashMap.ofList (apart.filterMap fun x => (factOf x.1).bind fun k => x.2.map fun f => (k, f.1))
+  let isGone := fun (k : Option (Verbalization.BReading × List String)) => k.any gone.contains
+  let saying := looseSaid (keyed.map fun x => (x.1, x.2.bind (gone[·]?)))
+  let left := ((said.toList.zip keyed).filterMap fun (x, k) => if isGone k.2 then none else some x).toArray
+  let others := objs.filter fun o => !isGone (factOf o)
+  mark s!"taken out {others.size}"
+  return { loose := Core.eraseDupsH (apart.filterMap fun x => x.2.map (·.1)), saying, readings := kept, said := left, objs := others
+           reading := readingOf S words (Core.declared objs.toList) sublinks signed (kept.filterMap fun x => x.2.map (·.1)) raws
+             saying counts }
+
+/-- The state saved beside what goes on, with the length it has: what the account names it by, or nothing where it could
+not be written, and then the next compile reads the account's lists. -/
+def savedBeside (path made : String) (footing : Task (Option Core.Serve.Install.Footing))
+    (nowSide : Task (Option Core.Serve.Install.Side)) (loose said schema : List Core.Fact) (short : Task (Option Short)) :
+    IO (Task (Except IO.Error (Option String))) := do
+  let token := s!"{made}-{← IO.monoNanosNow}"
+  IO.asTask do
+    -- each is waited for in the task: what is asked in no step of its own is asked where the task is begun
+    let some f ← IO.wait footing | return none
+    let some now ← IO.wait nowSide | return none
+    let file := path ++ ".state"
+    try
+      saveState file { token, side := now, loose, footing := f, said, schema, short := ← IO.wait short }
+      return some s!"{token} {← sizeOf file}"
+    catch _ => return none
+
+/-- A compile from the changed sentences alone (Short.changed): done, or whether each sentence that is new may still say
+a fact. -/
+def changedAlone (compiler env inputs : String) (program : IO Program) (left : Option (Account × Earlier × Option Short))
+    (raws : Array (String × String × List Raw)) (own : String → Bool) (files : Nat) (mark : String → IO Unit) :
+    IO (Option Bool) := do
+  let (some (a, _, some w), some served, some path) := (left, ← IO.getEnv "CENSUS_BEFORE", ← IO.getEnv "CENSUS_EMIT")
+    | return some false
+  if a.field "compiler" != some compiler || a.field "env" != some env then return some false
+  match w.changed a raws own with
+  | .error (facts, why) =>
+    mark s!"read with all the rest: {why}"
+    return some facts
+  | .ok c =>
+    mark s!"changed sentences: {c.news}, and {if c.worded.isSome then "other" else "the same"} words"
+    -- what the other definitions are made of is as it was, but one told by it alone has other words beside it now
+    let made := (a.field "made").getD ""
+    let made := if c.worded.isSome then s!"{(made.splitOn " ").headD ""} {hash (c.loose.filter Core.Worded.isAlternate)}" else made
+    let fields := [("compiler", Lean.toJson compiler), ("inputs", Lean.toJson inputs), ("env", Lean.toJson env),
+      ("made", Lean.toJson made)]
+    let lists := [("saying", (Lean.toJson c.saying).compress), ("others", (a.lists.lookup "others").getD "[]")]
+    let some line ← factsAlone path served program a c.loose fields lists c.worded mark | return some false
+    let (nouns, sentences, parsed, refused) := w.counts
+    IO.println s!"files {files}, sentences {sentences + c.saying.length}, nouns {nouns}"
+    IO.println s!"parsed {parsed + c.saying.length}, refused {refused}"
+    IO.println (if c.worded.isSome then "every definition but those that hold the readings' words, and the one that says facts, is as it was"
+      else "every definition but the one that says facts of the app's own is as it was")
+    IO.println line
+    mark "the changed sentences alone"
+    return none
 
 /-- The design's rows as the store's unmet obligations are answered, each with a row for each fact type. -/
 def designV (rows : List (String × List String)) : Core.Obj :=
@@ -2534,8 +2971,7 @@ private unsafe def keepImpl {α : Type} (a : α) : BaseIO α := Runtime.markPers
 @[implemented_by keepImpl] private def keep {α : Type} (a : α) : BaseIO α := pure a
 
 open Census in
-/-- What each sentence says, and where the parser refuses one whose clauses compare a noun with a literal, what it says
-with each clause in full (Core.withLiterals). It depends on the sentence and the vocabulary alone, so some hundreds at a
+/-- What each sentence says (readOne). It depends on the sentence and the vocabulary alone, so some hundreds at a
 time are read side by side. -/
 private def readAll (S : Verbalization.Segmenter) (sents : Array (String × String × List Tok)) :
     BaseIO (Array ((String × String × List Tok) × Option Obj × Option Obj)) := do
@@ -2543,9 +2979,7 @@ private def readAll (S : Verbalization.Segmenter) (sents : Array (String × Stri
   let (S, sents) ← keep (S, sents)
   let parts := (List.range (sents.size / 256 + 1)).map fun i =>
     let part := sents.extract (i * 256) ((i + 1) * 256)
-    Task.spawn fun _ => part.map fun (_, _, ts) =>
-      let asSaid := ((parseSentence S ts).map Core.Wording.plain).filter (!oneRole ·)
-      (asSaid, if asSaid.isSome then none else Core.Apart.relatively (Core.withLiterals S) ts)
+    Task.spawn fun _ => part.map fun (_, _, ts) => readOne S ts
   keep (sents.zip ((parts.map Task.get).foldl (· ++ ·) #[]))
 
 open Census in
@@ -2697,6 +3131,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           a.isOf (← IO.FS.readBinFile served) then
         IO.println "install: nothing that is read changed since the compile before, so its store is served as it is"
         return 3
+  if let some path ← IO.getEnv "CENSUS_EMIT" then
+    if (← IO.getEnv "CENSUS_BEFORE") != some path then writeAnew path
   let mut raws : Array (String × String × List Raw) := #[]
   -- each sentence's Domain: that of the first file it is said in, the Domain its first `Domain 'X' has Description` or
   -- `has Access` sentence names
@@ -2713,13 +3149,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     unless installs do return none
     let some a ← accountOf (path ++ ".said") ["loose", "saying", "others", "entered"] | return none
     let state ← stateBefore path (← IO.ofExcept digest.get) a
-    let a ← if state.isSome then pure a else return (← accountOf (path ++ ".said") ["said", "schema"]).map fun a => (a, .of a none)
-    return some (a, Earlier.of a state)
+    let a ← if state.isSome then pure a else
+      return (← accountOf (path ++ ".said") ["said", "schema"]).map fun a => (a, .of a none, none)
+    return some (a, Earlier.of a state, state.bind (·.short))
   let cut := ((← IO.getEnv "CENSUS_SHARE").bind String.toNat?).getD formSize
   let writtenBy : IO String := do return s!"{← IO.ofExcept digest.get} {hash (← baseText)} {cut}"
-  let programThen ← IO.asTask do match servedNow with
-    | some path => if installs then programBefore path (← writtenBy) else pure none
-    | none => pure none
+  let programThen ← IO.asTask (programServed (if installs then servedNow else none))
+  let programNow : IO Program := do IO.ofExcept (← IO.wait programThen)
   let texts ← files.mapM fun f => do
     let text ← IO.FS.readFile f
     return (f, Task.spawn fun _ => (sentences text).map fun s => (s, body (semiBase s)))
@@ -2749,22 +3185,19 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   mark "files read"
   let (compiler, env) := (← IO.ofExcept digest.get, toString (hash envBytes))
   -- the compile before is read beside this one: its account, and what the store it serves was made from (sideBefore).
-  -- Where each sentence that is new may say a fact, that waits until it is known whether loose facts alone changed
-  -- (factsAlone).
-  let was ← IO.ofExcept left.get
+  -- Where the sentences that changed are read alone, the compile ends here (changedAlone). Where each that is new may
+  -- say a fact, that waits until it is known whether loose facts alone changed (factsAlone).
+  let left ← IO.ofExcept left.get
+  let own := fun s => appSentences.contains s && !coreSentences.contains s
+  let some alike ← changedAlone compiler env inputs programNow left raws own files.size mark | return 0
+  let was := left.map fun x => (x.1, x.2.1)
+  let formsThen ← IO.asTask do match servedNow with
+    | some path => if installs then programBefore path (← writtenBy) (return (← programNow).bytes) else pure none
+    | none => pure none
   let account := was.map (·.1)
   let readBefore : IO (Except String Core.Serve.Install.Side) := do
     let some path := servedNow | return .error "there is no compile before"
-    if installs then sideBefore path compiler env was else return .error "nothing is installed"
-  let numbered := raws.map fun r => (r.1, toString (hash r.1))
-  let alike : Bool := match account with
-    | some a => a.field "compiler" == some compiler && a.field "env" == some env &&
-      match a.rows String "others", a.rows String "saying" with
-      | .ok was, .ok facts =>
-        let (known, now) := (Std.HashSet.ofList (was ++ facts), Std.HashSet.ofList (numbered.toList.map (·.2)))
-        was.all now.contains && numbered.all fun (s, n) => known.contains n || mayBeFact s
-      | _, _ => false
-    | none => false
+    if installs then sideBefore path compiler env programNow was else return .error "nothing is installed"
   let earlier ← if alike then pure none else some <$> IO.asTask readBefore
   mark s!"the compile before, {alike}"
   let (wordings, worded) := Wordings.read raws.toList
@@ -3024,44 +3457,30 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   objs := objs.filterMap (Core.Unknown.left opened.contains)
   -- the facts that no definition is made from are taken out of what follows (Core.Loose), but for the store's first
   -- write and the change to it
-  let mut loose : List Core.Fact := []
-  let mut saying : Std.HashSet String := {}
-  if installs then
-    let signed := Core.Loose.signed (readings.filterMap fun x => x.2.map (·.1))
-    let metamodel := Std.HashSet.ofList (declaredBy said coreSentences)
-    let players := Std.HashMap.ofList (typesIn nm (Core.declared objs.toList))
-    let named := factTypeNouns sublinks
-    mark s!"players {players.size} {metamodel.size} {signed.size}"
-    let own := fun s => appSentences.contains s && !coreSentences.contains s
-    let (mine, theirs) := said.toList.partition fun x => own x.1
-    let facts := fun (xs : List (String × Obj)) => Std.HashSet.ofList (xs.filterMap fun x => factOf (inFull x.2))
-    let (mine, theirs) := (facts mine, facts theirs)
-    mark s!"whose {mine.size} {theirs.size}"
-    let (apart, kept) := readings.partition fun (o, f) => match factOf o, f with
-      | some k, some (f, ns) => mine.contains k && !theirs.contains k &&
-        Core.Loose.isLoose metamodel.contains signed.contains (fun n => named.contains (" ".intercalate n))
-          (players.getD f.1 []) ns f
-      | _, _ => false
-    let gone := Std.HashSet.ofList (apart.filterMap fun x => factOf x.1)
-    let isGone := fun (o : Obj) => match factOf o with | some k => gone.contains k | none => false
-    loose := Core.eraseDupsH (apart.filterMap fun x => x.2.map (·.1))
-    readings := kept
-    saying := (said.filter fun x => isGone (inFull x.2)).foldl (fun h x => h.insert x.1) {}
-    said := said.filter fun x => !isGone (inFull x.2)
-    objs := objs.filter fun o => !isGone o
-    mark s!"taken out {objs.size}"
+  let taken ← if installs then
+      some <$> takenApart nm sublinks inFull (declaredBy said coreSentences) own said objs readings S wordings raws
+        (vocab.length, sents.size, ok.fold (fun n _ v => n + v.1) 0, bad.fold (fun n _ v => n + v.1) 0) mark
+    else pure none
+  let mut loose := (taken.map (·.loose)).getD []
+  if let some t := taken then
+    readings := t.readings
+    said := t.said
+    objs := t.objs
   -- what every other definition is made from, and what stays of the readings beside the sentences that say loose facts
   let made := toString (hash (← baseText, objs.toList, said.toList.map fun (s, o) =>
     (s, o, fileDom[s]?, appSentences.contains s, coreSentences.contains s), unparsed.toList, home, envFile))
   let fields := [("compiler", Lean.toJson compiler), ("inputs", Lean.toJson inputs), ("env", Lean.toJson env),
     ("made", Lean.toJson made)]
-  -- the sentences that say loose facts, and the others, for the next compile to tell what is new (alike)
-  let sentences := fun (_ : Unit) => [("saying", numbered.filter fun x => saying.contains x.1),
-    ("others", numbered.filter fun x => !saying.contains x.1)].map fun (k, xs) => (k, (Lean.toJson (xs.map (·.2))).compress)
+  -- the sentences that say loose facts, and the others, for the next compile to tell what is new (Short.changed)
+  let declaring := Std.HashSet.ofList (said.toList.filterMap fun
+    | (s, .readings ..) | (s, .factType ..) => some s
+    | _ => none)
+  let sentences := fun (_ : Unit) => sentenceLists raws ((taken.map (·.saying)).getD {}) declaring.contains
   if timed then IO.eprintln s!"the loose facts: {loose.length} at {(← IO.monoMsNow) - t0} ms"
   if let (some served, some a, some path) := (servedNow, account, ← IO.getEnv "CENSUS_EMIT") then
     if installs && a.field "compiler" == some compiler && a.field "env" == some env && a.field "made" == some made then
-      if let some line ← factsAlone path served a loose fields (sentences ()) then
+      let words := ((a.facts "loose").toOption.getD []).filter Core.Worded.isAlternate
+      if let some line ← factsAlone path served programNow a (Core.Worded.ordered (loose ++ words)) fields (sentences ()) then
         IO.println s!"files {files.size}, sentences {sents.size}, nouns {vocab.length}"
         IO.println s!"parsed {ok.fold (fun n _ v => n + v.1) 0}, refused {bad.fold (fun n _ v => n + v.1) 0}"
         IO.println "every definition but the one that says facts of the app's own is as it was"
@@ -3523,7 +3942,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let warning := owing.map (fun (s, d) => (d, told s)) ++ refusing
     let playerOf : String → Nat → String := fun ft k =>
       (((fts.find? (·.1 == ft)).bind (·.2[k]?)).map (" ".intercalate ·)).getD "object"
-    let bootFacts := (boot.map fun b => b.facts ++ Core.Serve.dutyTexts dsch playerOf warning).getD []
+    -- but the facts that declare alternate readings, which stand with the loose ones (Core.Worded)
+    let (alternates, structural) := ((boot.map (·.facts)).getD []).partition Core.Worded.isAlternate
+    loose := Core.Worded.ordered (loose ++ alternates)
+    let bootFacts := (boot.map fun _ => structural ++ Core.Serve.dutyTexts dsch playerOf warning).getD []
     let reflRead := (reflect.filterMap readFact).map Prod.fst ++ bootFacts
     IO.println s!"the schema's own facts: {reflect.length + bootFacts.length}, read: {reflRead.length}"
     -- each role an entity type plays filed under that type and each of its supertypes (Core.Serve.Filing), where the
@@ -3694,26 +4116,15 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- runs beside this
     join
     if let some t := earlier then discard (IO.wait t)
+    if let some t := taken then discard (IO.wait t.reading)
     let (boot, everySaid, said00, A, whole, stored) ← keep (boot, everySaid, said00, A, whole, stored)
     let planned ← beside (planReport A whole mapping stored fts planRows (dump == some "reach"))
     let ddl := Task.spawn fun _ => storeDDL whole stored A
-    let footing := Task.spawn fun _ => boot.map fun b => Core.Serve.Install.Footing.of b.model b.program
+    let footing := Task.spawn fun _ => boot.map fun b => Core.Serve.Install.Footing.of (Core.Worded.primary b.model) b.program
     let nowSide := Task.spawn fun _ => footing.get.map (·.side everySaid ddl.get)
-    -- a state that cannot be written is left out of the account, and the next compile reads the account's lists
-    let token := s!"{made}-{← IO.monoNanosNow}"
-    let stated ← IO.asTask do
-      -- each is waited for in the task: what is asked in no step of its own is asked where the task is begun
-      let some f ← IO.wait footing | return none
-      let some now ← IO.wait nowSide | return none
-      let some b := boot | return none
-      let file := path ++ ".state"
-      try
-        saveState file { token, side := now, loose, footing := f, said := said00, schema := b.facts }
-        return some s!"{token} {← sizeOf file}"
-      catch _ => return none
     let listed (ps : List Core.Fact) : Task String := Task.spawn fun _ => factsText ps
     let saidText := listed (if installs then said00 else [])
-    let schemaText := listed (if installs then (boot.map (·.facts)).getD [] else [])
+    let schemaText := listed (if installs then structural else [])
     -- the data type of an object type, its own or its nearest supertype's, is a number where the metamodel says so
     let numeric := (rowsOf "ConceptualDataTypeIsInDataTypeGroup").filterMap fun
       | [d, "numeric"] => some d
@@ -3843,7 +4254,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     for b in boot do
       unless Core.Serve.speakable b.model do throw (IO.userError "a reading does not visit its roles, so no store is made")
     let spoken : List (String × (Unit → Core.Form)) := boot.toList.flatMap fun b =>
-      [("say", fun _ => Core.Serve.sayF b.model), ("consequences", fun _ => Core.Serve.consequencesF b.model)]
+      [("say", fun _ => Core.Serve.sayOver (Core.Serve.widest b.model) (.prim Core.Worded.sayings)), ("consequences", fun _ => Core.Serve.consequencesF b.model)]
     let paged := Task.spawn fun _ => Core.Serve.Resource.plans mapping fts
     let resource := Task.spawn fun _ => Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
       (Core.Publication.captions A.says.rd) A.sealed paged.get
@@ -3889,6 +4300,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (if !armed then [] else [("app:claim", Core.Serve.claimF A), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)]) ++
       [("route:verbs", Core.Serve.anyAppF (served.map (·.1)))]
+    -- the words of the fact types, held apart, with what the next compile takes changed ones by (Core.Worded)
+    let rows := Task.spawn fun _ => Core.Serve.Commands.probes mapping fts (some A) A.names aliases
+    let worded := wordedBy boot rows A.names (taken.map (·.reading))
+      ((raws.toList.map (·.1)).filter fun s => declaring.contains s && saysAlternates s)
+    let stated ← savedBeside path made footing nowSide loose said00 structural (worded.map (·.2.2))
     let source := Core.Change.sourceOf A sourceRules
     let first : Core.Publication.Definitions := Core.Publication.stores whole stored A ix (served.map (·.1))
     let items := formedOf "change" Core.Change.Item.definitions source.items ++ parts.get
@@ -3896,7 +4312,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (if armed then [("app:calls", fun (_ : Unit) => hooks.get.toV)] else []) ++
       ofHost ++ initDefs ++ Core.Serve.judges A ++
       (Core.Serve.Abduction.written.map fun (k, f) => (k, fun (_ : Unit) => (f steps.get).toV)) ++ verbDefs ++ Core.Publication.controls mapping fts A appUsers armed aliases edits
-        (fun _ => paged.get) ++
+        (fun _ => paged.get) (fun _ => Core.Serve.Commands.accessOver mapping fts worded.get.1 A.ik appUsers (.prim Core.Worded.spellings)) ++
       (internal ++ Core.Serve.routeDefs).map fun (p : String × Core.Form) => (p.1, fun (_ : Unit) => p.2.toV)
     IO.println s!"what breaks the metamodel's constraints over schemas: {design.get.map fun (s, ks) => (ks.length, s)}"
     unfilledSections short.get
@@ -3910,11 +4326,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       | none => IO.asTask readBefore
     let change := Task.spawn fun _ => changeFrom (was.map (·.2)) readNow.get nowSide.get
     stamp "what is to be written" (first.length + items.length + last.length)
-    let (nbytes, w, index) ← writeProgram first last items (← IO.ofExcept programThen.get) cut put copy stamp
+    let (nbytes, w, index) ← writeProgram first last items (← IO.ofExcept formsThen.get) cut put copy stamp
     let steps := steps.get
     IO.println (s!"explain: {steps.length} ways back from the {(steps.map (·.head)).eraseDups.length} fact types " ++
       s!"that can follow from events, {(steps.map (·.sql.length)).sum} bytes of statements")
     let looseAt ← size.get
+    let _ ← writeDefs worded.get.2.1 0 put
+    let factsAt ← size.get
     let _ ← writeDefs (looseDef loose) 0 put
     h.flush
     stamp "the definitions printed" nbytes
@@ -3931,7 +4349,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         IO.FS.withFile (path ++ ".kept") .write fun h => do for l in { index.get with mark }.text do h.putStr l
       writeAccount (path ++ ".said") (fields ++ [("reads", Lean.toJson now.mark),
           ("program", Lean.toJson (programDigest bytes looseAt)), (Core.Loose.name, Lean.toJson looseAt),
-          ("state", Lean.toJson (← IO.ofExcept stated.get))])
+          ("facts", Lean.toJson factsAt), ("state", Lean.toJson (← IO.ofExcept stated.get))])
         (("loose", factsText loose) :: sentences () ++
          [("entered", (Lean.toJson (A.enters.map fun d => (d.ft, d.mark))).compress), ("said", saidText.get), ("schema", schemaText.get)])
       IO.ofExcept (← IO.wait kept)

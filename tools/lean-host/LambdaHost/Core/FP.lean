@@ -110,6 +110,71 @@ def keyedP : Obj → Option Obj
     if rows.length < 2 ^ 62 then (rows.mapM keyEnt).map fun es => treeO (groupsL (DS.isort leE es)) else none
   | _ => none
 
+namespace Keyed
+
+/-! ## Texts in order -/
+
+theorem le_iff (s t : String) : (compare s t != .gt) = true ↔ s ≤ t := by
+  rw [← Std.LawfulOrderOrd.isLE_compare]; cases compare s t <;> simp [Ordering.isLE]
+
+/-- Sorted by text. -/
+abbrev Sorted (s : List (String × Obj)) : Prop := s.Pairwise fun x y => leE x y = true
+
+theorem leE_tot (a b : String × Obj) (h : leE a b = false) : leE b a = true := by
+  have h' : ¬ a.1 ≤ b.1 := fun h'' => by rw [leE, (le_iff _ _).mpr h''] at h; cases h
+  rw [leE, le_iff]
+  rcases Std.le_total (a := a.1) (b := b.1) with h₁ | h₁
+  · exact absurd h₁ h'
+  · exact h₁
+
+theorem leE_trans (a b c : String × Obj) (h₁ : leE a b = true) (h₂ : leE b c = true) : leE a c = true := by
+  rw [leE, le_iff] at h₁ h₂ ⊢
+  exact Std.le_trans h₁ h₂
+
+/-! ## A table keyed as the compiler runs it
+
+The insertion sort asks each member of all before it, and a table of an app's pages has ten thousand rows. A stable
+merge sort answers the same list (mergeSort_isort), so the compiler keys by that (`@[csimp]` keyedP_eq_keyedPFast). -/
+
+theorem ins_between {β : Type} {le : β → β → Bool} {a : β} {r : List β} (h : ∀ y ∈ r, le a y = true) :
+    ∀ l : List β, (∀ b ∈ l, (!le a b) = true) → DS.ins le a (l ++ r) = l ++ a :: r
+  | [], _ => match r, h with
+    | [], _ => rfl
+    | y :: r, h => by simp [DS.ins, h y]
+  | b :: l, hl => by
+    have hb := hl b List.mem_cons_self
+    simp only [Bool.not_eq_true'] at hb
+    simp only [List.cons_append, DS.ins, hb, Bool.false_eq_true, ↓reduceIte]
+    rw [ins_between h l fun x hx => hl x (List.mem_cons_of_mem _ hx)]
+
+theorem mergeSort_isort {β : Type} {le : β → β → Bool} (tot : ∀ a b, le a b = false → le b a = true)
+    (trans : ∀ a b c, le a b = true → le b c = true → le a c = true) :
+    ∀ l : List β, l.mergeSort le = DS.isort le l
+  | [] => by simp [DS.isort]
+  | a :: l => by
+    have tot' : ∀ a b, (le a b || le b a) = true := fun a b => by
+      cases h : le a b
+      · simp [tot a b h]
+      · simp
+    obtain ⟨l₁, l₂, h, h', hb⟩ := List.mergeSort_cons trans tot' a l
+    have sorted := List.pairwise_mergeSort trans tot' (a :: l)
+    rw [h] at sorted
+    rw [h, DS.isort, ← mergeSort_isort tot trans l, h', ins_between _ l₁ hb]
+    exact (List.pairwise_cons.mp (List.pairwise_append.mp sorted).2.1).1
+
+/-- keyedP with its rows sorted by merging. -/
+def keyedPFast : Obj → Option Obj
+  | .q [.n 1, .q rows] =>
+    if rows.length < 2 ^ 62 then (rows.mapM keyEnt).map fun es => treeO (groupsL (es.mergeSort leE)) else none
+  | _ => none
+
+@[csimp] theorem keyedP_eq_keyedPFast : @keyedP = @keyedPFast := by
+  funext x
+  unfold keyedP keyedPFast
+  simp only [mergeSort_isort leE_tot leE_trans]
+
+end Keyed
+
 /-- What such a function answers at the text t; ⊥ for an object that is not of its shape. -/
 def lookO (t : String) : Obj → Option Obj
   | .q [.a h, .q [.a h', .a k], r, l] =>

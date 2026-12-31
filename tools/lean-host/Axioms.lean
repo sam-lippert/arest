@@ -36,6 +36,12 @@ lemmas Lean generates are checked for holes but not counted, so the count is wha
                                The elaborated types retain the arguments of named constants. This is a syntax
                                inventory. Whether an expression matches a verbalization pattern depends on the
                                structure of the expression and its roles, not a count of constant names.
+  lake exe proof-axioms --late the definitions that readings-census runs in their plain form though a `csimp` lemma of
+                               LambdaHost's or of the census's gives a faster one, proved equal: the lemma stands after
+                               the use, where the compiler does not know it yet. Each with who uses it and the lemma;
+                               exits 1 where there is one. What is run is read of the compiled code (Lean.IR), so a
+                               definition that only a statement names is none of them. It reads the census's modules, so
+                               `lake build readings-census` comes first.
 -/
 import Lean
 open Lean
@@ -214,6 +220,64 @@ def tool (n : Name) : CoreM Bool := do
   if !(← Meta.isRflTheorem n) then return false
   return (← Meta.getSimpTheorems).isLemma (.decl n)
 
+namespace Late
+
+open Lean.IR in
+/-- The functions that a compiled body calls or hands on. -/
+partial def calls (body : FnBody) (acc : NameSet) : NameSet :=
+  match body with
+  | .vdecl _ _ (.fap f _) b | .vdecl _ _ (.pap f _) b => calls b (acc.insert f)
+  | .jdecl _ _ v b => calls b (calls v acc)
+  | .case _ _ _ alts => alts.foldl (fun acc alt => calls alt.body acc) acc
+  | b => if b.isTerminal then acc else calls b.body acc
+
+/-- The definition that a compiled function is of: itself, or the one that the compiler made it from. -/
+def origin (n : Name) : Name :=
+  let own := n.components.takeWhile fun c => !(c.toString.startsWith "_") || c == `_private
+  own.foldl (·.append ·) .anonymous
+
+/-- The definition whose code a compiled function belongs to: the one it is of, or, for one that the compiler wrote for
+the arguments of a use, the definition with the use. -/
+def user (n : Name) : Name :=
+  let rec last : List Name → List Name → List Name
+    | kept, [] => kept
+    | kept, c :: cs => last (if c == `_at_ then cs else kept) cs
+  let cs := n.components
+  origin ((last cs cs).takeWhile (fun c => !c.toString.startsWith "spec_") |>.foldl (·.append ·) .anonymous)
+
+/-- Whether a lemma stands where a definition could use it: before it in its module, or in a module that its module
+imports. -/
+def known (env : Environment) (lemma_ user : Name) : Bool :=
+  let (m, u) := (moduleOf env lemma_, moduleOf env user)
+  if m != u then (importClosure env [u]).contains m else
+    match declRangeExt.find? env lemma_, declRangeExt.find? env user with
+    | some a, some b => a.range.pos.line < b.range.pos.line
+    | _, _ => true
+
+/-- What the program under a root runs in its plain form though a lemma of these modules gives a faster one: the user,
+the definition and the lemma. A faster form can use the plain one where it does no better, and stands in its user's code
+where the compiler puts it there: neither is such a case, so a lemma that its user knows is left out. -/
+def uses (env : Environment) (root : Name) (ours : Name → Bool) : Array (Name × Name × Name) := Id.run do
+  let faster := (Compiler.CSimp.ext.getState env).map.fold (init := ({} : NameMap (Name × Name))) fun acc f e =>
+    if ours e.thmName then acc.insert f (e.toDeclName, e.thmName) else acc
+  let mut seen : NameSet := NameSet.empty.insert root
+  let mut work := #[root]
+  let mut found := #[]
+  while !work.isEmpty do
+    let n := work.back!
+    work := work.pop
+    let some (.fdecl (body := body) ..) := IR.findEnvDecl env n | continue
+    for f in calls body {} do
+      if let some (fast, lemma_) := faster.find? (origin f) then
+        if user n == fast then continue
+        if user n != origin f && !known env lemma_ (user n) then found := found.push (user n, origin f, lemma_)
+      if !seen.contains f then
+        seen := seen.insert f
+        work := work.push f
+  return found.toList.eraseDups.toArray
+
+end Late
+
 namespace ReadingInspection
 
 /-- Recognize logical structure only. Even membership and arithmetic have implicit parameters
@@ -272,9 +336,16 @@ unsafe def main (args : List String) : IO UInt32 := do
   -- the extensions' imported state, which says which theorems are simp and csimp lemmas; LambdaHost's initializers
   -- only make references and its DEF table
   enableInitializersExecution
-  let env ← importModules #[{ module := `LambdaHost }] {} (trustLevel := 1024) (loadExts := true)
+  let late := args == ["--late"]
+  let env ← importModules (if late then #[{ module := `LambdaHost }, { module := `Census }] else #[{ module := `LambdaHost }]) {} (trustLevel := 1024) (loadExts := true)
   let ctx : Core.Context := { fileName := "<proof-axioms>", fileMap := default }
   let st : Core.State := { env }
+  if late then
+    let ours := fun n => ofHost env n || moduleOf env n == `Census
+    let found := (Late.uses env `main ours).qsort (fun a b => s!"{a.1} {a.2.1}" < s!"{b.1} {b.2.1}")
+    IO.println s!"faster forms that stand too late {found.size}"
+    for (user, f, lemma_) in found do IO.println s!"{user} runs {f}, where {lemma_} gives a faster form"
+    return (if found.isEmpty then 0 else 1)
   let inspect := args.head? == some "--inspect-readings"
   if inspect || args.head? == some "--root" then
     let roots := args.tail.map String.toName

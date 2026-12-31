@@ -1,5 +1,6 @@
 import LambdaHost.Core.Bootstrap
 import LambdaHost.Core.DomainKeys
+import LambdaHost.Core.Vocabulary
 
 /-!
 A document consists of ordinary elementary FORML sentences. The roles in

@@ -98,6 +98,8 @@ Customer purchases Product / Product is purchased by Customer.
 Person was born in Country / the birth of Person occurred in Country.
 ```
 
+The first reading names the fact type and gives its roles their order, so leave it as it is. To say a fact type in other words, add a reading after a slash. No table changes, and a compile takes only seconds for it. An adjective bound with a hyphen is different, because it names a column.
+
 Two sentences without the slash are two fact types.
 
 A predicate can also carry a function, as in `Value is Value times Value`. Its facts are calculated and not stored. See [calculated values](05-derivation-rules.md#calculated-values).

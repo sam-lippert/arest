@@ -1995,25 +1995,31 @@ def driveF (A : App) : Form :=
 and is not said (Halpin 2001, section 3.3). -/
 def between (m : Verbalization.Words × Verbalization.Words) : String := " ".intercalate ((m.1 ++ m.2).filter (· != "-"))
 
-/-- say [fact type, row] visits the primary and alternate templates of the same
-declaration. The caller supplies a row in primary order. The values follow role
-identity into every reading, including readings with a repeated player. -/
-def sayF (m : Bootstrap.Model) : Form :=
-  let n := (m.speech.map (·.players.length)).foldl max 0
+/-- The readings of each fact type, by its name: how each is called, its roles in its order and its words. -/
+def sayTable (m : Bootstrap.Model) : Obj :=
   let rows := (m.schema.fts.zip m.speech).flatMap fun (f, ft) =>
     ((f.primary :: f.alts.map Prod.fst).zip ft.readings).map fun (id, t) =>
       let u := Verbalization.render ft t
       let mids := u.mids.map fun m => Obj.a (between m)
       let template := Obj.q [.a f.name, .a (" ".intercalate u.head), .q mids, .a (" ".intercalate u.tail)]
       Obj.q [.a f.name, .a id, .q (t.order.map fun i => .n (i+1)), template]
-  let tbl := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+  (keyedP (.q [.n 1, .q rows])).getD (.q [])
+
+/-- say, by a form that gives the readings (sayTable), over fact types of at most n roles. -/
+def sayOver (n : Nat) (tbl : Form) : Form :=
   -- Over ⟨template row, argument values⟩
   let order : Form := .comp (.sel 3) (.sel 1)
   let arity := Form.comp (.prim "eq") (.pair (.comp (.prim "length") order) (.comp (.prim "length") (.sel 2)))
   let values := Form.comp (.alpha (Ask.colF n)) (.comp (.prim "distr") (.pair order (.sel 2)))
   let words := Form.comp (sayRowF n) (.pair values (.comp (.sel 4) (.sel 1)))
   .comp (.alpha (.pair (.comp (.sel 2) (.sel 1)) words)) (.comp (.filter arity)
-    (.comp (.prim "distr") (.pair (.comp (.prim "theta:at_key") (.pair (argF 1) (.const tbl))) (argF 2))))
+    (.comp (.prim "distr") (.pair (.comp (.prim "theta:at_key") (.pair (argF 1) tbl)) (argF 2))))
+
+/-- say [fact type, row] visits the primary and alternate templates of the same
+declaration. The caller supplies a row in primary order. The values follow role
+identity into every reading, including readings with a repeated player. -/
+def sayF (m : Bootstrap.Model) : Form :=
+  sayOver ((m.speech.map (·.players.length)).foldl max 0) (.const (sayTable m))
 
 /-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩, formed where it is asked for. -/
 def verbs (A : App) (targets : List String := []) : List (String × (Unit → Form)) :=
@@ -2157,6 +2163,7 @@ def routeDefs : List (String × Form) :=
     ("route:broken", listF [w "the readings' facts break their own constraints, so what was served is kept as it was",
       .sel 1]),
     ("route:unmet", listF [w "obligations the store does not meet", .sel 1]),
+    ("route:unmet_since", listF [w "obligations the change does not meet, where validate names all of them", .sel 1]),
     ("route:is_installed", .comp (.prim "eq") (.pair (.sel 1) (w "installed"))),
     ("route:installed", .sel 1),
     ("route:carry_refused", listF [w "the readings refuse the facts the store holds, so the store is kept as it was",

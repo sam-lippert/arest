@@ -37,6 +37,8 @@ Depot 'east' ships with Carrier 'green'.
 SAID = "Carrier 'red' collects on Weekday 'Mon'."
 # What a compile says where the facts of the app's own are all that changed.
 ALONE = "every definition but the one that says facts of the app's own is as it was"
+# And where the words of fact types changed, or both.
+WORDS = "every definition but those that hold the readings' words, and the one that says facts, is as it was"
 
 
 def tables(store):
@@ -731,8 +733,11 @@ Constraint 'depot-word' spans Role 'ParcelIsAtDepot.1'.
         self.install(more)
         path = self.store / "app.lam.said"
         account = json.loads(path.read_text(encoding="utf-8"))
-        account["said"] += account.pop("loose")
-        for name in ("saying", "others", "entered", "made", "app:loose"):
+        apart = account.pop("loose")
+        alternate = [f for f in apart if any(".alt." in x for x in f)]
+        account["schema"] += alternate
+        account["said"] += [f for f in apart if f not in alternate]
+        for name in ("saying", "others", "entered", "made", "app:loose", "facts"):
             del account[name]
         path.write_text(json.dumps(account), encoding="utf-8")
         said, compiled = self.compile(changed)
@@ -740,6 +745,42 @@ Constraint 'depot-word' spans Role 'ParcelIsAtDepot.1'.
         self.assertNotIn("the store is built from the start", said)
         self.assertNotIn(ALONE, said)
         self.assertNotIn(INSURED, self.facts("p8"))
+
+    def test_a_change_of_words_alone(self):
+        at, marks = "Parcel is at Depot.\n", "Depot marks Parcel Label.\n"
+        def reads(*more, model=defaults.MODEL, sentence=at):
+            self.assertIn("\n" + sentence, model)
+            return model.replace("\n" + sentence, "\n" + " / ".join([sentence[:-2], *more]) + ".\n")
+        def told(*expected):
+            self.assertIn(WORDS, self.told)
+            self.assertIn("0 statements change the tables", self.told)
+            self.assertEqual(definitions(self.store), definitions(self.root / (self._testMethodName + "-anew")))
+            self.assertEqual(sorted(" ".join(t) for _, t in self.call("say", AT, ["p1", "north"])),
+                             sorted(["Parcel p1 is at Depot north", *expected]))
+            self.stop_host()
+        # An alternate reading comes, another one stands in its place, and a second fact type has one, beside a fact.
+        self.install(reads("Depot holds Parcel"))
+        told("Depot north holds Parcel p1")
+        self.install(reads("Depot stores Parcel", "Depot keeps Parcel"))
+        told("Depot north stores Parcel p1", "Depot north keeps Parcel p1")
+        both = reads("Parcel Label is on Depot", model=reads("Depot keeps Parcel"), sentence=marks)
+        self.install(both + "Depot 'south' posts Notice 'it keeps Parcel and is on Depot'.\n")
+        told("Depot north keeps Parcel p1")
+        # What changes more than the words is read with everything else: an adjective names a column, a rule can be said
+        # in the new words, and one of two fact types cannot be told by words that the other has.
+        for other in (reads("Depot has held- Parcel"),
+                      reads("Depot keeps Parcel") + "Depot is full. *\n* Depot is full iff that Depot keeps some Parcel.\n"):
+            with self.subTest(other=other[-80:]):
+                self.install(other)
+                self.assertNotIn(WORDS, self.told)
+                self.assertNotIn(ALONE, self.told)
+        said, compiled = self.compile(reads("Depot marks Parcel Label"))
+        self.assertNotIn(WORDS, said)
+        self.install(defaults.MODEL)
+        self.install(reads("Depot holds Parcel"))
+        # And they go again.
+        self.install(defaults.MODEL)
+        told()
 
     def test_a_rule_that_goes_with_what_was_entered_about_it(self):
         def rule(name):

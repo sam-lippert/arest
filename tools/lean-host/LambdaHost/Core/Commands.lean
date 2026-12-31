@@ -28,8 +28,10 @@ def may := "ObjectTypeInstanceMayTakeTransition"
 private def query (sql : String) (params : List Form) : Form :=
   unary "sqlite:query" (listF [dbF, text sql, listF params])
 
-private def indexed (ix : Obj) (key fallback : Form) : Form :=
-  .comp (.cond (isEmpty (.prim "id")) fallback (atF 2 (.sel 1))) (bin "theta:at_key" key (.const ix))
+private def indexedBy (ix : Form) (key fallback : Form) : Form :=
+  .comp (.cond (isEmpty (.prim "id")) fallback (atF 2 (.sel 1))) (bin "theta:at_key" key ix)
+
+private def indexed (ix : Obj) (key fallback : Form) : Form := indexedBy (.const ix) key fallback
 
 /-- The policy call carries the surface and addressed table as well as the
 database and caller. Only grants for that view's possible links, fields,
@@ -69,14 +71,17 @@ def routes (A : App) : List Route :=
       if i + 1 == step.pos then none else some (toString (i+1), n)
     return { step with table, fields, ty := m.ty, signed := A.signed.any (·.1 == step.k) }
 
+/-- The grants of a view's caller. The spellings to probe stand by the view; those that are alternate readings may be
+given by a form of their own. -/
 def accessOver (m : Bootstrap.Mapping) (fts : NavPolicy.Types)
-    (places : List ((String × String) × List (String × String × String))) (ik : String) (users : Bool) : Form :=
+    (places : List ((String × String) × List (String × String × String))) (ik : String) (users : Bool)
+    (others : Form := .const (NavPolicy.targets [])) : Form :=
   let named := !(NavPolicy.gates fts).isEmpty
   let active := if (users && !named) = true then text "T" else
     neg (isEmpty (query (NavPolicy.activation m fts ik users) (if named then [.sel 2] else [])))
   let authenticated := neg (isEmpty (query (NavPolicy.authenticated m fts) [.sel 2]))
   let wanted := indexed (NavPolicy.targets places) (.sel 3) (text "{}")
-  let rows := query (NavPolicy.permissions m fts) [.sel 2, wanted, atF 2 (.sel 3)]
+  let rows := query (NavPolicy.permissions m fts) [.sel 2, wanted, atF 2 (.sel 3), indexedBy others (.sel 3) (text "[]")]
   let targets := fun flag op => project (.sel 3)
     (keep (both (eqF (.sel 1) (text flag)) (eqF (.sel 2) (text op))) (.prim "id"))
   let permits := [targets "allow" "read", targets "allow" "create",
@@ -86,10 +91,14 @@ def accessOver (m : Bootstrap.Mapping) (fts : NavPolicy.Types)
   .cond active (.cond authenticated (.comp (listF (text "F" :: permits)) rows) (blank "F"))
     (blank "T")
 
+/-- The spellings to probe for each view. -/
+def probes (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (app : Option App) (available : List String)
+    (aliases : List (String × String)) : List ((String × String) × List (String × String × String)) :=
+  NavPolicy.targetRows m fts (app.toList.flatMap fun a => (routes a).map fun r => (r.table, r.k)) available aliases
+
 def access (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (app : Option App)
     (available : List String) (ik : String) (users : Bool) (aliases : List (String × String)) : Form :=
-  let routes := app.toList.flatMap fun a => (routes a).map fun r => (r.table, r.k)
-  accessOver m fts (NavPolicy.targetRows m fts routes available aliases) ik users
+  accessOver m fts (probes m fts app available aliases) ik users
 
 /-- Keep both the spaced noun and its relational name as grant targets. The
 pages of a fact type read from another role take the grants of the fact type

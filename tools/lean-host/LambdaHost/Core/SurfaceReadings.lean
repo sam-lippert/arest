@@ -1,4 +1,5 @@
 import LambdaHost.Core.Surface
+import LambdaHost.Core.Vocabulary
 
 /-!
 An English statement of a view law uses FORML's own rule, conjunction and

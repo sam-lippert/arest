@@ -91,6 +91,18 @@ theorem projected_iff (names : List String) (aliases : List Binding) (op : Strin
     · exact .inl h
     exact .inr ⟨hf, fun ⟨r,hr,h⟩ => hn ⟨r,hr,.inl h⟩⟩
 
+/-- A decision is the same whichever of two lists says each spelling, so the alternate readings may be probed from a list
+of their own (NavPolicy.apart). -/
+theorem projected_apart (alternate : String → Bool) (rows : List Request) (P : List Fact) (caller op k : String)
+    (fallback : Prop) :
+    projected (rows.filter (fun r => !alternate r.1) ++ rows.filter fun r => alternate r.1) P caller op k fallback ↔
+      projected rows P caller op k fallback := by
+  have same : ∀ x, x ∈ rows.filter (fun r => !alternate r.1) ++ rows.filter (fun r => alternate r.1) ↔ x ∈ rows := by
+    intro x
+    simp only [List.mem_append, List.mem_filter]
+    cases alternate x.1 <;> simp
+  simp only [projected, same]
+
 /-- Count the spellings probed, independently of users and grant rows. -/
 theorem wanted_bound (names : List String) (aliases : List Binding) (op : String) (ts : List String) :
     (wanted names aliases op ts).length ≤ ts.length * (aliases.length + 1) := by
@@ -111,9 +123,14 @@ def GrantProjection : Prop :=
   ∀ (names : List String) (aliases : List Binding) (op : String) (ts : List String),
     (wanted names aliases op ts).length ≤ ts.length * (aliases.length + 1) ∧
     ∀ (P : List Fact) (caller k : String) (fallback : Prop), k ∈ ts →
-      (projected (wanted names aliases op ts) P caller op k fallback ↔ full names aliases P caller op k fallback)
+      (projected (wanted names aliases op ts) P caller op k fallback ↔ full names aliases P caller op k fallback) ∧
+      ∀ alternate : String → Bool, (projected ((wanted names aliases op ts).filter (fun r => !alternate r.1) ++
+        (wanted names aliases op ts).filter fun r => alternate r.1) P caller op k fallback ↔
+          full names aliases P caller op k fallback)
 
 theorem grantProjection : GrantProjection :=
-  fun names aliases op ts => ⟨wanted_bound names aliases op ts, projected_iff names aliases op ts⟩
+  fun names aliases op ts => ⟨wanted_bound names aliases op ts, fun P caller k fallback hk =>
+    have h := projected_iff names aliases op ts P caller k fallback hk
+    ⟨h, fun alternate => (projected_apart alternate _ P caller op k fallback).trans h⟩⟩
 
 end Core.Serve.NavPolicy
