@@ -74,11 +74,11 @@ def partly : Sentence → Bool
     a.ts.any fun t => match t.q with | .quant q => !bounded q | _ => false
   | _ => false
 
-/-- A rule of a sentence none of whose rules the schema S holds, as it reads what no rule determines or derives no
-value where one is required. -/
-def leftOut (S g : CSchema) : Bool :=
-  (!g.rules.isEmpty && !g.rules.any S.rules.contains && g.tests.isEmpty && g.subs.isEmpty) ||
-  (!g.aggs.isEmpty && !g.aggs.any S.aggs.contains)
+/-- A rule of a sentence none of whose rules a schema holds (rule and agg say which it does), as it reads what no rule
+determines or derives no value where one is required. -/
+def leftOut (rule : Join.JRule → Bool) (agg : Agg.ARule → Bool) (g : CSchema) : Bool :=
+  (!g.rules.isEmpty && !g.rules.any rule && g.tests.isEmpty && g.subs.isEmpty) ||
+  (!g.aggs.isEmpty && !g.aggs.any agg)
 
 /-! ## The schema is what its sentences give -/
 

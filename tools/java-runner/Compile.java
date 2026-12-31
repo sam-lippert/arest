@@ -151,7 +151,7 @@ public class Compile {
     }
 
     // what the census writes: the DEFs, the places and statements of the store, what the readings say, and the change
-    static final String[] BESIDE = { ".places", ".ddl", ".said", ".install", "" };
+    static final String[] BESIDE = { ".places", ".ddl", ".said", ".kept", ".install", "" };
 
     static void refuse(String why) { Host.OUT.println(why); System.exit(1); }
 

@@ -55,6 +55,11 @@ def tables(store):
         db.close()
 
 
+def definitions(store):
+    """The definitions of a store's program, in any order: those of the program before stand after those formed anew."""
+    return sorted(d.strip() for d in ("\n" + (store / "app.lam").read_text(encoding="utf-8")).split("\nDEF("))
+
+
 class Install(unittest.TestCase):
     rpc = effects.Effects.rpc
     call = effects.Effects.call
@@ -566,6 +571,7 @@ Courier rides for Depot.
         said, compiled = self.compile(defaults.MODEL)
         self.assertTrue(compiled, said[-1500:])
         files = {f.name: (f.stat().st_mtime_ns, f.read_bytes()) for f in self.store.iterdir()}
+        defined = definitions(self.store)
         said, compiled = self.compile(defaults.MODEL)
         self.assertTrue(compiled, said[-1500:])
         self.assertIn("nothing that is read changed since the compile before, so its store is served as it is", said)
@@ -577,8 +583,34 @@ Courier rides for Depot.
         said, compiled = self.compile(defaults.MODEL)
         self.assertTrue(compiled, said[-1500:])
         self.assertNotIn("nothing that is read changed", said)
-        self.assertEqual((self.store / "app.lam").read_bytes(), files["app.lam"][1])
+        self.assertEqual(definitions(self.store), defined)
         self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
+
+    def test_a_definition_as_the_compile_before_wrote_it(self):
+        # What a fact type's change is formed from has a number. Where the program before has that number, the text is
+        # taken from there, and the program holds the same definitions as one that is formed from the start.
+        self.stop_host()
+        taken = r"of them (\d+) as the compile before wrote them"
+        for step, model in enumerate((defaults.MODEL + GAINED, defaults.MODEL)):
+            with self.subTest(step=step):
+                anew = self.root / f"{self._testMethodName}-{step}"
+                shutil.copytree(self.store, anew)
+                (anew / "app.lam.kept").unlink()
+                said, compiled = self.compile(model, anew)
+                self.assertTrue(compiled, said[-1500:])
+                self.assertEqual(re.findall(taken, said), [])
+                said, compiled = self.compile(model)
+                self.assertTrue(compiled, said[-1500:])
+                [count] = re.findall(taken, said)
+                self.assertGreater(int(count), 1000)
+                self.assertEqual(definitions(self.store), definitions(anew))
+                self.assertEqual(tables(self.store), tables(anew))
+        # Nothing is taken from a program that another compiler wrote, or one that is not what was written.
+        kept = self.store / "app.lam.kept"
+        kept.write_bytes(b"another " + kept.read_bytes())
+        said, compiled = self.compile(defaults.MODEL + GAINED)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertEqual(re.findall(taken, said), [])
 
     def test_a_design_the_store_holds_as_applied(self):
         # A Schema Design is facts of the store, walked through the design procedure by its transitions. Once it is

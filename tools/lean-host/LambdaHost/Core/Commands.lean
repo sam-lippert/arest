@@ -208,7 +208,7 @@ def ruleNotes (rules : List (String × String)) : Form :=
   .cond (atF 1 (.sel 2)) (unary "concat" (project notes ordered)) empty
 
 def topsOf (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) :=
-  (fts.flatMap Prod.snd).eraseDups.map fun n => (" ".intercalate n, String.join (mapping.top n))
+  (eraseDupsH (fts.flatMap Prod.snd)).map fun n => (" ".intercalate n, String.join (mapping.top n))
 
 /-- Carry the caller and their grants through both the read and its offered
 forms. Filter before verbalizing so hidden values cannot reappear. -/
@@ -279,6 +279,33 @@ def resourceWith (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (S
     [prop "references" (referred mapping fts tops captions), prop "explanations" (ruleNotes rules),
       prop "items" (ListItem.itemsF mapping fts hidden captions cur governed)]
   .comp (.cond (eqF (val 2 (.sel 3)) (text "error")) (.sel 3) (cat (.sel 3) (listF tail))) base
+
+/-- resourceWith, its parts formed side by side. -/
+def resourceWithFast (sayName : String) (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
+    (ms : List Machine) (spoken writable : Bool) (cur : String)
+    (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := []) : Form :=
+  let tops := topsOf mapping fts
+  let governed := (ms.filterMap fun m => tops.lookup m.ty).eraseDups
+  let read := Task.spawn fun _ =>
+    authorized mapping fts tops (Resource.speakWith sayName spoken) writable (enumerateCollections := true)
+  let refers := Task.spawn fun _ => referred mapping fts tops captions
+  let listed := Task.spawn fun _ => ListItem.itemsF mapping fts hidden captions cur governed
+  let item := eqF (val 2 (.sel 2)) (text "item")
+  let path := val 3 (.sel 2)
+  let machine := has (atF 1 path) (.const (.q (governed.map .a)))
+  let statuses := project (.sel 3) (.comp (subjectRowsF [cur])
+    (.pair (.sel 1) (atF 2 path)))
+  let state := Form.comp (.cond (.prim "null") (text "") (.sel 1)) statuses
+  let current := if governed.isEmpty || (fts.lookup cur).isNone then text "" else
+    Form.cond item (.cond machine state (text "")) (text "")
+  let tail := [prop "state" (.comp current (.pair (.sel 1) (.sel 3)))] ++
+    (if writable then [prop "commands" (.prim "app:menu")] else []) ++
+    [prop "references" refers.get, prop "explanations" (ruleNotes rules), prop "items" listed.get]
+  .comp (.cond (eqF (val 2 (.sel 3)) (text "error")) (.sel 3) (cat (.sel 3) (listF tail))) read.get
+
+@[csimp] theorem resourceWith_eq_resourceWithFast : @resourceWith = @resourceWithFast := by
+  funext sayName mapping fts ms spoken writable cur rules captions hidden
+  rfl
 
 /-! ### Where an App starts
 

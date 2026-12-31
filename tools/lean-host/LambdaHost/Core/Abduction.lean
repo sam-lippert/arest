@@ -49,8 +49,13 @@ structure Over where
   fts : NavPolicy.Types
   A : App
   impact : List (String × List String)
-  -- the types whose instances are filed, held here so that they are gathered once
+  -- what each statement asks, held here so that it is gathered once: the types whose instances are filed, each fact
+  -- type's players, the roles each type plays, and what each fact type's change reaches
   filed : Std.HashSet String := .ofList (A.fl.flatMap fun (_, rs) => rs.flatMap (·.2))
+  players : Std.HashMap String (List Words) := byFirst fts
+  played : Std.HashMap Words (List (Words × String × Nat)) :=
+    byKey Prod.fst (fts.flatMap fun (k, ns) => ns.zipIdx.map fun (n, i) => (n, k, i))
+  reached : Std.HashMap String (List String) := byFirst impact
 
 /-- A fact type read under an alias: its table, each role's column and the test that the row holds the fact. -/
 private structure Row where
@@ -59,7 +64,7 @@ private structure Row where
   tests : List String
 
 private def Over.row (o : Over) (a k : String) : Option Row := do
-  let p ← Sql.projectionIn o.m.top o.m.own o.m.group k (← o.fts.lookup k)
+  let p ← Sql.projectionIn o.m.top o.m.own o.m.group k (← o.players[k]?)
   return ⟨s!"{p.table} AS {a}", p.columns.map (s!"{a}." ++ ·), p.group.toList.map fun (_, c) => s!"{a}.{c} IS NOT NULL"⟩
 
 private abbrev Env := List (Nat × String)
@@ -91,8 +96,7 @@ private def Over.extent (o : Over) (a : String) (n : Words) : Option (String × 
   if o.filed.contains name then
     let r ← o.row a o.A.ik
     return (r.source, ← r.cols[0]?, r.tests ++ [s!"{← r.cols[1]?} = {text name}"])
-  let roles := o.fts.flatMap fun (k, ns) => ns.zipIdx.filterMap fun (x, i) => if x == n then some (k, i) else Option.none
-  let reads := roles.filterMap fun (k, i) => do
+  let reads := (o.played.getD n []).filterMap fun (_, k, i) => do
     let r ← o.row "v" k
     return s!"SELECT {← r.cols[i]?} AS v FROM {r.source}" ++
       (if r.tests.isEmpty then "" else " WHERE " ++ " AND ".intercalate r.tests)
@@ -126,16 +130,16 @@ def Over.step (o : Over) (r : Join.JRule) (at_ : List Nat) : Option Step := do
   let params := (List.range r.out.length).map Sql.param
   let mut (env, tests) := bindArgs [] (params.map (· ++ " IS NOT NULL")) r.out params
   let mut sources : List String := []
-  let changed := lack.flatMap fun l => l.ft :: (o.impact.lookup l.ft).getD []
+  let changed := lack.flatMap fun l => l.ft :: o.reached.getD l.ft []
   let needs := lack.zipIdx.flatMap fun (l, i) => (o.requires l (1000 * (i + 1))).filter fun legs =>
-    legs.all fun q => !changed.contains q.ft && (o.fts.lookup q.ft).isSome
+    legs.all fun q => !changed.contains q.ft && o.players.contains q.ft
   let held := (said.zipIdx.filter fun p => !at_.contains p.2).map Prod.fst ++ needs.flatten
   for (l, i) in held.zipIdx do
     let row ← o.row s!"h{i}" l.ft
     sources := sources ++ [row.source]
     (env, tests) := bindArgs env (tests ++ row.tests) l.args row.cols
   for l in lack do
-    let ns ← o.fts.lookup l.ft
+    let ns ← o.players[l.ft]?
     guard (ns.length == l.args.length)
     for (a, n) in l.args.zip ns do
       if let .var v := a then
@@ -192,7 +196,8 @@ def Over.plans (o : Over) : List (Join.JRule × List Nat) := Id.run do
     open_ := later
   return out.toList
 
-def Over.steps (o : Over) : List Step := o.plans.filterMap fun (r, s) => o.step r s
+/-- The steps back of some of the plans. -/
+def Over.steps (o : Over) (plans : List (Join.JRule × List Nat)) : List Step := plans.filterMap fun (r, s) => o.step r s
 
 /-- The steps back, each found by the fact type it explains. -/
 def index (steps : List Step) : Obj :=

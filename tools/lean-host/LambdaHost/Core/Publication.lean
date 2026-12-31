@@ -177,10 +177,9 @@ def unasked (asks : List (String × Option Nat)) (many whole : List Obj) : List 
     | some j => !manys.contains (DS.vt (.q [.a k, .n j]))
     | none => !wholes.contains (DS.vt (.a k))
 
-/-- Both publishers emit the very same parameterized operations. Initialization,
-external calls and raw maintenance verbs belong to the original host alone. -/
-def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
-    (ix : Obj) (served : List String) (wording : List (Join.JRule × String) := []) : Definitions :=
+/-- What reads and writes the store by its statements. -/
+def stores (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (ix : Obj) (served : List String) :
+    Definitions :=
   let sch := A.whole
   let asked := Bootstrap.withKept mapping.group fts
   [
@@ -200,8 +199,13 @@ def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
   (Sql.roleDefs Sql.oneAt (Sql.roleRows mapping.top mapping.own mapping.group asked) ++
     Sql.roleDefs Sql.manyAt (roleSetRows mapping asked) ++
     Sql.planDefs (mapping.statements fts ++ [Sql.sinceRow])).map
-      (fun (x : String × Form) => (x.1, fun (_ : Unit) => x.2.toV)) ++
-  (Change.sourceOf A wording).definitions ++ Change.kindsOf A
+      (fun (x : String × Form) => (x.1, fun (_ : Unit) => x.2.toV))
+
+/-- Both publishers emit the very same parameterized operations. Initialization,
+external calls and raw maintenance verbs belong to the original host alone. -/
+def operations (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
+    (ix : Obj) (served : List String) (wording : List (Join.JRule × String) := []) : Definitions :=
+  stores mapping fts A ix served ++ (Change.sourceOf A wording).definitions ++ Change.kindsOf A
 
 /-- What a host asks beside the verbs, each formed where it is written (Share.rowsOf). -/
 def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)

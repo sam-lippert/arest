@@ -1366,6 +1366,28 @@ once. -/
 def withCompounds (objs : List Verbalization.Obj) : List Verbalization.Obj :=
   objs ++ ((objs.flatMap (compoundOf objs)).filter (!objs.contains ·)).eraseDups
 
+/-- compoundOf over the declared readings, each listed once, and a test of whether a sentence names a noun. -/
+def compoundOfIn (ds : List BReading) (named : Words → Bool) : Verbalization.Obj → List Verbalization.Obj
+  | .entityType n m =>
+    match (refParts m).mapM (partReading ds n) with
+    | some rs =>
+      ((refParts m).filter (!named ·)).map .valueType ++
+        ((refParts m).filter fun c => (partCands ds n c).isEmpty).map
+          (fun c => .factType (hasPartReading n c) false) ++
+        ((refParts m).zip rs).flatMap (fun p => partSents n p.1 p.2) ++ schemeXuc n (refParts m) rs
+    | none => []
+  | _ => []
+
+/-- withCompounds, the declared readings gathered once. -/
+def withCompoundsFast (objs : List Verbalization.Obj) : List Verbalization.Obj :=
+  let ds := declared objs
+  objs ++ ((objs.flatMap (compoundOfIn ds (namedNoun objs))).filter (!objs.contains ·)).eraseDups
+
+@[csimp] theorem withCompounds_eq_withCompoundsFast : @withCompounds = @withCompoundsFast := by
+  funext objs
+  have h : compoundOf objs = compoundOfIn (declared objs) (namedNoun objs) := by funext o; cases o <;> rfl
+  rw [withCompounds, withCompoundsFast, h]
+
 /-- The objects with a corpus's compound reference schemes are its own and those its schemes abbreviate. -/
 theorem mem_withCompounds {objs : List Verbalization.Obj} {o : Verbalization.Obj} :
     o ∈ withCompounds objs ↔ o ∈ objs ∨ ∃ e ∈ objs, o ∈ compoundOf objs e := by
@@ -3881,6 +3903,15 @@ def rulesOf (B : List (String × Nat)) (U F : List String) (C : List Join.JRule)
 its sentences say: shortOf's, a rule left out counted with the sentences that compile to none (F). -/
 def shortKept (U F : List String) (C K : List Join.JRule) : List String :=
   shortOf U (F ++ (C.filter fun r => !K.contains r).map (·.head)) C
+
+/-- shortKept, each rule looked for among the kept ones of its fact type. -/
+def shortKeptFast (U F : List String) (C K : List Join.JRule) : List String :=
+  let kept := byKey Join.JRule.head K
+  shortOf U (F ++ (C.filter fun r => !(kept.getD r.head []).contains r).map (·.head)) C
+
+@[csimp] theorem shortKept_eq_shortKeptFast : @shortKept = @shortKeptFast := by
+  funext U F C K
+  simp only [shortKept, shortKeptFast, byKey_contains]
 
 theorem rulesOf_strat (B : List (String × Nat)) (U F : List String) (C : List Join.JRule) :
     stratB (rulesOf B U F C) = true :=

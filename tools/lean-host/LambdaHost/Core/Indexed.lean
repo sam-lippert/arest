@@ -36,6 +36,12 @@ theorem byKey_all (key : α → κ) (xs : List α) (k : κ) (p : α → Bool) :
   rw [byKey_get, List.all_filter]
   congr 1
 
+/-- A member is looked for among those of its own key. -/
+theorem byKey_contains [BEq α] [LawfulBEq α] (key : α → κ) (xs : List α) (x : α) :
+    ((byKey key xs).getD (key x) []).contains x = xs.contains x := by
+  rw [byKey_get, Bool.eq_iff_iff, List.contains_iff_mem, List.contains_iff_mem, List.mem_filter]
+  simp
+
 /-- The value that a list of pairs gives a name first. -/
 def byFirst (xs : List (κ × β)) : Std.HashMap κ β := xs.foldr (fun p m => m.insert p.1 p.2) ∅
 
@@ -148,5 +154,23 @@ theorem eraseDupsH_eq {α : Type} [BEq α] [Hashable α] [LawfulBEq α] (xs : Li
   simp only [eraseDupsH, List.eraseDups, List.eraseDupsBy]
   rw [eraseDupsH_loop xs ({}, #[]) (by simp)]
   rfl
+
+/-- mergeSort, the halves sorted side by side down to a depth. -/
+def sortBeside {α : Type} (le : α → α → Bool) : Nat → List α → List α
+  | d + 1, a :: b :: xs =>
+    let halves := (a :: b :: xs).splitAt ((xs.length + 3) / 2)
+    let first := Task.spawn fun _ => sortBeside le d halves.1
+    List.merge first.get (sortBeside le d halves.2) le
+  | _, xs => xs.mergeSort le
+
+theorem sortBeside_eq {α : Type} (le : α → α → Bool) : ∀ (d : Nat) (xs : List α), sortBeside le d xs = xs.mergeSort le
+  | 0, xs => by rw [sortBeside]; simp
+  | d + 1, [] => by rw [sortBeside]; simp
+  | d + 1, [a] => by rw [sortBeside]; simp
+  | d + 1, a :: b :: xs => by
+    rw [sortBeside, List.mergeSort]
+    simp only [List.splitAt_eq, sortBeside_eq le d, List.MergeSort.Internal.splitInTwo_fst,
+      List.MergeSort.Internal.splitInTwo_snd, List.length_cons]
+    rfl
 
 end Core

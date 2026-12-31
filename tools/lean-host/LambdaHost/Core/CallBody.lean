@@ -250,13 +250,13 @@ private def scopeFor (m : Model) (src : List Source) (s : Spec) (scope : Option 
 
 /-- What of a call's body stays empty whatever is known, as the Function, the path and the fact type: a list's facts are
 found by their first role, and so are those said in a text (sentences), and here nothing that the call, or the element of
-the list that the text stands in, is about can play that role. -/
-def unfilled (m : Model) (rows : Rows) (A : Serve.App) : List (String × String × String) :=
+the list that the text stands in, is about can play that role. The calls are plans' own. -/
+def unfilled (m : Model) (rows : Rows) (A : Serve.App) (calls : List Spec) : List (String × String × String) :=
   let players := fun (k : String) => (A.fts.lookup k).getD []
   let above := fun (t : String) => t :: (A.up.lookup t).getD []
   let first := fun (about : List String) (k : String) => (players k).head?.all fun p =>
     about.any fun t => (above t).contains p || (above p).contains t
-  (plans m rows A).flatMap fun s =>
+  calls.flatMap fun s =>
     let about := aboutOf A (subjects rows s.base.fn) s
     if about.isEmpty then [] else
     let lists := s.lists.filterMap fun (k, p) => if first about k then none else some (s.base.fn, p, k)

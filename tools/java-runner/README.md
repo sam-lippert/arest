@@ -116,7 +116,11 @@ that store: the census compares what is said now with what the compile before
 said and writes the difference (`app.lam.install`), and a copy of the store is
 changed so. Where only facts have changed that no definition is made from, the
 app's own and a judge's rules, the DEFs stay but for the one that says those
-facts (`Core.Loose`). Otherwise the store's tables gain and lose columns, the
+facts (`Core.Loose`). Otherwise the DEFs that say what a change of a fact type
+does are taken from `app.lam` as it was, for each whose rules, constraints and
+places are the ones it was written of (`Core.Change.Item`, found by number in
+`app.lam.kept`, `Core.Kept`), and the others are written. A program that another
+compiler wrote gives none. The store's tables gain and lose columns, the
 facts said now and not before are entered and those said before and not now
 withdrawn, each fact type whose
 rules changed is derived anew from the facts its rules read, and each new

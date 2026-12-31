@@ -321,6 +321,31 @@ def replay (p : List Fact) : Except String (Model × CSchema) :=
         if wfB s && joinsWFB s && stratB s.lv then .ok ({ m with duties }, s)
         else .error "invalid or unstratified executable schema"
 
+/-- replay, the raw cells booted beside the sorting of the rows, which are sorted once, and the constraints that warn read
+beside the others. -/
+def replayFast (p : List Fact) : Except String (Model × CSchema) :=
+  let seed := Task.spawn fun _ => KernelLoader.load givenFuel p
+  let rows := sortBeside leRow 3 p
+  match rebuiltFrom seed.get rows with
+  | .error e => .error e
+  | .ok m =>
+    let owed := Task.spawn fun _ => obligations m rows
+    match executable m rows with
+    | .error e => .error e
+    | .ok s =>
+      match owed.get with
+      | .error e => .error e
+      | .ok duties =>
+        let joins := Task.spawn fun _ => joinsWFB s
+        let strata := Task.spawn fun _ => stratB s.lv
+        if wfB s && joins.get && strata.get then .ok ({ m with duties }, s)
+        else .error "invalid or unstratified executable schema"
+
+@[csimp] theorem replay_eq_replayFast : @replay = @replayFast := by
+  funext p
+  simp only [replay, replayFast, rebuild_from, sortBeside_eq]
+  rfl
+
 /-- A successful read of any population, even one no corpus supplied,
 meets the admission conditions of the execution proofs. -/
 theorem replay_admitted {p : List Fact} {m : Model} {s : CSchema}

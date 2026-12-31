@@ -533,6 +533,17 @@ def rebuild (p : List Fact) : Except String Model :=
     if witness = metaSchema then readModel witness (p.mergeSort leRow)
     else .error "the core readings and the proved seed disagree"
 
+/-- What rebuild answers, from the seed that the raw cells boot and the rows in their order. -/
+def rebuiltFrom (seed : Option Schema) (rows : List Fact) : Except String Model :=
+  match seed with
+  | none => .error "invalid self-description or incomplete seed evaluation"
+  | some witness =>
+    if witness = metaSchema then readModel witness rows
+    else .error "the core readings and the proved seed disagree"
+
+theorem rebuild_from (p : List Fact) :
+    rebuild p = rebuiltFrom (KernelLoader.load givenFuel p) (p.mergeSort leRow) := rfl
+
 theorem rebuild_seed {p : List Fact} {m : Model} (h : rebuild p = .ok m) :
     KernelCompiler.boot givenFuel (KernelSeed.slice p) = some metaSchema := by
   unfold rebuild at h

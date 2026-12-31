@@ -149,11 +149,12 @@ an item table can require this access path. Scalar fields alone do
 not justify indexes. Positions are in primary reading order. -/
 def reverseRoles (A : App) : List (String × Nat) :=
   let filed := A.fl.flatMap fun (k, rs) => rs.map fun (i, _) => (k, i)
-  let items := A.tabs.filterMap fun (t, cs, ks) =>
-    if cs.head? == some t && ks == [t] then some t else none
+  let items := Std.HashSet.ofList (A.tabs.filterMap fun (t, cs, ks) =>
+    if cs.head? == some t && ks == [t] then some t else none)
+  let placed := Std.HashSet.ofList (A.places.map Prod.fst)
   let blockers := A.pl.roles.filterMap fun (t, k, i) =>
-    if items.contains t && (A.places.lookup k).isSome then some (k, i) else none
-  (filed ++ blockers).eraseDups
+    if items.contains t && placed.contains k then some (k, i) else none
+  eraseDupsH (filed ++ blockers)
 
 /-- Supplemental paths for fresh and reconstructed stores. The roles
 issued to app:roles are one-based in primary reading order. Resolve
@@ -175,6 +176,7 @@ def navIndexes (mapping : Bootstrap.Mapping) (fts : List (String × List Words))
     else none
   -- each table by the name the statements call it, gathered once for all of them
   let tables := mapping.tables.foldl (fun h t => h.insertIfNew (Sql.quote t.1) t) {}
+  let asked := Std.HashSet.ofList roles
   let probes := navProbes.filterMap fun (k, roles) => (fts.lookup k).bind (probeIndex mapping tables k · roles)
   -- A guard can be attached after publication. A first-role lookup
   -- normally uses the item key or fact path, except for a reversed
@@ -182,7 +184,7 @@ def navIndexes (mapping : Bootstrap.Mapping) (fts : List (String × List Words))
   let extra := fts.flatMap fun (k, ns) =>
     let reverse := mapping.group k ns == some 1
     let positions := if events.contains k then List.range ns.length
-      else (List.range ns.length).filter fun i => (reverse && i == 0) || roles.contains (k, i+1) ||
+      else (List.range ns.length).filter fun i => (reverse && i == 0) || asked.contains (k, i+1) ||
         across.contains s!"{mapping.own k}.{i + 1}"
     positions.filterMap fun i => do
       guard (!navProbes.any fun (n, js) => n == k && js.head? == some i)

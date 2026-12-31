@@ -92,7 +92,7 @@ def PlacedCorrect : Prop :=
 theorem placed : PlacedCorrect := by
   intro p w prior target bound
   simp only [placeEdits, reconstruct]
-  simpa using rows p w 0 (target.map Prod.snd) (by simpa using bound)
+  simpa using Frames.rows p w 0 (target.map Prod.snd) (by simpa using bound)
 
 /-! ### Reads of the navigation map -/
 

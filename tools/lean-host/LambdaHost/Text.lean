@@ -538,6 +538,86 @@ theorem join_lines : ∀ defs : List (String × V), (String.join (defs.map fun d
   | [] => rfl
   | d :: defs => by rw [List.map_cons, String.join_cons, String.toList_append, line_chars, join_lines defs]; rfl
 
+/-! ### A long value, its parts written side by side -/
+
+mutual
+/-- What is left of n after counting each value within a value once. -/
+def spare : Nat → V → Nat
+  | 0, _ => 0
+  | n + 1, .q ⟨xs⟩ => spareL n xs
+  | n + 1, _ => n
+def spareL : Nat → List V → Nat
+  | n, [] => n
+  | n, x :: xs => if n == 0 then 0 else spareL (spare n x) xs
+end
+
+/-- A list in k parts of n and what is left. -/
+def split (n : Nat) : Nat → List V → List (List V)
+  | 0, xs => [xs]
+  | k + 1, xs => xs.take n :: split n k (xs.drop n)
+
+theorem split_flatten (n : Nat) : ∀ (k : Nat) (xs : List V), (split n k xs).flatten = xs
+  | 0, xs => by simp [split]
+  | k + 1, xs => by rw [split, List.flatten_cons, split_flatten n k, List.take_append_drop]
+
+/-- How many values one thread writes. -/
+def enough := 20000
+
+/-- writeTo, the members of a value that holds many written side by side, and so within them, d deep. -/
+def writeBeside : Nat → String → V → String
+  | d + 1, out, .q ⟨x :: xs⟩ =>
+    if spareL enough (x :: xs) == 0 then
+      let parts := (split (xs.length / 16 + 1) 16 xs).map fun ys => Task.spawn fun _ =>
+        ys.foldl (fun out y => writeBeside d (out ++ ", ") y) ""
+      let first := writeBeside d (out ++ "S(") x
+      (parts.foldl (fun out t => out ++ t.get) first).push ')'
+    else writeTo out (.q ⟨x :: xs⟩)
+  | _, out, v => writeTo out v
+
+theorem charsL_flatMap : ∀ xs : List V, charsL xs = xs.flatMap (fun x => ',' :: ' ' :: chars x) ++ [')']
+  | [] => by simp [charsL]
+  | x :: xs => by rw [charsL, charsL_flatMap xs]; simp
+
+theorem writeBeside_chars : ∀ (d : Nat) (out : String) (v : V),
+    (writeBeside d out v).toList = out.toList ++ chars v
+  | 0, out, v => by rw [writeBeside, writeTo_chars]; nofun
+  | d + 1, out, .s s => by rw [writeBeside, writeTo_chars]; nofun
+  | d + 1, out, .n k => by rw [writeBeside, writeTo_chars]; nofun
+  | d + 1, out, .q ⟨[]⟩ => by rw [writeBeside, writeTo_chars]; nofun
+  | d + 1, out, .q ⟨x :: xs⟩ => by
+    rw [writeBeside]
+    split
+    · have part : ∀ (ys : List V) (out : String), (ys.foldl (fun out y => writeBeside d (out ++ ", ") y) out).toList =
+          out.toList ++ ys.flatMap fun x => ',' :: ' ' :: chars x := by
+        intro ys
+        induction ys with
+        | nil => simp
+        | cons y ys ih => intro out; rw [List.foldl_cons, ih, writeBeside_chars d]; simp
+      have all : ∀ (ps : List (List V)) (out : String),
+          ((ps.map fun ys => Task.spawn fun _ => ys.foldl (fun out y => writeBeside d (out ++ ", ") y) "").foldl
+            (fun out t => out ++ t.get) out).toList =
+          out.toList ++ ps.flatten.flatMap fun x => ',' :: ' ' :: chars x := by
+        intro ps
+        induction ps with
+        | nil => simp
+        | cons p ps ih =>
+          intro out
+          rw [List.map_cons, List.foldl_cons, ih]
+          simp [part, Task.spawn]
+      simp only [String.toList_push, all, split_flatten, writeBeside_chars d, chars, charsL_flatMap]
+      simp
+    · rw [writeTo_chars]
+
+/-- line, a long body's parts written side by side. -/
+def lineFast (name : String) (body : V) : String :=
+  writeBeside 24 (quoteTo "DEF(" name ++ ",\n    ") body ++ ");\n"
+
+@[csimp] theorem line_eq_lineFast : @line = @lineFast := by
+  funext name body
+  apply String.toList_inj.mp
+  rw [line_chars]
+  simp [lineFast, writeBeside_chars, quoteTo_chars, lineC]
+
 /-- THE TEXT THE CENSUS WRITES OF DEFINITIONS IS READ AS THOSE DEFINITIONS, in their order, whatever characters their
 names and texts hold, where each number is of 64 bits. -/
 theorem read_written (defs : List (String × V)) (hf : ∀ d ∈ defs, fits d.2 = true) :

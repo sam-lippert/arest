@@ -68,14 +68,16 @@ Preserve that choice explicitly, independently of the id assigned to the constra
 private def constraintsOf (s : Schema) (cs : CSchema) : Except String (List Fact) := do
   let mut rows := #[]
   let mut i := 0
-  for (k, ks) in cs.ucs.eraseDups do
-    let some u := s.ucs.find? (fun u => u.ft == k && positions s u == ks)
+  let ucsOf := byKey UC.ft s.ucs
+  let ftOf := byName (fun (f : FT) => some f.name) s.fts
+  for (k, ks) in eraseDupsH cs.ucs do
+    let some u := (ucsOf.getD k []).find? (fun u => positions s u == ks)
       | throw s!"unknown uniqueness span on {k}"
     i := i + 1
     rows := rows.push (cOrder, [u.name, toString i])
     rows := rows ++ (numbering u.name u.roles).toArray
-  for (k, j) in (cs.mcs.map Prod.snd).eraseDups do
-    let some (r, _) := (s.fts.find? (·.name == k)).bind (·.roles[j]?)
+  for (k, j) in eraseDupsH (cs.mcs.map Prod.snd) do
+    let some (r, _) := (ftOf[k]?).bind (·.roles[j]?)
       | throw s!"unknown mandatory role of {k}"
     let c := r ++ ".mc"
     i := i + 1
@@ -115,14 +117,14 @@ def absorptionFacts (objs : List Verbalization.Obj) : List Fact :=
 inherits its kind, including over a non-preferred identification path. -/
 def kindFacts (objs : List Verbalization.Obj) : List Fact :=
   let sups := subtypePairs objs
-  let values := objs.filterMap fun
+  let values : Std.HashSet Verbalization.Words := .ofList (objs.filterMap fun
     | .valueType n => some n
-    | _ => none
+    | _ => none)
   let ns := objs.flatMap fun
     | .entityType n _ | .valueType n | .subtype n _ | .objectifies n _ => [n]
     | .exclusiveSubtypes subs _ => subs
     | _ => []
-  ns.eraseDups.map fun n =>
+  (eraseDupsH ns).map fun n =>
     let value := (upsOf sups sups.length n).any values.contains
     (objectKind, [" ".intercalate n, if value then "value" else "entity"])
 
@@ -131,9 +133,9 @@ readings declare that value type. The identifying fact type is erased before the
 the key (Halpin's Rmap steps 0 and 4), so it is no fact type of the map and the value type plays no role of one: this
 row is where the design uses it. A rule reads the same fact as an identity (InFull.identifiedBy). -/
 def identityFacts (objs : List Verbalization.Obj) : List Fact :=
-  let values := objs.filterMap fun
+  let values : Std.HashSet Verbalization.Words := .ofList (objs.filterMap fun
     | .valueType n => some n
-    | _ => none
+    | _ => none)
   (objs.filterMap fun
     | .entityType n m =>
       let v := (((m.splitOn " ").filter (!·.isEmpty)).map undot).filter (!·.isEmpty)
@@ -150,7 +152,7 @@ private def typeFacts (objs : List Verbalization.Obj) : List Fact :=
 /-- The mandatory checks over typed instances complement those over
 values found through roles. Both the reader and replay use assertion
 order to enumerate the roles, including roles on semi-derived types. -/
-private def participationOf (objs : List Verbalization.Obj) (cs : CSchema) : Participation :=
+def participationOf (objs : List Verbalization.Obj) (cs : CSchema) : Participation :=
   let ds := namedOf objs
   let asserted := objs.filterMap fun
     | .factType r false | .readings r _ false =>
@@ -197,10 +199,10 @@ def withParticipation (objs : List Verbalization.Obj) (c : CSchema × List Strin
   { c.1 with tests := (withChoices objs c).tests ++ (participationOf objs c.1).tests }
 
 /-- What each sentence gives, with its tests over typed instances: a violation of one is answered with the sentence, as
-one of the others is. -/
-def withFiled (objs : List Verbalization.Obj) (c : CSchema × List String)
+one of the others is. over is participationOf of the readings and the schema, which its callers ask more than once. -/
+def withFiled (objs : List Verbalization.Obj) (c : CSchema × List String) (over : Participation)
     (held : List (Verbalization.Obj × CSchema)) : List CSchema :=
-  let required := (participationOf objs c.1).explicit
+  let required := over.explicit
   (held.zip (filedTests objs c.2 (held.map Prod.fst))).map fun ((_, g), t) =>
     let roles := required.filter fun p => p.2.any fun r => g.mcs.any fun m => m.2 == (r.1, r.2.2)
     { g with tests := g.tests ++ t.toList ++ roles.map fun (noun, rs) => participationTest instances noun rs }
@@ -215,11 +217,11 @@ def withDuties (objs : List Verbalization.Obj) (short : List String) (D : CSchem
 
 /-- What a type that is not independent has to do, in the words of the readings: each instance plays a role of it, or is
 one of a subtype. No sentence says it, and one that breaks it is answered with this one. -/
-def withImplied (objs : List Verbalization.Obj) (c : CSchema × List String) : List (CSchema × Verbalization.Obj) :=
+def withImplied (objs : List Verbalization.Obj) (over : Participation) : List (CSchema × Verbalization.Obj) :=
   let ds := namedOf objs
   let named := (ds.list.zipIdx.map fun ((r, _), i) => (nameAt ds r i, r)).foldr (fun (k, r) m => m.insert k r)
     ({} : Std.HashMap String BReading)
-  (participationOf objs c.1).implied.map fun (noun, roles, subs) =>
+  over.implied.map fun (noun, roles, subs) =>
     let clause := fun (r : BReading) (j : Nat) =>
       ({ r, ts := (List.range (Join.nounsOf r).length).map fun i => { q := if i == j then .that else .some } } :
         Verbalization.Atom)
@@ -236,7 +238,13 @@ private def author (objs : List Verbalization.Obj) (c : CSchema × List String) 
   let cs := c.1
   let named := namedOf objs
   if !named.list.any (·.2 == atPos) && !named.list.any (·.2 == hasRole) then return none
-  let alts := altsOf objs
+  let alts := byKey Prod.fst (altsOf objs)
+  let keysOf := byKey Prod.fst cs.ucs
+  let absorbed := Task.spawn fun _ => absorptionFacts objs
+  let played := Task.spawn fun _ => participationOf objs cs
+  let types := Task.spawn fun _ => typeFacts objs
+  let modes := modesOf named (declsIn named objs) stored
+  let implied := Task.spawn fun _ => sentencesOf objs cs modes
   let mut seen : Std.HashSet BReading := {}
   let mut decls : Array SeedDecl := #[]
   let mut words : Array (List BReading) := #[]
@@ -244,10 +252,10 @@ private def author (objs : List Verbalization.Obj) (c : CSchema × List String) 
     if seen.contains r then continue
     seen := seen.insert r
     let k := nameAt named r i
-    let rs := (alts.filter (·.1 == r)).map Prod.snd |>.eraseDups
+    let rs := (alts.getD r []).map Prod.snd |>.eraseDups
     let some ps := rs.mapM (fun a => (Join.permOf r a).map Prod.fst)
       | throw s!"ambiguous alternate of {k}"
-    let ks := ((cs.ucs.filter (·.1 == k)).map Prod.snd).eraseDups
+    let ks := ((keysOf.getD k []).map Prod.snd).eraseDups
     decls := decls.push ⟨k, (Join.nounsOf r).map (" ".intercalate ·), ks, ps⟩
     words := words.push (r :: rs)
   -- A Subtype Fact is itself a Fact Type. Reflect each direct link once even
@@ -264,8 +272,7 @@ private def author (objs : List Verbalization.Obj) (c : CSchema × List String) 
       (((f.primary :: f.alts.map Prod.fst).zip rs).flatMap fun (id, r) =>
         [(textOf, [id, " ".intercalate r.words]), (uses, [id, "p" ++ f.name])])
   let keys ← constraintsOf s cs
-  let modes := modesOf named (declsIn named objs) stored
-  let sentences := sentencesOf objs cs modes
+  let sentences := implied.get
   let start := (ofType keys cOrder).length
   let mut comparisons := #[]
   for (a, i) in sentences.zipIdx do
@@ -275,8 +282,7 @@ private def author (objs : List Verbalization.Obj) (c : CSchema × List String) 
   let after := start + sentences.length
   for ((v, _), i) in compared.zipIdx do
     comparisons := comparisons.push (cOrder, [v.name, toString (after+i+1)]) ++ v.describe.toArray
-  let facts := describe s ++ texts ++ keys ++ typeFacts objs ++ absorptionFacts objs ++
-    (participationOf objs cs).facts s ++
+  let facts := describe s ++ texts ++ keys ++ types.get ++ absorbed.get ++ played.get.facts s ++
     modes.map (fun (k, m) => (mode, [k, m])) ++ comparisons.toList
   let program ← programFacts s (withChoices objs c) modes sentences compared
   let ordered := program.filter fun f => [occurs, pathOrder, rangeOrder].contains f.1
@@ -405,6 +411,30 @@ def fromReadings (objs : List Verbalization.Obj) (c : CSchema × List String) (s
         if m.duties = duties then .ok (some ⟨placed before facts, m, program⟩)
         else .error (mismatch duties m.duties ++ " obligations")
       else .error (mismatch (withParticipation objs c) program)
+
+/-- fromReadings, the program that the readings give made beside the one that the facts are read back as. -/
+def fromReadingsFast (objs : List Verbalization.Obj) (c : CSchema × List String) (stored : List BReading)
+    (before : Option (List Fact)) (duties : CSchema) : Except String (Option Result) :=
+  let given := Task.spawn fun _ => withParticipation objs c
+  match author objs c stored duties with
+  | .error e => .error e
+  | .ok none => .ok none
+  | .ok (some (facts, words)) =>
+    let facts := placed before facts
+    match replay (declarations facts) with
+    | .error e => .error e
+    | .ok (m, program) =>
+      let aligned := Task.spawn fun _ => ReadingMeaning.aligned objs m
+      if !renders m words || !aligned.get then
+        .error "stored readings disagree with the declared predicates, players or role placements"
+      else if program = given.get then
+        if m.duties = duties then .ok (some ⟨facts, m, program⟩)
+        else .error (mismatch duties m.duties ++ " obligations")
+      else .error (mismatch given.get program)
+
+@[csimp] theorem fromReadings_eq_fromReadingsFast : @fromReadings = @fromReadingsFast := by
+  funext objs c stored before duties
+  rfl
 
 /-- Every successfully published metamodel package, in every enumeration of
 its declaration rows, gives exactly the schema of the readings. This includes

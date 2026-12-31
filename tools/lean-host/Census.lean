@@ -117,6 +117,7 @@ import LambdaHost.Core.Commands
 import LambdaHost.Core.Crud
 import LambdaHost.Core.NavIndexes
 import LambdaHost.Core.Install
+import LambdaHost.Core.Kept
 import LambdaHost.Core.Loose
 import LambdaHost.Core.Frames
 import LambdaHost.Core.PaneProgram
@@ -1340,13 +1341,14 @@ def Restated.of (b : Binding) (said : Array (String × Obj)) (objs : Array Obj) 
 /-- The constraints and rules that hold less than they say, each under what it comes to: one that gives the schema
 nothing and asks nothing of the instances of a type either, a rule the schema S leaves out, and one that says more than it
 gives. D is the schema of the obligations. -/
-def heldShort (objs : List Obj) (sh : List String) (S D : Core.CSchema)
+def heldShort (objs : List Obj) (sh : List String) (S D : Core.CSchema) (over : Core.Bootstrap.Participation)
     (claimed : List ((String × Obj) × Core.CSchema)) : Array (String × String) :=
-  let filed := Core.Bootstrap.withFiled objs (D, sh) (claimed.map fun ((_, o), _) =>
+  let rules := Core.byKey Core.Join.JRule.head S.rules
+  let filed := Core.Bootstrap.withFiled objs (D, sh) over (claimed.map fun ((_, o), _) =>
     (match o with | .deontic _ o => o | o => o, { ucs := [], mcs := [], rules := [] }))
   ((claimed.zip filed).filterMap fun (((s, o), g), f) =>
     if !(Core.Contribution.gives g || Core.Contribution.gives f) then some ("holds nothing", s)
-    else if Core.Contribution.leftOut S g then some ("derives nothing", s)
+    else if Core.Contribution.leftOut (fun r => (rules.getD r.head []).contains r) S.aggs.contains g then some ("derives nothing", s)
     else if Core.Contribution.partly o then some ("holds in part", s)
     else none).toArray
 
@@ -1367,7 +1369,7 @@ def compoundLines (objs : List Obj) : List String := objs.filterMap fun o => mat
 def refuseUnsettled (objs : List Obj) : IO Unit := do
   let name := fun ws : Words => " ".intercalate ws
   let open_ := objs.flatMap fun o => match o with
-    | .entityType n m => (Core.unsettledParts objs o).map fun (c, rs) =>
+    | .entityType n m => if (Core.refParts m).isEmpty then [] else (Core.unsettledParts objs o).map fun (c, rs) =>
       s!"{name n} is identified by its {" and its ".intercalate ((Core.refParts m).map name)}, and " ++
         s!"{rs.length} fact types say its {name c}: {"; ".intercalate (rs.map fun r => name r.words)}."
     | _ => []
@@ -1575,6 +1577,120 @@ def writeDefs (said : List (String × (Unit → V))) (cut : Nat) (put : String �
     put t
   return (length, ds.length - said.length)
 
+/-- The program of the compile before, where what stands in it was written by this compiler over this text of
+lambda/base: where its definitions stand, and its bytes. -/
+structure Before where
+  index : Core.Kept.Index
+  bytes : ByteArray
+
+/-- The program of the compile before, whose index says by what it was written, how many of its first bytes it is of, and
+their digest. -/
+def programBefore (served by_ : String) : IO (Option Before) := do
+  let file : System.FilePath := served ++ ".kept"
+  unless ← file.pathExists do return none
+  let index := Core.Kept.Index.read (← IO.FS.readBinFile file)
+  let [was, size, digest] := index.mark.splitOn "\t" | return none
+  if was != by_ then return none
+  let bytes ← IO.FS.readBinFile served
+  let some size := size.toNat? | return none
+  if toString (hash (bytes.extract 0 size)) != digest then return none
+  return some { index, bytes }
+
+/-- What a program is written of: definitions formed now, each with its line's size and the forms it calls, those that
+stand in the program before with their rows there, and the index of it all but for its mark. -/
+structure Written where
+  lines : Array (Task (String × Array (Nat × Array String)))
+  /-- how many are said, and how many forms of theirs have a DEF of their own -/
+  said : Nat
+  forms : Nat
+  taken : Array Core.Kept.Row
+  index : Nat → Core.Kept.Index
+
+/-- The program's definitions: those given, and between them those of the items, of which each whose number stands in the
+program before is taken from there with the forms it calls (Change.Item), and the others are formed. A form that is
+written now too stands once, and where its line would be another one nothing is taken. -/
+def programOf (first last : List (String × (Unit → V))) (items : List (Nat × Core.Change.Item)) (before : Option Before)
+    (cut : Nat) (stamp : String → Nat → IO Unit) : IO (List (String × V) × Option Written) := do
+  let held : Std.HashMap Nat (Array Nat) := .ofList ((before.map (·.index.items)).getD [])
+  let (same, fresh) := items.partition fun (k, _) => held.contains k
+  let own := fresh.map fun (k, x) => (k, x.definitions)
+  let ds := Core.rows cut (first ++ own.flatMap (·.2) ++ last)
+  stamp "the definitions formed and written" ds.length
+  let others : Std.HashSet String := .ofList ((first ++ last).map (·.1))
+  -- the rows of what is formed now, in the order it is written
+  let (place, _) := ds.foldl (init := (({} : Std.HashMap String (Nat × V)), 0)) fun (m, i) (n, v) =>
+    if others.contains n || !Core.Kept.plain n then (m, i) else (m.insert n (i, v), i + 1)
+  let was := (before.map (·.index.rows)).getD #[]
+  let start := same.foldl (fun out (k, _) => out ++ held.getD k #[]) #[]
+  let taken := ((Core.Kept.reached was start).toArray.qsort (· < ·)).filterMap fun i => was[i]?.map (i, ·)
+  -- a line of the program before for a name that is formed now has to be the one it is given now
+  let line := fun (r : Core.Kept.Row) => (before.bind fun b => String.fromUTF8? (b.bytes.extract r.start (r.start + r.length))).getD ""
+  let agree := taken.all fun (_, r) => !others.contains r.name && match place[r.name]? with
+    | some (_, v) => line r == Text.line r.name v
+    | none => true
+  if !agree then return (ds, none)
+  let kept := taken.filter fun (_, r) => !place.contains r.name
+  let size := 250
+  let lines := (List.range (ds.length / size + 1)).foldl (init := (#[], ds)) fun (ts, ds) _ =>
+    let part := ds.take size
+    (ts.push (Task.spawn fun _ => part.foldl (init := ("", #[])) fun (text, rows) d =>
+      let line := Text.line d.1 d.2
+      (text ++ line, rows.push (line.utf8ByteSize, Core.Kept.calls d.2))), ds.drop size)
+  let index := fun (at_ : Nat) => Id.run do
+    let mut rows : Array Core.Kept.Row := #[]
+    let mut at_ := at_
+    for ((n, _), (size, calls)) in ds.zip (lines.1.toList.flatMap (·.get.2.toList)) do
+      if place.contains n then rows := rows.push ⟨n, at_, size, calls.filterMap fun c => (place[c]?).map (·.1)⟩
+      at_ := at_ + size
+    -- the rows of what is taken, after those
+    let mut row : Std.HashMap Nat Nat := {}
+    let mut next := rows.size
+    for (i, r) in taken do
+      match place[r.name]? with
+      | some (j, _) => row := row.insert i j
+      | none =>
+        row := row.insert i next
+        next := next + 1
+    for (_, r) in kept do
+      rows := rows.push { r with start := at_, calls := r.calls.filterMap (row[·]?) }
+      at_ := at_ + r.length
+    let now := own.filterMap fun (k, ds) => (ds.mapM fun (d : String × (Unit → V)) => (place[d.1]?).map (·.1)).map fun rs => (k, rs.toArray)
+    let still := same.filterMap fun (k, _) => ((held.getD k #[]).mapM (row[·]?)).map (k, ·)
+    return { rows, items := now ++ still }
+  let said := first.length + last.length + (own.map (·.2.length)).sum + (same.map fun (k, _) => (held.getD k #[]).size).sum
+  return (ds, some { lines := lines.1, said, forms := ds.length + kept.size - said, taken := kept.map (·.2), index })
+
+/-- writeDefs for a program whose items may stand in the program before (programOf). Answers besides the index of what was
+written. -/
+def writeProgram (first last : List (String × (Unit → V))) (items : List (Nat × Core.Change.Item)) (before : Option Before)
+    (cut : Nat) (put : String → IO Unit) (copy : ByteArray → IO Unit) (stamp : String → Nat → IO Unit) :
+    IO (Nat × Written × Task Core.Kept.Index) := do
+  let (ds, before, w) ← match ← programOf first last items before cut stamp with
+    | (ds, some w) => pure (ds, before, w)
+    | (_, none) => match ← programOf first last items none cut stamp with
+      | (ds, some w) => pure (ds, none, w)
+      | (_, none) => throw (IO.userError "a definition is written in two ways")
+  let base ← baseText
+  let admitted := Task.spawn fun _ => (Core.admitted base ds).map fun _ => ()
+  let mut length := 0
+  IO.ofExcept admitted.get
+  for t in w.lines do
+    let (text, _) := t.get
+    length := length + text.utf8ByteSize
+    put text
+  -- what stands side by side in the program before is copied together
+  if let some b := before then
+    let mut from_ := 0
+    let mut to_ := 0
+    for r in w.taken do
+      if r.start != to_ then
+        if from_ < to_ then copy (b.bytes.extract from_ to_)
+        from_ := r.start
+      to_ := r.start + r.length
+      length := length + r.length
+    if from_ < to_ then copy (b.bytes.extract from_ to_)
+  return (length, w, Task.spawn fun _ => w.index 0)
+
 /-- How many values a form keeps for itself: one left with this many is a DEF of its own (CENSUS_SHARE). -/
 def formSize : Nat := 32
 
@@ -1583,7 +1699,7 @@ This also covers a bound player in a non-leading or absorbed role. -/
 private def storeDDL (mapping : Core.Bootstrap.Mapping)
     (fts : List (String × List Verbalization.Words)) (A : Core.Serve.App) : List String :=
   let asked := (Core.Change.asked A).filterMap fun (k, j) => j.map (k, ·)
-  let roles := (asked ++ Core.Serve.reverseRoles A).eraseDups
+  let roles := Core.eraseDupsH (asked ++ Core.Serve.reverseRoles A)
   mapping.ddl ++ Core.Serve.navIndexes mapping fts (Core.Serve.eventKeys A.ms) roles
 
 /-- Input bindings are structural observations. A subject column locates
@@ -1897,6 +2013,35 @@ def unfixedSaid (nm : Core.Named) (as : List (BReading × BReading)) (dk : List 
   Core.unfixedIn dk (objs.filterMap (Core.ruledKeyIn nm as))
     (Core.yieldedIn (fun r => (Core.resolveIn nm as r).map (·.1)) (Core.declared objs ++ as.map (·.2)) objs)
 
+/-- The rules and the aggregates that the sentences compile to, over what Core.keptOf keeps of them: the fact types that a
+sentence declares derived (unf), those with a rule sentence that compiles to none (failed), those derived short of what
+is said (short), whether all of them together are stratified, and the rules left out. -/
+structure Kept where
+  unf : List String
+  failed : List String
+  rules : List Core.Join.JRule
+  aggs : List Core.Agg.ARule
+  short : List String
+  whole : List Core.Join.JRule × List Core.Agg.ARule
+  strat : Bool
+  left : List Core.Join.JRule
+
+def Kept.of (nm : Core.Named) (as : List (Verbalization.BReading × Verbalization.BReading)) (dk : List (String × Bool))
+    (sp : List (Words × Words)) (vt : Words → Bool) (po : Words → List Core.Join.Leg)
+    (jr : Obj → Option (Bool × Core.Join.JRule)) (cr : Obj → Option Core.Agg.ARule) (objs : List Obj)
+    (S : Core.CSchema) : Kept :=
+  let B := Core.mcPosOf S.mcs
+  let unf := unfixedSaid nm as dk objs
+  let rules := objs.flatMap (Core.ruleOfD nm as dk sp vt po jr)
+  let failed := Core.failedIn nm as dk sp vt po jr cr B objs
+  let aggs := Core.aggCandsIn jr sp (Core.derivedOnlyD nm as dk) cr B objs
+  let whole := Core.fullOf B unf failed rules aggs
+  let held := Core.byKey Core.Join.JRule.head S.rules
+  { unf, failed, rules, aggs, whole
+    short := Core.shortWith unf failed rules aggs (S.rules, S.aggs)
+    strat := Core.stratB (Core.withAggs whole.1 whole.2)
+    left := rules.filter fun r => !(held.getD r.head []).contains r && Core.posKeep B r }
+
 /-- Of an aggregate's sentence, whether the schema sch keeps it, or why not. -/
 def aggWhy (nm : Core.Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
     (sp : List (Words × Words)) (jr : Obj → Option (Bool × Core.Join.JRule)) (sch : Core.CSchema)
@@ -2006,23 +2151,31 @@ def fetchedDenials (dump : Bool) (R : List Core.Join.JRule) (fetched : List Stri
     for r in hits do
       IO.println s!"DENIES\t{r.head}\t{(r.legs.filter fun l => l.neg && own.contains l.ft).map (·.ft)}"
 
+/-- Runs a report beside what follows. What it says is printed, and what stops it is thrown, where its answer is asked. -/
+def beside (report : (String → IO Unit) → IO Unit) : IO (IO Unit) := do
+  let said ← IO.mkRef #[]
+  let t ← IO.asTask (report fun s => said.modify (·.push s))
+  return do
+    let done ← IO.wait t
+    for s in ← said.get do IO.println s
+    IO.ofExcept done
+
 /-- What a change reaches, what is read about a subject and which derived fact types keep what is entered of them, as a
 compile reports them, over the fact types stored and their map and those shown and theirs. A plan that fails its check
 makes no store. -/
 def planReport (A : Core.Serve.App) (whole mapping : Core.Bootstrap.Mapping) (stored fts : List (String × List Words))
-    (planRows : List Core.Obj) (dump : Bool) (stamp : Nat → IO Unit) : IO Unit := do
+    (planRows : List Core.Obj) (dump : Bool) (say : String → IO Unit) : IO Unit := do
   let asked := Core.Change.asked A
   let wholes := asked.filter (·.2.isNone)
-  IO.println s!"a change is followed by lookups at {asked.length - wholes.length} roles; {wholes.length} fact types are read whole"
-  for (k, _) in wholes do IO.println s!"  {k}"
-  IO.println (s!"subjects: {A.roles.played.length} roles by the type that plays them, {A.roles.values.length} of values, " ++
+  say s!"a change is followed by lookups at {asked.length - wholes.length} roles; {wholes.length} fact types are read whole"
+  for (k, _) in wholes do say s!"  {k}"
+  say (s!"subjects: {A.roles.played.length} roles by the type that plays them, {A.roles.values.length} of values, " ++
     s!"{A.roles.opened.length} open; checked: {A.rolesOk}")
-  stamp asked.length
   let asks := Core.Bootstrap.withKept whole.group stored
   let (one, many) := (Core.Sql.roleRows whole.top whole.own whole.group asks, Core.Serve.roleSetRows whole asks)
   let unread := Core.Publication.unasked asked many planRows
   unless unread.isEmpty do
-    for (k, j) in unread do IO.println s!"no statement reads {k} at {j}"
+    for (k, j) in unread do say s!"no statement reads {k} at {j}"
     throw (IO.userError "a fact that a change reaches has no statement to read it by, so no store is made")
   unless A.rolesOk && Core.Subject.readable A.roles one do
     throw (IO.userError "where a subject plays a role is not certain, so no store is made")
@@ -2037,10 +2190,10 @@ def planReport (A : Core.Serve.App) (whole mapping : Core.Bootstrap.Mapping) (st
     throw (IO.userError "a constraint reads a role that its fact type does not have, so no store is made")
   unless A.follows do
     throw (IO.userError "what follows from a membership is not certain, so no store is made")
-  if dump then for (k, j) in asked do IO.println s!"READ\t{k}\t{j}"
+  if dump then for (k, j) in asked do say s!"READ\t{k}\t{j}"
   let lost := (Core.enterable A.S A.P).filter fun x => !Core.hasDefault A.enters x.1
-  IO.println (s!"entered: {A.enters.length} derived fact types keep what is entered of them; {lost.length} more take input")
-  for (k, _) in lost do IO.println s!"  {k}"
+  say (s!"entered: {A.enters.length} derived fact types keep what is entered of them; {lost.length} more take input")
+  for (k, _) in lost do say s!"  {k}"
 
 /-- Each declared reading once, by its name, with the nouns of its roles. -/
 def typesIn (nm : Core.Named) (ds : List Verbalization.BReading) : List (String × List Words) := Id.run do
@@ -2227,7 +2380,8 @@ def factsAlone (path served : String) (a : Account) (loose : List Core.Fact) (fi
   let _ ← writeDefs (looseDef loose) 0 fun s => text.modify (· ++ s)
   let program := (program.extract 0 at_) ++ (← text.get).toUTF8
   IO.FS.writeBinFile path program
-  for x in [".ddl", ".places"] do IO.FS.writeBinFile (path ++ x) (← IO.FS.readBinFile (served ++ x))
+  for x in [".ddl", ".places", ".kept"] do
+    if ← System.FilePath.pathExists (served ++ x) then IO.FS.writeBinFile (path ++ x) (← IO.FS.readBinFile (served ++ x))
   let kept := ["entered", "said", "schema"].filterMap fun k => (a.lists.lookup k).map (k, ·)
   writeAccount (path ++ ".said") (fields ++ [("reads", Lean.toJson (a.field "reads")),
     ("program", Lean.toJson (toString (hash program))), (Core.Loose.name, Lean.toJson at_)])
@@ -2403,6 +2557,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     | some path => if installs then accountOf (path ++ ".said") (whole := true) else pure none
     | none => pure none
   let digest ← IO.asTask do digestOf (← IO.appPath)
+  let cut := ((← IO.getEnv "CENSUS_SHARE").bind String.toNat?).getD formSize
+  let writtenBy : IO String := do return s!"{← IO.ofExcept digest.get} {hash (← baseText)} {cut}"
+  let programThen ← IO.asTask do match servedNow with
+    | some path => if installs then programBefore path (← writtenBy) else pure none
+    | none => pure none
   let texts ← files.mapM fun f => do
     let text ← IO.FS.readFile f
     return (f, Task.spawn fun _ => (sentences text).map fun s => (s, body (semiBase s)))
@@ -2778,6 +2937,34 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let names := ", ".intercalate (twoWays.map (·.1))
     throw (IO.userError (s!"One name stands for two things, so nothing is compiled: {names}. The list above says where " ++
       "each is declared. Give one of the two another name, or declare both in the same way."))
+  -- what the reports and the violations say of the sentences, worked out beside the schema: the program that the schema
+  -- gives is the one that the sentences give (fromReadings), so its rules and its counts are theirs
+  let dk := Core.declsIn nm objs.toList
+  let pr := Core.playedArIn (Core.roleTableAr sp nm objs.toList)
+  let po := Core.popIn sp res vals' pr
+  let cs := Core.calcSaidD nm parsed.ucs objs.toList
+  let cr := Core.calcOfD nm as dk sp jr cs
+  let rulesKept := let objs := objs.toList; Task.spawn fun _ => Kept.of nm as dk sp vals' po jr cr objs parsed
+  let claimed := said.toList.filterMap fun (s, o) =>
+    let o := inFull o
+    if Core.Contribution.claims o then some (s, o) else none
+  let given := let objs := objs.toList; Task.spawn fun _ => Core.Contribution.givenFast objs sh (claimed.map Prod.snd)
+  let mustPlay := let objs := objs.toList; Task.spawn fun _ => Core.Bootstrap.participationOf objs parsed
+  let oughtPlay := let objs := objs.toList; Task.spawn fun _ => Core.Bootstrap.participationOf objs dsch
+  let falling := let objs := objs.toList
+    Task.spawn fun _ => heldShort objs sh parsed dsch oughtPlay.get (claimed.zip given.get)
+  let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as sh pl pa jr [.deontic .obligatory o]
+  -- what each obligation gives of the constraints that warn, with its tests over typed instances
+  let owed := said.toList.flatMap fun (s, o) => (Core.obliged o).map (s, ·)
+  let owes := let objs := objs.toList; Task.spawn fun _ => (owed.map Prod.fst).zip
+    (Core.Bootstrap.withFiled objs (dsch, sh) oughtPlay.get (owed.map fun (_, x) => (x, oneOb x)))
+  -- what each sentence gives of the constraints that refuse a write, and of those that warn, for a violation to be
+  -- answered with the sentence
+  let told := fun (s : String) => String.ofList (s.toList.dropWhile fun c => c == '*' || c == '+' || c == ' ') ++ "."
+  let refuses := let objs := objs.toList; Task.spawn fun _ =>
+    (Core.Bootstrap.withFiled objs (parsed, sh) mustPlay.get ((claimed.map Prod.snd).zip given.get)).zip
+      (claimed.map fun (s, _) => told s) ++ (Core.Bootstrap.withImplied objs mustPlay.get).map fun (c, o) =>
+        (c, Core.Join.sentenceText (Verbalization.verbalize o))
   let boot ← IO.ofExcept (Core.Bootstrap.fromReadings objs.toList (parsed, sh) stored placed dsch)
   mark s!"the readings as a schema {(boot.map (·.facts.length)).getD 0}"
   if let some b := boot then
@@ -2833,7 +3020,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let js := drs.filterMap jr
   let jok := js.filter fun p => Core.Join.positiveB p.2 && Core.Join.safeB p.2
   let neg := js.filter fun p => !Core.Join.positiveB p.2
-  let dk := Core.declsIn nm objs.toList
   let dHead := drs.filter fun o => match o with
     | .drule _ c _ => (jr o).isSome && Core.derivedD nm as dk c.r
     | _ => false
@@ -2852,7 +3038,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     | .drule _ c _, some (_, r) => Core.assertedOnlyD nm as dk c.r && Core.factLegs r && Core.testable r
     | _, _ => false
   let vals := Core.valsOf objs.toList
-  let pr := Core.playedArIn (Core.roleTableAr sp nm objs.toList)
   let vt := Core.valTestsOfV pr vals
   let rings := objs.toList.filter fun o => match o with | .ring .. => true | _ => false
   let rt := (rings.flatMap (Core.ringOfD nm as)).eraseDups
@@ -2891,7 +3076,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       | _ => pure ()
   let ik := Core.ftKeyIn nm Core.instReading
   let obliged := objs.toList.flatMap Core.obliged
-  let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as sh pl pa jr [.deontic .obligatory o]
   let gives := obliged.filter fun o => let d := oneOb o
     !(d.ucs.isEmpty && d.mcs.isEmpty && d.tests.isEmpty && d.xucs.isEmpty)
   let prohibited := objs.toList.filter fun o => match o with | .impossible true _ => true | _ => false
@@ -2902,13 +3086,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   mark "the deontic schema"
   -- a sentence that says a constraint or a rule and gives the schema nothing is named, as is one the parser refuses:
   -- each of the package's own, and where CENSUS_DUMP=nothing asks the metamodel's too (Core.Contribution)
-  let claimed := said.toList.filterMap fun (s, o) =>
-    let o := inFull o
-    if Core.Contribution.claims o then some (s, o) else none
   let mut unheld : Array (String × String) := unparsed.map ("is not read", ·) ++ unplaced said unread ++
     idle.map ("holds nothing", ·)
-  let given := Core.Contribution.givenFast objs.toList sh (claimed.map Prod.snd)
-  unheld := unheld ++ heldShort objs.toList sh parsed dsch (claimed.zip given)
+  let given := given.get
+  unheld := unheld ++ falling.get
   let own := unheld.filter fun (_, s) => dump == some "nothing" || (appSentences.contains s && !coreSentences.contains s)
   IO.println (s!"sentences that hold less than they say: {unheld.size}, {own.size} listed: " ++
     s!"{["is not read", "holds nothing", "derives nothing", "holds in part"].map fun k =>
@@ -3031,19 +3212,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   if dump == some "values" then
     for n in dis do IO.println s!"VALUES\t{" ".intercalate n}"
   -- the rules and the aggregates as Core.keptOf keeps them
-  let unf := unfixedSaid nm as dk objs.toList
-  let po := Core.popIn sp res vals' pr
-  let pre := objs.toList.flatMap (Core.ruleOfD nm as dk sp vals' po jr)
+  let { unf, failed, rules := pre, aggs := cands, short, whole, strat, left } := rulesKept.get
   let B := Core.mcPosOf sch.mcs
-  let cs := Core.calcSaidD nm sch.ucs objs.toList
-  let cr := Core.calcOfD nm as dk sp jr cs
-  let failed := Core.failedIn nm as dk sp vals' po jr cr B objs.toList
-  let cands := Core.aggCandsIn jr sp (Core.derivedOnlyD nm as dk) cr B objs.toList
-  let short := Core.shortWith unf failed pre cands (sch.rules, sch.aggs)
-  let whole := Core.fullOf B unf failed pre cands
-  let strat := Core.stratB (Core.withAggs whole.1 whole.2)
   let shortDenial : Core.Join.Leg → Bool := fun l => l.neg && unf.contains l.ft && short.contains l.ft
-  let left := pre.filter fun r => Core.posKeep B r && !sch.rules.contains r
   let keptD := (sch.rules.filter fun r => r.legs.any fun l => l.neg && unf.contains l.ft).length
   IO.println (s!"join rules denying a fact type a sentence declares derived: {keptD} kept, {left.length} left " ++
     s!"out for denying one the rules derive short of what the sentences say")
@@ -3120,8 +3291,9 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let mapOver := fun shown =>
       Core.Bootstrap.mapWith placing pascal keys Mn independent sublinks stored shown
     if timed then stamp "what keeps its entered facts" keys.length
-    let whole := if let some b := boot then Core.Serve.storedMap b.model sch enters else mapOver stored
+    let whole := Task.spawn fun _ => if let some b := boot then Core.Serve.storedMap b.model sch enters else mapOver stored
     let mapping := if let some b := boot then Core.Serve.shownMap b.model sch enters else mapOver fts
+    let whole := whole.get
     if timed then stamp "the whole map" whole.plans.length
     if timed then stamp "the map" mapping.plans.length
     -- the schema's own facts: each declared object type's Domain, the first its declarations are said in, and each
@@ -3151,16 +3323,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           (Core.subtypePairs objs.toList).eraseDups.map
             (fun (a, b) => .fact subR [" ".intercalate a, " ".intercalate b]) ++
           (Core.Bootstrap.kindFacts objs.toList).map fun f => .fact kindR f.2)
-    -- what each obligation gives of the constraints that warn, with its tests over typed instances
-    let owed := said.toList.flatMap fun (s, o) => (Core.obliged o).map (s, ·)
-    let owing := (owed.map Prod.fst).zip (Core.Bootstrap.withFiled objs.toList (dsch, sh)
-      (owed.map fun (_, x) => (x, oneOb x)))
-    -- what each sentence gives of the constraints that refuse a write, and of those that warn, for a violation to be
-    -- answered with the sentence
-    let told := fun (s : String) => String.ofList (s.toList.dropWhile fun c => c == '*' || c == '+' || c == ' ') ++ "."
-    let refusing := (Core.Bootstrap.withFiled objs.toList (parsed, sh) ((claimed.map Prod.snd).zip given)).zip
-      (claimed.map fun (s, _) => told s) ++ (Core.Bootstrap.withImplied objs.toList (parsed, sh)).map fun (c, o) =>
-        (c, Core.Join.sentenceText (Verbalization.verbalize o))
+    let (owing, refusing) := (owes.get, refuses.get)
     let warning := owing.map (fun (s, d) => (d, told s)) ++ refusing
     let playerOf : String → Nat → String := fun ft k =>
       (((fts.find? (·.1 == ft)).bind (·.2[k]?)).map (" ".intercalate ·)).getD "object"
@@ -3233,14 +3396,11 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- What is said is the store's first write (Core.Serve.saidF): its players
     -- are filed and its triggers move the instances they name. Derivations can
     -- supply a witness even when no witness was asserted.
-    let saidRead := Id.run do
-      let mut seen : Std.HashSet Core.Fact := {}
-      let mut out : Array Core.Fact := #[]
-      for f in said0 do
-        if !seen.contains f then
-          seen := seen.insert f
-          out := out.push f
-      return out.toList
+    let saidOnce := Task.spawn fun _ => Core.eraseDupsH said0
+    -- the facts by their fact type, gathered once: a declaration is read from some of forty of them
+    let saidOf : Std.HashMap String (List (List String)) := said0.foldr (fun f h => h.insert f.1 (f.2 :: h.getD f.1 [])) {}
+    let rowsOf (k : String) : List (List String) := saidOf.getD k []
+    let saidRead := saidOnce.get
     IO.println (s!"facts said, read: {said0.length + loose.length}; each once: {saidRead.length + loose.length}; " ++
       s!"filed roles: {fl.length}")
     -- the facts said as app:said answers them, a constant; but a value of the .env still masked is read and sealed by
@@ -3278,7 +3438,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let refsOf := if ik.isNone then [] else
       (Verbalization.primitiveNouns objs.toList).filter fun n =>
         !nested.contains n && (independent.contains n || !valueTypes.contains n)
-    let nouns := (fts.flatMap (·.2) ++ refsOf).eraseDups
+    let nouns := Core.eraseDupsH (fts.flatMap (·.2) ++ refsOf)
     let pl : Core.Serve.Plays := {
       tops := nouns.flatMap fun n => [(String.join n, String.join (top n)), (" ".intercalate n, String.join (top n))]
       roles := fts.flatMap fun x => x.2.mapIdx fun i n => (String.join (top n), x.1, i + 1) }
@@ -3324,24 +3484,21 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         references := refsOf.map (" ".intercalate ·),
         fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs,
         passed := passed, enters := enters }
-    let A := { A with signed := Core.Actor.rolesOf said0, calls := Core.Calls.activations (Core.ofType said0) A }
+    let A := { A with signed := Core.Actor.rolesOf said0, calls := Core.Calls.activations rowsOf A }
     let A := if boot.isSome then A else
       A.withRoles (Core.Serve.filing ik fts ((ik.getD "", 2) :: held.map (·, 0)) sublinks valueTypes independent)
     if timed then stamp "the app" A.enters.length
-    planReport A whole mapping stored fts planRows (dump == some "reach") fun n => if timed then stamp "what changes reach" n else pure ()
     -- what this compile leaves of itself for the next, beside the rest: its parts and the facts it said (Core.Install)
     let everySaid := said00 ++ loose
     -- the compile before is read by now, and nothing else runs beside this
     if let some t := earlier then discard (IO.wait t)
     let (boot, everySaid, said00, A, whole, stored) ← keep (boot, everySaid, said00, A, whole, stored)
+    let planned ← beside (planReport A whole mapping stored fts planRows (dump == some "reach"))
     let ddl := Task.spawn fun _ => storeDDL whole stored A
     let nowSide := Task.spawn fun _ => boot.map fun b => Core.Serve.Install.Side.of b.model b.program everySaid ddl.get
     let listed (ps : List Core.Fact) : Task String := Task.spawn fun _ => factsText ps
     let saidText := listed (if installs then said00 else [])
     let schemaText := listed (if installs then (boot.map (·.facts)).getD [] else [])
-    -- the facts by their fact type, gathered once: a declaration is read from some of forty of them
-    let saidOf : Std.HashMap String (List (List String)) := said0.foldr (fun f h => h.insert f.1 (f.2 :: h.getD f.1 [])) {}
-    let rowsOf (k : String) : List (List String) := saidOf.getD k []
     -- the data type of an object type, its own or its nearest supertype's, is a number where the metamodel says so
     let numeric := (rowsOf "ConceptualDataTypeIsInDataTypeGroup").filterMap fun
       | [d, "numeric"] => some d
@@ -3358,6 +3515,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     -- Sources, owed calls and federated documents all use the same primary role bindings.
     let callModel := Core.Calls.model A planRows (boot.map (·.model.schema)) aliases numberTypes
     let A := { A with briefs := (rowsOf "FactTypeIsForACallAlone").filterMap (·.head?.bind callModel.name) }
+    let steps := Task.spawn fun _ =>
+      let impact := Core.impactOf A.whole (A.ik :: A.cur :: A.passed :: A.places.map Prod.fst)
+      let backward : Core.Serve.Abduction.Over := { m := mapping, fts, A, impact }
+      (sideBySide 100 backward.steps backward.plans).flatten
     let connOf (fn fed : String) := (Core.Calls.connection rowsOf fn fed).getD ""
     let (specs, unresolved) := fetchSpecs rowsOf callModel fts
     -- what rules alone give is not read, and the rest of a page is
@@ -3378,7 +3539,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     IO.println s!"what breaks the metamodel's constraints over schemas: {design.map fun (s, ks) => (ks.length, s)}"
     if timed then stamp "effects" (calls.length + reads.length)
     IO.println s!"effects: {calls.length} connected Functions, {views.length} federated object types"
-    unfilledSections (Core.Calls.unfilled callModel rowsOf A)
+    unfilledSections (Core.Calls.unfilled callModel rowsOf A calls)
     let notRead := ruled ++ reads.flatMap fun r => r.unread.map (r.spec.src ++ ": " ++ ·)
     IO.println (s!"sync: {reads.length} Sources, {(reads.filter (·.spec.registered)).length} read through a " ++
       s!"registered Fetcher; {unresolved} yields of a fact type the store does not hold; {A.reads.length} fact types " ++
@@ -3389,8 +3550,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let answers := fun (s : Core.Calls.Spec) =>
       if s.base.yields.all fun y => placed.contains (y.1, y.2.length) then
         refreshing (s.base.yields.map (·.1)).eraseDups else []
-    let hooks := Core.Calls.effectsF callModel calls held (Core.Calls.request callModel) answers
-    if timed then stamp "hooks" (withPtrAddr hooks (fun _ => 0) (fun _ _ => rfl))
+    let hooks := Task.spawn fun _ => Core.Calls.effectsF callModel calls held (Core.Calls.request callModel) answers
     -- The imported metamodel has a User. Only an app declaration or an
     -- actual role played by User brings it into this app's discourse.
     let appUsers := said.any fun (s, o) => appSentences.contains s && match o with
@@ -3417,13 +3577,14 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       (Core.Publication.extra.contains f.1 || Core.Bootstrap.machineRelations.contains f.1) &&
       f.2.any (·.contains "⟦env:")
     -- The text describes a compiled derivation, not a trace of a particular proof.
+    let rulesIn := Core.byKey Core.Join.JRule.head sch.lv
     let sourceRules := said.toList.filterMap fun (sentence, o) => do
       guard (appSentences.contains sentence && !coreSentences.contains sentence &&
         !sentence.contains "⟦env:")
       let .drule .. := o | none
       let (_, rule) ← jr o
       let hidden := fun k => (A.fts.lookup k).any (·.any sealedNs.contains)
-      guard (sch.lv.contains rule && !hidden rule.head && !rule.legs.any (fun leg => hidden leg.ft))
+      guard ((rulesIn.getD rule.head []).contains rule && !hidden rule.head && !rule.legs.any (fun leg => hidden leg.ft))
       return (rule, sentence)
     if timed then stamp "source rules" sourceRules.length
     let index := boot.toList.flatMap fun b => Core.Publication.explainable b.model A
@@ -3432,7 +3593,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "wording" wording.length
     let publication := (Core.Publication.project A (declaredBy said appSentences) entities reserved appUsers
       (!armed && reads.isEmpty && !privateDesign) ++ nestedFacts ++ types ++ metadata ++ wording ++
-      said0.filter (·.1 == Core.Publication.storedThrough)).eraseDups.mergeSort Core.Bootstrap.leRow
+      said0.filter (·.1 == Core.Publication.storedThrough)) |> Core.eraseDupsH |>.mergeSort Core.Bootstrap.leRow
     if timed then stamp "publication" publication.length
     if let some out := service then
       let some b := boot | throw (IO.userError "a service requires a bootstrapped application")
@@ -3465,9 +3626,6 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       unless Core.Serve.speakable b.model do throw (IO.userError "a reading does not visit its roles, so no store is made")
     let spoken : List (String × (Unit → Core.Form)) := boot.toList.flatMap fun b =>
       [("say", fun _ => Core.Serve.sayF b.model), ("consequences", fun _ => Core.Serve.consequencesF b.model)]
-    let impact := Core.impactOf A.whole (A.ik :: A.cur :: A.passed :: A.places.map Prod.fst)
-    let backward : Core.Serve.Abduction.Over := { m := mapping, fts, A, impact }
-    let steps := Task.spawn fun _ => backward.steps
     let resource := Task.spawn fun _ => Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
       (Core.Publication.captions A.says.rd) A.sealed
     -- each verb, formed where it is written (Share.rowsOf)
@@ -3509,22 +3667,27 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let ingest := if calls.isEmpty then page else Core.Calls.afterF page (.prim "app:calls")
     let internal : List (String × Core.Form) :=
       (if !armed && reads.isEmpty then [] else [("app:assert", Core.Serve.enterF A)]) ++
-      (if !armed then [] else [("app:claim", Core.Serve.claimF A), ("app:calls", hooks), ("app:effects", effects)]) ++
+      (if !armed then [] else [("app:claim", Core.Serve.claimF A), ("app:effects", effects)]) ++
       (if reads.isEmpty then [] else [("app:ingest", ingest)]) ++
       [("route:verbs", Core.Serve.anyAppF (served.map (·.1)))]
-    let mk : Core.Publication.Definitions := Core.Publication.operations whole stored A ix (served.map (·.1)) sourceRules ++
+    let source := Core.Change.sourceOf A sourceRules
+    let first : Core.Publication.Definitions := Core.Publication.stores whole stored A ix (served.map (·.1))
+    let items := (sideBySide 500 (fun part => part.map fun (x : Core.Change.Item) => ((hash x).toNat, x)) source.items).flatten
+    let last : Core.Publication.Definitions := source.following ++ Core.Change.kindsOf A ++
+      (if armed then [("app:calls", fun (_ : Unit) => hooks.get.toV)] else []) ++
       ofHost ++ initDefs ++ verbDefs ++ Core.Publication.controls mapping fts A appUsers armed aliases edits ++
       (internal ++ Core.Serve.routeDefs).map fun (p : String × Core.Form) => (p.1, fun (_ : Unit) => p.2.toV)
-    let cut := ((← IO.getEnv "CENSUS_SHARE").bind String.toNat?).getD formSize
+    planned
     let h ← IO.FS.Handle.mk path .write
     let size ← IO.mkRef 0
     let put := fun (s : String) => do size.modify (· + s.utf8ByteSize); h.putStr s
+    let copy := fun (b : ByteArray) => do size.modify (· + b.size); h.write b
     let readNow ← match earlier with
       | some t => pure t
       | none => IO.asTask readBefore
     let change := Task.spawn fun _ => changeFrom account readNow.get nowSide.get
-    stamp "what is to be written" mk.length
-    let (nbytes, shared) ← writeDefs mk cut put stamp
+    stamp "what is to be written" (first.length + items.length + last.length)
+    let (nbytes, w, index) ← writeProgram first last items (← IO.ofExcept programThen.get) cut put copy stamp
     let steps := steps.get
     IO.println (s!"explain: {steps.length} ways back from the {(steps.map (·.head)).eraseDups.length} fact types " ++
       s!"that can follow from events, {(steps.map (·.sql.length)).sum} bytes of statements")
@@ -3532,15 +3695,22 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let _ ← writeDefs (looseDef loose) 0 put
     h.flush
     stamp "the definitions printed" nbytes
-    IO.println s!"wrote {mk.length} DEFs and {shared} forms of theirs, {nbytes} bytes, to {path}"
+    IO.println s!"wrote {w.said} DEFs and {w.forms} forms of theirs, {nbytes} bytes, to {path}"
+    if w.taken.size != 0 then IO.println s!"of them {w.taken.size} as the compile before wrote them"
     IO.println s!"rules that say no leg: {(sch.rules.filter fun r => !r.legs.any (!·.neg)).length}"
     if service.isNone then IO.FS.writeFile (path ++ ".ddl") ("".intercalate (ddl.get.map (· ++ ";\n")))
     -- what this compile says, from which the next one reads it back, and the change from the one before (Core.Install)
     if let some now := nowSide.get then
+      let bytes ← IO.FS.readBinFile path
+      let by_ ← writtenBy
+      let kept ← IO.asTask do
+        let mark := s!"{by_}\t{looseAt}\t{hash (bytes.extract 0 looseAt)}"
+        IO.FS.withFile (path ++ ".kept") .write fun h => do for l in { index.get with mark }.text do h.putStr l
       writeAccount (path ++ ".said") (fields ++ [("reads", Lean.toJson now.mark),
-          ("program", Lean.toJson (← digestOf path)), (Core.Loose.name, Lean.toJson looseAt)])
+          ("program", Lean.toJson (toString (hash bytes))), (Core.Loose.name, Lean.toJson looseAt)])
         (("loose", factsText loose) :: sentences () ++
          [("entered", (Lean.toJson (A.enters.map fun d => (d.ft, d.mark))).compress), ("said", saidText.get), ("schema", schemaText.get)])
+      IO.ofExcept (← IO.wait kept)
       if servedNow.isSome then
         let (saidBefore, again, planned) ← IO.ofExcept change.get
         if timed then stamp "the compile before" saidBefore.length

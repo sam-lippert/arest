@@ -87,6 +87,28 @@ def Mapping.playedIn (m : Mapping) (fts : List (String × List Words)) (t : Stri
     let p ← Sql.projectionIn m.top m.own m.group k ns
     return p.selectCols [← p.columns[i]?]
 
+/-- What playedIn asks of every fact type: each role with the table of its player and the select of its values. -/
+def Mapping.asked (m : Mapping) (fts : List (String × List Words)) : List (String × String) :=
+  fts.flatMap fun (k, ns) => (List.range ns.length).filterMap fun i => do
+    guard (m.group k ns != some i)
+    let p ← Sql.projectionIn m.top m.own m.group k ns
+    return (m.player ns i, p.selectCols [← p.columns[i]?])
+
+theorem Mapping.playedIn_eq (m : Mapping) (fts : List (String × List Words)) (t : String) :
+    m.playedIn fts t = ((byKey Prod.fst (m.asked fts)).getD t []).map Prod.snd := by
+  rw [byKey_get]
+  simp only [Mapping.playedIn, Mapping.asked, List.filter_flatMap, List.map_flatMap]
+  congr 1
+  funext ⟨k, ns⟩
+  rw [List.filter_filterMap, List.map_filterMap]
+  congr 1
+  funext i
+  cases h : m.player ns i == t <;> cases h' : m.group k ns != some i <;>
+    cases hp : Sql.projectionIn m.top m.own m.group k ns with
+    | none => simp
+    | some p => cases hc : p.columns[i]? <;>
+        simp_all [guard, failure, Option.filter, bind, pure, Alternative.failure]
+
 /-- The object types with a table, each with a select that gives all its instances. An instance has a row in the table
 where a fact is stored on it, or where the type is independent. One known only from the facts of other tables, or whose
 row is in the table of a subtype, is kept as an instance of its type; one of a value type, which is not kept, is found
@@ -100,6 +122,23 @@ def Mapping.wide (m : Mapping) (fts : List (String × List Words)) (up : Members
       (m.keptOf fts up n).toList.map fun (one, rows) => s!"SELECT {one} FROM {rows}"
     guard (!known.isEmpty)
     return (t, s!"(SELECT {Sql.quote t} FROM {Sql.quote t} UNION {" UNION ".intercalate known})")
+
+/-- wide, the roles that a value type plays found by its table. -/
+def Mapping.wideFast (m : Mapping) (fts : List (String × List Words)) (up : Membership.Links) : List (String × String) :=
+  let paged := items m.tables
+  let types := eraseDupsH ((m.links.map Prod.snd ++ fts.flatMap Prod.snd).filter fun n => paged.contains (String.join n))
+  let asked := byKey Prod.fst (m.asked fts)
+  let values := Std.HashSet.ofList m.values
+  types.filterMap fun n => do
+    let t := String.join n
+    let known := if values.contains n then (asked.getD t []).map Prod.snd else
+      (m.keptOf fts up n).toList.map fun (one, rows) => s!"SELECT {one} FROM {rows}"
+    guard (!known.isEmpty)
+    return (t, s!"(SELECT {Sql.quote t} FROM {Sql.quote t} UNION {" UNION ".intercalate known})")
+
+@[csimp] theorem Mapping.wide_eq_wideFast : @Mapping.wide = @Mapping.wideFast := by
+  funext m fts up
+  simp only [Mapping.wide, Mapping.wideFast, Mapping.playedIn_eq, Std.HashSet.contains_ofList]
 
 /-- The lists that are another's held to some of its entries: the instances a unary fact type holds of, where a column of
 their table says it, and those of an object type that the map files in a supertype's table and that has none of its own,

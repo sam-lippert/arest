@@ -1,5 +1,6 @@
 import LambdaHost.Core.Change
 import LambdaHost.Core.Reach
+import LambdaHost.Core.Share
 
 /-! # Following a change, as a program
 
@@ -286,6 +287,17 @@ def breaksF (apart : List String) (stage : Nat) : Form :=
     (.comp (doubtsF apart) (Core.listF [.sel 3, .sel 4, .const (.n (stage + 1)), .sel 1])))
   .comp (callF [] "told ") (.pair found (.pair (.sel 1) (.sel 2)))
 
+deriving instance Hashable for Join.Arg, Join.Leg, Join.Op, Join.Comp, Join.JRule, Agg.AggOp, Agg.ARule
+instance : Hashable Form := ⟨fun f => hashV f.toV⟩
+
+/-- Things under names made of what each is, so that a name stays when others are added before it. Of several that are
+one and the same, each after the first has its place among them too. -/
+def namedByWhat {α : Type} [Hashable α] (word : String) (xs : List α) : List (String × α) :=
+  (xs.foldl (init := (({} : Std.HashMap UInt64 Nat), (#[] : Array (String × α)))) fun (seen, out) x =>
+    let h := hash x
+    let n := seen.getD h 0
+    (seen.insert h (n + 1), out.push (word ++ hex h ++ (if n == 0 then "" else "." ++ toString n), x))).2.toList
+
 /-- A constraint: what it is told as, the joins whose rows break it, of which rows only those that a form keeps, the
 joins whose rows do not, and how its violations are told from the facts of those rows. -/
 structure Check where
@@ -294,6 +306,7 @@ structure Check where
   only : Option Form := none
   covered : List Join.JRule := []
   tell : Form := .prim "id"
+deriving Hashable
 
 /-- A pair of rows of n values each, from the fact of both. -/
 private def rowsOfF (n : Nat) : Form :=
@@ -321,6 +334,7 @@ constraint's name among the definitions and as it is told. -/
 structure Owed where
   players : List (String × Nat)
   roles : List (String × String × String × Nat)
+deriving Hashable
 
 /-- Over ⟨instances, state⟩: the instances that do not play a role. -/
 private def lacksF (k : String) (j : Nat) : Form := minus (.sel 1) (each (.sel (j + 2)) (atF k (some j)))
@@ -341,9 +355,9 @@ def Owed.toldF (plays : String) (name k : String) (j : Nat) : Form :=
   .comp (.comp (ifAny (.prim "id") (Core.listF [.pair (.const (.a name)) (.prim "id")])) (minus now before))
     (Core.listF [uniq (each (.sel 2) (.sel 1)), .comp (.sel 1) (.sel 2), .comp (.sel 2) (.sel 2)])
 
-/-- The constraints of a schema under their names, in the order a schema lists them, but for the mandatory ones, each
-with its place in that order. -/
-def checksOf (arity : Std.HashMap String Nat) (S : CSchema) (ns : List String) : List (Nat × Check) :=
+/-- The constraints of a schema, in the order a schema lists them, but for the mandatory ones, each under a word and what
+it is. -/
+def checksOf (word : String) (arity : Std.HashMap String Nat) (S : CSchema) (ns : List String) : List (String × Check) :=
   let n := fun k => arity.getD k 0
   let headed := fun (h : String) => Form.alpha (.comp (.prim "apndl") (.pair (.const (.a h)) (.prim "tl")))
   let cs := (S.ucs.map fun (k, span) =>
@@ -353,17 +367,17 @@ def checksOf (arity : Std.HashMap String Nat) (S : CSchema) (ns : List String) :
     (S.tests.map fun q => { name := "", rules := [q], tell := headed q.head }) ++
     (S.xucs.map fun x => { name := "", rules := [twiceRule x], only := some (apartF x.out.length), tell := tellPairs x.out.length }) ++
     S.subs.map fun s => { name := "", rules := [s.1], covered := [s.2], tell := headed s.1.head }
-  (cs.zip (ns ++ List.replicate cs.length "")).zipIdx.filterMap fun ((c, name), i) =>
-    if c.rules.isEmpty then none else some (i, { c with name })
+  namedByWhat word ((cs.zip (ns ++ List.replicate cs.length "")).filterMap fun (c, name) =>
+    if c.rules.isEmpty then none else some { c with name })
 
 /-- The mandatory constraints of a schema, those on one population together. -/
 def owedOf (word : String) (S : CSchema) (ns : List String) : List Owed := Id.run do
   let names := ns.toArray
   let mut at' : Std.HashMap (List (String × Nat)) Nat := {}
   let mut out : Array Owed := #[]
-  for ((ps, k, j), i) in S.mcs.zipIdx do
-    let i := S.ucs.length + i
-    let role := (word ++ toString i, names.getD i "", k, j)
+  let roles := S.mcs.zipIdx.map fun ((ps, k, j), i) => (names.getD (S.ucs.length + i) "", ps, k, j)
+  for (h, name, ps, k, j) in namedByWhat word roles do
+    let role := (h, name, k, j)
     match at'[ps]? with
     | some g => out := out.modify g fun o => { o with roles := o.roles ++ [role] }
     | none =>
@@ -386,8 +400,8 @@ types told apart by their second value with the values each has, every fact type
 besides the rules, as the join from the fact in doubt, and the roles at which a fact type names an instance to move. -/
 structure Source where
   S : CSchema
-  refuse : List (Nat × Check) := []
-  warn : List (Nat × Check) := []
+  refuse : List (String × Check) := []
+  warn : List (String × Check) := []
   owed : List Owed := []
   owing : List Owed := []
   apart : List (String × List String) := []
@@ -463,9 +477,9 @@ def Source.staged (D : Source) : List (Nat × Join.JRule × Option Form) :=
   let lv := D.levels
   (D.S.rules.map fun r => (2 * levelIn lv r.head + 1, r, none)) ++
     (D.folds.map fun (a, i) => (2 * levelIn lv a.head, groupRule a i, none)) ++
-    [(0, must, D.refuse), (2, ought, D.warn)].flatMap fun (stage, word, cs) => cs.flatMap fun (i, c) =>
-      c.rules.map (fun r => (stage, { r with head := word ++ toString i }, c.only)) ++
-        c.covered.map fun r => (stage + 1, { r with head := word ++ toString i }, none)
+    [(0, D.refuse), (2, D.warn)].flatMap fun (stage, cs) => cs.flatMap fun (h, c) =>
+      c.rules.map (fun r => (stage, { r with head := h }, c.only)) ++
+        c.covered.map fun r => (stage + 1, { r with head := h }, none)
 
 /-- The role at which a fact type's own facts are looked up. -/
 def heldAt (E : Setting) (k : String) : Nat :=
@@ -504,84 +518,175 @@ def whysF (apart : List String) (heads : List String) : Form :=
   uniq (.comp (.sel 3) (.comp (.sel 1) (.comp (.iter links (.cond (op "null" (.comp (.sel 2) (.sel 1))) (.prim "id") round))
     (.pair (Core.listF [nilF, concluded (.sel 1), nilF]) (.sel 2)))))
 
-/-- Every definition of the schema's fact types. The stages 0 and 1 are those of the constraints that refuse, 2 and 3
-those of the ones that warn, and from 4 each level has one for its folds and one for its rules. -/
-def Source.definitions (D : Source) : List (String × (Unit → V)) := Id.run do
+/-! ### What each definition is formed from
+
+The definitions of a fact type are formed from what a record of them holds and from nothing else. So where the record is
+the one of the compile before, what was written then is what would be written now (Item). -/
+
+/-- What of a setting the joins that read some fact types ask. -/
+structure Asked where
+  single : List (String × Nat) := []
+  lits : List (String × List Fact) := []
+deriving Hashable
+
+def Asked.setting (a : Asked) : Setting := { single := .ofList a.single, lits := .ofList a.lits }
+
+/-- What a setting says of some fact types, given the roles of each whose value names one fact. -/
+def Setting.of (E : Setting) (single : Std.HashMap String (List Nat)) (fts : List String) : Asked :=
+  let fts := (Std.HashSet.ofList fts).toList
+  { single := fts.flatMap fun k => (single.getD k []).map (k, ·), lits := fts.filterMap fun k => (E.lits[k]?).map (k, ·) }
+
+/-- A join asks a setting of nothing but the fact types of its legs: two that say the same of these make one form. -/
+theorem joinF_agree {E E' : Setting} {q : Join.JRule} (one : ∀ l ∈ q.legs, ∀ i,
+    E.single.contains (l.ft, i) = E'.single.contains (l.ft, i)) (lits : ∀ l ∈ q.legs, E.lits[l.ft]? = E'.lits[l.ft]?) :
+    joinF E q = joinF E' q := by
+  have legs : ∀ (ls : List Join.Leg) (B : List Nat), (∀ l ∈ ls, l ∈ q.legs) → legsAtF E B ls = legsAtF E' B ls := by
+    intro ls
+    induction ls with
+    | nil => intros; rfl
+    | cons l ls ih =>
+      intro B sub
+      have role : roleOf E B l = roleOf E' B l := by
+        simp only [roleOf, one l (sub l List.mem_cons_self)]
+      simp only [legsAtF, legAtF, role, lits l (sub l List.mem_cons_self),
+        ih _ fun x hx => sub x (List.mem_cons_of_mem _ hx)]
+  unfold joinF
+  split
+  · rfl
+  · rename_i l ls h
+    simp only [legs ls _ fun x hx => h ▸ List.mem_cons_of_mem _ hx]
+
+/-- A part of a definition. -/
+inductive Part where
+  /-- a join from the facts given, and of its rows those that a form keeps -/
+  | joins (q : Join.JRule) (only : Option Form)
+  /-- the groups of an aggregate that the facts given name, as its conclusions -/
+  | groups (a : Agg.ARule) (head : Join.Leg)
+  /-- what gives a fact besides the rules -/
+  | given (f : Form)
+  /-- the roles that the players of a role owe, by the definition that says it -/
+  | owes (name : String) (p : Nat)
+  /-- the players of a role that play it no more, as facts of a constraint -/
+  | lacks (h k : String) (j : Nat)
+deriving Hashable
+
+/-- The fact types whose facts a part reads from the state. -/
+def Part.reads : Part → List String
+  | .joins q _ => q.legs.map (·.ft)
+  | .groups a head => (seedR a.jr head).legs.map (·.ft)
+  | _ => []
+
+def Part.form (E : Setting) : Part → Form
+  | .joins q only => match only with | some o => Form.comp o (joinF E q) | none => joinF E q
+  | .groups a head => .comp (.comp diffF (.pair (.sel 1) (.comp diffF (.pair (.sel 1) (.sel 2)))))
+      (.pair (.sel 1) (foldF E a head))
+  | .given f => f
+  | .owes name p => .comp (.prim name) (playersF p)
+  | .lacks h k j => .comp (each (Core.listF [.const (.a h), .prim "id"]) (lacksF k j)) (playersF j)
+
+/-- The definitions that are formed together, with all that they are formed from. -/
+inductive Item where
+  /-- those of a fact type, or of one value of it: the parts that wait for a fact of it at each stage, those that wait for
+  the lack of one, what gives a fact again, the rules with a sentence that conclude it where there are any, the level its
+  facts are concluded at where rules do, the roles that name an instance to move, and the role its facts are found by -/
+  | cell (name type : String) (said denied : List (Nat × Part)) (again : List Part)
+      (why : Option (List (Join.JRule × String))) (own : Option Nat) (subjects : List Nat) (held : Nat) (asked : Asked)
+  /-- how a constraint is told -/
+  | told (name : String) (c : Check) (asked : Asked)
+  /-- the groups of an aggregate -/
+  | folds (name : String) (a : Agg.ARule) (seed : Join.Leg) (asked : Asked)
+  /-- what the mandatory constraints on one population owe, and how each is told -/
+  | owed (owes plays : String) (o : Owed)
+deriving Hashable
+
+def Item.definitions : Item → List (String × (Unit → V))
+  | .cell c k said denied again why own subjects held asked =>
+    let E := asked.setting
+    let wakes := (((said.map (·.1) ++ denied.map (·.1)).filter (4 ≤ ·)).map (· / 2)).eraseDups
+    let staged := fun (ps : List (Nat × Part)) => (stagesF (byStage (ps.map fun (n, p) => (n, p.form E)).toArray)).toV
+    [("from " ++ c, fun (_ : Unit) => staged said), ("against " ++ c, fun (_ : Unit) => staged denied),
+     ("again " ++ c, fun (_ : Unit) => (Core.catF (again.map (·.form E))).toV)] ++
+    (why.toList.map fun rs => ("why " ++ c, fun (_ : Unit) => (uniq (Core.catF (rs.map fun (r, text) => whyF E text r))).toV)) ++
+    [("wakes " ++ c, fun (_ : Unit) => (Form.const (.q (wakes.map .n))).toV),
+     ("own " ++ c, fun (_ : Unit) => (match own with
+       | some n => each (.pair (.const (.n n)) (.prim "id")) (.sel 1)
+       | none => nilF).toV),
+     ("subject " ++ c, fun (_ : Unit) => (uniq (Core.catF (subjects.map fun i => each (.sel (i + 1)) (.sel 1)))).toV),
+     ("held " ++ c, fun (_ : Unit) => (Form.comp (.comp diffF (.pair (.sel 1) diffF))
+      (.pair (.sel 1) (.comp (atF k (some held)) (.pair (uniq (each (.sel (held + 2)) (.sel 1))) (.sel 2))))).toV)]
+  | .told h c asked => [("told " ++ h, fun (_ : Unit) => (c.toldF asked.setting h).toV)]
+  | .folds name a seed asked => [(name, fun (_ : Unit) => (foldF asked.setting a seed).toV)]
+  | .owed owes plays o => [(owes, fun (_ : Unit) => o.owesF.toV), (plays, fun (_ : Unit) => o.playsF.toV)] ++
+      o.roles.map fun (h, name, k, j) => ("told " ++ h, fun (_ : Unit) => (Owed.toldF plays name k j).toV)
+
+/-- What the definitions of the schema's fact types are formed from. The stages 0 and 1 are those of the constraints that
+refuse, 2 and 3 those of the ones that warn, and from 4 each level has one for its folds and one for its rules. -/
+def Source.items (D : Source) : List Item := Id.run do
   let E := D.setting
+  let single := D.S.ucs.foldr (fun (k, span) (m : Std.HashMap String (List Nat)) => match span with
+    | [i] => m.insert k (i :: m.getD k [])
+    | _ => m) {}
+  let asked := E.of single
   let lv := D.levels
   let ix := Std.HashMap.ofList D.apart
-  let mut said : Std.HashMap String (Array (Nat × Form)) := {}
-  let mut denied : Std.HashMap String (Array (Nat × Form)) := {}
-  let mut again : Std.HashMap String (Array Form) := {}
-  let mut folds : Array (String × Form) := #[]
+  let mut said : Std.HashMap String (Array (Nat × Part)) := {}
+  let mut denied : Std.HashMap String (Array (Nat × Part)) := {}
+  let mut again : Std.HashMap String (Array Part) := {}
+  let mut out : Array Item := #[]
   for (a, i) in D.folds do
     let g := groupRule a i
-    folds := folds.push (g.head, foldF E a ⟨g.head, g.out, false⟩)
+    let seed : Join.Leg := ⟨g.head, g.out, false⟩
+    out := out.push (.folds g.head a seed (asked (Part.groups a seed).reads))
     let head : Join.Leg := ⟨a.head, (Reach.grouped a).out, false⟩
-    for c in cellsOf ix head do
-      again := push again c (.comp (.comp diffF (.pair (.sel 1) (.comp diffF (.pair (.sel 1) (.sel 2)))))
-        (.pair (.sel 1) (foldF E a head)))
+    for c in cellsOf ix head do again := push again c (.groups a head)
   for (stage, word, cs, owed) in [(0, must, D.refuse, D.owed), (2, ought, D.warn, D.owing)] do
-    for (i, c) in cs do
-      let h := word ++ toString i
-      folds := folds.push ("told " ++ h, c.toldF E h)
-    for (o, g) in owed.zipIdx do
-      let (owes, plays) := ("owes " ++ word ++ toString g, "plays " ++ word ++ toString g)
-      folds := (folds.push (owes, o.owesF)).push (plays, o.playsF)
+    for (h, c) in cs do out := out.push (.told h c (asked ((c.rules ++ c.covered).flatMap fun r => (heldR r).legs.map (·.ft))))
+    for (g, o) in namedByWhat word owed do
+      out := out.push (.owed ("owes " ++ g) ("plays " ++ g) o)
       for (f, p) in o.players do
-        for c in cellsOf ix (anyOf f) do said := push said c (stage, .comp (.prim owes) (playersF p))
-      for (h, name, k, j) in o.roles do
-        folds := folds.push ("told " ++ h, Owed.toldF plays name k j)
-        for c in cellsOf ix (anyOf k) do
-          denied := push denied c (stage, .comp (each (Core.listF [.const (.a h), .prim "id"]) (lacksF k j)) (playersF j))
+        for c in cellsOf ix (anyOf f) do said := push said c (stage, .owes ("owes " ++ g) p)
+      for (h, _, k, j) in o.roles do
+        for c in cellsOf ix (anyOf k) do denied := push denied c (stage, .lacks h k j)
   for r in D.S.rules do
-    for c in cellsOf ix ⟨r.head, r.out, false⟩ do again := push again c (joinF E (heldR r))
-  for (h, f) in D.given do again := push again h f
+    for c in cellsOf ix ⟨r.head, r.out, false⟩ do again := push again c (.joins (heldR r) none)
+  for (h, f) in D.given do again := push again h (.given f)
   let worded := D.wording.foldl (fun (m : Std.HashMap String (List (Join.JRule × String))) x =>
     m.insert x.1.head (x :: m.getD x.1.head [])) {}
-  let mut why : Std.HashMap String (Array Form) := {}
+  let mut why : Std.HashMap String (Array (Join.JRule × String)) := {}
   for r in D.S.rules do
     if let some (_, text) := (worded.getD r.head []).find? (·.1 == r) then
-      for c in cellsOf ix ⟨r.head, r.out, false⟩ do why := push why c (whyF E text r)
+      for c in cellsOf ix ⟨r.head, r.out, false⟩ do why := push why c (r, text)
   for (n, r, only) in D.staged do
-    let kept := fun f => match only with | some o => Form.comp o f | none => f
     if Join.safeB { r with legs := saidOf r } then
       for l in saidOf r do
         unless E.lits.contains l.ft do
-          let f := kept (joinF E (fromLeg r l))
-          for c in cellsOf ix l do said := push said c (n, f)
+          for c in cellsOf ix l do said := push said c (n, .joins (fromLeg r l) only)
     for (l, q) in (negLegs r).zip (fromDenied r) do
       unless E.lits.contains l.ft do
-        let f := kept (joinF E q)
-        for c in cellsOf ix l do denied := push denied c (n, f)
+        for c in cellsOf ix l do denied := push denied c (n, .joins q only)
   let cells := D.types.flatMap fun k => match ix[k]? with
     | some vs => vs.map fun v => (k, k ++ " " ++ v)
     | none => [(k, k)]
   let heads := Std.HashSet.ofList (ruleHeads D.S.lv)
   let subjects := D.subjects.foldr (fun (k, i) (m : Std.HashMap String (List Nat)) => m.insert k (i :: m.getD k [])) {}
-  let mut out : Array (String × (Unit → V)) := #[]
   for (k, c) in cells do
-    let s := byStage (said.getD c #[])
-    let d := byStage (denied.getD c #[])
-    let wakes := (((s.map (·.1) ++ d.map (·.1)).filter (4 ≤ ·)).map (· / 2)).eraseDups
-    out := out.push ("from " ++ c, fun _ => (stagesF s).toV)
-    out := out.push ("against " ++ c, fun _ => (stagesF d).toV)
-    out := out.push ("again " ++ c, fun _ => (Core.catF (again.getD c #[]).toList).toV)
-    if worded.contains k then
-      out := out.push ("why " ++ c, fun _ => (uniq (Core.catF (why.getD c #[]).toList)).toV)
-    out := out.push ("wakes " ++ c, fun _ => (Form.const (.q (wakes.map .n))).toV)
-    out := out.push ("own " ++ c, fun _ => (if heads.contains k then
-      each (.pair (.const (.n (levelIn lv k))) (.prim "id")) (.sel 1) else nilF).toV)
-    out := out.push ("subject " ++ c, fun _ => (uniq (Core.catF (((subjects.getD k []).eraseDups).map fun i =>
-      each (.sel (i + 1)) (.sel 1)))).toV)
-    let j := heldAt E k
-    out := out.push ("held " ++ c, fun _ => (Form.comp (.comp diffF (.pair (.sel 1) diffF))
-      (.pair (.sel 1) (.comp (atF k (some j)) (.pair (uniq (each (.sel (j + 2)) (.sel 1))) (.sel 2))))).toV)
-  for (n, f) in folds do out := out.push (n, fun _ => f.toV)
+    let (s, d, a) := ((said.getD c #[]).toList, (denied.getD c #[]).toList, (again.getD c #[]).toList)
+    let whys := if worded.contains k then some (why.getD c #[]).toList else none
+    out := out.push (.cell c k s d a whys (if heads.contains k then some (levelIn lv k) else none)
+      ((subjects.getD k []).eraseDups) (heldAt E k) (asked ((s ++ d).flatMap (·.2.reads) ++ a.flatMap (·.reads) ++
+        (whys.getD []).flatMap fun (r, _) => (heldR r).legs.map (·.ft))))
+  return out.toList
+
+/-- The definitions that follow a change through those of its fact types. -/
+def Source.following (D : Source) : List (String × (Unit → V)) :=
   let apart := D.apart.map (·.1)
-  return out.toList ++ [("change:ask", fun _ => askF.toV), ("change:held", fun _ => heldF.toV), ("change:doubt", fun _ => whileNew (doubtF apart)), ("change:gain", fun _ => whileNew (gainF apart)),
+  [("change:ask", fun _ => askF.toV), ("change:held", fun _ => heldF.toV), ("change:doubt", fun _ => whileNew (doubtF apart)),
+    ("change:gain", fun _ => whileNew (gainF apart)),
     ("change:follow", fun _ => followV apart), ("change:breaks", fun _ => (breaksF apart 0).toV),
     ("change:why", fun _ => (whysF apart D.worded).toV),
     ("change:warns", fun _ => (breaksF apart 2).toV)]
+
+/-- Every definition of the schema's fact types. -/
+def Source.definitions (D : Source) : List (String × (Unit → V)) := D.items.flatMap Item.definitions ++ D.following
 
 end Core.Change

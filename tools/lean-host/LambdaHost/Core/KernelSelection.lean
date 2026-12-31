@@ -118,6 +118,10 @@ def read (p : List Fact) : Option (List Fact) :=
 theorem read_eq (p : List Fact) : read p = some (slice p) := by
   rw [read, selected, Option.bind_some, pop_obj]
 
+/-- read, the rows taken as they are found (read_eq). -/
+def readFast (p : List Fact) : Option (List Fact) := some (slice p)
+@[csimp] theorem read_eq_readFast : @read = @readFast := by funext p; exact read_eq p
+
 theorem executes (reg : Reg) (p : List Fact) :
     Den KernelBasis.table reg program.toV (popObj p).toV = some (popObj (slice p)).toV :=
   KernelBasis.bridge reg _ (by decide) _ _ (selected p)
