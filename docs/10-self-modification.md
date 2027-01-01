@@ -9,7 +9,7 @@ The readings are those of the package, and those of each design the store holds 
 1. **Edit the readings** in the package, under version control. The history of the readings is the history of the app.
 2. **Check them.** `apps_check` reads the package and answers what the [census](06-compile-pipeline.md#check) finds. It writes nothing. Without the router, run the census itself.
 3. **Try the compile on a copy** if the change is large. Copy the store directory, and compile the package into the copy.
-4. **Compile.** `apps_compile` stops the app's server, compiles, and lets the next call start it again. Without the router, stop the host and run `Compile`.
+4. **Compile.** `apps_compile` stops the app's server, compiles, and lets the next call start it again. Any other router that serves the same store lets go of it until the compile ends. Without the router, stop the host and run `Compile`. If another process still holds the store open, the compile says so before it builds anything.
 
 An agent can do all four, if its client lets it edit the package.
 

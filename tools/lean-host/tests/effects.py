@@ -3377,8 +3377,11 @@ Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Pie
         env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
                    AREST_CENSUS=str(CENSUS.with_suffix(".exe") if os.name == "nt" else CENSUS),
                    AREST_REGISTRY="registry", AREST_REGISTRY_STORE="apps", AREST_LOGIN="miller")
-        self.host = subprocess.Popen([*JAVA, "Router"], cwd=self.root, env=env, stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+
+        def router():
+            return subprocess.Popen([*JAVA, "Router"], cwd=self.root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace")
+        self.host = router()
         self.timeout = threading.Timer(400, self.host.kill)
         self.timeout.start()
         self.addCleanup(self.stop_host)
@@ -3433,6 +3436,19 @@ Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Pie
         for place in {}, {"cell": "north"}, {"cell": "south"}:
             self.assertIn("fits no fact type", ask("assert", [["SackIsWeighed", "s1"]], **place)[1])
         self.assertEqual([sacks(cell="north"), sacks(cell="south")], [["s1"], ["s2"]])
+        # a compile that another router runs takes the stores from the one that serves them, which then serves what it left
+        readings = self.root / "package/mill.md"
+        readings.write_text(readings.read_text(encoding="utf-8").replace("It is impossible that", "### It is impossible that"), encoding="utf-8")
+        mine, self.host = self.host, router()
+        try:
+            failed, why = ask("apps_compile")
+            self.host.communicate(timeout=60)
+        finally:
+            self.host.kill()
+            self.host = mine
+        self.assertFalse(failed, why)
+        for place in {}, {"cell": "north"}, {"cell": "south"}:
+            self.assertIn('"committed"', ask("assert", [["SackIsWeighed", "s1"]], **place)[1])
 
     def test_a_routed_app_opens_its_credential(self):
         # The router compiles the app and serves it, each in a process of its own, and only the app's package has the key.

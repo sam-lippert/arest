@@ -732,7 +732,7 @@ Courier rides for Depot.
         db.execute("SELECT count(*) FROM sqlite_master").fetchall()
         said, compiled = self.compile(defaults.MODEL + "\nParcel is fragile.\n")
         self.assertFalse(compiled)
-        self.assertIn("is held open by another process, so nothing is replaced", said)
+        self.assertIn("is held open by another process, so nothing is built", said)
         self.assertEqual({n: (self.store / n).read_bytes() for n in before}, before)
 
     def test_a_constraint_the_facts_break(self):

@@ -17,8 +17,8 @@ import java.util.List;
 // built from) are asserted into it as one write the readings judge. Where the census fails or the readings refuse those
 // facts, nothing is replaced: the app's DEFs and store stay as they were. Nor is it where the readings' own facts break
 // a constraint the readings state (app:broken); an obligation the store does not meet is told (app:unmet), or those that
-// a change of facts alone does not meet. Nor is it where another process holds the store open, or has written to it
-// since. What was served is kept beside what replaces it (app.lam.prev, store.db.prev), and there is a store at every
+// a change of facts alone does not meet. Nor is it where another process has written to the store since, and where one
+// holds it open nothing is built (claim). What was served is kept beside what replaces it (app.lam.prev, store.db.prev), and there is a store at every
 // moment, so a compile cut short loses none; a store with no DEFs beside it was not built by the core, and is kept as
 // store.db.lambda with none of its facts carried.
 //
@@ -49,6 +49,8 @@ public class Compile {
         String pkg = full(args[0]), dir = full(args[1]);
         new File(dir).mkdirs();
         String lam = dir + "/app.lam", db = dir + "/store.db", blam = lam + ".build", bdb = db + ".build";
+        claim(dir);
+        free(db);
         replaceOwed(lam, db);
         for (String x : BESIDE) Files.deleteIfExists(Paths.get(blam + x));
         discard(bdb);
@@ -58,6 +60,7 @@ public class Compile {
         List<Part> parts = new ArrayList<Part>();
         parts.add(new Part(dir, ""));
         if (ours) cells(dir, "", parts);
+        for (Part p : parts) free(p.db);
         Router.loginRaw = Reader.path("AREST_LOGIN", "");
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         // the census writes the DEFs beside those served; it is started on the designs applied at the compile before,
@@ -254,6 +257,52 @@ public class Compile {
             Files.delete(owed);
             refuse(e.getMessage() + " is held open by another process, so nothing is replaced");
         }
+    }
+
+    // A STORE IS ITS COMPILE'S WHILE THAT RUNS. The file compile.lock beside it stays locked until the compile ends,
+    // however it ends. So no two compiles of one store run at once, and each router that serves the store stops its
+    // server of it, and starts none until the compile has ended (Router's App.letGo).
+    static final long CLAIM_MS = 2000, FREE_MS = 30000;
+    static void claim(String dir) throws Exception {
+        java.nio.channels.FileChannel c = java.nio.channels.FileChannel.open(Paths.get(dir + "/compile.lock"),
+            java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+        // one who asks (claimed) holds it for a moment
+        for (long end = System.currentTimeMillis() + CLAIM_MS; c.tryLock() == null; Thread.sleep(50))
+            if (System.currentTimeMillis() > end) refuse("another compile of " + dir + " is running, so nothing is built");
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> { try { c.close(); } catch (java.io.IOException e) { } }));
+    }
+    static synchronized boolean claimed(String dir) {
+        File f = new File(dir, "compile.lock");
+        if (!f.isFile()) return false;
+        try (java.nio.channels.FileChannel c = java.nio.channels.FileChannel.open(f.toPath(), java.nio.file.StandardOpenOption.READ);
+                java.nio.channels.FileLock l = c.tryLock(0, Long.MAX_VALUE, true)) { return l == null; }
+        catch (java.io.IOException e) { return false; }
+    }
+
+    // A file that another process holds open is not replaced on Windows. So what holds the store is waited for before
+    // anything is built: a router lets go of it once the calls in hand are answered.
+    static void free(String db) throws Exception {
+        for (long end = System.currentTimeMillis() + FREE_MS; held(db); Thread.sleep(200))
+            if (System.currentTimeMillis() > end)
+                refuse(db + " is held open by another process, so nothing is built. Java programs that run: " + running());
+    }
+    static boolean held(String file) {
+        try {
+            java.nio.channels.FileChannel.open(Paths.get(file), java.nio.file.StandardOpenOption.READ,
+                com.sun.nio.file.ExtendedOpenOption.NOSHARE_READ, com.sun.nio.file.ExtendedOpenOption.NOSHARE_WRITE,
+                com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE).close();
+            return false;
+        }
+        catch (java.nio.file.NoSuchFileException | UnsupportedOperationException e) { return false; }
+        catch (java.io.IOException e) { return true; }
+    }
+    // the other Java programs, each by its process number, when it started and what started it
+    static String running() {
+        long me = ProcessHandle.current().pid();
+        return ProcessHandle.allProcesses().filter(p -> p.pid() != me && p.info().command().orElse("").matches(".*[/\\\\]javaw?(\\.exe)?"))
+            .map(p -> p.pid() + p.info().startInstant().map(t -> " since " + t.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)).orElse("")
+                + p.parent().map(q -> ", started by " + q.pid()).orElse(""))
+            .collect(java.util.stream.Collectors.joining("; "));
     }
 
     // the rest of a replacement begun, where one is owed

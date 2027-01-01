@@ -661,6 +661,15 @@ public class Router {
         });
         idle.setDaemon(true);
         idle.start();
+        Thread claims = new Thread(() -> {
+            while (true) {
+                try { Thread.sleep(500); } catch (InterruptedException e) { return; }
+                for (App a : APPS.values()) a.letGo();
+                for (App a : CELLS.values()) a.letGo();
+            }
+        });
+        claims.setDaemon(true);
+        claims.start();
         String port = Reader.path("AREST_HTTP_PORT", "");
         if (!port.isEmpty()) listen(Integer.parseInt(port));
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
@@ -1117,10 +1126,12 @@ public class Router {
         long codeStamp() { return Math.max(new File(base).lastModified(), new File(Host.program(dir)).lastModified()); }
 
         synchronized void start() throws Exception {
-            if (proc != null && proc.isAlive() && (code == codeStamp() || !pending.isEmpty())) return;
+            if (proc != null && proc.isAlive() && !claimed && (code == codeStamp() || !pending.isEmpty())) return;
             // only a compile holds the store; a check reads the readings and the app goes on being served beside it
             for (App a = this; a != null; a = a.in)
-                if ("apps_compile".equals(a.busy)) throw new RuntimeException(say("route:start_busy", a.name, a.busy));
+                if ("apps_compile".equals(a.busy) || Compile.claimed(a.dir))
+                    throw new RuntimeException(say("route:start_busy", a.name, "apps_compile"));
+            claimed = false;
             if (in != null) new File(dir).mkdirs();
             if (proc != null && proc.isAlive()) { System.err.println("router: " + name + "'s code changed; it starts over it"); stop(); }
             error = null;
@@ -1213,6 +1224,18 @@ public class Router {
 
         synchronized void restIfIdle() {
             if (proc != null && proc.isAlive() && pending.isEmpty() && System.currentTimeMillis() - last > IDLE_MS) stop();
+        }
+
+        // A COMPILE THAT ANOTHER PROCESS RUNS TAKES THE STORE (Compile.claim): this router's server of it takes no more
+        // calls, and stops once those in hand are answered. The next call after the compile starts it again.
+        volatile boolean claimed;
+        void letGo() {
+            if (proc == null) return;
+            boolean now = false;
+            for (App a = this; a != null && !now; a = a.in) now = !"apps_compile".equals(a.busy) && Compile.claimed(a.dir);
+            claimed = now;
+            if (!now || !pending.isEmpty()) return;
+            synchronized (this) { if (claimed && pending.isEmpty()) stop(); }
         }
 
         // a closed input ends the server's loop, and it exits once the call in hand is answered
