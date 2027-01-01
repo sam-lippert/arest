@@ -50,19 +50,23 @@ final class Turn {
         }
     }
 
+    private static Object next() {
+        synchronized (LINE) { return LINE.peek(); }
+    }
+
+    // Each request waits at its own place, so the one that leaves wakes the next and no other.
     private static void first(Object place) {
         boolean interrupted = false;
-        synchronized (LINE) {
-            while (LINE.peek() != place)
-                try { LINE.wait(); } catch (InterruptedException e) { interrupted = true; }
+        synchronized (place) {
+            while (next() != place)
+                try { place.wait(); } catch (InterruptedException e) { interrupted = true; }
         }
         if (interrupted) Thread.currentThread().interrupt();
     }
 
     private static void leave(Object place) {
-        synchronized (LINE) {
-            LINE.remove(place);
-            LINE.notifyAll();
-        }
+        synchronized (LINE) { LINE.remove(place); }
+        Object next = next();
+        if (next != null) synchronized (next) { next.notifyAll(); }
     }
 }
