@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
 const { load, Ev } = require('../js-runner/arest.js');
-for (const f of ['arest', 'kernel', 'kernel.layout', 'kernel.placement', 'kernel.measure']) {
+for (const f of ['lambda/base', 'lambda/layout']) {
   load(resolve(__dirname, '../..', f));
 }
 
@@ -14,8 +14,8 @@ const child = (name, { row = 0, col = 0, rows = 1, cols = 1, mode = 'Visible', m
   x = 'Left', y = 'Top', kind = 'Element' } = {}) =>
   [name, ...[row, col, rows, cols].map(BigInt), mode, margin, x, y, kind];
 const begin = (columns, rows, children, width = 100n, height = 60n, pad = zero, capacity = 8n) =>
-  Ev('k:grid_measure', [capacity, [width, height, pad, columns, rows, children]]);
-const reply = (state, answers) => Ev('k:grid_reply', [state, answers]);
+  Ev('layout:measure', [capacity, [width, height, pad, columns, rows, children]]);
+const reply = (state, answers) => Ev('layout:reply', [state, answers]);
 const answer = (state, sizes) => reply(state, state[1].map(q => [q, sizes[q[0]]]).reverse());
 
 test('the same wrapped label and collapsed hint as Core.GridArrangement.sample', () => {

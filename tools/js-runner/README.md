@@ -28,10 +28,11 @@ and the differences from the independent Lean census.
 
 ## Measured grids
 
-The [layout adapter](layout.js) prepares an instruction from a source
-snapshot and asks the target for the sizes of its children. The shared
-lambda determines the constraints, both measurement passes and the
-resulting frames. See the [field example](../monoview/README.md) for
+An app can say its grids as facts, with the [monoview readings](../monoview/readings).
+The [layout adapter](layout.js) reads those facts from the app's answers and
+asks the target for the sizes of its children. [lambda/layout](../../lambda/layout)
+determines the constraints, both measurement passes and the resulting frames,
+the same for every target. See the [field example](../monoview/README.md) for
 the callback and the checks an agent can use without a display.
 
 ## Serve one app

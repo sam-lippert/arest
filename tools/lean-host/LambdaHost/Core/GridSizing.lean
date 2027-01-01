@@ -3,13 +3,13 @@ import LambdaHost.Core.AutoPlacement
 import LambdaHost.Core.Dedup
 
 /-!
-Two measurements of the same resolved grid, following kernel.measure and
+Two measurements of the same resolved grid, following lambda/layout and
 MonoView GridExtensions. The design supplies tracks, padding, child slots
 and visibility. The target supplies only observations for the requested
 constraints. The second pass can replace every first-pass Auto demand.
 The numeric policy here is the bounded AREST whole-unit policy.
 -/
-DEFS_OF("../../../../kernel.measure", "k:gm_min", "k:gm_max", "k:gm_trim", "k:gm_inside");
+DEFS_OF("../../../../lambda/layout", "layout:gm_min", "layout:gm_max", "layout:gm_trim", "layout:gm_inside");
 
 namespace Core.GridSizing
 open GridArrangement GridTracks GridProtocol
@@ -200,7 +200,7 @@ theorem permute (p : Plan) (first first' last last' : List Answer)
   simp only [layout, same _ _ _ h₁, same _ _ _ h₂, GridProtocol.correct.sameFrames _ _ _ _ _ h₂]
 
 /- Results of the actual executable forms for margin trimming and
-the reduction used by k:gm_largest on a nonempty list. -/
+the reduction used by layout:gm_largest on a nonempty list. -/
 section lambda
 open Mu Algebra
 variable {defs : Defs} {reg : Reg} (hd : DedupDefs defs)
@@ -211,31 +211,31 @@ private theorem greater (x y : Nat) :
   simpa using Den_gt_n hd.toBaseDefs (reg := reg) x y
 
 include hd in
-theorem trim (h : defs["k:gm_trim"]? = some L.«k:gm_trim»)
+theorem trim (h : defs["layout:gm_trim"]? = some L.«layout:gm_trim»)
     (x y : Nat) (bound : x < 2^63) :
-    Den defs reg (.s "k:gm_trim") (.q #[.n x, .n y]) = some (.n (x - y : Nat)) := by
+    Den defs reg (.s "layout:gm_trim") (.q #[.n x, .n y]) = some (.n (x - y : Nat)) := by
   rw [Den_def defs reg h]
   by_cases lt : y < x
   · have sub := Den_minus hd (reg := reg) x y (by unfold MIN; omega) (by unfold MAX; omega)
     rw [← Int.ofNat_sub (Nat.le_of_lt lt)] at sub
-    simp [L.«k:gm_trim», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, greater hd,
+    simp [L.«layout:gm_trim», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, greater hd,
       lt, Mu.tv, isT, Mu.T, sub]
-  · simp [L.«k:gm_trim», eIf hd.base, eC hd.base, eS hd.base, eK hd.base, compL, eN, select,
+  · simp [L.«layout:gm_trim», eIf hd.base, eC hd.base, eS hd.base, eK hd.base, compL, eN, select,
       greater hd, lt, Mu.tv, isT, Mu.F, Nat.sub_eq_zero_of_le (Nat.le_of_not_gt lt)]
 
 include hd in
-theorem maximum (h : defs["k:gm_max"]? = some L.«k:gm_max») (x y : Nat) :
-    Den defs reg (.s "k:gm_max") (.q #[.n x, .n y]) = some (.n (max x y : Nat)) := by
+theorem maximum (h : defs["layout:gm_max"]? = some L.«layout:gm_max») (x y : Nat) :
+    Den defs reg (.s "layout:gm_max") (.q #[.n x, .n y]) = some (.n (max x y : Nat)) := by
   rw [Den_def defs reg h]
   by_cases lt : y < x
-  · simp [L.«k:gm_max», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, greater hd,
+  · simp [L.«layout:gm_max», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, greater hd,
       lt, Mu.tv, isT, Mu.T, Nat.max_eq_left (Nat.le_of_lt lt)]
-  · simp [L.«k:gm_max», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, greater hd,
+  · simp [L.«layout:gm_max», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, greater hd,
       lt, Mu.tv, isT, Mu.F, Nat.max_eq_right (Nat.le_of_not_gt lt)]
 
 include hd in
-theorem reducePeak (h : defs["k:gm_max"]? = some L.«k:gm_max») (x : Nat) (xs : List Nat) :
-    Den defs reg (form "INSERT" [.s "k:gm_max"]) (.q ((x :: xs).map (fun n : Nat => V.n n)).toArray) =
+theorem reducePeak (h : defs["layout:gm_max"]? = some L.«layout:gm_max») (x : Nat) (xs : List Nat) :
+    Den defs reg (form "INSERT" [.s "layout:gm_max"]) (.q ((x :: xs).map (fun n : Nat => V.n n)).toArray) =
       some (.n (peak (x :: xs))) := by
   rw [Den_insert defs reg hd.insert]
   induction xs generalizing x with
@@ -247,25 +247,25 @@ theorem reducePeak (h : defs["k:gm_max"]? = some L.«k:gm_max») (x : Nat) (xs :
     rfl
 
 include hd in
-theorem inset (h : defs["k:gm_trim"]? = some L.«k:gm_trim»)
-    (hi : defs["k:gm_inside"]? = some L.«k:gm_inside») (x : Nat) (s : Slot) (align : V)
+theorem inset (h : defs["layout:gm_trim"]? = some L.«layout:gm_trim»)
+    (hi : defs["layout:gm_inside"]? = some L.«layout:gm_inside») (x : Nat) (s : Slot) (align : V)
     (bound : x < 2^63) :
-    Den defs reg (.s "k:gm_inside") (.q #[.n x, .q #[.n s.span.first,
+    Den defs reg (.s "layout:gm_inside") (.q #[.n x, .q #[.n s.span.first,
       .n (s.span.stop - s.span.first : Nat), .n s.leading, .n s.trailing, align]]) =
       some (.n (inside x s)) := by
   rw [Den_def defs reg hi]
   have sub := trim hd (reg := reg) h x s.leading bound
   have sub' := trim hd (reg := reg) h (x - s.leading) s.trailing (by omega)
-  simp [L.«k:gm_inside», eC hd.base, eS hd.base, compL, eN, select, sub, sub', inside]
+  simp [L.«layout:gm_inside», eC hd.base, eS hd.base, compL, eN, select, sub, sub', inside]
 
 include hd in
-theorem minimum (h : defs["k:gm_min"]? = some L.«k:gm_min») (x y : Nat) :
-    Den defs reg (.s "k:gm_min") (.q #[.n x, .n y]) = some (.n (min x y : Nat)) := by
+theorem minimum (h : defs["layout:gm_min"]? = some L.«layout:gm_min») (x y : Nat) :
+    Den defs reg (.s "layout:gm_min") (.q #[.n x, .n y]) = some (.n (min x y : Nat)) := by
   rw [Den_def defs reg h]
   by_cases lt : x < y
-  · simp [L.«k:gm_min», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, Den_lt_n hd,
+  · simp [L.«layout:gm_min», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, Den_lt_n hd,
       lt, Mu.tv, isT, Mu.T, Nat.min_eq_left (Nat.le_of_lt lt)]
-  · simp [L.«k:gm_min», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, Den_lt_n hd,
+  · simp [L.«layout:gm_min», eIf hd.base, eC hd.base, eS hd.base, compL, eN, select, Den_lt_n hd,
       lt, Mu.tv, isT, Mu.F, Nat.min_eq_right (Nat.le_of_not_gt lt)]
 
 end lambda
@@ -345,17 +345,17 @@ theorem reused (prior : List Answer) (current : Measure)
   rw [reuseStable prior current valid]
 
 /-- Agreement with the scalar forms consumed by the grid evaluator.
-The table hypotheses identify the exact DEFs in kernel.measure. -/
+The table hypotheses identify the exact DEFs in lambda/layout. -/
 def LambdaAgreement : Prop :=
   ∀ {defs : Mu.Defs} (reg : Algebra.Reg), DedupDefs defs →
-    defs["k:gm_min"]? = some L.«k:gm_min» → defs["k:gm_max"]? = some L.«k:gm_max» →
-    defs["k:gm_trim"]? = some L.«k:gm_trim» → defs["k:gm_inside"]? = some L.«k:gm_inside» →
-    (∀ x y : Nat, Algebra.Den defs reg (.s "k:gm_min") (.q #[.n x, .n y]) = some (.n (min x y : Nat))) ∧
+    defs["layout:gm_min"]? = some L.«layout:gm_min» → defs["layout:gm_max"]? = some L.«layout:gm_max» →
+    defs["layout:gm_trim"]? = some L.«layout:gm_trim» → defs["layout:gm_inside"]? = some L.«layout:gm_inside» →
+    (∀ x y : Nat, Algebra.Den defs reg (.s "layout:gm_min") (.q #[.n x, .n y]) = some (.n (min x y : Nat))) ∧
     (∀ (x : Nat) (xs : List Nat),
-      Algebra.Den defs reg (Algebra.form "INSERT" [.s "k:gm_max"])
+      Algebra.Den defs reg (Algebra.form "INSERT" [.s "layout:gm_max"])
         (.q ((x :: xs).map (fun n : Nat => V.n n)).toArray) = some (.n (peak (x :: xs)))) ∧
     (∀ (x : Nat) (s : Slot) (align : V), x < 2^63 →
-      Algebra.Den defs reg (.s "k:gm_inside") (.q #[.n x, .q #[.n s.span.first,
+      Algebra.Den defs reg (.s "layout:gm_inside") (.q #[.n x, .q #[.n s.span.first,
         .n (s.span.stop - s.span.first : Nat), .n s.leading, .n s.trailing, align]]) =
         some (.n (inside x s)))
 

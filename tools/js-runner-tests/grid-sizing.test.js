@@ -56,10 +56,10 @@ function executable(p) {
   const tracks = ts => ts.map(([k, n]) => [k, BigInt(n)]);
   const children = p.children.map(c => [c.key, ...[c.row, c.col, c.rows, c.cols].map(BigInt),
     c.visibility, c.margin.map(BigInt), c.x, c.y, c.label ? 'Label' : 'Element']);
-  const first = Ev('k:grid_measure', [BigInt(p.capacity), [BigInt(p.width), BigInt(p.height),
+  const first = Ev('layout:measure', [BigInt(p.capacity), [BigInt(p.width), BigInt(p.height),
     p.padding.map(BigInt), tracks(p.columns), tracks(p.rows), children]]);
   if (first === '#') return null;
-  const reply = (state, pass) => Ev('k:grid_reply', [state, state[1].map(q => [
+  const reply = (state, pass) => Ev('layout:reply', [state, state[1].map(q => [
     q, p.children.find(c => c.key === q[0])[pass].map(BigInt)
   ]).reverse()]);
   const last = reply(first, 'first');
@@ -116,7 +116,7 @@ def probe (x y : AxisPlan) (n : Nat) (xs : List Core.AutoPlacement.Input)
 test('Lean and executable lambda agree on requests, both axes, frame order, painting and refusals', {
   skip: !moduleBuilt && 'Build LambdaHost.Core.GridSizing first to enable the Lean comparison'
 }, () => {
-  for (const file of ['arest', 'kernel', 'kernel.layout', 'kernel.placement', 'kernel.measure']) {
+  for (const file of ['lambda/base', 'lambda/layout']) {
     load(resolve(__dirname, '../..', file));
   }
   const input = program + cases.map(p => '#eval IO.println (toJson (' + term(p) + ')).compress').join('\n');

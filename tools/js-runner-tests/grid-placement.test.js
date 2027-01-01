@@ -4,13 +4,13 @@ const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
 const { load, Ev } = require('../js-runner/arest.js');
 
-for (const file of ['arest', 'kernel', 'kernel.layout', 'kernel.placement']) {
+for (const file of ['lambda/base', 'lambda/layout']) {
   load(resolve(__dirname, '../..', file));
 }
 
 const cell = (id, r = -1, c = -1, h = 1, w = 1) => [id, ...[r, c, h, w].map(BigInt)];
 const grid = (rows, columns, ...children) => [BigInt(rows), BigInt(columns), children];
-const place = (...args) => Ev('k:grid_indices', grid(...args));
+const place = (...args) => Ev('layout:indices', grid(...args));
 
 test('empty axes gain one track, explicit overlaps remain, manual-only spans clip', () => {
   assert.deepEqual(place(0, 0), grid(1, 1));
@@ -64,7 +64,7 @@ test('invalid shape, position, dimension, span and duplicate identity are refuse
     ...['a', [], ['a', 0n, 0n], ['a', 0n, 0n, '1', 1n], [[], 0n, 0n, 1n, 1n],
       cell('a', -2), cell('a', 0, -2), cell('a', 0, 0, 0), cell('a', 0, 0, 1, -1)]
       .map(child => grid(2, 3, child)),
-  ]) assert.equal(Ev('k:grid_indices', input), '#');
+  ]) assert.equal(Ev('layout:indices', input), '#');
 });
 
 // Independent dense oracle for small inputs. Scan each occupied cell instead of

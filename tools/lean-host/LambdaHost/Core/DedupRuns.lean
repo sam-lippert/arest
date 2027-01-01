@@ -841,10 +841,15 @@ lambda does not redefine. It meets DedupDefs (dedupTable_defs), so Den_dedup and
 def dedupTable : Defs := coreTable
 
 set_option maxRecDepth 4000 in
+theorem dedupTable_base : BaseDefs dedupTable := by
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, fun p _ x w h => den_le_Den coreTable _ givenFuel (givenV p) x w h⟩ <;>
+    (simp only [dedupTable, coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
+
+set_option maxRecDepth 4000 in
 theorem dedupTable_defs : DedupDefs dedupTable := by
-  refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, fun p _ x w h => den_le_Den coreTable _ givenFuel (givenV p) x w h⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨dedupTable_base, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (simp only [dedupTable, coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
 
 /-- theta:dedup's meaning under lambda's own mu (Den, the limit of the mu's approximations, with no fuel bound; not

@@ -13,22 +13,22 @@ Run from the AREST repository root with Node 22 or later.
 
 ```powershell
 node --test tools/js-runner-tests/grid-layout.test.js tools/js-runner-tests/grid-placement.test.js tools/js-runner-tests/grid-measure.test.js tools/monoview/contracts.test.js
-$bin = 'tools/lean-host/.lake/build/bin'
-$env:CENSUS_POPULATION = 'tools/lean-host/.lake/build/field-facts.json'
-& "$bin/readings-census.exe" --meanings metamodel tools/monoview/readings tools/monoview/field.md
-& "$bin/kernel-query.exe" $env:CENSUS_POPULATION program > tools/lean-host/.lake/build/field.json
-node tools/js-runner/kernel-query.js tools/lean-host/.lake/build/field.json member SurfaceContractExposesContractMember iFactr.UI.IGridCell iFactr.UI.IGridBase.Padding
-node tools/js-runner/kernel-query.js tools/lean-host/.lake/build/field.json rows SelectionRequestConsultsContractMember
+$build = 'tools/lean-host/.lake/build'
+Copy-Item -Recurse tools/monoview/readings $build/field
+Copy-Item tools/monoview/field.md $build/field
+'{ "name": "field" }' | Set-Content $build/field/package.json
+java -Xss512m -cp 'tools/java-runner;tools/lib/sqlite-jdbc.jar;tools/lib/slf4j-api.jar' Compile $build/field $build/field-store
+node tools/js-runner/host.js $build/field-store --call query '{"args":[["sel",["sel","SurfaceContractExposesContractMember",1,"iFactr.UI.IGridCell"],2,"iFactr.UI.IGridBase.Padding"]]}'
+node tools/js-runner/host.js $build/field-store --call query '{"args":["SelectionRequestConsultsContractMember"]}'
 ```
 
-The first query returns true through inheritance. The second returns the
+The first query has its row through inheritance. The second answers the
 accessory link and the main navigation link for their respective requests.
 An event handled by a subscriber produces no default link. Build
-readings-census and kernel-query first, with `lake build` in
-tools/lean-host. The first reads the metamodel and the sources, the second
-writes the program of what they say, and the JavaScript evaluator answers
-from that alone. No database, iFactr binaries, network or platform
-bindings are needed.
+readings-census with `lake build` in tools/lean-host and the Java host
+([its notes](../java-runner/README.md)) first: the readings are compiled
+as an app of their own, and the JavaScript host answers from its store.
+No iFactr binaries, network or platform bindings are needed.
 
 ## Scope
 
@@ -85,15 +85,13 @@ direction must resolve to options of the right enum.
 The [JavaScript adapter](../js-runner/layout.js) passes measurement
 questions to the target. For example, inside an async function with a
 target callback named `measure`, run the following from the repo root,
-over the `field.json` of the commands above.
+over the store of the commands above.
 
 ```js
-const { readFileSync } = require('node:fs');
-const { boot } = require('./tools/js-runner/kernel-query.js');
-const { loadLayout, prepare } = require('./tools/js-runner/layout.js');
-const db = boot(readFileSync('tools/lean-host/.lake/build/field.json', 'utf8'), 'lambda/base');
-loadLayout();
-const field = prepare(db, 'before');
+const host = require('./tools/js-runner/host.js');
+const { facts, prepare } = require('./tools/js-runner/layout.js');
+host.boot('tools/lean-host/.lake/build/field-store');
+const field = prepare(facts(name => host.invoke('verb:query', '', [name])), 'before');
 const missing = field.missing(['render:switch', 'render:label']);
 const frame = await field.arrange({ width: 176n, height: 100n, rowCapacity: 3n }, measure);
 ```
@@ -114,16 +112,16 @@ under an identical key and constraint. The caller must measure the current
 content. Each frame row gives the child ID, x, y, width, height and
 visibility. Only Visible requests painting.
 
-1. [kernel.design](../../kernel.design) prepares the instruction from
+1. [lambda/layout](../../lambda/layout) prepares the instruction from
    the population and looks up control bindings. Absence of a placement
    on one axis requests an automatic index with span one.
-2. [kernel.placement](../../kernel.placement) reserves explicit rectangles,
+2. It reserves explicit rectangles,
    allows intentional overlaps and places automatic children in order.
    Missing axes receive one Auto track. The MonoView input convention
    clamps oversized explicit indices and clips spans to the available
    tracks. Automatic placement can grow the row set. Subsequent internal
    spans must be valid.
-3. [kernel.measure](../../kernel.measure) requests desired sizes only
+3. It requests desired sizes only
    where an Auto track participates. Only a child confined to one track
    can determine its Auto size. Its contribution includes its own margins.
    A spanning child gets the flexible budget just once.
@@ -150,12 +148,13 @@ origins. Whole units round centers toward the leading edge.
 ## Sizing an axis
 
 [tracks.md](readings/tracks.md) supplies one-based positions and spans.
-The [shared lambda](../../kernel.layout) reads the selected axis from
-the booted model. For example, after loading `arest`, `kernel`,
-`kernel.boot` and `kernel.layout`, evaluate
+The [shared lambda](../../lambda/layout) reads the selected axis from
+the facts that an app holds, `D`: a pair of a fact type and its rows for
+each that `layout:reads` names. For example, after loading `lambda/base`
+and `lambda/layout`, evaluate
 
 ```text
-k:grid_axis <leading, 160, <<editor, 36>>, D>
+layout:axis <leading, 160, <<editor, 36>>, D>
 ```
 
 The answer contains track sizes and rows of child, offset, extent and

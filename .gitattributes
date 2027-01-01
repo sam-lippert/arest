@@ -2,9 +2,5 @@ arest -text
 lambda/* -text
 kernel -text
 kernel.boot -text
-kernel.layout -text
-kernel.placement -text
-kernel.measure -text
-kernel.design -text
 kernel.tests -text
 kernel.forms -text

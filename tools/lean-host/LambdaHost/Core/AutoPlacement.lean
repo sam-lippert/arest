@@ -1,7 +1,7 @@
 import LambdaHost.Core.GridArrangement
 
 /-!
-A finite specification of the index pass in `kernel.placement`.
+A finite specification of the index pass in `lambda/layout`.
 Inputs have typed indices (none denotes automatic), before measurement.
 Represent heights by their values at column boundaries. Search visits
 possible landing edges in order, rather than materializing rows or cells.

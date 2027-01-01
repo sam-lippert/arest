@@ -424,59 +424,9 @@ DEF("theta:groupby1",
              S(A("COMP"), S(A("ALPHA"), N(1)), N(2)))),
        A("theta:groupby1_rest")));
 
-DEF("theta:aton_pairs",
-    S(A("COMP"), A("cat"),
-       S(A("CONS"),
-          K(S(S(A("0"), N(0)), S(A("1"), N(1)), S(A("2"), N(2)),
-               S(A("3"), N(3)), S(A("4"), N(4)))),
-          K(S(S(A("5"), N(5)), S(A("6"), N(6)), S(A("7"), N(7)),
-               S(A("8"), N(8)), S(A("9"), N(9)))))));
-
-DEF("theta:aton_dv",
-    S(A("COMP"), N(1), S(A("INSERT"), A("cat")), A("theta:append_phi"),
-       S(A("COMP"), S(A("ALPHA"), A("charmap:pick")),
-          S(A("COMP"), A("distl"),
-             S(A("CONS"), A("id"), A("theta:aton_pairs"))))));
-
-DEF("theta:aton_step",
-    S(A("CONS"),
-       S(A("COMP"), A("+"),
-          S(A("CONS"), S(A("COMP"), N(1), N(2)),
-             S(A("COMP"), A("*"),
-                S(A("CONS"), S(A("COMP"), A("theta:aton_dv"), N(1)),
-                   S(A("COMP"), N(2), N(2)))))),
-       S(A("COMP"), A("*"),
-          S(A("CONS"), S(A("COMP"), N(2), N(2)), K(N(10))))));
-
-DEF("theta:aton_mag",
-    S(A("COMP"), N(1), S(A("INSERT"), A("theta:aton_step")),
-       S(A("COMP"), A("apndr"), S(A("CONS"), A("chars"), K(S(N(0), N(1)))))));
-
-DEF("theta:aton_alldig",
-    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
-       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("charisdigit")), A("chars"))));
-
-DEF("theta:aton_tail",
-    S(A("COMP"), A("implode"),
-       S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))));
-
 DOC("A text to the whole number that it spells, with a sign - or + before it or none; a text that spells none answers itself, and so does a sign alone.");
 DEF("theta:aton",
-    S(A("COND"),
-       S(A("COMP"), A("eq"),
-          S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))),
-       S(A("COND"), S(A("COMP"), A("theta:aton_alldig"), A("theta:aton_tail")),
-          S(A("COMP"), A("-"),
-             S(A("CONS"), K(N(0)),
-                S(A("COMP"), A("theta:aton_mag"), A("theta:aton_tail")))),
-          A("id")),
-       S(A("COND"),
-          S(A("COMP"), A("eq"),
-             S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("+")))),
-          S(A("COND"), S(A("COMP"), A("theta:aton_alldig"), A("theta:aton_tail")),
-             S(A("COMP"), A("theta:aton_mag"), A("theta:aton_tail")),
-             A("id")),
-          S(A("COND"), A("theta:aton_alldig"), A("theta:aton_mag"), A("id")))));
+    S(A("COND"), S(A("COMP"), A("read:kind_isint"), A("value:unplus")), S(A("COMP"), A("read:kind_number"), A("value:unplus")), A("id")));
 
 DEF("theta:firstseen",
     S(A("COMP"), A("reverse"), A("theta:dedup"), A("reverse")));
@@ -534,15 +484,9 @@ DEF("rmap:rv_cut",
 DOC("<<first, last>, members> to the members at those positions and between, in order.");
 DEF("rmap:rv_run",
     S(A("COMP"), S(A("ALPHA"), A("apply")), A("distr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("+")), A("distr"), S(A("CONS"), S(A("COMP"), A("theta:iota"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(1), N(1)))), K(N(1))))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(1), N(1)), K(N(1)))))), N(2))));
-DOC("Whether a character, and whether every character of a text, is a digit.");
-DEF("net:isdigit",
-    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
-       S(A("COMP"), A("and"), S(A("CONS"),
-          S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("0")))),
-          S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("9"))))))));
+DOC("Whether a text has characters and each of them is a digit.");
 DEF("net:alldigits",
-    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")),
-       S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("net:isdigit")), A("chars"))));
+    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")), S(A("COMP"), A("read:rule_isdigits"), A("chars"))));
 DEF("fp:and_all",
     S(A("COND"), A("null"), S(A("CONST"), A("T")), S(A("INSERT"), A("and"))));
 
@@ -851,10 +795,14 @@ DEF("dec:neg_ms",
     S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(1))), N(2)));
 DOC("The decimal a plain lexeme spells, a leading minus allowed: 12.34, -0.5, 7.");
 DEF("dec:parse",
-    S(A("COMP"), A("dec:mk"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))), S(A("COMP"), A("dec:neg_ms"), A("dec:ms_of"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))), A("dec:ms_of"))));
-DOC("A text with a leading plus sign taken off.");
+    S(A("COMP"), A("dec:mk"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))), S(A("COMP"), A("dec:neg_ms"), A("dec:ms_of"), A("text:tail")), A("dec:ms_of"))));
+DOC("A text without its first character.");
+DEF("text:tail",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))));
+DOC("A whole number without the plus sign before it, and any other text as it is.");
 DEF("value:unplus",
-    S(A("COND"), S(A("COMP"), A("null"), A("chars")), A("id"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("+")))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))), A("id"))));
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("+"))))),
+      S(A("COND"), S(A("COMP"), A("net:alldigits"), A("text:tail")), A("text:tail"), A("id")), A("id")));
 DOC("A lexeme with an exponent cut at its e: <mantissa, exponent without a plus>, or PHI for a text with no e.");
 DEF("value:exp_parts",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), K(N(0)))), K(PHI()), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), K(N(1)))), A("chars"))))), S(A("COMP"), A("value:unplus"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), A("chars"))))))));
@@ -901,20 +849,20 @@ DOC("Arithmetic and order over values: two whole numbers are added, subtracted a
 DOC("A value as a decimal: a decimal as itself, and anything else as value:as_dec holds it.");
 DEF("dec:of",
     S(A("COND"), A("dec:is"), A("id"), A("value:as_dec")));
-DOC("Two decimals at one scale: <ma, mb, s>, each mantissa times ten to the scale it lacked.");
-DEF("dec:align",
-    S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1))), S(A("COMP"), N(3), N(1))))))), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1))), S(A("COMP"), N(3), N(2))))))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1)))));
 DOC("How many digits an integer`s magnitude has.");
 DEF("dec:digits",
     S(A("COMP"), A("length"), A("chars"), A("system:numtext"), A("dec:abs")));
 DOC("<x, p> to what x leaves over p, x not negative: x less (x / p) times p.");
 DEF("dec:mod",
     S(A("COMP"), A("-"), S(A("CONS"), N(1), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), N(2))), N(2))))));
-DOC("<x, k> to x over ten to the k, rounded half away from zero and its sign kept; x itself where k is not above 0.");
+DOC("A number that holds one digit more than is kept, to the number without it: one more where that digit is 5 or more.");
+DEF("dec:up",
+    S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(10)))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), A("dec:mod10"), K(N(5)))), K(N(1)), K(N(0))))));
+DOC("<x, k> to x over ten to the k, rounded half away from zero and its sign kept; x itself where k is not above 0, and 0 where k is above 19, for no x has so many digits. One digit more is kept (dec:half2) and rounds the others (dec:up), so no power above ten to the 18 is made.");
 DEF("dec:half",
-    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(2), K(N(0)))), N(1), S(A("COMP"), A("dec:half2"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), N(2))))));
+    S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(2), K(N(0)))), N(1), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(19)))), K(N(0)), S(A("COMP"), A("dec:half2"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1))))))))));
 DEF("dec:half2",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(2))), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), N(2))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("dec:mod"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), N(2))))), N(2))), K(N(1)), K(N(0))))))));
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(2))), N(2)), S(A("CONS"), N(1), S(A("COMP"), A("dec:up"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), N(2))))));
 DOC("<n, s>, n over ten to the s, to the same with at most fourteen digits in n, the digits past them rounded half away from zero and the scale lowered by as many; a scale below 0 is multiplied back into n. So a sum, a difference and a product are exact wherever the exact result has fourteen significant digits or fewer, and the nearest value of fourteen where it has more.");
 DEF("dec:r14",
     S(A("COMP"), A("dec:r14b"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("dec:digits"), N(1)), K(N(14)))), S(A("CONS"), S(A("COMP"), A("dec:half"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("dec:digits"), N(1)), K(N(14)))))), S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("dec:digits"), N(1)), K(N(14))))))), A("id"))));
@@ -937,18 +885,21 @@ DEF("dec:at",
     S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(2), N(3))), S(A("COMP"), A("*"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), N(3), N(2)))))), S(A("COMP"), A("dec:half"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(2), N(3)))))));
 DEF("dec:align14",
     S(A("COMP"), S(A("CONS"), S(A("COMP"), A("dec:at"), S(A("CONS"), N(1), N(2), N(5))), S(A("COMP"), A("dec:at"), S(A("CONS"), N(3), N(4), N(5))), N(5)), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2)), A("dec:scale14"))));
-DOC("The sum of two decimals at fourteen significant digits (dec:r14): exact where the exact sum has that few.");
+DOC("The sum of two decimals at fourteen significant digits (dec:sum): exact where the exact sum has that few.");
 DEF("dec:add",
-    S(A("COMP"), A("dec:mk"), A("dec:r14"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), N(2))), N(3)), A("dec:align14"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
+    S(A("COMP"), A("dec:sum"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
 DOC("Arithmetic by the type each value carries: two integers on the primitive +, anything else as decimals.");
 DEF("value:add",
     S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("value:isint"), N(1)), S(A("COMP"), A("value:isint"), N(2)))), A("+"), A("dec:add")));
 DOC("A value as the text it prints as and a table cell holds: a decimal as its canonical lexeme, anything else as itself. The one serialization, at the boundary: the store, JSON, a template.");
 DEF("value:text",
     S(A("COND"), A("dec:is"), A("dec:text"), A("id")));
-DOC("The difference of two decimals at fourteen significant digits (dec:r14).");
+DOC("The difference of two decimals at fourteen significant digits: the sum (dec:sum) of the first and the second with its sign turned.");
 DEF("dec:sub",
-    S(A("COMP"), A("dec:mk"), A("dec:r14"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), N(2))), N(3)), A("dec:align14"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
+    S(A("COMP"), A("dec:sum"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(2))), N(3)), A("dec:of14"), N(2)))));
+DOC("The sum of two operands (dec:op14). One that is 0 leaves the other as it is, whatever its scale. Otherwise both are brought to one scale (dec:align14) and added there, and the sum is rounded to fourteen digits (dec:r14).");
+DEF("dec:sum",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(N(0)))), S(A("COMP"), A("dec:mk"), A("tl"), N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(N(0)))), S(A("COMP"), A("dec:mk"), A("tl"), N(1)), S(A("COMP"), A("dec:mk"), A("dec:r14"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), N(2))), N(3)), A("dec:align14")))));
 DOC("The product of two decimals at fourteen significant digits, exact where the exact product has that few, with no number on the way past 64 bits. Each mantissa is cut into a high and a low seven digits (dec:mul_halves), the four partial products are summed into a high and a low part of fourteen digits each (dec:mul_limbs), and the top fourteen digits are taken across the two, the rest rounding them half away from zero (dec:mul_top). The scale is the sum of the scales less the digits dropped.");
 DEF("dec:mul",
     S(A("COMP"), A("dec:mk"), A("dec:mul_sign"), A("dec:mul_top"), A("dec:mul_limbs"), A("dec:mul_halves"), A("dec:mul_parts"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
@@ -964,27 +915,37 @@ DEF("dec:mul_top2",
     S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), K(N(14)), N(6)))))), S(A("COMP"), A("/"), S(A("CONS"), N(2), N(5))))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(2), N(5))))), N(5))), K(N(1)), K(N(0))))), S(A("COMP"), A("-"), S(A("CONS"), N(3), N(6))), N(4)));
 DEF("dec:mul_sign",
     S(A("COMP"), A("dec:r14b"), S(A("CONS"), S(A("COND"), N(3), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(1))), N(1)), N(2))));
-DOC("Two decimals compared at one scale.");
+DOC("<m, k>, k not below 0, to the greatest whole number that is no more than m over ten to the k. No power above ten to the 18 is made: no m has more than 19 digits.");
+DEF("dec:floor",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(18)))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0)))), K(N(-1)), K(N(0))), S(A("COMP"), A("dec:floor2"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), N(2))))));
+DEF("dec:floor2",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), N(3))), N(2))), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1)))), N(1)), S(A("CONS"), A("/"), N(1), N(2))));
+DOC("<a, b> to whether the decimal a is b or more. The one of the finer scale is cut to the other's, never the other made longer, so that any two are compared: a is b or more where the floor of a is, and where -b's floor is -a or more.");
 DEF("dec:ge",
-    S(A("COMP"), A("ge"), S(A("CONS"), N(1), N(2)), A("dec:align"), S(A("CONS"), S(A("COMP"), A("dec:of"), N(1)), S(A("COMP"), A("dec:of"), N(2)))));
+    S(A("COMP"), A("ge"), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))), S(A("CONS"), S(A("COMP"), A("dec:floor"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1)), S(A("COMP"), N(3), N(2)))))), S(A("COMP"), N(2), N(2))), S(A("CONS"), S(A("COMP"), A("dec:floor"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), S(A("COMP"), N(2), N(2)))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1)))))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), S(A("COMP"), N(2), N(1)))))), S(A("CONS"), S(A("COMP"), A("dec:of"), N(1)), S(A("COMP"), A("dec:of"), N(2)))));
 DOC("How many fraction digits a quotient keeps: fourteen significant digits in all, so a mantissa stays under ten to the fifteen and inside the integers every host holds exactly.");
 DEF("dec:fdigits",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(0)))), K(N(14)), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), A("chars"), A("system:numtext")), K(N(14)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(14)), S(A("COMP"), A("length"), A("chars"), A("system:numtext")))), K(N(0)))));
-DOC("Long division begins: <quotient, remainder, divisor, digits to go, negative, fraction digits> from two aligned mantissas.");
+DOC("<a, b, n> to the whole part of a over b times ten to the n, a not below 0 and b above it: n digits of the long division past the whole part (dec:div_loop), and where n is below 0 the whole part without its last -n digits.");
+DEF("dec:quot",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), N(4), K(N(0)))), S(A("COMP"), N(1), A("dec:div_loop")), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(4), K(N(-18)))), K(N(0)), S(A("COMP"), A("/"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(4)))))))), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), N(2))), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(1), N(2))), N(2), N(3))));
+DOC("A division begins: <a, b, n, negative>, the mantissas without their signs and the digits by which the point moves, the divisor's scale less the other's.");
 DEF("dec:div_start",
-    S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("dec:abs"), N(2)))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("dec:abs"), N(2)))), S(A("COMP"), A("dec:abs"), N(2)))))), S(A("COMP"), A("dec:abs"), N(2)), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("dec:fdigits"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("dec:abs"), N(2))))), K(N(1)))), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("lt"), S(A("CONS"), N(2), K(N(0))))))), S(A("COMP"), A("dec:fdigits"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(1)), S(A("COMP"), A("dec:abs"), N(2)))))));
-DOC("One digit per step: the remainder times ten over the divisor, until one digit past the kept ones is had.");
+    S(A("CONS"), S(A("COMP"), A("dec:abs"), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("dec:abs"), S(A("COMP"), N(2), N(2))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(2)), S(A("COMP"), N(3), N(1)))), S(A("COMP"), A("not"), A("eq"), S(A("CONS"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(1)), K(N(0)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), N(2), N(2)), K(N(0))))))));
+DEF("dec:div_digits",
+    S(A("CONS"), N(1), N(2), N(3), N(4), S(A("COMP"), A("dec:fdigits"), A("dec:quot"))));
+DOC("<quotient, remainder, divisor, digits to go>, one digit per step: the remainder times ten over the divisor.");
 DEF("dec:div_loop",
-    S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(4), K(N(0)))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(10)))), N(3))))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(10)))), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(10)))), N(3))), N(3))))), N(3), S(A("COMP"), A("-"), S(A("CONS"), N(4), K(N(1)))), N(5), N(6))));
-DOC("The extra digit rounds the kept ones half away from zero, as SQL ROUND and the host round primitive do.");
+    S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(4), K(N(0)))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(10)))), N(3))))), S(A("COMP"), A("dec:mod"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(10)))), N(3))), N(3), S(A("COMP"), A("-"), S(A("CONS"), N(4), K(N(1)))))));
+DOC("<a, b, n, negative, digits kept> to <quotient, scale, negative>: one digit more than is kept rounds the others half away from zero, as SQL ROUND and the host round primitive do.");
 DEF("dec:div_round",
-    S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(10)))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("dec:mod10"), N(1)), K(N(5)))), K(N(1)), K(N(0))))), N(6), N(5)));
+    S(A("CONS"), S(A("COMP"), A("dec:up"), A("dec:quot"), S(A("CONS"), N(1), N(2), S(A("COMP"), A("+"), S(A("CONS"), N(3), S(A("COMP"), A("+"), S(A("CONS"), N(5), K(N(1)))))))), N(5), N(4)));
 DOC("The quotient takes the sign the operands disagree on.");
 DEF("dec:div_sign",
     S(A("CONS"), S(A("COND"), N(3), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(1))), N(1)), N(2)));
-DOC("The quotient of two decimals, exact to fourteen significant digits and rounded half away from zero, by long division over the aligned mantissas: 2677 / 5 is 535.4, 1 / 3 is 0.33333333333333, 2 / 3 is 0.66666666666667. A divisor of zero has no quotient.");
+DOC("The quotient of two decimals, exact to fourteen significant digits, and to fourteen after the point where it is under 1, and rounded half away from zero, by long division: 2677 / 5 is 535.4, 1 / 3 is 0.33333333333333, 2 / 3 is 0.66666666666667. A divisor of zero has no quotient.");
 DEF("dec:div",
-    S(A("COMP"), A("dec:mk"), A("dec:div_sign"), A("dec:div_round"), A("dec:div_loop"), A("dec:div_start"), A("dec:align"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
+    S(A("COMP"), A("dec:mk"), A("dec:div_sign"), A("dec:div_round"), A("dec:div_digits"), A("dec:div_start"), S(A("CONS"), S(A("COMP"), A("dec:of14"), N(1)), S(A("COMP"), A("dec:of14"), N(2)))));
 DOC("<a, b> to the square root of a, exact to fourteen significant digits and rounded half away from zero, by pairs of digits. A value of mantissa m at scale s keeps f fraction digits, fourteen less the digits of its root's whole part and fourteen under 1 (dec:sqrt_f), and the root is the whole root of m times ten to the 2f - s, over ten to the f. That number is never made: its digits are taken two at a time (dec:sqrt_pairs), each pair brought down beside the remainder r, and the next digit d is the greatest with (20p + d) d at most r, p the root so far (dec:sqrt_step, dec:sqrt_digit). The root is past the half exactly where the last r exceeds p (dec:sqrt_fin). 2 is 1.4142135623731, 9 is 3, 0.25 is 0.5, zero is zero, and a negative answers #.");
 DEF("dec:sqrt",
     S(A("COMP"), A("dec:sqrt_of"), A("dec:of14"), N(1)));
@@ -993,19 +954,14 @@ DEF("dec:sqrt_of",
 DOC("A decimal <decimal, m, s> to <root so far 0, remainder 0, the digit pairs of m times ten to the 2f - s, f>.");
 DEF("dec:sqrt_start",
     S(A("COMP"), S(A("CONS"), K(N(0)), K(N(0)), S(A("COMP"), A("dec:sqrt_pairs"), S(A("CONS"), N(1), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), N(3))), N(2))))), N(3)), S(A("CONS"), N(2), N(3), S(A("COMP"), A("dec:sqrt_f"), S(A("CONS"), N(2), N(3))))));
-DOC("<m, s> to the fraction digits the root keeps (dec:sqrt_f0 of the whole part), and half the scale rounded up where that is more, so the pairs taken are whole.");
+DOC("<m, s>, a value over 0, to the fraction digits that its root keeps: fourteen less the digits of the root's whole part (dec:sqrt_f0), or as many as the value itself needs.");
 DEF("dec:sqrt_f",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), N(1))), N(2))), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(1)))), K(N(2)))), N(1)), S(A("CONS"), S(A("COMP"), A("dec:sqrt_f0"), A("/"), S(A("CONS"), N(1), S(A("COMP"), A("dec:ten_pow"), N(2)))), N(2))));
-DOC("The whole part n of a value to the fraction digits its root keeps: fourteen where n is 0, else fourteen less the digits of n`s root, half the digits of n rounded up.");
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), N(1))), N(2))), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(1)))), K(N(2)))), N(1)), S(A("CONS"), S(A("COMP"), A("dec:sqrt_f0"), S(A("COMP"), A("dec:floor"), S(A("CONS"), N(1), N(2)))), N(2))));
 DEF("dec:sqrt_f0",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(0)))), K(N(14)), S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(14)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(14)), A("id"))), K(N(0))), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("length"), A("chars"), A("system:numtext")), K(N(1)))), K(N(2))))));
-DOC("<m, e> to the digits of m and e zeros after them, two at a time as numbers, a zero put first where their count is odd.");
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(N(0)))), K(N(14)), S(A("COMP"), A("-"), S(A("CONS"), K(N(14)), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), A("dec:digits"), K(N(1)))), K(N(2))))))));
+DOC("<m, e> to the digits of m times ten to the e, two at a time from the first on: those of m, taken from its end, before a pair of zeros for every two of e.");
 DEF("dec:sqrt_pairs",
-    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), K(N(2)), N(2))))))), S(A("COMP"), A("read:dropn"), S(A("CONS"), K(N(2)), N(2))))), S(A("CONS"), K(PHI()), A("dec:sqrt_digits"))));
-DEF("dec:sqrt_digits",
-    S(A("COMP"), A("dec:sqrt_even"), A("theta:flatten"), S(A("CONS"), S(A("COMP"), A("chars"), A("system:numtext"), N(1)), S(A("COMP"), S(A("ALPHA"), K(A("0"))), A("theta:iota"), N(2)))));
-DEF("dec:sqrt_even",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), A("length"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("/"), S(A("CONS"), A("length"), K(N(2)))))))), K(N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), K(A("0")), A("id"))), A("id")));
+    S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), K(N(0)))), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(100)))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(1), K(N(100)))), N(2))))), S(A("CONS"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("dec:mod"), S(A("CONS"), N(2), K(N(2)))), K(N(0)))), N(1), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10))))), S(A("COMP"), S(A("ALPHA"), K(N(0))), A("theta:iota"), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(2))))))));
 DEF("dec:sqrt_loop",
     S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(3)), A("dec:sqrt_step")));
 DOC("One pair: <p, r, pairs, f> to the same with the next pair brought down and its digit taken.");
@@ -1217,11 +1173,7 @@ DEF("json:word_end",
     S(A("CONS"), S(A("COMP"), A("json:scalar"), A("implode"), S(A("CONS"), K(A("")), N(1))), N(2)));
 DOC("<word> to a number when it is a whole number, and to itself otherwise.");
 DEF("json:scalar",
-    S(A("COND"), A("net:alldigits"), A("cn:atoi"), S(A("COND"), A("json:isneg"), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), S(A("COMP"), A("cn:atoi"), A("json:tail_text")))), A("id"))));
-DEF("json:isneg",
-    S(A("COND"), S(A("COMP"), A("null"), A("chars")), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))), S(A("COMP"), A("net:alldigits"), A("json:tail_text"))))));
-DEF("json:tail_text",
-    S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))));
+    S(A("COND"), A("read:kind_isint"), A("read:kind_number"), A("id")));
 DOC("<stream after {> to <<{}, its members>, the stream after }>.");
 DEF("json:obj",
     S(A("COMP"), A("json:obj_end"), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("}")))))), S(A("COMP"), A("json:more"), S(A("CONS"), N(1), S(A("COMP"), A("json:member"), N(2))))), S(A("CONS"), K(PHI()), A("json:ws"))));
@@ -1247,12 +1199,9 @@ DOC("<object, name> to the value of its first member of that name, the empty seq
 DEF("json:get",
     S(A("COMP"), S(A("COND"), A("null"), A("id"), N(1)), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1))), K(PHI()))), A("distr"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))));
 
-DOC("A DECIMAL ROUNDED TO A SCALE, half away from zero as dec:div_round rounds and SQL ROUND does: <value, scale> to the decimal with at most that many fraction digits. A value with fewer is as it is.");
+DOC("A DECIMAL ROUNDED TO A SCALE, half away from zero as SQL ROUND does: <value, scale> to the decimal with at most that many fraction digits. A value with fewer is as it is.");
 DEF("dec:round",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), N(1), S(A("COMP"), S(A("COMP"), A("dec:mk"), S(A("CONS"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), A("dec:round_q"))), A("dec:round_q")), N(2))), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("dec:abs"), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), K(N(1)))))))))), S(A("CONS"), S(A("COMP"), A("dec:of"), N(1)), N(2))));
-DOC("<mantissa, scale, x>, x the magnitude kept to one digit past the scale, to x rounded to the scale: x / 10, and one more when the digit dropped is 5 or more.");
-DEF("dec:round_q",
-    S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(3), K(N(10)))), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("dec:mod10"), N(3)), K(N(5)))), K(N(1)), K(N(0))))));
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), N(1), S(A("COMP"), A("dec:mk"), S(A("CONS"), S(A("COMP"), A("dec:half"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))))), N(2)))), S(A("CONS"), S(A("COMP"), A("dec:of"), N(1)), N(2))));
 DEF("theta:or",
     S(A("COND"), N(1), K(A("T")), S(A("COND"), N(2), K(A("T")), K(A("F")))));
 
@@ -1287,7 +1236,7 @@ DEF("slug",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("slug:trimlead"), S(A("INSERT"), A("slug:step")), A("theta:append_phi"), A("chars")))));
 
 DEF("cn:atoi",
-    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("0")))), K(N(0)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("1")))), K(N(1)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("2")))), K(N(2)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("3")))), K(N(3)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("4")))), K(N(4)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("5")))), K(N(5)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("6")))), K(N(6)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("7")))), K(N(7)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("8")))), K(N(8)), K(N(9))))))))))), S(A("COMP"), N(1), N(2))))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(N(0)), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("{")))), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("}")))), K(PHI()), S(A("CONS"), A("id"))))), A("chars")))));
+    S(A("COMP"), A("read:kind_int"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("{")))), K(PHI()), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("}")))), K(PHI()), S(A("CONS"), A("id"))))), A("chars"))));
 
 DEF("theta:zip",
     S(A("COMP"), N(1), S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COND"), S(A("COMP"), A("null"), N(3)), K(A("F")), K(A("T")))), S(A("CONS"), S(A("COMP"), A("apndr"), S(A("CONS"), N(1), S(A("CONS"), S(A("COMP"), N(1), N(2)), S(A("COMP"), N(1), N(3))))), S(A("COMP"), A("tl"), N(2)), S(A("COMP"), A("tl"), N(3)))), S(A("CONS"), K(PHI()), N(1), N(2))));

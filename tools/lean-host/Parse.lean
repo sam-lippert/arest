@@ -28,7 +28,7 @@ def parseFile (env : Environment) (path : System.FilePath) : IO (Nat × Nat × A
 def main (args : List String) : IO UInt32 := do
   let entries := if args.isEmpty then
       ["../../arest", "../../lambda/solidity", "../../kernel", "../../kernel.tests", "../../kernel.forms",
-       "../../kernel.layout", "../../kernel.placement", "../../kernel.measure", "../../kernel.design"]
+       "../../lambda/layout"]
     else args
   let env ← Carrier.environment
   let mut bad := 0

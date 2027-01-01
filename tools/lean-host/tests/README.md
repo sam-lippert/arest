@@ -90,7 +90,7 @@ the statements in SQLite, checks what is said beside them, and asks the schema s
 answers: of each rule of the evaluator, each primitive and each registered
 function at a few operands of every kind
 ([ConformanceTests.lean](../LambdaHost/ConformanceTests.lean) writes them, with
-the answer or that there is none), of the core's forms, of the edges of the
+the answer or that there is none), of decimals and of the readers of a numeral, of the core's forms, of the edges of the
 primitives, and of `fetch` and `crypt:verify`. [signatures.js](signatures.js) makes the keys and the signatures of the
 last at each run. `python -B tools/lean-host/tests/evaluator.py Signatures`
 runs them alone, without Lean.
@@ -98,6 +98,15 @@ runs them alone, without Lean.
 [worker.py](worker.py) runs the Worker with wrangler, puts the requests of
 hosts.py and the signatures to it, and has the app make a call: the reply is
 held back while the store is read and a second submission waits.
+
+The [grid tests](../../js-runner-tests) lay out children, place them and measure them with
+[lambda/layout](../../../lambda/layout), on Node alone, and the
+[contract test](../../monoview/contracts.test.js) compiles the monoview readings and holds their grids to the same
+frames. Build `readings-census` for that one.
+
+```sh
+node --test tools/js-runner-tests/grid-layout.test.js tools/js-runner-tests/grid-measure.test.js tools/js-runner-tests/grid-placement.test.js tools/js-runner-tests/grid-sizing.test.js tools/monoview/contracts.test.js
+```
 
 [uefi.py](uefi.py) boots the UEFI image under QEMU, puts the same HTTP requests
 to it, and reads a committed state again after the power is cut.

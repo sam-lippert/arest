@@ -1,32 +1,37 @@
-// Run with node --test tools/monoview/contracts.test.js from the repository root, after lake build readings-census
-// kernel-query in tools/lean-host.
+// Run with node --test tools/monoview/contracts.test.js from the repository root, after lake build readings-census in
+// tools/lean-host and the Java host is compiled (tools/java-runner/README.md). The readings are compiled as an app, and
+// the JavaScript host answers what the tests ask of it.
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { resolve } = require('node:path');
+const { delimiter, join, resolve } = require('node:path');
+const { cpSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { Ev: run } = require('../js-runner/arest.js');
-const { boot } = require('../js-runner/kernel-query.js');
-const { loadLayout, prepare } = require('../js-runner/layout.js');
-const { readFileSync, rmSync } = require('node:fs');
+const host = require('../js-runner/host.js');
+const { facts, prepare } = require('../js-runner/layout.js');
 
-const built = resolve(__dirname, '../lean-host/.lake/build');
-const tool = (name, args, env = {}) => execFileSync(resolve(built, 'bin', name), args,
-  { env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 2 ** 30 });
+const ROOT = resolve(__dirname, '../..');
+const built = resolve(ROOT, 'tools/lean-host/.lake/build');
 let db;
 before(() => {
-  const facts = resolve(built, `contracts-${process.pid}.json`);
-  try {
-    tool('readings-census', ['--meanings', ...['../../metamodel', 'readings', 'field.md'].map(p => resolve(__dirname, p))],
-      { CENSUS_POPULATION: facts });
-    db = boot(tool('kernel-query', [facts, 'program']), 'lambda/base');
-  } finally {
-    rmSync(facts, { force: true });
-  }
-  loadLayout();
+  // made anew by each run: the host holds its store open until the process ends
+  const place = join(built, 'contracts');
+  rmSync(place, { recursive: true, force: true });
+  const app = join(place, 'app'), store = join(place, 'store');
+  cpSync(resolve(__dirname, 'readings'), app, { recursive: true });
+  cpSync(resolve(__dirname, 'field.md'), join(app, 'field.md'));
+  writeFileSync(join(app, 'package.json'), '{ "name": "contracts" }');
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(AREST|CENSUS)_/.test(name)));
+  const jars = ['java-runner', 'lib/sqlite-jdbc.jar', 'lib/slf4j-api.jar'].map(p => resolve(ROOT, 'tools', p));
+  execFileSync('java', ['-Xss512m', '-cp', jars.join(delimiter), 'Compile', app, store], { maxBuffer: 2 ** 28, stdio: 'pipe',
+    env: { ...env, AREST_BASE: resolve(ROOT, 'lambda/base'), CENSUS_METAMODEL: resolve(ROOT, 'metamodel'),
+      AREST_CENSUS: resolve(built, 'bin', process.platform === 'win32' ? 'readings-census.exe' : 'readings-census') } });
+  host.boot(store);
+  db = facts(rows);
 });
 function rows(name) {
-  const result = run('k:rho', [[name], ['rows', db]]);
-  assert.ok(Array.isArray(result), name);
+  const result = host.invoke('verb:query', '', [name]);
+  assert.ok(Array.isArray(result) && result[0] !== 'refused', name);
   return result;
 }
 
@@ -126,7 +131,7 @@ test('independent selection affordances and handler precedence', () => {
 });
 
 test('an instructor can move a field without changing its identity, visibility or declared widget', () => {
-  const project = (name, measures = [['editor', 36n]]) => run('k:grid_axis', [name, 160n, measures, db]);
+  const project = (name, measures = [['editor', 36n]]) => run('layout:axis', [name, 160n, measures, db]);
   const children = new Map(rows('LayoutChildImplementsSurfaceContract'));
   assert.equal(children.get('enabled'), 'iFactr.UI.Controls.ISwitch');
   for (const [axis, sizes, start, title] of [
@@ -146,11 +151,11 @@ test('an instructor can move a field without changing its identity, visibility o
 });
 
 test('ambiguous positions, invalid spans and overflowing source quantities are refused', () => {
-  const plan = run('k:ax_load', ['leading', 160n, [['editor', 36n]], db]);
+  const plan = run('layout:ax_load', ['leading', 160n, [['editor', 36n]], db]);
   const check = change => {
     const altered = structuredClone(plan);
     change(altered);
-    assert.equal(run('k:ax_place', run('k:ax_size', altered)), '#');
+    assert.equal(run('layout:ax_place', run('layout:ax_size', altered)), '#');
   };
   check(([, tracks]) => { tracks[1][0] = 1n; });
   check(([, tracks]) => { tracks[1][1] = tracks[0][1]; });
@@ -158,8 +163,10 @@ test('ambiguous positions, invalid spans and overflowing source quantities are r
   check(([, , , placements]) => { placements[0][1] = 0n; });
   check(([, , , , options]) => { options[0][0][1] = ['iFactr.UI.SelectionStyle.Default']; });
   for (const text of ['9223372036854775808', '-1', '2px', '']) {
-    assert.equal(run('k:ax_amount', text), '#');
+    assert.equal(run('layout:ax_amount', text), '#');
   }
+  for (const held of [-1n, ['decimal', 125n, 1n]]) assert.equal(run('layout:ax_amount', held), '#');
+  assert.deepEqual(['36', 36n, '0', 0n].map(v => run('layout:ax_amount', v)), [36n, 36n, 0n, 0n]);
 });
 
 test('the authored grids drive both passes, including an auto row that grows after wrapping', async () => {

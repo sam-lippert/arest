@@ -34,7 +34,7 @@ SUITES = os.path.join(LEAN, "tests")
 TEST = re.compile(r"([a-z_]+)\.([A-Z]\w*\.test_\w+)")
 # the files a proof rests on: lambda's base, the kernel, the metamodel, the Java host's sources and jars, and the Lean
 # proofs with the core's tests
-RESTS_ON = ["lambda", "kernel", "kernel.forms", "kernel.measure", "kernel.tests", "metamodel", "tools/java-runner",
+RESTS_ON = ["lambda", "kernel", "kernel.forms", "kernel.tests", "metamodel", "tools/java-runner",
             "tools/lean-host", "tools/lib"]
 
 

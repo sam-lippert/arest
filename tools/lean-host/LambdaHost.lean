@@ -39,6 +39,10 @@ import LambdaHost.Core.Rewrite
 import LambdaHost.Core.Theta
 import LambdaHost.Core.Lookups
 import LambdaHost.Core.SquareRoot
+import LambdaHost.Core.Decimals
+import LambdaHost.Core.DecimalProducts
+import LambdaHost.Core.DecimalQuotients
+import LambdaHost.Core.DecimalRoots
 import LambdaHost.Core.TextPieces
 import LambdaHost.Core.Http
 import LambdaHost.Core.Zeros

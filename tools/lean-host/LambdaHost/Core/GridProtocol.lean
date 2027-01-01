@@ -2,7 +2,7 @@ import LambdaHost.Core.GridArrangement
 
 /-!
 Typed measurement evidence for the desired and final passes of
-`kernel.measure`. A query carries the child identity and both constraints.
+`lambda/layout`. A query carries the child identity and both constraints.
 The size supplied by the device is an observation, measured in whole
 nonnegative logical units. The host retains the active request batch.
 -/

@@ -4,13 +4,13 @@ const assert = require('node:assert/strict');
 const { resolve } = require('node:path');
 const { load, Ev } = require('../js-runner/arest.js');
 
-for (const file of ['arest', 'kernel', 'kernel.layout']) load(resolve(__dirname, '../..', file));
+for (const file of ['lambda/base', 'lambda/layout']) load(resolve(__dirname, '../..', file));
 
 const fixed = size => ['Absolute', size];
 const auto = demand => ['Auto', demand];
 const star = weight => ['Star', weight];
-const tracks = (available, ...axis) => Ev('k:grid_tracks', [available, axis]);
-const span = (sizes, first, stop) => Ev('k:grid_span', [sizes, first, stop]);
+const tracks = (available, ...axis) => Ev('layout:tracks', [available, axis]);
+const span = (sizes, first, stop) => Ev('layout:span', [sizes, first, stop]);
 const max = (1n << 63n) - 1n;
 
 test('fixed reservations precede ordered Auto requests even when Stars come first', () => {
@@ -77,12 +77,12 @@ test('malformed shapes, negative sizes, zero weights and out-of-range spans fail
     'axis', [], [2n], [2n, [], 1n], ['2', []], [[], []], [-1n, []], [2n, 'axis'],
     ...['Auto', [], ['Auto'], ['Auto', 2n, 2n], ['Unknown', 1n], [[], 0n], fixed(-1n),
       star(0n), star(-1n), auto(-1n), auto('1'), auto([])].map(t => [2n, [t]]),
-  ]) assert.equal(Ev('k:grid_tracks', input), '#');
+  ]) assert.equal(Ev('layout:tracks', input), '#');
   for (const input of [
     'span', [], [[9n], 0n], [[9n], 0n, 1n, 2n], [0n, 0n, 1n], [[], 0n, 1n],
     [[9n], -1n, 1n], [[9n], 0n, 0n], [[9n], 1n, 0n], [[9n], 0n, 2n],
     [[-1n], 0n, 1n], [['1'], 0n, 1n], [[9n], '0', 1n], [[9n], 0n, []],
-  ]) assert.equal(Ev('k:grid_span', input), '#');
+  ]) assert.equal(Ev('layout:span', input), '#');
 });
 
 test('checked arithmetic rejects overflowing sums and products, Auto demand saturates', () => {

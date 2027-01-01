@@ -39,14 +39,14 @@ DEFS_OF("../../../../lambda/base", "ntoa", "system:numtext", "dec:add", "dec:of1
   "value:exp_parts", "value:unplus", "read:kind_number", "dec:shift", "dec:ten_pow", "value:is_explex",
   "read:kind_isint", "read:rule_isdigits", "charisdigit", "fp:and_all", "read:kind_fits", "read:kind_fits19",
   "value:is_mantlex", "read:kind_isdec", "read:kind_ndigits", "fp:or2", "value:is_declex", "dec:is", "value:isint",
-  "dec:op14", "dec:r14", "dec:digits", "dec:abs", "dec:half", "dec:half2", "dec:mod", "dec:r14b", "dec:op14b",
+  "dec:op14", "dec:r14", "dec:digits", "dec:abs", "dec:half", "dec:half2", "dec:up", "dec:mod", "dec:r14b", "dec:op14b",
   "dec:align14", "dec:scale14", "dec:min", "dec:at", "dec:text", "dec:utext", "dec:pad", "dec:utext_frac",
   "value:add", "value:text");
 
-DEFS_OF("../../../../lambda/base", "value:plus", "value:numbers", "value:minus", "dec:sub", "value:times", "dec:mul",
+DEFS_OF("../../../../lambda/base", "value:plus", "value:numbers", "value:minus", "dec:sub", "dec:sum", "value:times", "dec:mul",
   "dec:mul_sign", "dec:mul_top", "dec:mul_top2", "dec:mul_limbs", "dec:mul_halves", "dec:mul_parts", "value:over",
-  "dec:div", "dec:div_sign", "dec:div_round", "dec:div_loop", "dec:div_start", "dec:fdigits", "dec:align",
-  "value:rounded", "dec:round", "dec:round_q", "text:heads", "text:starts", "text:ends", "text:join", "time:shift", "time:is", "time:date_digits",
+  "dec:div", "dec:div_sign", "dec:div_round", "dec:div_loop", "dec:div_start", "dec:fdigits", "dec:quot", "dec:div_digits",
+  "value:rounded", "dec:round", "text:heads", "text:starts", "text:ends", "text:join", "time:shift", "time:is", "time:date_digits",
   "time:clock_digits", "time:plus", "time:plus_at", "tpl:iso_fmt", "tpl:pad2", "tpl:civil", "tpl:cv5", "tpl:cv4",
   "tpl:cv3", "tpl:cv2", "tpl:cv1", "tpl:imod", "time:secs", "time:days", "time:parts", "cn:atoi");
 
@@ -55,7 +55,7 @@ DEFS_OF("../../../../lambda/base", "text:contains", "text:within", "text:dashed"
   "chardown", "charisup", "charmap:pick", "chardown:pairs");
 
 DEFS_OF("../../../../lambda/base", "net:in_block", "net:address", "net:host", "net:colons", "net:quad", "net:digits",
-  "net:hextet", "net:groups", "net:alldigits", "net:bits8", "net:bits16", "net:upto_empty", "net:isdigit");
+  "net:hextet", "net:groups", "net:alldigits", "net:bits8", "net:bits16", "net:upto_empty", "text:tail");
 
 namespace Core
 open Mu Algebra
@@ -149,15 +149,15 @@ def coreTable : Defs :=
     |>.insert "theta:node" L.«theta:node» |>.insert "theta:keyed" L.«theta:keyed»
     |>.insert "theta:at_key" L.«theta:at_key» |>.insert "theta:has_key" L.«theta:has_key»
     |>.insert "value:plus" L.«value:plus» |>.insert "value:numbers" L.«value:numbers»
-    |>.insert "value:minus" L.«value:minus» |>.insert "dec:sub" L.«dec:sub» |>.insert "value:times" L.«value:times»
+    |>.insert "value:minus" L.«value:minus» |>.insert "dec:sub" L.«dec:sub» |>.insert "dec:sum" L.«dec:sum» |>.insert "value:times" L.«value:times»
     |>.insert "dec:mul" L.«dec:mul» |>.insert "dec:mul_sign" L.«dec:mul_sign» |>.insert "dec:mul_top" L.«dec:mul_top»
     |>.insert "dec:mul_top2" L.«dec:mul_top2» |>.insert "dec:mul_limbs" L.«dec:mul_limbs»
     |>.insert "dec:mul_halves" L.«dec:mul_halves» |>.insert "dec:mul_parts" L.«dec:mul_parts»
     |>.insert "value:over" L.«value:over» |>.insert "dec:div" L.«dec:div» |>.insert "dec:div_sign" L.«dec:div_sign»
     |>.insert "dec:div_round" L.«dec:div_round» |>.insert "dec:div_loop" L.«dec:div_loop»
     |>.insert "dec:div_start" L.«dec:div_start» |>.insert "dec:fdigits" L.«dec:fdigits»
-    |>.insert "dec:align" L.«dec:align» |>.insert "value:rounded" L.«value:rounded» |>.insert "dec:round" L.«dec:round»
-    |>.insert "dec:round_q" L.«dec:round_q» |>.insert "text:starts" L.«text:starts»
+    |>.insert "dec:quot" L.«dec:quot» |>.insert "dec:div_digits" L.«dec:div_digits» |>.insert "value:rounded" L.«value:rounded» |>.insert "dec:round" L.«dec:round»
+    |>.insert "dec:up" L.«dec:up» |>.insert "text:starts" L.«text:starts»
     |>.insert "text:heads" L.«text:heads» |>.insert "text:ends" L.«text:ends» |>.insert "text:join" L.«text:join»
     |>.insert "time:shift" L.«time:shift» |>.insert "time:is" L.«time:is»
     |>.insert "time:date_digits" L.«time:date_digits» |>.insert "time:clock_digits" L.«time:clock_digits»
@@ -178,7 +178,7 @@ def coreTable : Defs :=
     |>.insert "net:quad" L.«net:quad» |>.insert "net:digits" L.«net:digits» |>.insert "net:hextet" L.«net:hextet»
     |>.insert "net:groups" L.«net:groups» |>.insert "net:alldigits" L.«net:alldigits»
     |>.insert "net:bits8" L.«net:bits8» |>.insert "net:bits16" L.«net:bits16»
-    |>.insert "net:upto_empty" L.«net:upto_empty» |>.insert "net:isdigit" L.«net:isdigit»
+    |>.insert "net:upto_empty" L.«net:upto_empty» |>.insert "text:tail" L.«text:tail»
 
 /-- The definitions the core leaves to the mu. -/
 def givenNames : List String :=

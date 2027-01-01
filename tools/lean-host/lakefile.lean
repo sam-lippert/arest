@@ -66,13 +66,13 @@ lean_lib AlgebraLambda where
     `LambdaHost.Core.FrameIndex]
   needs := #[lambdaBaseFile]
 
-input_file kernelMeasureFile where
-  path := "../../kernel.measure"
+input_file lambdaLayoutFile where
+  path := "../../lambda/layout"
   text := true
 
 lean_lib GridSizing where
   roots := #[`LambdaHost.Core.GridSizing]
-  needs := #[kernelMeasureFile]
+  needs := #[lambdaLayoutFile]
 
 /-- The directory holding sqlite3.c and sqlite3.h: AREST_SQLITE_DIR, else the Rust host's libsqlite3-sys in Cargo's
 registry. -/

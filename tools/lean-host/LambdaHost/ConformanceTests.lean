@@ -1,3 +1,4 @@
+import LambdaHost.Core.DecimalRoots
 import LambdaHost.Core.Http
 import LambdaHost.Rules
 import LambdaHost.Text
@@ -17,13 +18,17 @@ What a request of an app's pages asks and is answered, and which verbs hold the 
 (the http: definitions, host:holds), so those are applied too: to headers, to a body of each shape that a request may have,
 and to each of these with one part left out, emptied or made a sequence (spoilt).
 
+Decimals are calculated by lambda/base alone (Core/Decimals.lean and the three files after it prove what each operation
+answers), so each operation is asked of pairs of decimals whose sizes and scales are far apart, where a product or a
+power of ten would pass 64 bits, and each reader of a number is asked of numerals of every form (reckoned).
+
   AREST_CONFORMANCE=<directory> lake env lean LambdaHost/ConformanceTests.lean
 
 writes app.lam there, which a host serves as it serves an app beside an empty store.db, the verb case_<i> answering the
 i-th application, and cases.json, the cases in order: the rule, the application as text and the answer, a JSON value in
 a list or an empty list where there is none. tests/evaluator.py asks each host for each of them.
 -/
-DEFS_OF("../../../lambda/base", "host:holds");
+DEFS_OF("../../../lambda/base", "host:holds", "json:scalar", "theta:aton");
 open Mu
 
 namespace Conformance
@@ -194,7 +199,12 @@ def asking : Defs := [("host:holds", L.«host:holds»), ("http:word", L.«http:w
   ("http:linked", L.«http:linked»), ("http:moved", L.«http:moved»), ("http:submits", L.«http:submits»),
   ("http:follows", L.«http:follows»), ("http:asked", L.«http:asked»), ("http:said", L.«http:said»),
   ("http:receipt", L.«http:receipt»), ("http:answered", L.«http:answered»), ("json:get", L.«json:get»),
-  ("theta:subset", L.«theta:subset»)].foldl
+  ("theta:subset", L.«theta:subset»), ("json:scalar", L.«json:scalar»), ("theta:aton", L.«theta:aton»),
+  ("dec:ge", L.«dec:ge»), ("dec:floor", L.«dec:floor»), ("dec:floor2", L.«dec:floor2»), ("dec:sqrt", L.«dec:sqrt»),
+  ("dec:sqrt_of", L.«dec:sqrt_of»), ("dec:sqrt_start", L.«dec:sqrt_start»), ("dec:sqrt_f", L.«dec:sqrt_f»),
+  ("dec:sqrt_f0", L.«dec:sqrt_f0»), ("dec:sqrt_pairs", L.«dec:sqrt_pairs»), ("dec:sqrt_loop", L.«dec:sqrt_loop»),
+  ("dec:sqrt_step", L.«dec:sqrt_step»), ("dec:sqrt_put", L.«dec:sqrt_put»), ("dec:sqrt_digit", L.«dec:sqrt_digit»),
+  ("dec:sqrt_fin", L.«dec:sqrt_fin»)].foldl
     (fun d p => d.insert p.1 p.2) (Core.coreTable.insert "BU" L.BU)
 
 def registered : List Case := List.flatten [
@@ -289,6 +299,28 @@ def compared : List Case :=
   let few := ["", "a", "ab", "ba", "aba", "abab", "b", "bab", "é", "aé", "éa", "😀", "a😀", "😀a", "\uFFFD"].map t
   ["text:starts", "text:ends", "text:contains"].flatMap fun f =>
     (cross few few ++ pairs).map fun x => ⟨f, t f, x⟩
+
+/-- Decimals m / 10^s: 0, ones at and past a half, ones of fourteen digits and more, and ones so small or so finely scaled
+that bringing them to another's scale would pass 64 bits. -/
+def decimals : List V :=
+  ([(0, 0), (1, 0), (-1, 0), (5, 1), (-25, 2), (3, 0), (-7, 0), (99999999999999, 0), (-99999999999999, 14), (100000000000005, 3),
+    (123456789012345678, 9), (1, 25), (-3, 40), (999999999999999999, 0), (MAX, 20), (2, 1000)] : List (Int × Int)).map
+    fun d => q [t "decimal", i d.1, i d.2]
+
+/-- Numerals as a source may write one, and texts that are none. -/
+def numerals : List V :=
+  (["0", "-0", "+0", "007", "-7", "+7", "+-7", "--7", "7-", "+", "-", "", " 7", "7 ", "٣", "1.5", "-1.50", "+1.5", ".5", "5.",
+    ".", "1.2.3", "1e3", "-1.5e-3", "1e", "e3", "1e+-5", "1E+05", "9223372036854775807", "9223372036854775808",
+    "-9223372036854775808", "-9223372036854775809", "99999999999999999999", "0.00000000000000000000001",
+    "12345678901234567890.5", "abc", "1a", "#"]).map t
+
+def reckoned : List Case := List.flatten [
+  ["dec:add", "dec:sub", "dec:mul", "dec:div", "dec:ge"].flatMap fun f =>
+    (cross decimals decimals ++ cross (decimals.take 3) [i 2, t "2", q []]).map fun x => ⟨f, t f, x⟩,
+  decimals.flatMap fun d => [⟨"dec:sqrt", t "dec:sqrt", q [d]⟩, ⟨"dec:text", t "dec:text", d⟩],
+  decimals.flatMap fun d => ([0, 2, 14, 20] : List Int).map fun k => ⟨"dec:round", t "dec:round", q [d, i k]⟩,
+  ["theta:aton", "json:scalar", "cn:atoi", "dec:parse"].flatMap fun f =>
+    (numerals ++ numbers ++ [q [], q [t "1"]]).map fun x => ⟨f, t f, x⟩]
 
 /-- A program's answer over the store, by what it does: a table made anew, then the steps asked. -/
 def over (f : String) (args : V) : V :=
@@ -426,7 +458,7 @@ def main : IO Unit := do
   for (n, b) in defs do lam := lam ++ Text.line n b
   let mut rows : Array String := #[]
   let mut asked : List (String × V × String × Option V) := []
-  for c in cases ++ registered ++ requested ++ compared do
+  for c in cases ++ registered ++ requested ++ compared ++ reckoned do
     asked := (c.rule, q [t "COMP", t "apply", q [t "CONST", q [c.f, c.x]]], s!"{showV c.f} : {showV c.x}",
       ← answer c) :: asked
   for (rule, body, out) in engine do asked := (rule, body, showV body, out) :: asked

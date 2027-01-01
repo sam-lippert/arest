@@ -68,7 +68,7 @@ budget when a Star exists. Without a Star the unused space is explicit.
 The proof covers every position, the allocated total and valid and
 invalid half-open spans.
 
-[kernel.layout](../../kernel.layout) implements this policy with checked
+[lambda/layout](../../lambda/layout) implements this policy with checked
 integer arithmetic. The [field example](../monoview/field.md) gives two
 different arrangements of the same children. This is an opt-in layout
 path. The uniform list proof above continues to describe served frames.
@@ -273,7 +273,7 @@ withheld when policy restricts the projection.
 [GridSizing](LambdaHost/Core/GridSizing.lean) covers the first Auto pass,
 the final constraints, track minima, spanning, clipped frames, reuse under
 stable measurements and two measurements per child at most. It compares
-the scalar operations with the DEFs in `kernel.measure`. The generated Flow
+the scalar operations with the DEFs in `lambda/layout`. The generated Flow
 explorer uses profile-based list placement and native text remeasurement.
 See [conditional execution bounds](DEADLINES.md) for the timing assumptions.
 
