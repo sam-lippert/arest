@@ -1,4 +1,4 @@
-import LambdaHost.Core.Tables
+import LambdaHost.Core.Http
 import LambdaHost.Rules
 import LambdaHost.Text
 /-
@@ -13,12 +13,17 @@ A function only the platform gives has no rule but its own (Rules.Means.register
 in the words its host row declares it in (metamodel/resolution.md): a value where that is a function of its operand, and
 ⊥ where the operand is not one it takes. The database is the suite's own store.
 
+What a request of an app's pages asks and is answered, and which verbs hold the writer, every host takes from lambda/base
+(the http: definitions, host:holds), so those are applied too: to headers, to a body of each shape that a request may have,
+and to each of these with one part left out, emptied or made a sequence (spoilt).
+
   AREST_CONFORMANCE=<directory> lake env lean LambdaHost/ConformanceTests.lean
 
 writes app.lam there, which a host serves as it serves an app beside an empty store.db, the verb case_<i> answering the
 i-th application, and cases.json, the cases in order: the rule, the application as text and the answer, a JSON value in
 a list or an empty list where there is none. tests/evaluator.py asks each host for each of them.
 -/
+DEFS_OF("../../../lambda/base", "host:holds");
 open Mu
 
 namespace Conformance
@@ -182,6 +187,16 @@ def reg : Algebra.Reg := fun
   | "storage:engine" => some fun _ => pure (.s "sqlite")
   | _ => none
 
+/-- lambda/base's definitions that say what a request asks and is answered, over those the core names. -/
+def asking : Defs := [("host:holds", L.«host:holds»), ("http:word", L.«http:word»), ("http:width", L.«http:width»),
+  ("http:json", L.«http:json»), ("http:wants", L.«http:wants»), ("http:paged", L.«http:paged»),
+  ("http:submission", L.«http:submission»), ("http:frame", L.«http:frame»), ("http:panes", L.«http:panes»),
+  ("http:linked", L.«http:linked»), ("http:moved", L.«http:moved»), ("http:submits", L.«http:submits»),
+  ("http:follows", L.«http:follows»), ("http:asked", L.«http:asked»), ("http:said", L.«http:said»),
+  ("http:receipt", L.«http:receipt»), ("http:answered", L.«http:answered»), ("json:get", L.«json:get»),
+  ("theta:subset", L.«theta:subset»)].foldl
+    (fun d p => d.insert p.1 p.2) (Core.coreTable.insert "BU" L.BU)
+
 def registered : List Case := List.flatten [
   (((cross [i 0, i 5, i 14, i 15, i (-15), i 25, i (-25), i 249, i 250, i MAX, i MIN] [i 0, i 2, i (-1), i (-2),
     i (-19), i (-20)]) ++
@@ -198,6 +213,75 @@ def registered : List Case := List.flatten [
         "DEF(\"a\", N(9223372036854775808));",
       "DEF(\"a\", N(-9223372036854775808));"].map t ++ [i 1, q []]).map fun x => ⟨"carrier:cells", t "carrier:cells",
         x⟩)]
+
+/-! ## The requests of an app's pages -/
+
+/-- A value, and each that differs from it in one part at any depth: the part is left out, empty, a number or a sequence. -/
+partial def spoilt : V → List V
+  | .q xs =>
+    let l := xs.toList
+    [t "", q []] ++ (List.range l.length).flatMap fun n =>
+      q (l.eraseIdx n) :: (spoilt (l.getD n (t ""))).map fun v => q (l.set n v)
+  | _ => [t "", t " ", i 7, q [], q [t "a"]]
+
+/-- A submission of each of its two forms. -/
+def submissions : List V :=
+  [q [q [t "Order", t "ord-1"], t "ship", q [q [t "1", t "a"]], q [q [t "2", t "b"]]],
+    q [t "Order", t "ord-1", t "ship", q [q [t "1", t "a"], q [t "2", t "b"]]]]
+
+def frames : List V :=
+  let narrow := q [q [t "detail", t "800"]]
+  [q [q [q []], q [t "Order"], narrow, q [t "a"], q [], t ""],
+    q [q [], q [q []], q [q [t "master", i 300], q [t "detail", i 800]], q [], q [], q []],
+    q [q [], q [t "Order"], narrow, q [], q [], t "x", t "sales"],
+    q [q [], q [q [t "submit", t "Order", t "ord-1", t "ship"]], narrow, q [], q [], t ""],
+    q [q [], q [q [t "submit", t "Order", t "ord-1", t "ship"], q [t "1", t "a"]], narrow, q [], q [], t ""],
+    q [q [], q [q [t "submit", q [t "Order", t "ord-1"], t "edit", q []], q [t "1", t "a"]], narrow, q [], q [], t "", t "b"]]
+
+def steps : List V :=
+  let entry := q [t "Order", q [t "Order", t "ord-1"], t "T"]
+  let pane := q [t "master", t "sales"]
+  [q [t "sales", q [q [pane, q [entry]], q [q [t "detail", t ""], q []]], t "open", t "a", t "b", entry, t "F", q [q [pane, entry]]],
+    q [t "sales", q [], t "back", t "a", t "b", q [], t "T", q []]]
+
+/-- What is accepted, and a body's type. -/
+def headers : List V :=
+  ["", "text/html", "TEXT/HTML ; q=0.5", "text/html;q=0", "text/html; q=0.000, application/json", "application/json",
+    "application/json; charset=utf-8", " Application/JSON\t;x", "application/jsonp", "text/htmlx", "*/*",
+    "application/json, text/html;q=0.1", ";", ",", "text/html;q=0.;a=b"].map t ++ [i 1]
+
+def requests : List V :=
+  let json := t "application/json"
+  let post := fun (path : V) (body : V) => q [t "POST", path, json, body]
+  let to := fun (name : String) => post (q [t name])
+  [q [t "GET", q [], t "", q []], q [t "GET", q [t "Order", t "ord-1"], t "", q []], q [t "PUT", q [t "submit"], json, q []],
+      to "other" (q []), post (t "submit") (q []), q [t "POST", q [t "submit"], t "text/plain", submissions.headD (t "")],
+      q [t "GET"], t "GET"] ++
+    submissions.map (to "submit") ++ frames.map (to "navigate") ++ steps.map (to "panes")
+
+/-- What a verb may have answered, as its rows or as what it is. -/
+def answers : List V :=
+  (["200", "403", "404", "409", "422"].map fun s => q [q [t "status", t s], q [t "kind", t "item"],
+    q [t "outcome", t "committed"], q [t "path", q [t "Order", t "ord-1"]], q [t "details", q [t "a"]]]) ++
+  [q [q [t "status", t "200"]], q [q [t "kind", t "item"]], q [], q [t "refused", q []], t "a"]
+
+def requested : List Case := List.flatten [
+  (["verb:submit", "verb:create", "verb:replay", "verb:query", "submit", ""].map t ++ [i 1, q []]).map fun x =>
+    ⟨"host:holds", t "host:holds", x⟩,
+  (values ++ phrases ++ ["\t\r\n", " a ", "\u00A0"].map t).map fun x => ⟨"http:word", t "http:word", x⟩,
+  (["1", "9", "10", "01", "0", "65535", "65536", "99999", "100000", "-1", "1.0", " 1", "٣", ""].map t ++ values ++ numbers).map
+    fun x => ⟨"http:width", t "http:width", x⟩,
+  headers.flatMap fun x => [⟨"http:json", t "http:json", x⟩, ⟨"http:wants", t "http:wants", x⟩],
+  (cross (headers.take 6) (["200", "401", "403", "404", "409", ""].map t ++ [q []])).map fun x =>
+    ⟨"http:paged", t "http:paged", x⟩,
+  [("http:submission", submissions), ("http:frame", frames), ("http:panes", steps), ("http:linked", frames)].flatMap
+    fun (f, vs) => (vs.flatMap fun v => v :: spoilt v).map fun x => ⟨f, t f, x⟩,
+  requests.flatMap fun x => [⟨"http:asked", t "http:asked", x⟩],
+  (cross answers (["status", "outcome", "details", "none", ""].map t)).map fun x => ⟨"http:said", t "http:said", x⟩,
+  (requests.filterMap fun r => match ev (m := Except String) asking (fun _ => none) (pure ()) 100000 (t "http:asked") r with
+      | .ok a => some a
+      | .error _ => none).flatMap fun a => answers.flatMap fun x => ["text/html", "application/json"].map fun h =>
+    ⟨"http:answered", t "http:answered", q [t "db", t "ann", t h, a, x]⟩]
 
 /-- A program's answer over the store, by what it does: a table made anew, then the steps asked. -/
 def over (f : String) (args : V) : V :=
@@ -220,6 +304,10 @@ def engine : List (String × V × Option V) :=
   let row (xs : List String) : V := q (xs.map t)
   [ -- rows: each value the text SQLite gives it, NULL as #
     ("sqlite:query", read "select 1, -2, 1.5, 'x', null, '' where 1", some (q [row ["1", "-2", "1.5", "x", "#", ""]])),
+    -- a real as SQLite prints one with fifteen digits
+    ("sqlite:query", read "select 0.0001, 0.00001, -0.0000234, 1.5e-7, 0.1 + 0.2, 1.0 / 3, 1e14, 1e15, 2.0",
+      some (q [row ["0.0001", "1.0e-05", "-2.34e-05", "1.5e-07", "0.3", "0.333333333333333", "100000000000000.0", "1.0e+15",
+        "2.0"]])),
     ("sqlite:query", read "select 1 where 0", some (q [])),
     ("sqlite:query", read "select ?1, ?2, typeof(?1), typeof(?2)" [i 5, t "5"], some (q [row ["5", "5", "integer",
       "text"]])),
@@ -310,7 +398,7 @@ def defs : List (String × V) := [
   ("case:swap", q [t "CONS", i 2, i 1]), ("case:twice", q [t "COMP", t "case:swap", t "case:swap"]),
   ("case:both", q [t "CONS", i 1, i 1]), ("case:fails", q [t "COMP", i 1, q [t "CONST", q []]]), ("case:whole", t "id")]
 
-def table : Defs := defs.foldl (fun d p => d.insert p.1 p.2) (Core.coreTable.insert "BU" L.BU)
+def table : Defs := defs.foldl (fun d p => d.insert p.1 p.2) asking
 
 partial def json : V → String
   | .s s => (Lean.Json.str s).compress
@@ -331,7 +419,7 @@ def main : IO Unit := do
   for (n, b) in defs do lam := lam ++ Text.line n b
   let mut rows : Array String := #[]
   let mut asked : List (String × V × String × Option V) := []
-  for c in cases ++ registered do
+  for c in cases ++ registered ++ requested do
     asked := (c.rule, q [t "COMP", t "apply", q [t "CONST", q [c.f, c.x]]], s!"{showV c.f} : {showV c.x}",
       ← answer c) :: asked
   for (rule, body, out) in engine do asked := (rule, body, showV body, out) :: asked

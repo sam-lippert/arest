@@ -197,6 +197,8 @@ REQUESTS = [
     ("GET", "/SupportCase/SC-1042?x=1", {}, None),
     ("GET", "/SupportCase/SC-1042", {"Accept": "application/json, text/html;q=0"}, None),
     ("GET", "/SupportCase/SC-1042", {"Accept": "text/html"}, None),
+    ("GET", "/SupportCase/SC-1042", {"Accept": "image/png, Text/HTML ; q=0.5"}, None),
+    ("GET", "/SupportCase/SC-1042", {"Accept": "text/html; q=0.000"}, None),
     ("GET", "/SupportCase/none", {}, None),
     ("GET", "/SupportCase/none", {"Accept": "text/html"}, None),
     ("GET", "/SupportCase//x", {}, None),
@@ -211,12 +213,18 @@ REQUESTS = [
     ("POST", "/submit", JSON, "not JSON"),
     ("POST", "/submit", JSON, ["SupportCase"]),
     ("POST", "/submit", {"Content-Type": "text/plain"}, ["SupportCase", "SC-1042", "Assign case", []]),
-    ("POST", "/submit", JSON, ["SupportCase", "SC-1042", "Close case", []]),
+    ("POST", "/submit", {"Content-Type": "application/jsonp"}, ["SupportCase", "SC-1042", "Assign case", []]),
+    ("POST", "/submit", {"Content-Type": "Application/JSON; charset=utf-8"}, ["SupportCase", "SC-1042", "Close case", []]),
     ("POST", "/submit", JSON, ["SupportCase", "SC-1042", "Assign case", []]),
     ("POST", "/navigate", JSON, FRAME),
     ("POST", "/navigate", JSON, [[], [["submit", "SupportCase", "SC-1042", "Close case"]], *FRAME[2:]]),
     ("POST", "/navigate", JSON, FRAME[:3]),
+    ("POST", "/navigate", JSON, [[], [], [["master", 0]], *FRAME[3:]]),
+    ("POST", "/navigate", JSON, [[], [], [["master", 65536]], *FRAME[3:]]),
+    ("POST", "/navigate", JSON, {"master": 400}),
     ("POST", "/panes", JSON, []),
+    ("POST", "/panes", JSON, ["a", [[["master", "a"], [["home", [], "T"]]]], "back", "master", "", [], "F", []]),
+    ("POST", "/panes", JSON, ["a", [[["master", "a"], []], [["master", "a"], []]], "back", "master", "", [], "F", []]),
     ("GET", "/SupportCase/SC-1042", {}, None),
     ("POST", "/submit", JSON, ("/MemoCard", "create", {"id": "A/B"}, "first")),
     ("GET", MEMO, {}, None),
@@ -227,7 +235,7 @@ REQUESTS = [
 
 
 class PeerHttp(streams.Streams):
-    """The generated HTTP, on the Rust and C# hosts: the status, the kind and the body Java gives each request."""
+    """The generated HTTP, on every other host: the status, the kind and the body Java gives each request."""
     test_standalone = test_connection_limit = test_watch_plan = test_edits = test_router = test_sign_in = \
         test_local_transport = None
     program = HOSTS["java"]
@@ -253,13 +261,14 @@ class PeerHttp(streams.Streams):
 
     def test_requests(self):
         answers = []
-        for name in ("java", "rust", "cs"):
+        peers = ("rust", "cs", "js", "py")
+        for name in ("java", *peers):
             self.program = HOSTS[name]
             shutil.copytree(self.root / "registry", self.root / ("requests-" + name))
             self.start("Host", "requests-" + name, "--http", "0")
             answers.append([self.ask(*request) for request in REQUESTS])
         for request, theirs, *mine in zip(REQUESTS, *answers):
-            for name, said in zip(("rust", "cs"), mine):
+            for name, said in zip(peers, mine):
                 with self.subTest(host=name, request=request):
                     self.assertEqual(said, theirs)
         self.assertEqual({a[0] for a in answers[0]}, {200, 400, 403, 404, 405, 409, 415})

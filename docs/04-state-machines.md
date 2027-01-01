@@ -37,6 +37,8 @@ A transition's trigger is a fact type. When a write states a fact of it, the ins
 
 The event is the write, not the row. Stating a trigger again is an event again, though the store already holds the fact. A replaced entity's other facts, stated unchanged, are no events.
 
+An event needs no time. Where it matters when it happened, give the trigger a role for it, as in `Order is shipped at Timestamp`. A caller that leaves the time out means now (see [What a caller is offered](#what-a-caller-is-offered)). There is no separate log of events: the fact that moved an instance is the event, and the store has it with everything it says.
+
 The status is stored, and so is each transition an instance has passed. A write reads the status the instance has and none of its history.
 
 A rule reads the status as a fact like any other. Every instance is an Object Type Instance, of which the metamodel says `Object Type Instance is currently in Status`, so an Order can be said to be in one:

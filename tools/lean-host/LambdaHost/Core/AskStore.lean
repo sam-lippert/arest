@@ -18,7 +18,7 @@ theorem names_len : ∀ q : Query, q.names.length ≤ 2 ^ q.depth
     have := names_len s
     simp only [Query.names, Query.depth, Nat.pow_succ]
     omega
-  | .join l r _ | .joinon l r _ _ | .minus l r => by
+  | .join l r _ | .joinon l r _ _ | .minus l r | .union l r => by
     have h1 := names_len l
     have h2 := names_len r
     have h3 : 2 ^ l.depth ≤ 2 ^ max l.depth r.depth := Nat.pow_le_pow_right (by decide) (Nat.le_max_left _ _)
@@ -37,7 +37,7 @@ theorem sources : ∀ q : Query, (∃ k, q = .name k) ∨ ∃ (as : List Obj) (s
   | .fold f s _ _ => .inr ⟨_, [s], rfl, by cases f <;> rfl, by simp [Query.depth, Query.names]⟩
   | .sel s _ _ | .starts s _ _ | .contains s _ _ | .cmp s _ _ | .startscol s _ _ | .containscol s _ _ | .proj s _
   | .pairwith s _ | .flat s | .count s _ => .inr ⟨_, [s], rfl, rfl, by simp [Query.depth, Query.names]⟩
-  | .join l r _ | .joinon l r _ _ | .minus l r => .inr ⟨_, [l, r], rfl, rfl, by
+  | .join l r _ | .joinon l r _ _ | .minus l r | .union l r => .inr ⟨_, [l, r], rfl, rfl, by
       simp only [List.mem_cons, List.not_mem_nil, or_false, Query.depth, Query.names, List.mem_append]
       rintro s (rfl | rfl)
       · exact ⟨by omega, fun k hk => .inl hk⟩
@@ -153,6 +153,12 @@ theorem evF_namesF : ∀ (q : Query) (d : Nat), q.depth ≤ d →
     exact two l r _ d rfl (ihl d hl.1 fun k hk => h k (List.mem_append_left _ hk))
       (ihr d hl.2 fun k hk => h k (List.mem_append_right _ hk))
   | minus l r ihl ihr =>
+    rintro (_ | d) hl h
+    · exact absurd hl (by simp [Query.depth])
+    simp only [Query.depth, Nat.add_le_add_iff_right, Nat.max_le] at hl
+    exact two l r _ d rfl (ihl d hl.1 fun k hk => h k (List.mem_append_left _ hk))
+      (ihr d hl.2 fun k hk => h k (List.mem_append_right _ hk))
+  | union l r ihl ihr =>
     rintro (_ | d) hl h
     · exact absurd hl (by simp [Query.depth])
     simp only [Query.depth, Nat.add_le_add_iff_right, Nat.max_le] at hl

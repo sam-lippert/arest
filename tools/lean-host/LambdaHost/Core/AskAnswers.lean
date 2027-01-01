@@ -28,7 +28,7 @@ def ops : List (String × Form) :=
     ("proj", .comp projF oneArg), ("pairwith", .comp pairwithF oneArg), ("flat", .comp flatF src1),
     ("join", projAtF 4 (.comp (.prim "dedup") (.comp joinF (.pair src1 src2)))),
     ("joinon", projAtF 5 (.comp (.prim "dedup") (.comp joinonF (.pair (argF 4) (.pair src1 src2))))),
-    ("minus", .comp minusF (.pair src1 src2)), ("count", .comp countF oneArg),
+    ("minus", .comp minusF (.pair src1 src2)), ("union", .comp unionF (.pair src1 src2)), ("count", .comp countF oneArg),
     ("sum", .comp (foldF Agg.sumF) twoArgs), ("min", .comp (foldF Compare.minF) twoArgs),
     ("max", .comp (foldF Compare.maxF) twoArgs)]
 
@@ -302,6 +302,21 @@ theorem evalF_run {ix : Obj} (hx : Named ix) {t : String → Option (List Row)} 
     simp only [Query.depth, Nat.add_le_add_iff_right, Nat.max_le] at hl
     refine node_run hd hx (srcs := [(l.obj, ls), (r.obj, rs)]) rfl (fun s hs' => ?_) (opF_run hd rfl
       (.comp hd (.pure (v := .q [rowsO ls, rowsO rs]) hd rfl rfl) (.pure hd rfl (evF_minusF hc.1.1 hc.1.2 hc.2))))
+    rcases List.mem_cons.mp hs' with rfl | hs'
+    · exact ihl d ls (fun k hk => ha k (List.mem_append_left _ hk)) hl.1 h1
+    · obtain rfl := List.mem_singleton.mp hs'
+      exact ihr d rs (fun k hk => ha k (List.mem_append_right _ hk)) hl.2 h2
+  | union l r ihl ihr =>
+    rintro (_ | d) out ha hl he
+    · exact absurd hl (by simp [Query.depth])
+    simp only [Query.rows, Option.bind_eq_bind, Option.bind_eq_some_iff] at he
+    obtain ⟨ls, h1, rs, h2, h3⟩ := he
+    obtain ⟨hc, _, rfl⟩ := given_some h3
+    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Bool.not_eq_true',
+      List.isEmpty_eq_false_iff] at hc
+    simp only [Query.depth, Nat.add_le_add_iff_right, Nat.max_le] at hl
+    refine node_run hd hx (srcs := [(l.obj, ls), (r.obj, rs)]) rfl (fun s hs' => ?_) (opF_run hd rfl
+      (.comp hd (.pure (v := .q [rowsO ls, rowsO rs]) hd rfl rfl) (.pure hd rfl (evF_unionF hc.1.1 hc.1.2 hc.2))))
     rcases List.mem_cons.mp hs' with rfl | hs'
     · exact ihl d ls (fun k hk => ha k (List.mem_append_left _ hk)) hl.1 h1
     · obtain rfl := List.mem_singleton.mp hs'

@@ -179,6 +179,9 @@ def minusF : Form :=
       (.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) (.sel 1)) (.sel 2)))))))
     (.comp (.prim "distr") (.pair (.sel 1) (.comp keyedF (.sel 2)))))
 
+/-- ⟨L, R⟩ to the rows of L, and then those of R that are not rows of L. -/
+def unionF : Form := .comp (.prim "concat") (.pair (.sel 1) (.comp minusF (.pair (.sel 2) (.sel 1))))
+
 /-- ⟨column, rows⟩ to each value at the column with the rows holding it, the rows keyed by that value. -/
 def groupsF : Form :=
   .comp (.alpha (.pair (.sel 1) (.comp (.alpha (.prim "tl")) (.comp (.prim "theta:at_key") (.pair (.sel 1) (.sel 2))))))
@@ -230,13 +233,14 @@ def opF : Form :=
   .cond (isF "join") (projAtF 4 (.comp (.prim "dedup") (.comp joinF (.pair src1 src2)))) <|
   .cond (isF "joinon") (projAtF 5 (.comp (.prim "dedup") (.comp joinonF (.pair (argF 4) (.pair src1 src2))))) <|
   .cond (isF "minus") (.comp minusF (.pair src1 src2)) <|
+  .cond (isF "union") (.comp unionF (.pair src1 src2)) <|
   .cond (isF "count") (.comp countF oneArg) <|
   .cond (isF "sum") (.comp (foldF Agg.sumF) twoArgs) <|
   .cond (isF "min") (.comp (foldF Compare.minF) twoArgs) <|
   .cond (isF "max") (.comp (foldF Compare.maxF) twoArgs) (.sel 0)
 
 /-- Over a node: whether its form has two sources. -/
-def twoF : Form := .comp (.prim "member") (.pair (.sel 1) (.const (.q [.a "join", .a "joinon", .a "minus"])))
+def twoF : Form := .comp (.prim "member") (.pair (.sel 1) (.const (.q [.a "join", .a "joinon", .a "minus", .a "union"])))
 
 /-- A node's sources: its second and third members where its form has two, else its second. -/
 def srcsF : Form := .cond twoF (listF [.sel 2, .sel 3]) (listF [.sel 2])

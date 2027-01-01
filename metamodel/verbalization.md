@@ -1653,6 +1653,11 @@ Verbalization Pattern 'subtype-definition-personal' has Pattern Form '* Each A i
 Verbalization Pattern 'subtype-definition-personal' is read as Pattern Form '* Each A is a B that P.'.
 Verbalization Pattern 'subtype-definition-personal' has Pattern Example '* Each Teacher is by definition some Academic who teaches some Subject.'.
 
+Verbalization Pattern 'subtype-definition-said-personal' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition-said-personal' has Pattern Form '* Each A is a B who P.'.
+Verbalization Pattern 'subtype-definition-said-personal' is read as Pattern Form '* Each A is a B that P.'.
+Verbalization Pattern 'subtype-definition-said-personal' has Pattern Example '* Each Teacher is an Academic who teaches some Subject.'.
+
 Verbalization Pattern 'subtype-definition-semi' is in Pattern Family 'subtyping'.
 Verbalization Pattern 'subtype-definition-semi' has Pattern Form '+ Each derived A is by definition some B that P.'.
 Verbalization Pattern 'subtype-definition-semi' is read as Pattern Form '+ Each A is a B that P.'.

@@ -18,6 +18,7 @@ from pathlib import Path
 import sys
 import time
 
+import web
 import wire
 from arest import Bottom, Ev, load_defs, setting
 from registrations import Registrations
@@ -47,15 +48,19 @@ class Host:
         self.store = Store(self.database)
         Registrations(base, self.store)
 
+    def invoke(self, name, args):
+        """A verb over its arguments. What reads the store to say what it writes holds the store's writer from before it
+        reads (lambda/base's host:holds)."""
+        verb = "verb:" + name
+        with self.store.call(reserved=Ev("host:holds", verb) == "T"):
+            return Ev(verb, (self.database, self.login, args))
+
     def call(self, name, given):
         """The JSON text of what a verb answers, or what went wrong, and whether it went wrong."""
         args = wire.member(given, "args", given)
         args = args if type(args) is tuple else (args,)
         try:
-            # what reads the store to say what it writes holds the store's writer from before it reads: submit its offer,
-            # create the next number, replay the triggers that wait
-            with self.store.call(reserved=name in ("submit", "create", "replay")):
-                return wire.write(Ev("verb:" + name, (self.database, self.login, args))), False
+            return wire.write(self.invoke(name, args)), False
         except Exception as e:
             return self.say("route:unanswered", name, str(e)), True
 
@@ -98,9 +103,11 @@ def main(folder, *args):
     def told(what):
         print(f"host: {what} in {(time.monotonic() - began) * 1000:.0f} ms", file=sys.stderr)
     told(f"{Path(folder).as_posix()} loaded")
+    if args[:1] == ("--http",) and len(args) == 2:
+        web.listen(host, int(args[1]))
     if args:
         if args[0] != "--call" or len(args) < 2:
-            raise Bottom("host: usage: host.py <store directory> [--call <tool> <json>]")
+            raise Bottom("host: usage: host.py <store directory> [--call <tool> <json> | --http <port>]")
         began = time.monotonic()
         text, wrong = host.call(args[1], wire.parse(args[2]) if len(args) > 2 else ())
         told(args[1] + " answered")

@@ -35,12 +35,19 @@ CLASSPATH = os.pathsep.join(str(TOOLS / p) for p in (
 ))
 JAVA = ["java", "-Xss512m", "-Xmx4g", "-cp", CLASSPATH]
 EXE = ".exe" if os.name == "nt" else ""
-# the program itself: one installed as a shim would outlive the shim a test stops
-BUN = subprocess.run(["bun", "-e", "console.log(process.execPath)"], capture_output=True, text=True).stdout.strip()
+HOST = os.environ.get("AREST_TEST_HOST", "java")
+
+
+def program(name):
+    """The program itself: one installed as a shim would outlive the shim a test stops."""
+    return subprocess.run([name, "-e", "console.log(process.execPath)"], capture_output=True, text=True).stdout.strip()
+
+
+BUN = program("bun")
 HOSTS = {
     "java": [*JAVA, "Host"],
     "js": [BUN, str(TOOLS / "js-runner/host.js")],
-    "node": ["node", "--no-warnings", str(TOOLS / "js-runner/host.js")],
+    "node": [program("node") if HOST == "node" else "node", "--no-warnings", str(TOOLS / "js-runner/host.js")],
     "cs": ["dotnet", str(TOOLS / "cs-runner/host/bin/host/cs-host.dll")],
     "rust": [str(TOOLS / ("rust-host/target/release/arest-serve" + EXE))],
     "wasm": [BUN, str(TOOLS / "rust-host/host.js")],
@@ -48,7 +55,6 @@ HOSTS = {
     # over a database that answers, and refuses, as a Durable Object's does (js-runner/durable-emulator.js)
     "durable": [BUN, str(TOOLS / "js-runner/host.js")],
 }
-HOST = os.environ.get("AREST_TEST_HOST", "java")
 # how many times the Java host's time limits a case has on another
 PATIENCE = {"java": 1, "wasm": 15}.get(HOST, 12)
 

@@ -298,6 +298,7 @@ DEF("render:json_member",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), S(A("COMP"), A("quote_str"), N(1)), K(A(":")), S(A("COMP"), A("render:json"), N(2))))));
 DEF("render:json_obj",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("{")), S(A("COMP"), A("implode"), S(A("CONS"), K(A(",")), S(A("COMP"), S(A("ALPHA"), A("render:json_member")), N(2)))), K(A("}"))))));
+DOC("render:json writes a value as JSON: a number bare, a text in quotes with its escapes (quote_str), a sequence as an array, and <{}, <<name, value>, ...>> as an object. The empty sequence is asked for first, since it is an atom too.");
 DEF("render:json",
     S(A("COND"), A("null"), K(A("[]")), S(A("COND"), A("atom"), A("render:json_atom"), S(A("COND"), A("dec:is"), A("dec:text"), S(A("COND"), A("render:is_obj"), A("render:json_obj"), A("render:json_seq"))))));
 

@@ -16,6 +16,8 @@ import uuid
 HOST = Path(__file__).resolve().parent
 METAMODEL = HOST.parent.parent / "metamodel"
 DEFINITION = re.compile(r"[*+]+ Each (.+?) is an? (.+?) that ")
+OBJECTIFICATION = re.compile(r'(.+?) objectifies "(.+)"\.')
+TYPE = re.compile(r"[A-Z]\w*(?: [A-Z]\w*)*")
 
 
 def declarations(folder):
@@ -34,12 +36,16 @@ def declarations(folder):
             said = original.strip()
             for r in said.strip(" .+*\t").split(" / "):
                 result.setdefault(r, []).append((path.name, line, said))
-            # The first definition of a subtype declares the fact type of its members, and an acyclic ring
-            # constraint the one of the pairs its facts lead between.
+            # The first definition of a subtype declares the fact type of its members, an acyclic ring constraint
+            # the one of the pairs its facts lead between, and an objectification its links to the players of its roles.
             if defined := DEFINITION.match(said):
                 result.setdefault(f"{defined[2]} is {defined[1]}", [(path.name, line, said)])
             elif said.endswith(" is acyclic."):
                 result.setdefault(f"{said.removesuffix(' is acyclic.')} via traversals", [(path.name, line, said)])
+            elif nested := OBJECTIFICATION.fullmatch(said):
+                for player in TYPE.findall(nested[2]):
+                    result.setdefault(f"{nested[1]} involves {player}", [(path.name, line, said)])
+                    result.setdefault(f"{player} is involved in {nested[1]}", [(path.name, line, said)])
     return result
 
 

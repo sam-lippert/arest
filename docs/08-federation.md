@@ -222,4 +222,6 @@ A fact that wasn't fetched isn't false. The metamodel marks a type that is backe
 
 The constraints and rules see only what the store holds. So a violation they report is real, but they can't find one in what was never read. When a type is open-world, `Each Client has exactly one Region.` refuses a second Region, and it accepts a Client whose Region isn't known yet. If you want to be told what is missing, state it as an obligation: `It is obligatory that each Client has some Region.` A rule with `it is not true that` about such a type also takes a missing fact for a false one. Read what the rule needs first, or have the service state the negative as a fact of its own.
 
+A [count](05-derivation-rules.md#counting-and-adding-up) over such a type is of what is known: there are at least that many, and 0 says that none is known. So a rule that asks for more than 2 holds whatever else is read, and one that asks for 0 or for fewer than 2 may not. An answer to a question that rests on such a number says so: `a number here counts what is known, so there are at least that many`.
+
 Next: [MCP verbs](09-mcp-verbs.md)

@@ -45,10 +45,8 @@ Person 'Terry' has what Child Count?
 # "Given any person, the nrChildren function returns a count", so for one without children it is 0.
 Person 'Paul' has what Child Count?
 = 0
-! a count of nothing gives no fact
 what Person has Child Count 0?
 = Linda, Norma, Paul, Selena
-! a count of nothing gives no fact
 add: Person 'Paul' has Child Count 5.
 = rejected: is derived, and not entered
 what Person is a brother of Person 'Paul'?

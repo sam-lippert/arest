@@ -1,0 +1,133 @@
+# A count is a function over a population: whoever there is has a number, and it is 0 where nothing is counted.
+# "If the argument bag is empty, count returns 0 and the other functions return null" (Halpin 2001, section 11.10).
+# The answers are worked out by hand.
+app: counts.md
+begin
+add: Team 'Reds' is from City 'Perth'.
+add: Team 'Blues' is from City 'Cairns'.
+end
+= accepted
+what Team has what Size?
+= Blues, 0
+= Reds, 0
+# No Grade occurs anywhere yet, so there is no Team and Grade to count for.
+what Team has what Size in what Grade?
+= No Team, Size, Grade
+begin
+add: Player 'Ann' plays for Team 'Reds'.
+add: Player 'Bob' plays for Team 'Reds'.
+add: Player 'Bob' is injured.
+add: Player 'Bob' has Grade 'B'.
+end
+= accepted
+what Team has what Size?
+= Blues, 0
+= Reds, 2
+what Team fields what Size?
+= Blues, 0
+= Reds, 1
+what Team has what Size in what Grade?
+= Blues, 0, B
+= Reds, 1, B
+# The last of whom there was something to count goes, and the number is 0 again.
+add: Player 'Ann' is injured.
+= accepted
+what Team fields what Size?
+= Blues, 0
+= Reds, 0
+del: Player 'Ann' is injured.
+= accepted
+Team 'Reds' fields what Size?
+= 1
+# A Captain is counted for when they become one.
+what Captain misses what Size?
+= No Captain, Size
+add: Player 'Ann' leads Team 'Reds'.
+= accepted
+what Captain misses what Size?
+= Ann, 1
+del: Player 'Bob' is injured.
+= accepted
+what Captain misses what Size?
+= Ann, 0
+# A condition before the count says whose count it is: of a City whose Teams have not scored there is no number.
+what City sends what Size?
+= No City, Size
+add: Team 'Blues' scored Points '3' in Round '1'.
+= accepted
+what City sends what Size?
+= Cairns, 0
+add: Team 'Reds' scored Points '1' in Round '1'.
+= accepted
+what City sends what Size?
+= Cairns, 0
+= Perth, 2
+# A sum of nothing is no number.
+add: Team 'Greens' is from City 'Perth'.
+= accepted
+what Team scored what Total?
+= Blues, 3
+= Reds, 1
+Team 'Greens' has what Size?
+= 0
+# A question counts as a rule does: for those of whom its other clauses hold, and for all there are where it has none.
+what Team is from City 'Perth' and what Size is the count of Player where that Player plays for that Team?
+= Greens, 0
+= Reds, 2
+what Team has Size 0?
+= Blues, Greens
+# A derived number is not entered.
+add: Team 'Greens' has Size '0'.
+= rejected: is derived, and not entered
+# A question that asks for the number alone.
+what Size is the count of Player where that Player plays for Team 'Reds'?
+= 2
+what Size is the count of Player where that Player plays for Team 'Greens'?
+= 0
+
+# A fact that is a thing is counted for too. Where the store may lack facts, the number is how many are known: at least that
+# many.
+app: counts-known.md
+begin
+add: Person 'Ann' is a member of Club 'Chess'.
+add: Person 'Bob' is a member of Club 'Chess'.
+add: Person 'Ann' knows Guest 'Cy'.
+add: Person 'Ann' serves Client 'Acme'.
+add: Person 'Ann' serves Client 'Bolt'.
+add: Client 'Bolt' is read.
+end
+= accepted
+what Membership has what Size?
+= Ann.Chess, 0
+= Bob.Chess, 0
+add: Membership 'Ann.Chess' earned Badge '1'.
+= accepted
+what Membership has what Size?
+= Ann.Chess, 1
+= Bob.Chess, 0
+what Size is the count of Badge where Membership 'Bob.Chess' earned that Badge?
+= 0
+what Guest has what Size?
+= Cy, 0
+what Size is the count of Badge where Guest 'Cy' wears that Badge?
+= 0
+add: Guest 'Cy' wears Badge '1'.
+= accepted
+what Guest has what Size?
+= Cy, 1
+# Nobody has read what Acme is billed for: none is known. A condition before the count leaves it out.
+what Client is known to have what Size?
+= Acme, 0
+= Bolt, 0
+what Client has what Size?
+= Bolt, 0
+add: Client 'Acme' is billed for Badge '1'.
+= accepted
+what Client is known to have what Size?
+= Acme, 1
+= Bolt, 0
+what Client has what Size?
+= Bolt, 0
+# There is no Person by that name, so there is nobody to count for.
+what Size is the count of Club where Person 'Dee' is a member of that Club?
+= No Size

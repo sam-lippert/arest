@@ -118,6 +118,16 @@ theorem rows_minus {t : String → Option (List Row)} {l r : Query} {out : List 
   obtain ⟨-, -, rfl⟩ := Ask.given_some h
   exact ⟨ls, rs, hl, hr, fun x => by simp⟩
 
+theorem rows_union {t : String → Option (List Row)} {l r : Query} {out : List Row}
+    (h : (Query.union l r).rows t = some out) :
+    ∃ ls rs, l.rows t = some ls ∧ r.rows t = some rs ∧ ∀ x, x ∈ out ↔ x ∈ ls ∨ x ∈ rs := by
+  simp only [Query.rows, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+  obtain ⟨ls, hl, rs, hr, h⟩ := h
+  obtain ⟨-, -, rfl⟩ := Ask.given_some h
+  refine ⟨ls, rs, hl, hr, fun x => ?_⟩
+  simp only [List.mem_append, List.mem_filter, Bool.not_eq_true', decide_eq_false_iff_not]
+  by_cases hx : x ∈ ls <;> simp [hx]
+
 theorem rows_joinon {t : String → Option (List Row)} {l r : Query} {on : List (Col × Col)} {cs : List Col}
     {out : List Row} (h : (Query.joinon l r on (some cs)).rows t = some out) :
     ∃ ls rs, l.rows t = some ls ∧ r.rows t = some rs ∧
@@ -836,6 +846,7 @@ def over (base : String → Option Query) : Query → Query
   | .join g h cs => .join (over base g) (over base h) cs
   | .joinon l r on cs => .joinon (over base l) (over base r) on cs
   | .minus l r => .minus (over base l) (over base r)
+  | .union l r => .union (over base l) (over base r)
   | .count s c => .count (over base s) c
   | .fold f s c o => .fold f (over base s) c o
 

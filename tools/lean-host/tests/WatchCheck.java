@@ -48,7 +48,7 @@ final class WatchCheck {
             Object[] fields = { new Object[] { "MemoCardHasMemoText", "one" } };
             Object[] update = { new String[] { "MemoCard", "A" }, "update", fields,
                 new Object[] { new Object[] { "MemoCardHasMemoText", "changed" } } };
-            Map<String, Object> answer = HttpTransport.resource("verb:submit", "Reader", update);
+            Map<String, Object> answer = HttpTransport.named(Host.invoke("verb:submit", "Reader", update));
             check("committed".equals(answer.get("outcome")), "update refused");
             var stamp = ChangeFeed.sample();
             check(!ChangeFeed.current(a, stamp), "changed role not revisited");

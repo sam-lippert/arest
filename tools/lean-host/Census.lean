@@ -141,6 +141,7 @@ import LambdaHost.Core.Bounds
 import LambdaHost.Core.Until
 import LambdaHost.Core.Adjective
 import LambdaHost.Core.Sequences
+import LambdaHost.Core.Zeros
 import LambdaHost.Core.Denied
 import LambdaHost.Core.Wording
 import LambdaHost.Core.Assumption
@@ -1241,15 +1242,30 @@ def Phrasing.doubts (rows : List Core.Wording.Reads) (raw : List Raw) : Obj → 
     rows.any fun w => Core.Wording.mayFit w.form raw
   | _ => false
 
-/-- A sentence as one of the passes reads it, where it constrains or derives by declared fact types alone. -/
-def Phrasing.passes (p : Phrasing) (raw : List Raw) : Option Obj :=
-  let ts := tokens raw
+/-- Tokens as one of the passes reads them, where they constrain or derive by declared fact types alone. -/
+def Phrasing.reads (p : Phrasing) (ts : List Tok) : Option Obj :=
   ((parseSentence p.S ts).map Core.Wording.plain).filter p.b.says |>.orElse fun _ =>
   (Core.Apart.relatively (Core.withLiterals p.S) ts).filter p.b.says |>.orElse fun _ =>
   (Core.restrictedIn p.S (Core.Denied.resolved p.res) ts).filter p.b.says |>.orElse fun _ =>
   (Core.Apart.relatively (Verbalization.relative p.S) ts).filter p.b.says |>.orElse fun _ =>
   (Core.DesignReadings.qualifiedRule p.S (fun r => (p.res r).isSome) ts).filter p.b.says |>.orElse fun _ =>
   (disjunctiveIn p.S p.res ts).filter p.b.says
+
+/-- A sentence as one of them reads it. -/
+def Phrasing.passes (p : Phrasing) (raw : List Raw) : Option Obj := p.reads (tokens raw)
+
+/-- A count, or another fold, with clauses before it that say of whom it is made (Core.Zeros.conditioned): `Request has
+Recall Count iff that Request is answered and Recall Count is the count of Recall where ...`. -/
+def Phrasing.conditioned (p : Phrasing) (raw : List Raw) : Option (List Obj) := do
+  let (i, pre, post) ← Verbalization.breakConn (tokens raw)
+  let (a0, as) := Verbalization.splitTok (.kw .andKw) post
+  let (first, fold :: rest) := (a0 :: as).span fun c => !c.any (· matches .kw (.aggOf _)) | none
+  if first.isEmpty then none else
+  let fold := match fold with | .kw .that :: c => c | c => c
+  let say := fun (cs : List (List Tok)) => pre ++ .kw (if i then .iff else .ifKw) :: [Tok.kw .andKw].intercalate cs
+  let o ← p.reads (say (fold :: rest))
+  let .drule _ _ scope := Core.boundOf (← p.reads (say first)) | none
+  Core.Zeros.conditioned scope o
 
 /-- The clause that items say, where it says a declared fact type. -/
 def Phrasing.atom (p : Phrasing) (raw : List Raw) : Option Verbalization.Atom :=
@@ -1319,12 +1335,13 @@ def Phrasing.counted (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
     if p.b.says (Core.Counts.uncounted o) then Core.Counts.rule Core.Counts.saysMany o else none
   (read (Verbalization.parseRaw p.S)).orElse fun _ => read (Core.Apart.relatively (Verbalization.relRule p.S))
 
-/-- What a sentence says in its own words: as one of the passes reads it, or with a number in a condition
+/-- What a sentence says in its own words: as one of the passes reads it, or as a fold of those of whom some clauses hold
+(Phrasing.conditioned), or with a number in a condition
 (Phrasing.counted), or as a bound on a count (Core.Counts.said) or on values (Core.Bounds.said), or as what may become of
 a value (Core.Until.said) or how two stand to each other (Core.Until.existing), or as an order of positions
 (Core.Sequences.said), or as that no longer way leads around a fact (Core.Cycles.strongly). -/
 def Phrasing.direct (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
-  ((p.passes raw).map ([·])).orElse fun _ => (p.counted raw).orElse fun _ =>
+  ((p.passes raw).map ([·])).orElse fun _ => (p.conditioned raw).orElse fun _ => (p.counted raw).orElse fun _ =>
   (Core.Counts.said p.entities.contains p.atom raw).orElse fun _ =>
   (Core.Bounds.said p.type p.plays p.role raw).orElse fun _ => (Core.Until.said p.type p.plays raw).orElse fun _ =>
   (Core.Until.existing p.type p.plays raw).orElse fun _ => (Core.Sequences.said p.facts raw).orElse fun _ =>
@@ -1440,7 +1457,13 @@ structure Compiling where
 def Compiling.rule (c : Compiling) (o : Verbalization.Obj) : Option Core.Join.JRule :=
   (Core.Join.jruleOfIn c.sp c.value (fun r => ((c.made.lookup r).map (·, none)).orElse fun _ => c.res r) o).map (·.2)
 
-/-- One sentence more: a fact type that has a query of its own, by the rule it is derived by. -/
+/-- A query for a fact type of its own: by the rule it is derived by, or by each of its rules. -/
+def Compiling.by (c : Compiling) (r : Verbalization.BReading) (q : Core.Ask.Query) : Option Compiling := do
+  let k ← c.made.lookup r
+  let q := Core.Question.over (fun k => c.base.lookup k) q
+  some { c with base := (k, match c.base.lookup k with | some p => .union p q | none => q) :: c.base }
+
+/-- One sentence more, that declares a fact type or is a rule of it. -/
 def Compiling.with (c : Compiling) : Verbalization.Obj → Option Compiling
   | .factType r _ => if (c.made.lookup r).isSome then some c else
       some { c with made := (r, s!"asked {c.made.length}") :: c.made }
@@ -1449,36 +1472,21 @@ def Compiling.with (c : Compiling) : Verbalization.Obj → Option Compiling
     -- what nests deepest is matched last, so that the query is as shallow as it can be
     let (said, no) := r.legs.partition (!·.neg)
     let (own, given) := said.partition fun l => (c.base.lookup l.ft).isSome
-    let q ← Core.Question.queryOf { r with legs := given ++ own ++ no }
-    some { c with base := (← c.made.lookup h.r, Core.Question.over (fun k => c.base.lookup k) q) :: c.base }
+    c.by h.r (← Core.Question.queryOf { r with legs := given ++ own ++ no })
   | .agg i h v f x as => do
     let k := Core.freshSub (h :: as.map (·.2))
     let h' := Core.foldAtom h v k
     let r ← c.rule (.drule i h' as)
     let al := Core.Join.linksIn c.sp (h' :: as.map (·.2))
     let a ← Core.aggOfJ al (Core.Join.keysOf al (h' :: as.map (·.2))) h' (v.1, some k) f x as r
-    let q ← Core.Question.aggQuery a
-    some { c with base := (← c.made.lookup h.r, Core.Question.over (fun k => c.base.lookup k) q) :: c.base }
+    c.by h.r (← Core.Question.aggQuery a)
   | _ => some c
 
-/-- A question's rule, and the rules of the numbers that it asks after. -/
-def Phrasing.rules (p : Phrasing) (a : Asked) : Option (Verbalization.Atom × List Verbalization.Obj) := do
-  let sep := [Tok.kw .andKw]
-  let head := a.head "are asked for"
-  -- a count that a clause makes, as a fact type of its own over what it is said of
-  let folds := fun (c : List Tok) => c.any (· matches .kw (.aggOf _))
-  let plain := a.clauses.filter (!folds ·)
-  let counts : List (Verbalization.Atom × Verbalization.Obj) ← (a.clauses.filter folds).zipIdx.mapM fun (c, i) => do
-    let c := match c with | .kw .that :: r => r | c => c
-    let (v, vk, _) ← nounOf p.S c
-    let (n, t) ← a.things.head?
-    let h : Verbalization.Atom := ⟨⟨n, [(["stands", "with"], [], v)], ["in", s!"count{i}"]⟩, [t, { sub := vk }]⟩
-    let o ← Verbalization.parseRaw p.S (Verbalization.atomToks h ++ .kw .iff :: c)
-    let .agg j h v f x as := p.b.clauses o | none
-    some (h, Verbalization.Obj.agg j h v f x as)
-  let said := counts.map fun (h, _) => Verbalization.atomToks { h with ts := h.ts.map fun t => { t with q := .that } }
-  let ts := Verbalization.atomToks head ++ .kw .iff :: sep.intercalate (plain ++ said)
-  let asked : List Verbalization.BReading := head.r :: counts.map fun x => x.1.r
+/-- The rules by which clauses say an atom, beside other fact types that only the question has. -/
+def Phrasing.saying (p : Phrasing) (head : Verbalization.Atom) (others : List Verbalization.BReading)
+    (clauses : List (List Tok)) : Option (List Verbalization.Obj) := do
+  let ts := Verbalization.atomToks head ++ .kw .iff :: [Tok.kw .andKw].intercalate clauses
+  let asked := head.r :: others
   let b : Binding := { p.b with known := asked.foldl (fun m r => m.insert r) p.b.known }
   let res := fun r => if asked.contains r then some ("", none) else p.res r
   let read := fun (f : List Tok → Option Verbalization.Obj) => do
@@ -1487,34 +1495,96 @@ def Phrasing.rules (p : Phrasing) (a : Asked) : Option (Verbalization.Atom × Li
     match Core.Counts.rule Core.Counts.saysMany o with
     | some os => some os
     | none => if Core.Counts.uncounted o == o then some [o] else none
-  let os ← (read (Verbalization.parseRaw p.S)).orElse fun _ => read (Core.Apart.relatively (Verbalization.relRule p.S))
-  some (head, counts.flatMap (fun (h, o) => [.factType h.r true, o]) ++ .factType head.r true :: os)
+  (read (Verbalization.parseRaw p.S)).orElse fun _ => read (Core.Apart.relatively (Verbalization.relRule p.S))
 
-/-- The query of a question, and whether it asks if there is one. -/
-def Phrasing.question (p : Phrasing) (value : Words → Bool) (raw : List Raw) : Option (Core.Ask.Query × Bool) :=
+/-- The rules of a count that a question asks: it is 0 for whoever there is nothing to count of (Core.Zeros). Who there is,
+is every instance of an entity type, and for values those of which the question's other clauses hold. -/
+def Phrasing.zeros (p : Phrasing) (seen : Words → Option Verbalization.BReading) (o : Verbalization.Obj) (clauses : List (List Tok)) :
+    List Verbalization.Obj :=
+  let given : Option (List Verbalization.Obj) := do
+    let t ← Core.Zeros.tallyOf o
+    let v := Core.Join.nounAt t.head.r t.number
+    let others := clauses.filter fun c => !(List.range c.length).any fun i => (nounOf p.S (c.drop i)).any (·.1 == v)
+    let zero := fun (t : Core.Zeros.Tally) => t.zero (fun r => (p.res r).isSome) seen
+    let values := !(Core.Zeros.valued seen [t]).isEmpty
+    if others.isEmpty || !values then
+      guard (!values || (t.there seen).all fun a => a.2.r.tail.isEmpty || (p.res a.2.r).isSome)
+      return zero t
+    let who ← p.saying ⟨t.scope, t.free.map fun x => { sub := x.2.sub }⟩ [] others
+    return .factType t.scope true :: who ++ zero { t with clauses := (false, ⟨t.scope, t.those⟩) :: t.clauses }
+  given.getD []
+
+/-- Tokens with the first thing that they name by its value named by a variable instead: its object type, its value, and
+the tokens. -/
+def heldFirst (S : Segmenter) (k : Nat) : List Tok → Option (Words × String × List Tok)
+  | [] => none
+  | ts@(t :: rest) => match nounOf S ts with
+    | some (n, none, .lit v :: after) => some (n, v, .kw .that :: n.map .word ++ .sub k :: after)
+    | _ => (heldFirst S k rest).map fun (n, v, ts) => (n, v, t :: ts)
+
+/-- A question's rule, and the rules of the numbers that it asks after. A number that is all that is asked for is that of
+the first thing which its clause names by a value. -/
+def Phrasing.rules (p : Phrasing) (seen : Words → Option Verbalization.BReading) (a : Asked) :
+    Option (Verbalization.Atom × List Verbalization.Obj) := do
+  let head := a.head "are asked for"
+  -- a count that a clause makes, as a fact type of its own over what it is said of
+  let folds := fun (c : List Tok) => c.any (· matches .kw (.aggOf _))
+  let plain := a.clauses.filter (!folds ·)
+  let counts : List (Verbalization.Term × Verbalization.Atom × Verbalization.Obj) ←
+      (a.clauses.filter folds).zipIdx.mapM fun (c, i) => do
+    let c := match c with | .kw .that :: r => r | c => c
+    let (v, vk, _) ← nounOf p.S c
+    let (n, t) ← a.things.head?
+    let held := if n == v && t.sub == vk then heldFirst p.S 99 c else none
+    let (n, t, asked, c) := match held with
+      | some (n, x, c) => (n, ({ sub := some 99 } : Verbalization.Term), ({ val := some x } : Verbalization.Term), c)
+      | none => (n, t, { t with q := .that }, c)
+    let h : Verbalization.Atom := ⟨⟨n, [(["stands", "with"], [], v)], ["in", s!"count{i}"]⟩, [t, { sub := vk }]⟩
+    let o ← Verbalization.parseRaw p.S (Verbalization.atomToks h ++ .kw .iff :: c)
+    let .agg j h v f x as := p.b.clauses o | none
+    some (asked, h, Verbalization.Obj.agg j h v f x as)
+  let said := counts.map fun (x, h, _) =>
+    Verbalization.atomToks { h with ts := x :: h.ts.tail.map fun t => { t with q := .that } }
+  let os ← p.saying head (counts.map (·.2.1.r)) (plain ++ said)
+  some (head, counts.flatMap (fun (_, h, o) => [.factType h.r true, o] ++ p.zeros seen o plain) ++ .factType head.r true :: os)
+
+/-- The query of a question, whether it asks if there is one, and whether a number in it is of what is known alone: a count
+of facts of which the store may lack some, its own or that of a fact type it asks. -/
+def Phrasing.question (p : Phrasing) (value : Words → Bool) (seen : Words → Option Verbalization.BReading)
+    (opened least : List String) (raw : List Raw) : Option (Core.Ask.Query × Bool × Bool) :=
   (raw :: (Core.Adjective.moved p.bound raw).toList).findSome? fun raw => [true, false].findSome? fun every => do
     let a ← askedOf p.S every raw
-    let (h, os) ← p.rules a
+    let (h, os) ← p.rules seen a
     let c ← os.foldlM (·.with ·) ({ sp := p.b.sp, value, res := p.res } : Compiling)
-    some (← c.base.lookup (← c.made.lookup h.r), a.whether)
+    let of := fun (ks : List String) (r : Verbalization.BReading) => (p.res r).any (ks.contains ·.1)
+    let known := os.any fun o => match Core.Zeros.tallyOf o with
+      | some t => t.clauses.any (of opened ·.2.r)
+      | none => ((Core.Zeros.reads o).map (·.2)).any (·.any (of least))
+    some (← c.base.lookup (← c.made.lookup h.r), a.whether, known)
 
-/-- What questions are read by: the declarations as sentences are read by them, the value types, and the values that are
-possible. -/
+/-- What questions are read by: the declarations as sentences are read by them, the value types, the values that are
+possible, how what there is of a type is said (Core.Zeros.seenBy), and the fact types of which the store may lack facts, with those among them that say a count. -/
 structure Asking where
   p : Phrasing
   stated : Core.Reader
   value : List Words
   possible : List (Words × List String)
+  seen : Words → Option Verbalization.BReading
+  opened : List String
+  least : List String
 
-def Asking.of (p : Phrasing) (objs : List Verbalization.Obj) : Asking where
+def Asking.of (p : Phrasing) (objs : List Verbalization.Obj) (opened least : List String) : Asking where
   p
+  opened
+  least
   stated := .of (Core.namedOf objs) (Core.altsOf objs) (Core.subtypePairs objs)
   value := Core.valueNouns objs
+  seen := Core.Zeros.seenBy (Core.valueNouns objs).contains objs
   possible := objs.filterMap fun | .values n vs => some (n, vs) | _ => none
 
 /-- What a question comes to: a query, and whether it asks if there is anything; or what is said to it at once. -/
 inductive Reply where
-  | ask (q : Core.Ask.Query) (whether : Bool)
+  | ask (q : Core.Ask.Query) (whether known : Bool)
   | say (lines : List String)
   | none (why : String)
 
@@ -1577,13 +1647,13 @@ def Asking.reply (a : Asking) (raw : List Raw) : Reply :=
     match a.possible.lookup type with
     | some vs => .say vs
     | none => .none s!"No values of {" ".intercalate type} are given"
-  else match a.p.question a.value.contains raw with
-    | some (q, w) =>
-      if q.depth ≤ 12 then .ask q w else .none "the question joins more facts than one query can: ask it in parts"
+  else match a.p.question a.value.contains a.seen a.opened a.least raw with
+    | some (q, w, known) =>
+      if q.depth ≤ 12 then .ask q w known else .none "the question joins more facts than one query can: ask it in parts"
     | none =>
       let clauses := ((askedOf a.p.S true raw).map (·.clauses)).getD [numbers (toks { start := false, ruled := true } raw)]
       let things := ((askedOf a.p.S true raw).map (·.things)).getD []
-      let bad := (clauses.find? fun c => (a.p.rules { clauses := [c], things, whether := false }).isNone).getD
+      let bad := (clauses.find? fun c => (a.p.rules a.seen { clauses := [c], things, whether := false }).isNone).getD
         (clauses.headD [])
       .none (a.unread bad)
 
@@ -1672,7 +1742,8 @@ def definitionsOf (S : Segmenter) (sents : List (String × String × List Tok)) 
 
 /-- The sentences as they are tested: an acyclic ring constraint is one over the pairs its facts lead between, a derived
 fact type beside its own, at most one of several facts is that no two of them hold (Core.Cycles.restated), and how often
-an object plays a role is a bound on a count, a derived fact type too (Core.Counts.restated). -/
+an object plays a role is a bound on a count, a derived fact type too (Core.Counts.restated). A count is beside that a
+rule that gives 0 to whoever there is nothing to count of (Core.Zeros). -/
 structure Restated where
   said : Array (String × Obj)
   objs : Array Obj
@@ -1683,8 +1754,16 @@ def Restated.of (b : Binding) (said : Array (String × Obj)) (objs : Array Obj) 
   let known := fun r => (res r).isSome
   let given := (Core.Cycles.traversals res objs.toList ++ Core.Counts.allGiven known objs.toList).filter (!objs.contains ·)
   let restated := fun (o : Obj) => ((Core.Cycles.restated res o).flatMap (Core.Counts.restated known)).toArray
-  { said := said.flatMap fun (s, o) => (restated (b.read o)).map (s, ·)
-    objs := objs.flatMap restated ++ given.toArray
+  let values := Core.valueNouns objs.toList
+  let seen := Core.Zeros.seenBy (Core.Join.valueIn (Core.Join.subPairs objs.toList) values.contains) objs.toList
+  let zeros := fun (o : Obj) => ((Core.Zeros.tallyOf o).map (·.zero known seen)).getD []
+  -- a count's own fact types are declared with it, and the rule that gives 0 is the sentence's
+  let zero := fun (o : Obj) => (zeros o).getLast?.toArray
+  let given := given ++ ((objs.toList.flatMap fun o => (zeros o).dropLast) ++
+    Core.Zeros.populations (fun r => (res r).map (·.1)) seen (objs.toList.filterMap Core.Zeros.tallyOf) objs.toList).filter
+      (!objs.contains ·)
+  { said := said.flatMap fun (s, o) => let o := b.read o; (restated o ++ zero o).map (s, ·)
+    objs := objs.flatMap (fun o => restated o ++ zero o) ++ given.toArray
     ds := b.ds ++ Core.declared given }
 
 /-- The constraints and rules that hold less than they say, each under what it comes to: one that gives the schema
@@ -2561,7 +2640,7 @@ def factTypeNouns (pairs : List (Words × Words)) : Std.HashSet String :=
 
 /-- Refuse a schema with a rule that denies a fact of an object type declared open-world: that the store lacks the fact
 says only that it is not known (Core.Assumption). Its fact types are open, and so is what rules derive from them. A fact
-type that rules alone derive is as open as what they read. -/
+type that rules alone derive is as open as what they read. The rule that gives a count's 0 says just that none is known. -/
 def refuseOpen (nm : Core.Named) (as : List (BReading × BReading)) (dk : List (String × Bool))
     (sp : List (Words × Words)) (vt : Words → Bool) (pr : Words → List Core.Join.Leg)
     (jr : Obj → Option (Bool × Core.Join.JRule)) (said : Array (String × Obj)) (R : List Core.Join.JRule)
@@ -2575,9 +2654,11 @@ def refuseOpen (nm : Core.Named) (as : List (BReading × BReading)) (dk : List (
     s!"{hits.length} with what is derived from them")
   let bad := R.filter (Core.Assumption.infers hits)
   if !bad.isEmpty then
+    let counts := (said.toList.filterMap fun (t, o) => (Core.Zeros.tallyOf o).map ((t, ·)))
     let sentences := said.toList.filterMap fun (t, o) =>
-      if (Core.ruleOfD nm as dk sp vt pr jr o).any bad.contains then some t else none
-    throw <| IO.userError <| "These rules conclude something from the absence of a fact that may only be unknown, " ++
+      if (Core.ruleOfD nm as dk sp vt pr jr o).any bad.contains && !counts.any (fun c => c.1 == t && c.2.isZero o) then some t
+      else none
+    unless sentences.isEmpty do throw <| IO.userError <| "These rules conclude something from the absence of a fact that may only be unknown, " ++
       "because its object type is declared open-world. Say `it is known to be false that` instead, over a fact type " ++
       "that negates it:\n" ++ "\n".intercalate sentences.eraseDups
 
@@ -3064,15 +3145,23 @@ def Short.changed (w : Short) (a : Account) (raws : Array (String × String × L
            worded := some (wordedDefs model (Core.Worded.probed w.spots (Core.Worded.texts model))) }
 
 /-- What questions are read by, for whoever asks one later: how nouns are told, the wordings, and what is declared but the
-alternate readings, which may be others by then and which the account has. -/
+alternate readings, which may be others by then and which the account has; and the fact types of which the store may lack
+facts, with those among them that say a count. -/
 structure Declared where
   S : Segmenter
   others : List Core.Wording.Reads
   objs : List Obj
+  opened : List String
+  least : List String
 
 /-- The declarations among the sentences read, a fact type's in its primary reading. -/
 def Declared.of (S : Segmenter) (others : List Core.Wording.Reads) (objs : Array Obj) : Declared :=
-  { S, others, objs := objs.toList.filterMap fun
+  let res := Core.resolveIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
+  let key := fun r => (res r).map (·.1)
+  let opened := Core.Zeros.openFacts key (Core.Unknown.openSaid objs.toList) objs.toList
+  { S, others, opened := opened.toList
+    least := (objs.toList.filterMap fun o => (Core.Zeros.tallyOf o).bind (key ·.head.r)).filter opened.contains
+    objs := objs.toList.filterMap fun
       | .readings r _ d => some (.factType r d)
       | o@(.factType ..) | o@(.entityType ..) | o@(.valueType ..) | o@(.subtype ..) | o@(.values ..) | o@(.objectifies ..)
       | o@(.exclusiveSubtypes ..) => some o
@@ -3092,7 +3181,7 @@ def Declared.asking (d : Declared) (loose : List Core.Fact) : Asking :=
         some (Obj.readings r [a] false)
     | _ => none
   let objs := d.objs ++ alts
-  .of (Phrasing.of d.S d.others objs) d.objs
+  .of (Phrasing.of d.S d.others objs) d.objs d.opened d.least
 
 /-- What a compile hands the next as it holds it (app.lam.state): what it said of its store with these loose facts, the
 parts of its schema for a store that was given others since, the facts its readings said but the loose ones, and the
@@ -3388,7 +3477,7 @@ def replyTo (served question : String) : IO Lean.Json := do
   return match ← askingOf served with
     | .error why => none_ why
     | .ok a => match a.reply raw with
-      | .ask q whether => .mkObj [("query", recipeText q.obj), ("whether", whether)]
+      | .ask q whether known => .mkObj [("query", recipeText q.obj), ("whether", whether), ("known", known)]
       | .say vs => .mkObj [("values", Lean.toJson vs)]
       | .none why => none_ why
 

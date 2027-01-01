@@ -1,7 +1,7 @@
 //! The generated HTTP of one app, a peer of tools/js-runner/http.js: a path is a resource (verb:resource), POST
-//! submit, navigate and panes are their verbs. The app owns the addresses, the offers and every write's verdict. Only
-//! the shape of a body is checked here. There are no event streams: events/<path> is refused, and the viewer reads a
-//! resource again when it is asked to.
+//! submit, navigate and panes are their verbs. The app owns the addresses, the offers and every write's verdict, and
+//! lambda/base says which verb a request asks and what is answered. Only HTTP itself is read here. There are no event
+//! streams: events/<path> is refused, and the viewer reads a resource again when it is asked to.
 use crate::{a, app, defined, ev, q, wire, V};
 
 const JSON: &str = "application/json; charset=utf-8";
@@ -16,49 +16,10 @@ pub struct Answer { pub status: u16, pub kind: &'static str, pub body: String }
 fn json(status: u16, body: String) -> Answer { Answer { status, kind: JSON, body } }
 pub fn error(status: u16) -> Answer { json(status, format!("{{\"status\":\"{}\"}}", status)) }
 
-// ---- the shapes of a body, each value as wire.rs reads it ------------------------------------------------------
+// ---- an answer --------------------------------------------------------------------------------------------------
 
 fn list(v: &V) -> Option<&[V]> { match v { V::Q(x) => Some(x), _ => None } }
 fn txt(v: &V) -> Option<&str> { match v { V::S(s) => Some(s), _ => None } }
-fn word(v: &V) -> bool { txt(v).is_some_and(|s| !s.trim().is_empty()) }
-fn flag(v: &V) -> bool { matches!(txt(v), Some("T" | "F")) }
-fn empty(v: &V) -> bool { list(v).is_some_and(|x| x.is_empty()) }
-fn all(v: &V, f: impl Fn(&V) -> bool) -> bool { list(v).is_some_and(|x| x.iter().all(f)) }
-fn pair(v: &V, f: impl Fn(&V, &V) -> bool) -> bool { matches!(list(v), Some([x, y]) if f(x, y)) }
-fn pairs(v: &V, blank: bool) -> bool { all(v, |f| pair(f, |k, x| word(k) && txt(x).is_some() && (blank || word(x)))) }
-
-// <collection, id, transition, fields> or <path, operation, witness, fields>
-fn submission(v: &V) -> bool {
-    let Some([to, op, third, fields]) = list(v) else { return false };
-    word(op) && if list(to).is_some() { !empty(to) && all(to, word) && pairs(third, true) && pairs(fields, true) }
-        else { word(to) && word(third) && pairs(fields, false) }
-}
-
-fn width(v: &V) -> bool {
-    txt(v).is_some_and(|s| s.len() <= 5 && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<u32>().is_ok_and(|n| n <= 65535))
-}
-
-// <stacks, address, widths, registered, defaults, from>, and the app where the frame names one
-fn frame(p: &[V]) -> bool {
-    (p.len() == 6 || p.len() == 7) && p[..5].iter().all(|v| list(v).is_some()) && p[5..].iter().all(|v| txt(v).is_some() || empty(v))
-        && list(&p[2]).is_some_and(|w| w.len() == 1 || w.len() == 2) && all(&p[2], |w| pair(w, |n, x| txt(n).is_some_and(|s| !s.is_empty()) && width(x)))
-        && all(&p[3], |n| txt(n).is_some())
-        // a link back to the root carries the empty address inside the link
-        && (matches!(list(&p[1]), Some([only]) if empty(only)) || all(&p[1], |s| txt(s).is_some_and(|s| !s.is_empty())))
-}
-
-fn pane_key(v: &V) -> bool { pair(v, |k, x| txt(k) == Some("master") && txt(x).is_some() || matches!(txt(k), Some("detail" | "popover")) && txt(x) == Some("")) }
-fn entry(v: &V) -> bool { matches!(list(v), Some([k, path, own]) if word(k) && all(path, word) && flag(own)) }
-fn panes(v: &V) -> bool {
-    let Some([tab, slots, op, to, key, e, own, vetoes]) = list(v) else { return false };
-    let distinct = |s: &[V]| (0..s.len()).all(|i| (0..i).all(|j| !crate::deep_eq(&list(&s[i]).unwrap()[0], &list(&s[j]).unwrap()[0])));
-    txt(tab).is_some() && word(op) && txt(to).is_some() && txt(key).is_some() && (entry(e) || empty(e) && txt(op) != Some("show")) && flag(own)
-        && all(slots, |s| pair(s, |k, es| pane_key(k) && all(es, entry))) && list(slots).is_some_and(distinct)
-        && all(vetoes, |v| pair(v, |k, e| pane_key(k) && entry(e)))
-}
-
-// ---- an answer --------------------------------------------------------------------------------------------------
-
 fn written(v: &V) -> String { let mut o = String::new(); wire::write(v, &mut o); o }
 
 // a resource's rows <name, value> as JSON's object of them
@@ -75,7 +36,7 @@ fn object(rows: &V) -> Result<String, String> {
     Ok(o)
 }
 
-fn status(rows: &V) -> u16 { wire::member(rows, "status").and_then(|s| crate::show(&s).parse().ok()).unwrap_or(500) }
+fn number(status: &V) -> Result<u16, String> { crate::show(status).parse().map_err(|_| "not a status".into()) }
 
 // A path segment is not a form field: a literal + remains +, and %2F stays part of the identifier.
 fn segment(raw: &str) -> Option<String> {
@@ -94,78 +55,37 @@ fn segment(raw: &str) -> Option<String> {
     String::from_utf8(o).ok().filter(|s| !s.is_empty())
 }
 
-fn submit(p: &Request, db: &str, caller: &str, args: &V, native: Option<Vec<V>>) -> Result<Answer, String> {
-    if !defined("verb:submit") { return Ok(error(405)); }
-    if !p.kind.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json") { return Ok(error(415)); }
-    if !submission(args) { return Ok(error(400)); }
-    let out = app::invoke(db, "verb:submit", caller, args.clone())?;
-    let code = status(&out);
-    if ![200, 409, 422].contains(&code) { return Ok(error(500)); }
-    let Some(mut native) = native else { return Ok(json(code, object(&out)?)) };
-    // the verdict is an operand of its own, and only a completed submission supplies it
-    let said = |n: &str| wire::member(&out, n).unwrap_or_else(|| q(vec![]));
-    let args = list(args).unwrap();
-    let receipt = if list(&args[0]).is_some() {
-        native[1] = said("path");
-        q(vec![said("outcome"), args[1].clone(), said("details"), a("crud"), args[2].clone()])
-    } else { q(vec![said("outcome"), args[2].clone(), said("details")]) };
-    Ok(json(code, written(&ev(&a("verb:navigate"), &q(vec![a(db), a(caller), q(native), receipt, out.clone()]))?)))
-}
-
-// A native submit is a tagged link and then the field pairs. An ordinary path, even one starting with submit, is a read.
-fn navigate(p: &Request, db: &str, caller: &str, body: &V) -> Result<Answer, String> {
-    if !defined("verb:navigate") { return Ok(error(404)); }
-    let Some(parts) = list(body).filter(|b| b.len() >= 2) else { return Ok(error(400)) };
-    let Some(path) = list(&parts[1]) else { return Ok(error(400)) };
-    if let Some([tag, to, id, op]) = path.first().and_then(list) {
-        if txt(tag) == Some("submit") {
-            let mut request = parts.to_vec();
-            request[1] = if list(to).is_some() { to.clone() } else { q(vec![to.clone(), id.clone()]) };
-            if !frame(&request) { return Ok(error(400)); }
-            return submit(p, db, caller, &q(vec![to.clone(), id.clone(), op.clone(), q(path[1..].to_vec())]), Some(request));
-        }
-    }
-    if !frame(parts) { return Ok(error(400)); }
-    Ok(json(200, written(&ev(&a("verb:navigate"), &q(vec![a(db), a(caller), body.clone()]))?)))
-}
-
-fn wants_html(accept: &str) -> bool {
-    accept.split(',').any(|t| {
-        let mut f = t.split(';').map(str::trim);
-        let zero = |f: &str| f.get(..2).is_some_and(|q| q.eq_ignore_ascii_case("q=")) && f[2..].parse::<f32>().is_ok_and(|n| n == 0.0);
-        f.next().is_some_and(|k| k.eq_ignore_ascii_case("text/html")) && !f.any(zero)
-    })
-}
-
 /// The browser's viewer, with its client in it.
 fn viewer() -> String {
     include_str!("../../java-runner/browser.html").replace("/* AREST_RESOURCE_CLIENT */", include_str!("../../java-runner/resource-client.mjs"))
 }
 
+// Which verb a request asks, the shape its body must have and what is answered are lambda/base's (http:asked and
+// http:answered), the same in every host.
 fn answered(p: &Request, db: &str, caller: &str) -> Result<Answer, String> {
-    if p.method == "POST" {
-        let body = wire::parse(p.body).unwrap_or_else(|_| a(""));
-        return match p.path {
-            "submit" => submit(p, db, caller, &body, None),
-            "navigate" => navigate(p, db, caller, &body),
-            "panes" if !defined("verb:panes") => Ok(error(404)),
-            "panes" if !panes(&body) => Ok(error(400)),
-            "panes" => Ok(json(200, written(&ev(&a("verb:panes"), &q(vec![a(db), a(caller), body]))?))),
-            _ => Ok(error(405)),
-        };
-    }
-    if p.method != "GET" { return Ok(error(405)); }
-    if !defined("verb:resource") || p.path == "events" || p.path.starts_with("events/") { return Ok(error(404)); }
+    if p.path == "events" || p.path.starts_with("events/") { return Ok(error(404)); }
     let mut path = Vec::new();
     if !p.path.is_empty() {
         for s in p.path.split('/') { match segment(s) { Some(s) => path.push(a(&s)), None => return Ok(error(400)) } }
     }
-    let out = app::invoke(db, "verb:resource", caller, q(vec![q(path)]))?;
-    let code = status(&out);
-    if !(200..=599).contains(&code) { return Ok(error(500)); }
-    // What may not be read, or is not there, is a page too: it says so, and a person can sign in on it.
-    if [200, 401, 403, 404].contains(&code) && wants_html(p.accept) { return Ok(Answer { status: code, kind: HTML, body: viewer() }); }
-    Ok(json(code, object(&out)?))
+    // what is no JSON has none of the shapes
+    let body = if p.method == "POST" { wire::parse(p.body).unwrap_or_else(|_| a("")) } else { a("") };
+    let asked = ev(&a("http:asked"), &q(vec![a(p.method), q(path), a(p.kind), body]))?;
+    let (verb, args, absent) = match list(&asked) {
+        Some([status]) => return Ok(error(number(status)?)),
+        Some([verb, args, _, absent]) => (format!("verb:{}", crate::show(verb)), args, absent),
+        _ => return Err("not a request".into()),
+    };
+    if !defined(&verb) { return Ok(error(number(absent)?)); }
+    let out = app::invoke(db, &verb, caller, args.clone())?;
+    let said = ev(&a("http:answered"), &q(vec![a(db), a(caller), a(p.accept), asked.clone(), out]))?;
+    let Some([status, kind, value]) = list(&said) else { return Err("not an answer".into()) };
+    let status = number(status)?;
+    Ok(match txt(kind) {
+        Some("page") => Answer { status, kind: HTML, body: viewer() },
+        Some("object") => json(status, object(value)?),
+        _ => json(status, written(value)),
+    })
 }
 
 pub fn answer(p: &Request, db: &str, caller: &str) -> Answer {

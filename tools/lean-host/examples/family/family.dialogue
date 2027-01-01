@@ -42,7 +42,7 @@ Person 'Ann' has what Child Count?
 del: Person 'Bea' is a parent of Person 'Cor'.
 = accepted
 Person 'Bea' has what Child Count?
-= No Child Count
+= 0
 what Person is an ancestor of Person 'Eve'?
 = Cor, Dan
 # A derived fact is not entered.

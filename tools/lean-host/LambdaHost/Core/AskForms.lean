@@ -347,6 +347,16 @@ theorem evF_minusF {ls rs : List Row} (hl : ∀ l ∈ ls, l ≠ []) (hr : ∀ r 
   show holds (evF _ (.q [.q l, ix])) = _
   rw [ht l hl', holds_tv]
 
+theorem evF_unionF {ls rs : List Row} (hl : ∀ l ∈ ls, l ≠ []) (hr : ∀ r ∈ rs, r ≠ []) (small : ls.length < 2 ^ 62) :
+    evF unionF (.q [rowsO ls, rowsO rs]) = some (rowsO (ls ++ rs.filter fun r => !decide (r ∈ ls))) := by
+  have h : evF (.comp minusF (.pair (.sel 2) (.sel 1))) (.q [rowsO ls, rowsO rs]) =
+      some (rowsO (rs.filter fun r => !decide (r ∈ ls))) := by
+    rw [evF_comp, evF_pair, sel1, sel2]
+    exact evF_minusF hr hl small
+  rw [unionF, evF_comp, evF_pair, h, sel1]
+  simp only [rowsO, List.map_append]
+  exact prim_concat2 _ _
+
 /-! ## A row for each value of a column -/
 
 section groups

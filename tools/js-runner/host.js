@@ -57,13 +57,11 @@ function boot(dir, evaluator = A) {
 const login = () => A.path("AREST_LOGIN", "");
 const say = (name, ...operands) => wire.write(core.Ev(name, operands));
 
-// What reads the store to say what it writes holds the store's writer from before it reads: submit its offer, create the
-// next number, replay the triggers that wait.
-const HOLDS = new Set(["verb:submit", "verb:create", "verb:replay"]);
+// What reads the store to say what it writes holds the store's writer from before it reads (lambda/base's host:holds).
 function invoke(verb, caller, argv) {
   const ask = () => core.Ev(verb, [db, caller, argv]);
   const store = registrations.store();
-  return store.during(() => HOLDS.has(verb) ? store.reserve(db, ask) : ask());
+  return store.during(() => core.Ev("host:holds", verb) === "T" ? store.reserve(db, ask) : ask());
 }
 
 // a call of a verb: the JSON text of its answer, or what went wrong, and whether it went wrong

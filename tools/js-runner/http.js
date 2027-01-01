@@ -1,7 +1,7 @@
 // The generated HTTP of one app, a peer of tools/java-runner/HttpTransport.java: a path is a resource (verb:resource),
 // POST submit, navigate and panes are their verbs, POST mcp is a message to the app's tools (mcp.js), and events/<path>
-// is a stream that says when a resource has changed. The app owns the addresses, the offers and every write's verdict.
-// Only the shape of a body is checked here.
+// is a stream that says when a resource has changed. The app owns the addresses, the offers and every write's verdict,
+// and lambda/base says which verb a request asks and what is answered. Only HTTP itself is read here.
 //
 // respond() is the whole surface over a request read as text, so a listener on loopback (listen) and a Durable Object
 // (tools/workers-host/worker.js) answer alike. A stream sends no fact: ready, and invalidate when what its caller may
@@ -22,50 +22,12 @@ const HEADERS = {
     "script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
-// ---- the shapes of a body, each value as wire.js reads it ----------------------------------------------------
-
-const list = Array.isArray;
-const word = (v) => typeof v === "string" && v.trim() !== "";
-const flag = (v) => v === "T" || v === "F";
-const pairs = (v, empty) => list(v) && v.every((f) => list(f) && f.length === 2 && word(f[0]) && typeof f[1] === "string" && (empty || word(f[1])));
-// <collection, id, transition, fields> or <path, operation, witness, fields>
-const submission = (a) => list(a) && a.length === 4 && word(a[1]) && (list(a[0])
-  ? a[0].length > 0 && a[0].every(word) && pairs(a[2], true) && pairs(a[3], true)
-  : word(a[0]) && word(a[2]) && pairs(a[3], false));
-const width = (v) => typeof v === "string" && /^[1-9][0-9]{0,4}$/.test(v) && Number(v) <= 65535;
-// <stacks, address, widths, registered, defaults, from>, and the app where the frame names one
-const frame = (p) => list(p) && (p.length === 6 || p.length === 7) && p.slice(0, 5).every(list) &&
-  p.slice(5).every((v) => typeof v === "string" || (list(v) && v.length === 0)) &&
-  p[2].length >= 1 && p[2].length <= 2 && p[2].every((w) => list(w) && w.length === 2 && typeof w[0] === "string" && w[0] !== "" && width(w[1])) &&
-  p[3].every((n) => typeof n === "string") &&
-  // a link back to the root carries the empty address inside the link
-  ((p[1].length === 1 && list(p[1][0]) && p[1][0].length === 0) || p[1].every((s) => typeof s === "string" && s !== ""));
-const paneKey = (v) => list(v) && v.length === 2 && word(v[0]) && typeof v[1] === "string" &&
-  (v[0] === "master" || ((v[0] === "detail" || v[0] === "popover") && v[1] === ""));
-const entry = (v) => list(v) && v.length === 3 && word(v[0]) && list(v[1]) && v[1].every(word) && flag(v[2]);
-const panes = (a) => list(a) && a.length === 8 && typeof a[0] === "string" && list(a[1]) && word(a[2]) &&
-  typeof a[3] === "string" && typeof a[4] === "string" && list(a[5]) && ((a[2] !== "show" && a[5].length === 0) || entry(a[5])) &&
-  flag(a[6]) && list(a[7]) &&
-  a[1].every((s) => list(s) && s.length === 2 && paneKey(s[0]) && list(s[1]) && s[1].every(entry)) &&
-  new Set(a[1].map((s) => JSON.stringify(s[0]))).size === a[1].length &&
-  a[7].every((v) => list(v) && v.length === 2 && paneKey(v[0]) && entry(v[1]));
-
 // ---- an answer -----------------------------------------------------------------------------------------------
 
 // a resource's rows <name, value> as JSON's object of them
 const object = (rows) => "{" + rows.map(([k, v]) => JSON.stringify(k) + ":" + wire.write(v)).join(",") + "}";
-const json = (status, body) => ({ status, type: JSON_TYPE, body });
+const json = (status, body) => ({ status: Number(status), type: JSON_TYPE, body });
 const error = (status) => json(status, '{"status":"' + status + '"}');
-const status = (rows) => { const n = Number(wire.member(rows, "status")); return Number.isInteger(n) ? n : 500; };
-
-function rows(verb, caller, args) {
-  const out = host.invoke(verb, caller, args), names = new Set();
-  for (const r of out) {
-    if (!list(r) || r.length !== 2 || typeof r[0] !== "string" || names.has(r[0])) throw new Error("not a resource");
-    names.add(r[0]);
-  }
-  return out;
-}
 
 // A path segment is not a form field: a literal + remains +, and %2F stays part of the identifier.
 function segment(raw) {
@@ -75,41 +37,16 @@ function segment(raw) {
 }
 const segments = (raw) => (raw === "" ? [] : raw.split("/").map(segment));
 
-function submit(p, caller, args, native) {
-  if (!host.evaluator().has("verb:submit")) return error(405);
-  if (p.type.toLowerCase() !== "application/json") return error(415);
-  if (!submission(args)) return error(400);
-  const out = rows("verb:submit", caller, args), code = status(out);
-  if (![200, 409, 422].includes(code)) return error(500);
-  if (!native) return json(code, object(out));
-  // the verdict is an operand of its own, and only a completed submission supplies it
-  const said = (n) => { const v = wire.member(out, n); return v === undefined ? [] : v; };
-  const edit = list(args[0]);
-  const request = edit ? [native[0], said("path"), ...native.slice(2)] : native;
-  const receipt = edit ? [said("outcome"), args[1], said("details"), "crud", args[2]] : [said("outcome"), args[2], said("details")];
-  return json(code, wire.write(host.evaluator().Ev("verb:navigate", [host.database(), caller, request, receipt, out])));
+// Which verb a request asks, the shape its body must have and what is answered are lambda/base's (http:asked and
+// http:answered), the same in every host.
+function asks(p, path, body, caller, page) {
+  const app = host.evaluator(), asked = app.Ev("http:asked", [p.method, path, p.type || "", body]), [verb, args, , absent] = asked;
+  if (asked.length === 1) return error(verb);
+  if (!app.has("verb:" + verb)) return error(absent);
+  const out = host.invoke("verb:" + verb, caller, args);
+  const [status, kind, value] = app.Ev("http:answered", [host.database(), caller, p.accept || "", asked, out]);
+  return kind === "page" ? { status: Number(status), type: HTML, body: page() } : json(status, kind === "object" ? object(value) : wire.write(value));
 }
-
-// A native submit is a tagged link and then the field pairs. An ordinary path, even one starting with submit, is a read.
-function navigate(p, caller) {
-  if (!host.evaluator().has("verb:navigate")) return error(404);
-  if (!list(p.body) || p.body.length < 2 || !list(p.body[1])) return error(400);
-  const path = p.body[1], link = path[0];
-  if (list(link) && link.length === 4 && link[0] === "submit") {
-    const request = [p.body[0], list(link[1]) ? link[1] : [link[1], link[2]], ...p.body.slice(2)];
-    return frame(request) ? submit(p, caller, [link[1], link[2], link[3], path.slice(1)], request) : error(400);
-  }
-  return frame(p.body) ? json(200, wire.write(host.evaluator().Ev("verb:navigate", [host.database(), caller, p.body]))) : error(400);
-}
-
-function resource(path, caller) {
-  if (!host.evaluator().has("verb:resource")) return null;
-  const out = rows("verb:resource", caller, [path]), code = status(out);
-  return code < 200 || code > 599 ? null : [code, object(out), out];
-}
-
-const wantsHtml = (accept) => accept.split(",").map((t) => t.split(";").map((f) => f.trim()))
-  .some(([type, ...fields]) => type.toLowerCase() === "text/html" && !fields.some((f) => /^q=0(\.0*)?$/i.test(f)));
 
 // A request is <method, path, accept, type, body>: the path as sent, without its first slash; the body as text. A
 // message to the tools carries its own headers too (message). What it answers is a status, a content type and a body's
@@ -117,23 +54,11 @@ const wantsHtml = (accept) => accept.split(",").map((t) => t.split(";").map((f) 
 function answer(p, caller, page) {
   try {
     if (p.path === "mcp") return p.method === "POST" ? mcp.answer(p, caller) : error(405);
-    if (p.method === "POST") {
-      let body;
-      try { body = wire.parse(p.body); } catch (e) { body = undefined; }
-      const q = { type: (p.type || "").split(";")[0].trim(), body };
-      if (p.path === "submit") return submit(q, caller, body);
-      if (p.path === "navigate") return navigate(q, caller);
-      if (p.path !== "panes") return error(405);
-      if (!host.evaluator().has("verb:panes")) return error(404);
-      return panes(body) ? json(200, wire.write(host.evaluator().Ev("verb:panes", [host.database(), caller, body]))) : error(400);
-    }
-    if (p.method !== "GET") return error(405);
-    let path;
+    let path, body = "";
     try { path = segments(p.path); } catch (e) { return error(400); }
-    const out = resource(path, caller);
-    if (!out) return error(host.evaluator().has("verb:resource") ? 500 : 404);
-    // What may not be read, or is not there, is a page too: it says so, and a person can sign in on it.
-    return [200, 401, 403, 404].includes(out[0]) && wantsHtml(p.accept || "") ? { status: out[0], type: HTML, body: page() } : json(out[0], out[1]);
+    // what is no JSON has none of the shapes
+    if (p.method === "POST") try { body = wire.parse(p.body); } catch (e) { body = ""; }
+    return asks(p, path, body, caller, page);
   } catch (e) {
     if (registrations.waiting(e)) throw e;
     // the caller is told no more than that; the operator reads why
@@ -192,7 +117,7 @@ const meets = (bindings, values) => bindings.every(([at, v]) => {
 function touched(s, steps, results) {
   if (s.plan.size === 0) return true;
   return steps.some((step, i) => {
-    if (!list(step) || step.length !== 3 || step[0] !== "put" || !list(step[2])) return true;
+    if (!Array.isArray(step) || step.length !== 3 || step[0] !== "put" || !Array.isArray(step[2])) return true;
     if (results[i] === 0n) return false;
     const name = writes().get(step[1]);
     return !name || (s.plan.get(name) || []).some((b) => meets(b, step[2]));
@@ -207,11 +132,11 @@ const stamp = () => registrations.store().version(host.database());
 
 // what the caller may read of the resource: its digest, or the status that ends the stream
 function projection(path, caller) {
-  const out = resource(path, caller);
-  if (!out) return 500;
-  if (out[0] !== 200) return out[0];
-  if (path.length === 0 && !((wire.member(out[2], "links") || []).length > 0)) return 403;
-  return crypto.createHash("sha256").update(out[1]).digest("hex");
+  if (!host.evaluator().has("verb:resource")) return 404;
+  const out = host.invoke("verb:resource", caller, [path]), status = Number(wire.member(out, "status"));
+  if (status !== 200) return status;
+  if (path.length === 0 && !((wire.member(out, "links") || []).length > 0)) return 403;
+  return crypto.createHash("sha256").update(object(out)).digest("hex");
 }
 
 // A stream over events/<path>: send writes text to its reader and throws where they are gone, end closes it. Answers

@@ -213,6 +213,7 @@ Area(.name) is an entity type.
 Pet(.name) is an entity type.
 Cat is a subtype of Pet.
 Dog is a subtype of Pet.
+Widow is a subtype of Person.
 Academic teaches Subject.
 Person is a parent of Person.
 Person is a husband of Person.
@@ -261,6 +262,7 @@ WORDS = [
      "* Each Teacher is an Academic that teaches some Subject."),
     ("*Each Parent is by definition some Person who is a parent of some Person.",
      "* Each Parent is a Person that is a parent of some Person."),
+    ("* Each Widow is a Person who is old.", "* Each Widow is a Person that is old."),
     ("+Each derived Grandparent is by definition some Person that is a parent of some Parent.",
      "+ Each Grandparent is a Person that is a parent of some Parent."),
     ("It is necessary that each Person was born in some Country.", "Each Person was born in some Country."),

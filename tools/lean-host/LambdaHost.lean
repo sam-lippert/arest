@@ -39,6 +39,9 @@ import LambdaHost.Core.Rewrite
 import LambdaHost.Core.Theta
 import LambdaHost.Core.Lookups
 import LambdaHost.Core.SquareRoot
+import LambdaHost.Core.TextPieces
+import LambdaHost.Core.Http
+import LambdaHost.Core.Zeros
 import LambdaHost.Core.Keyed
 import LambdaHost.Core.KeyedRuns
 import LambdaHost.Core.Root

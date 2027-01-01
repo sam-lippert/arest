@@ -93,7 +93,7 @@ You don't need to know the names beforehand. `cells` and `describe` answer links
 ["what Academic occupies some Room that is in Building '69' and teaches at most 1 Subject?"]
 ```
 
-Each `what` is a column of the answer, in the order you ask for them. A clause that leaves its subject out is about the first thing you ask for. Say `that` before a noun you have named already, `some` before one you haven't, and `it is not true that` before a clause to deny it. A count is asked as in a rule: `what Academic teaches some Subject and what Quantity is the count of Subject where that Academic teaches Subject?`
+Each `what` is a column of the answer, in the order you ask for them. A clause that leaves its subject out is about the first thing you ask for. Say `that` before a noun you have named already, `some` before one you haven't, and `it is not true that` before a clause to deny it. A count is asked as in a rule: `what Academic teaches some Subject and what Quantity is the count of Subject where that Academic teaches Subject?` The other clauses say who has a number, and it is 0 for those with nothing to count.
 
 A question without a `what` answers `"yes"` or `"no"`: `Academic '715' teaches Subject 'CS100'?` The question `Rank values?` answers the values that a Rank may have.
 
@@ -113,6 +113,7 @@ A recipe for `query` is a list whose first element names its form. A source is a
 | `["join", G, H, [cols]]` | G's column 2 matched with H's column 1 |
 | `["joinon", L, R, [[i, j], ...], [cols]]` | L and R matched on each pair of columns |
 | `["minus", L, R]` | those of L that are not in R |
+| `["union", L, R]` | those of L and those of R, each once |
 | `["count", src, col]` | each value of the column with its number of rows |
 | `["sum", src, col, over]` | each value of the column with the sum of another |
 | `["min", src, col, over]`, `["max", src, col, over]` | each value of the column with the least, or the greatest, of another |

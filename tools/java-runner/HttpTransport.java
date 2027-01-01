@@ -223,16 +223,6 @@ final class HttpTransport {
         return json(status, Host.obj("status", String.valueOf(status)));
     }
 
-    static boolean wantsHtml(String accept) {
-        for (String type : accept.split(",")) {
-            String[] fields = type.trim().split(";", -1);
-            if (!fields[0].trim().equalsIgnoreCase("text/html")) continue;
-            for (String f : fields) if (f.trim().matches("(?i)q=0(\\.0*)?")) return false;
-            return true;
-        }
-        return false;
-    }
-
     static Map<String, Object> browser(String app) throws IOException {
         try (InputStream file = HttpTransport.class.getResourceAsStream("/browser.html")) {
             if (file == null) return error(404);
@@ -250,149 +240,30 @@ final class HttpTransport {
         }
     }
 
-    // A pane width can arrive as a native JSON number or as its numeral through the router.
-    static boolean width(Object value) {
-        if (value instanceof Number) {
-            double n = ((Number) value).doubleValue();
-            return n >= 1 && n <= 65535 && n == Math.rint(n);
-        }
-        return value instanceof String && ((String) value).matches("[1-9][0-9]{0,4}") &&
-            Integer.parseInt((String) value) <= 65535;
-    }
-
-    // WPF sends <stacks, address, widths, registered, defaults, from>. Swing adds the app.
-    static boolean frame(Object body) {
-        if (!(body instanceof Object[])) return false;
-        Object[] parts = (Object[]) body;
-        if (parts.length != 6 && parts.length != 7) return false;
-        for (int i = 0; i < 5; i++) if (!(parts[i] instanceof Object[])) return false;
-        for (int i = 5; i < parts.length; i++)
-            if (!(parts[i] instanceof String) && !(parts[i] instanceof Object[] && ((Object[]) parts[i]).length == 0)) return false;
-        Object[] widths = (Object[]) parts[2];
-        if (widths.length < 1 || widths.length > 2) return false;
-        for (Object row : widths) {
-            if (!(row instanceof Object[])) return false;
-            Object[] pair = (Object[]) row;
-            if (pair.length != 2 || !(pair[0] instanceof String) || ((String) pair[0]).isEmpty() || !width(pair[1])) return false;
-        }
-        for (Object name : (Object[]) parts[3]) if (!(name instanceof String)) return false;
-        Object[] path = (Object[]) parts[1];
-        // A BackLink to the root carries the empty address inside the link.
-        if (path.length == 1 && path[0] instanceof Object[] && ((Object[]) path[0]).length == 0) return true;
-        for (Object s : path) if (!(s instanceof String) || ((String) s).isEmpty()) return false;
-        return true;
-    }
-
-    static boolean nonempty(Object v) {
-        return v instanceof String && !((String) v).isBlank();
-    }
-
-    static boolean pairs(Object value, boolean allowEmpty) {
-        if (!(value instanceof Object[] fields)) return false;
-        for (Object field : fields)
-            if (!(field instanceof Object[] f) || f.length != 2 || !nonempty(f[0]) ||
-                !(f[1] instanceof String) || (!allowEmpty && !nonempty(f[1]))) return false;
-        return true;
-    }
-
-    // Only the shape of the wire values is checked here. The generated
-    // command matches the entire address and the required roles afresh.
-    static boolean submission(Object body) {
-        if (!(body instanceof Object[] a) || a.length != 4 || !nonempty(a[1])) return false;
-        if (a[0] instanceof Object[] path) {
-            if (path.length == 0) return false;
-            for (Object segment : path) if (!nonempty(segment)) return false;
-            return pairs(a[2], true) && pairs(a[3], true);
-        }
-        return nonempty(a[0]) && nonempty(a[2]) && pairs(a[3], false);
-    }
-
-    static Map<String, Object> resource(String verb, String caller, Object[] args) {
-        Object[] rows = (Object[]) Host.invoke(verb, caller, args);
+    // a resource's rows ⟨name, value⟩ as JSON's object of them
+    static Map<String, Object> named(Object rows) {
         Map<String, Object> result = new LinkedHashMap<>();
-        for (Object row : rows) {
-            Object[] pair = (Object[]) row;
-            if (pair.length != 2 || !(pair[0] instanceof String) || result.containsKey(pair[0]))
-                throw new IllegalStateException("Invalid resource");
-            result.put((String) pair[0], pair[1]);
-        }
+        for (Object row : (Object[]) rows) result.put((String) ((Object[]) row)[0], ((Object[]) row)[1]);
         return result;
     }
 
-    static Map<String, Object> submit(Map<?, ?> p, String caller, Object args, Object[] nativeFrame) {
-        if (!Arest.DEFS.containsKey("verb:submit")) return error(405);
+    // Which verb a request asks, the shape its body must have and what is answered are lambda/base's (http:asked and
+    // http:answered), the same in every host.
+    private static Map<String, Object> asks(Map<?, ?> p, String[] path, String caller) throws IOException {
+        Object[] asked = (Object[]) Arest.Ev("http:asked", new Object[] { String.valueOf(p.get("method")), path,
+            String.valueOf(p.get("contentType")), Host.core(p.get("body")) });
+        if (asked.length == 1) return error(status(asked[0]));
+        String verb = "verb:" + asked[0];
+        if (!Arest.DEFS.containsKey(verb)) return error(status(asked[3]));
         // the router says which request may only read: one that did not sign in where it could (Router.http)
-        if (Boolean.TRUE.equals(p.get("readOnly"))) return error(401);
-        if (!"application/json".equalsIgnoreCase(String.valueOf(p.get("contentType")))) return error(415);
-        if (!submission(args)) return error(400);
-        Map<String, Object> result = resource("verb:submit", caller, (Object[]) args);
-        long status = status(result.get("status"));
-        if (status != 200 && status != 409 && status != 422) return error(500);
-        if (nativeFrame == null) return json(status, result);
-        // Supply the verdict on a separate operand. Only a completed server
-        // submission can supply it. The frame pairs its own feedback controls.
-        Object[] address = (Object[]) args;
-        boolean edit = address[0] instanceof Object[];
-        if (edit) nativeFrame[1] = result.get("path");
-        Object[] receipt = edit
-            ? new Object[] { result.get("outcome"), address[1], result.get("details"), "crud", address[2] }
-            : new Object[] { result.get("outcome"), address[2], result.get("details") };
-        Object[] screen = (Object[]) Arest.Ev("verb:navigate",
-            new Object[] { Host.db, caller, Host.core(nativeFrame), Host.core(receipt), Host.core(result) });
-        return json(status, screen);
-    }
-
-    // A native submit has a tagged link followed by the field pairs.
-    // An ordinary path, even one starting with "submit", is always a read.
-    static Map<String, Object> navigate(Map<?, ?> p, String caller) {
-        if (!Arest.DEFS.containsKey("verb:navigate")) return error(404);
-        if (!(p.get("body") instanceof Object[] parts) || parts.length < 2 || !(parts[1] instanceof Object[] path))
-            return error(400);
-        if (path.length > 0 && path[0] instanceof Object[] link && link.length == 4 && "submit".equals(link[0])) {
-            Object[] request = parts.clone();
-            request[1] = link[1] instanceof Object[] ? link[1] : new Object[] { link[1], link[2] };
-            if (!frame(request)) return error(400);
-            Object[] fields = java.util.Arrays.copyOfRange(path, 1, path.length);
-            return submit(p, caller, new Object[] { link[1], link[2], link[3], fields }, request);
-        }
-        if (!frame(parts)) return error(400);
-        return json(200, Arest.Ev("verb:navigate", new Object[] { Host.db, caller, Host.core(parts) }));
-    }
-
-    static boolean paneKey(Object value) {
-        return value instanceof Object[] key && key.length == 2 && nonempty(key[0]) &&
-            key[1] instanceof String && ("master".equals(key[0]) ||
-            (("detail".equals(key[0]) || "popover".equals(key[0])) && "".equals(key[1])));
-    }
-
-    static boolean flag(Object value) {
-        return value instanceof Boolean || "T".equals(value) || "F".equals(value);
-    }
-
-    static boolean entry(Object value) {
-        if (!(value instanceof Object[] e) || e.length != 3 || !nonempty(e[0]) ||
-            !(e[1] instanceof Object[] path) || !flag(e[2])) return false;
-        for (Object part : path) if (!nonempty(part)) return false;
-        return true;
-    }
-
-    // Histories are client values. This operation never dereferences a path.
-    static Map<String, Object> panes(Map<?, ?> p, String caller) {
-        if (!Arest.DEFS.containsKey("verb:panes")) return error(404);
-        if (!(p.get("body") instanceof Object[] a) || a.length != 8 || !(a[0] instanceof String) ||
-            !(a[1] instanceof Object[] slots) || !nonempty(a[2]) || !(a[3] instanceof String) ||
-            !(a[4] instanceof String) || !(a[5] instanceof Object[] e) ||
-            (("show".equals(a[2]) || e.length != 0) && !entry(e)) ||
-            !flag(a[6]) || !(a[7] instanceof Object[] vetoes)) return error(400);
-        var seen = new java.util.HashSet<java.util.List<?>>();
-        for (Object slot : slots) {
-            if (!(slot instanceof Object[] s) || s.length != 2 || !paneKey(s[0]) ||
-                !seen.add(java.util.Arrays.asList((Object[]) s[0])) || !(s[1] instanceof Object[] entries)) return error(400);
-            for (Object item : entries) if (!entry(item)) return error(400);
-        }
-        for (Object veto : vetoes)
-            if (!(veto instanceof Object[] v) || v.length != 2 || !paneKey(v[0]) || !entry(v[1])) return error(400);
-        return json(200, Arest.Ev("verb:panes", new Object[] { Host.db, caller, Host.core(a) }));
+        if ("verb:submit".equals(verb) && Boolean.TRUE.equals(p.get("readOnly"))) return error(401);
+        Object out = Host.invoke(verb, caller, asked[1]);
+        Object[] said = (Object[]) Arest.Ev("http:answered", new Object[] { Host.db, caller, String.valueOf(p.get("accept")), asked, out });
+        long status = status(said[0]);
+        if (!"page".equals(said[1])) return json(status, "object".equals(said[1]) ? named(said[2]) : said[2]);
+        Map<String, Object> page = browser(p.get("app") instanceof String ? (String) p.get("app") : "");
+        if (status(page.get("status")) == 200) page.put("status", status);
+        return page;
     }
 
     // Only the authorized projection is compared. Neither its contents nor
@@ -426,40 +297,23 @@ final class HttpTransport {
         catch (IllegalArgumentException e) { return error(400); }
         String caller = p.get("caller") instanceof String ? (String) p.get("caller") : "";
         try {
-            if ("POST".equals(p.get("method"))) {
-                if (path.length != 1) return error(405);
-                if ("submit".equals(path[0])) return submit(p, caller, p.get("body"), null);
-                if ("navigate".equals(path[0])) return navigate(p, caller);
-                if ("panes".equals(path[0])) return panes(p, caller);
-                return error(405);
-            }
-            if (!"GET".equals(p.get("method"))) return error(405);
+            if (!watching) return asks(p, path, caller);
             if (!Arest.DEFS.containsKey("verb:resource")) return error(404);
-            String id = watching ? (String) p.get("watch") : "";
-            if (watching && Boolean.TRUE.equals(p.get("release"))) {
+            String id = (String) p.get("watch");
+            if (Boolean.TRUE.equals(p.get("release"))) {
                 ChangeFeed.release(id);
                 return Host.obj("status", 204L);
             }
             // Sample first so a racing external commit is observed by the next probe.
-            Registrations.Stamp stamp = watching ? ChangeFeed.sample() : null;
-            if (watching && ChangeFeed.current(id, stamp)) return Host.obj("status", 304L);
-            Map<String, Object> resource = resource("verb:resource", caller, new Object[] { path });
+            Registrations.Stamp stamp = ChangeFeed.sample();
+            if (ChangeFeed.current(id, stamp)) return Host.obj("status", 304L);
+            Map<String, Object> resource = named(Host.invoke("verb:resource", caller, new Object[] { path }));
             long status = status(resource.get("status"));
-            if (status < 200 || status > 599) return error(500);
-            if (watching) {
-                if (status != 200) return error(status);
-                if (path.length == 0 && (!(resource.get("links") instanceof Object[] links) || links.length == 0))
-                    return error(403);
-                ChangeFeed.observe(id, path, stamp);
-                return Host.obj("status", 200L, "watch", id, "projection", projection(resource));
-            }
-            // What may not be read, or is not there, is a page too: it says so, and a person can sign in on it.
-            if (java.util.List.of(200L, 401L, 403L, 404L).contains(status) && wantsHtml(String.valueOf(p.get("accept")))) {
-                Map<String, Object> page = browser(p.get("app") instanceof String ? (String) p.get("app") : "");
-                if (status(page.get("status")) == 200) page.put("status", status);
-                return page;
-            }
-            return json(status, resource);
+            if (status != 200) return error(status);
+            if (path.length == 0 && (!(resource.get("links") instanceof Object[] links) || links.length == 0))
+                return error(403);
+            ChangeFeed.observe(id, path, stamp);
+            return Host.obj("status", 200L, "watch", id, "projection", projection(resource));
         } catch (IOException | RuntimeException e) { return error(500); }
     }
 }

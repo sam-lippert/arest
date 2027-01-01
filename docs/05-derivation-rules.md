@@ -77,6 +77,16 @@ Order has Order Total. *
 
 `the max of` and `the min of`, or `the greatest of` and `the least of`, give the greatest and the least of a group. A count, a greatest and a least take each value of the group once. A sum takes one for each way the clauses hold, so two lines of the same amount both count. The greatest and the least go by the order that [comparisons](03-constraints.md#values) use, with a number before any other text.
 
+A count of nothing is 0: an Order without an Order Line has Line Count 0. Every instance of the object type that the count is for has a number, and every combination of instances where it is for several things. The instances of a value type are the values that occur in some fact. A sum, a greatest and a least of nothing have no value, so the rule derives none.
+
+Put a condition before the count to say whose count it is. Here an Order that isn't placed has no Line Count at all, and one that is placed has a number, 0 too.
+
+```forml2
+* Order has Line Count iff that Order is placed and Line Count is the count of Order Line where that Order has that Order Line.
+```
+
+A condition after `where` says what is counted instead. The compiler declares a fact type beside yours for some of these, such as `Order is counted for in order has line count`, and you can ask for it like any other.
+
 A condition can say how many there are:
 
 ```forml2

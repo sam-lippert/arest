@@ -2250,6 +2250,7 @@ def routeDefs : List (String × Form) :=
     ("route:no_cell", listF [w "no cell is named", .sel 1]),
     ("route:cell_compile", listF [.sel 1, w "is changed with the app it is in",
       w "readings of its own are compiled into its directory by Compile"]),
+    ("route:known", w "a number here counts what is known, so there are at least that many"),
     ("route:too_large", tooLong),
     -- of a write the outcome stands, so it is said, with how many facts it added and took back
     ("route:too_large_write", .cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 5)) (w "committed")))

@@ -42,6 +42,14 @@ Memo Card(.id) is an entity type.
 Memo Text is a value type.
 Memo Card has Memo Text.
   Each Memo Card has at most one Memo Text.
+
+Turnstile(.id) is an entity type.
+Visitor(.id) is an entity type.
+Object Type 'Visitor' is declared open-world.
+Tally is a value type.
+  The data type of Tally is integer.
+Turnstile is passed by Visitor.
+Turnstile 't1' is passed by Visitor 'v1'.
 """
 
 EVENTS = {"Accept": "text/event-stream"}
@@ -272,6 +280,14 @@ class Streams(unittest.TestCase):
         reply = json.loads(self.host.stdout.readline())
         self.assertIn("committed", reply["result"]["content"][0]["text"])
         self.assertEqual(self.event(stream), "invalidate")
+        # A count of what the store may lack facts of is of those that are known, and the answer says so.
+        ask = {"app": "one/two +", "args": ["what Tally is the count of Visitor where Turnstile 't1' is passed by that Visitor?"]}
+        self.host.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                          "params": {"name": "query", "arguments": ask}}) + "\n")
+        self.host.stdin.flush()
+        rows, known = [c["text"] for c in json.loads(self.host.stdout.readline())["result"]["content"]]
+        self.assertEqual(json.loads(rows), [["1"]])
+        self.assertIn("at least", known)
         # A separate MCP write removes access even though the HTTP listener stays open.
         args = {"app": "one/two +", "args": [[["UserIsAuthorizedForPermissionOnFunction",
                                               "Reader", "read", "SupportCase"]]]}

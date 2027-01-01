@@ -26,7 +26,9 @@
 
 function realText(v) {
   if (!Number.isFinite(v)) return v > 0 ? "Inf" : v < 0 ? "-Inf" : "NaN";
-  let s = v.toPrecision(15);
+  // SQLite takes an exponent below -4, where toPrecision goes on to -6
+  const e = v.toExponential(14);
+  let s = Number(e.slice(e.indexOf("e") + 1)) < -4 ? e : v.toPrecision(15);
   if (s.indexOf("e") >= 0) {
     let [m, e] = s.split("e");
     if (m.indexOf(".") >= 0) m = m.replace(/0+$/, "").replace(/\.$/, ".0"); else m += ".0";

@@ -1,5 +1,6 @@
 import LambdaHost.Core.CallPlan
 import LambdaHost.Core.NavPolicy
+import LambdaHost.Core.Unknown
 
 /-!
 The relations a host operation addresses by a fixed key. Each entry specifies
@@ -50,6 +51,7 @@ def structureKeys : List Entry :=
    (Bootstrap.independent, ["Object Type"], "Object Type is independent"),
    (Bootstrap.objectKind, ["Object Type", "Object Kind"], "Object Type is of Object Kind"),
    ("ObjectTypeIsDeclaredOpenWorld", ["Object Type"], "Object Type is declared open-world"),
+   (Unknown.assumption, ["Object Type", "World Assumption"], "Object Type has World Assumption"),
    ("ConstraintHasText", ["Constraint", "Text"], "Constraint has Text"),
    (Bootstrap.impliesMandatory, ["Object Type", "Constraint"], "Object Type implies mandatory Constraint"),
    (Bootstrap.assertedAt, ["Fact Type", "Declaration Order"], "Fact Type is asserted at Declaration Order")]
@@ -157,12 +159,15 @@ def accessKeys : List Entry :=
 /-- FieldDesign and SurfacePlan use the conceptual type for the portable
 value representation and the format for refinements. A format can supply
 its own JSON format independently of the underlying type. TableView names
-the SQL type of a column by it. -/
+the SQL type of a column by it, and a value is ordered as a number where
+its type is in the numeric group. -/
 def fieldKeys : List Entry :=
   [("ObjectTypeHasConceptualDataType", ["Object Type", "Conceptual Data Type"],
     "Object Type has Conceptual Data Type"),
    ("ConceptualDataTypeHasAbstractSQLType", ["Conceptual Data Type", "Abstract SQL Type"],
     "Conceptual Data Type has Abstract SQL Type"),
+   ("ConceptualDataTypeIsInDataTypeGroup", ["Conceptual Data Type", "Data Type Group"],
+    "Conceptual Data Type is in Data Type Group"),
    ("ObjectTypeHasFormat", ["Object Type", "Format"], "Object Type has Format"),
    ("FormatIsBuiltOnConceptualDataType", ["Format", "Conceptual Data Type"],
     "Format is built on Conceptual Data Type"),
@@ -256,6 +261,8 @@ def federationKeys : List Entry :=
     "Federation has Credential Encoding"),
    ("FederationSpeaksRESTDialect", ["Federation", "REST Dialect"], "Federation speaks REST Dialect"),
    ("ObjectTypeIsBackedByFederation", ["Object Type", "Federation"], "Object Type is backed by Federation"),
+   ("SourceIsForAnAnswerAlone", ["Source"], "Source is for an answer alone"),
+   ("FactTypeIsForACallAlone", ["Fact Type"], "Fact Type is for a call alone"),
    ("ObjectTypeHasURI", ["Object Type", "URI"], "Object Type has URI"),
    ("ObjectTypeIsIdentifiedAtJSONPath", ["Object Type", "JSON Path"],
     "Object Type is identified at JSON Path"),
@@ -294,7 +301,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 159
+#guard required.length == 163
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

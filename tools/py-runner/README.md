@@ -8,6 +8,7 @@ it those functions have no answer, and everything else is served. From this dire
 ```sh
 python host.py <store directory>                        # MCP on stdio
 python host.py <store directory> --call <tool> <json>   # one call, answered on stdout
+python host.py <store directory> --http <port>          # the app's pages on 127.0.0.1, 0 for any free port
 ```
 
 `AREST_LOGIN` names the caller. `AREST_BASE` names another `lambda/base`.
@@ -17,6 +18,7 @@ python host.py <store directory> --call <tool> <json>   # one call, answered on 
 - `registrations.py`: one body per registered Function that `metamodel/resolution.md` declares and lambda applies.
 - `storage.py`: SQLite as those functions ask it, through Python's own `sqlite3`.
 - `wire.py`: JSON as the core's objects, and back.
+- `web.py`: HTTP, and no more of a request than that: what one asks and how it is answered are `lambda/base`'s.
 - `host.py`: the store's program and database, and the messages.
 
 It decides nothing about an answer, and keeps no memo and no twin. A host is small enough to be read in one sitting, and

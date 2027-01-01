@@ -483,12 +483,12 @@ public static class Registrations
         finally { raw.sqlite3_close_v2(db); }
     }
 
-    // SQLite's own text for a real (%!.15g), as the JS host writes it
+    // SQLite's own text for a real (%!.15g): an exponent where it is below -4, or where the digits run out before the point
     static string RealText(double v)
     {
         if (double.IsNaN(v)) return "NaN";
         if (double.IsInfinity(v)) return v > 0 ? "Inf" : "-Inf";
-        var s = ToPrecision15(v);
+        var s = Digits15(v);
         int e = s.IndexOf('e');
         if (e >= 0)
         {
@@ -501,8 +501,8 @@ public static class Registrations
         return s;
     }
 
-    // JavaScript's Number.prototype.toPrecision(15)
-    static string ToPrecision15(double v)
+    // the same with its zeros at the end
+    static string Digits15(double v)
     {
         if (v == 0) return "0.00000000000000";
         var r = v.ToString("E14", CultureInfo.InvariantCulture);   // d.ddddddddddddddE+xxx
@@ -511,7 +511,7 @@ public static class Registrations
         bool neg = r[0] == '-';
         var digits = r.Substring(neg ? 1 : 0, ei - (neg ? 1 : 0)).Replace(".", "");
         string body;
-        if (exp < -6 || exp >= 15) body = digits[0] + "." + digits.Substring(1) + "e" + (exp < 0 ? "-" : "+") + Math.Abs(exp);
+        if (exp < -4 || exp >= 15) body = digits[0] + "." + digits.Substring(1) + "e" + (exp < 0 ? "-" : "+") + Math.Abs(exp);
         else if (exp >= 0) body = digits.Substring(0, exp + 1) + (exp + 1 < 15 ? "." + digits.Substring(exp + 1) : "");
         else body = "0." + new string('0', -exp - 1) + digits;
         return (neg ? "-" : "") + body;

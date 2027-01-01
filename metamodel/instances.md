@@ -315,7 +315,8 @@ State Machine is currently in Status. **
   Each State Machine is currently in exactly one Status.
   <!-- Derived and stored: a Status follows from the Events and the Transitions, and it is stored so that no stream of them is
        read again. A machine that no Event caused a Transition in stands at the leaf initial Status, by the rule below. One
-       that an Event moved stands where the step put it, and the step writes the Event and its cause beside the move.
+       that an Event moved stands where the step put it. The Event is the fact that triggered the step, a Fact being an
+       Event, so nothing is written of it but that fact, and where it has a role for a Timestamp, when it occurred.
 
        The rule reads the leaf initial and not the effective initial (state.md). Where that one is composite, a machine
        would otherwise stand in two, and it stands in at most one. -->

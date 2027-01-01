@@ -148,12 +148,10 @@ public class Host {
         return String.valueOf(j);
     }
 
-    // What reads the store to say what it writes holds the store's writer from before it reads: submit for its
-    // permission, guard and witness checks, create for the next number, replay for the triggers that wait.
-    static final java.util.Set<String> HOLDS = java.util.Set.of("verb:submit", "verb:create", "verb:replay");
+    // What reads the store to say what it writes holds the store's writer from before it reads (lambda/base's host:holds).
     static Object invoke(String verb, String caller, Object argv) {
         Object[] arguments = { db, caller, argv };
-        return Registrations.during(() -> HOLDS.contains(verb) && Arest.DEFS.containsKey(verb)
+        return Registrations.during(() -> Arest.DEFS.containsKey(verb) && "T".equals(Arest.Ev("host:holds", verb))
             ? Registrations.submit(db, () -> Arest.Ev(verb, arguments)) : Arest.Ev(verb, arguments));
     }
 

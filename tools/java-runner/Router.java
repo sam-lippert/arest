@@ -159,9 +159,11 @@ public class Router {
 
     /** An answer's texts, with that one after them where the app refused the caller's document. */
     static Object[] beside(Object[] content, String app, String who, String why) {
-        if (why.isEmpty()) return content;
+        return why.isEmpty() ? content : and(content, text(notKept(app, who, why)));
+    }
+    static Object[] and(Object[] content, String text) {
         Object[] out = java.util.Arrays.copyOf(content, content.length + 1);
-        out[content.length] = Host.obj("type", "text", "text", text(notKept(app, who, why)));
+        out[content.length] = Host.obj("type", "text", "text", text);
         return out;
     }
 
@@ -859,7 +861,7 @@ public class Router {
             if (signed && !authenticated(x, caller))
                 return text(id, "the facts of " + app + " hold no authenticated User for this caller, so it answers none of its verbs", true);
             // a question in the words of the readings is asked as the query that they make of it, where the app is served
-            boolean whether = false, here = !(x instanceof Remote);
+            boolean whether = false, known = false, here = !(x instanceof Remote);
             if (here && "query".equals(name) && a.get("args") instanceof Object[] && ((Object[]) a.get("args")).length == 1
                     && String.valueOf(((Object[]) a.get("args"))[0]).trim().endsWith("?")) {
                 Map<?, ?> read = read("--ask", Host.program(x.dir), String.valueOf(((Object[]) a.get("args"))[0]));
@@ -869,6 +871,7 @@ public class Router {
                     : text(id, who == null ? String.valueOf(read.get("none")) : "no fact type reads this question", true);
                 a.put("args", new Object[] { read.get("query") });
                 whether = Boolean.TRUE.equals(read.get("whether"));
+                known = Boolean.TRUE.equals(read.get("known"));
             }
             // and a sentence that says a fact stands for the fact
             if (here && ("assert".equals(name) || "retract".equals(name)) && a.get("args") instanceof Object[]) {
@@ -894,6 +897,9 @@ public class Router {
                     return text(id, say("route:too_large_write", name, app, String.valueOf(size), most, Host.core(Gui.Json.parse(said))), Boolean.TRUE.equals(result.get("isError")));
                 return text(id, say("route:too_large", name, app, String.valueOf(size), most), true);
             }
+            // a count of facts of which the store may lack some says how many are known, and the answer says that it does
+            if (known && !Boolean.TRUE.equals(result.get("isError")) && result.get("content") instanceof Object[] && Arest.DEFS.containsKey("route:known"))
+                result = Host.obj("content", and((Object[]) result.get("content"), say("route:known")), "isError", result.get("isError"));
             if (!unkept.isEmpty() && result.get("content") instanceof Object[])
                 result = Host.obj("content", beside((Object[]) result.get("content"), app, caller, unkept), "isError", result.get("isError"));
             if (who != null || loginSaid.isEmpty() || !(result.get("content") instanceof Object[])) return Host.reply(id, result);

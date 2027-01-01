@@ -359,8 +359,14 @@ Function 'crypt:keyed' yields Type Expression 'boolean'.
      name that lambda defines is not registered but compiled, whether or not a host overrides it. -->
 
 Function 'chars' has Definition Origin 'registered'.
+Function 'chars' accepts Type Expression 'text'.
+Function 'chars' yields Type Expression 'sequence'.
 Function 'reverse' has Definition Origin 'registered'.
+Function 'reverse' accepts Type Expression 'sequence'.
+Function 'reverse' yields Type Expression 'sequence'.
 Function 'trans' has Definition Origin 'registered'.
+Function 'trans' accepts Type Expression 'sequence'.
+Function 'trans' yields Type Expression 'sequence'.
 Function 'render:button' has Definition Origin 'registered'.
 Function 'render:textbox' has Definition Origin 'registered'.
 
@@ -421,9 +427,15 @@ Function 'ge' yields Type Expression 'boolean'.
 Function 'gt' has Definition Origin 'registered'.
 Function 'gt' accepts Type Expression 'number-pair'.
 Function 'gt' yields Type Expression 'boolean'.
+Function 'lt' has Definition Origin 'registered'.
+Function 'lt' accepts Type Expression 'number-pair'.
+Function 'lt' yields Type Expression 'boolean'.
 Function '+' has Definition Origin 'registered'.
 Function '+' accepts Type Expression 'number-pair'.
 Function '+' yields Type Expression 'number'.
+Function '-' has Definition Origin 'registered'.
+Function '-' accepts Type Expression 'number-pair'.
+Function '-' yields Type Expression 'number'.
 Function 'tl' has Definition Origin 'registered'.
 Function 'tl' accepts Type Expression 'sequence'.
 Function 'tl' yields Type Expression 'sequence'.

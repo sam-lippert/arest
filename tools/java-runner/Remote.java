@@ -129,7 +129,7 @@ final class Remote extends Router.App {
                 get ? null : p.get("body"));
             long status = r.statusCode();
             String text = json(r);
-            if (get && java.util.List.of(200L, 401L, 403L, 404L).contains(status) && HttpTransport.wantsHtml(String.valueOf(p.get("accept")))) {
+            if (get && "T".equals(Arest.Ev("http:paged", new Object[] { String.valueOf(p.get("accept")), String.valueOf(status) }))) {
                 Map<String, Object> page = HttpTransport.browser(name);
                 if (HttpTransport.status(page.get("status")) == 200) page.put("status", status);
                 return page;

@@ -258,7 +258,7 @@ fn open(p: &str, read_only: bool) -> Result<Connection, String> {
     Ok(db)
 }
 
-// JavaScript's Number.prototype.toPrecision(15), then SQLite's %!.15g spelling, as the JS host writes a real
+// SQLite's %!.15g: fifteen digits, with an exponent where it is below -4 or the digits run out before the point
 fn real_text(v: f64) -> String {
     if v.is_nan() { return "NaN".into(); }
     if v.is_infinite() { return if v > 0.0 { "Inf".into() } else { "-Inf".into() }; }
@@ -268,7 +268,7 @@ fn real_text(v: f64) -> String {
         let exp: i32 = x[1..].parse().unwrap_or(0);
         let neg = m.starts_with('-');
         let digits: String = m.chars().filter(|c| c.is_ascii_digit()).collect();
-        let body = if !(-6..15).contains(&exp) {
+        let body = if !(-4..15).contains(&exp) {
             format!("{}.{}e{}{}", &digits[..1], &digits[1..], if exp < 0 { "-" } else { "+" }, exp.abs())
         } else if exp >= 0 {
             let k = (exp + 1) as usize;

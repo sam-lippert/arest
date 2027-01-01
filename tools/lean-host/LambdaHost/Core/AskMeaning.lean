@@ -62,6 +62,7 @@ inductive Query
   | join (g h : Query) (cs : Option (List Col))
   | joinon (l r : Query) (on : List (Col × Col)) (cs : Option (List Col))
   | minus (l r : Query)
+  | union (l r : Query)
   | count (s : Query) (c : Col)
   | fold (f : Fold) (s : Query) (c o : Col)
 
@@ -88,6 +89,7 @@ def Query.obj : Query → Obj
   | .joinon l r on cs => .q (.a "joinon" :: l.obj :: r.obj :: .q (on.map fun p => .q [p.1.obj, p.2.obj]) ::
       cs.toList.map colsO)
   | .minus l r => .q [.a "minus", l.obj, r.obj]
+  | .union l r => .q [.a "union", l.obj, r.obj]
   | .count s c => .q [.a "count", s.obj, c.obj]
   | .fold f s c o => .q [.a f.name, s.obj, c.obj, o.obj]
 
@@ -96,14 +98,14 @@ def Query.depth : Query → Nat
   | .name _ => 0
   | .sel s _ _ | .starts s _ _ | .contains s _ _ | .cmp s _ _ | .startscol s _ _ | .containscol s _ _ | .proj s _
   | .pairwith s _ | .flat s | .count s _ | .fold _ s _ _ => s.depth + 1
-  | .join l r _ | .joinon l r _ _ | .minus l r => max l.depth r.depth + 1
+  | .join l r _ | .joinon l r _ _ | .minus l r | .union l r => max l.depth r.depth + 1
 
 /-- The fact types a query names. -/
 def Query.names : Query → List String
   | .name k => [k]
   | .sel s _ _ | .starts s _ _ | .contains s _ _ | .cmp s _ _ | .startscol s _ _ | .containscol s _ _ | .proj s _
   | .pairwith s _ | .flat s | .count s _ | .fold _ s _ _ => s.names
-  | .join l r _ | .joinon l r _ _ | .minus l r => l.names ++ r.names
+  | .join l r _ | .joinon l r _ _ | .minus l r | .union l r => l.names ++ r.names
 
 /-! ## Its meaning -/
 
@@ -202,6 +204,11 @@ def Query.rows (t : String → Option (List Row)) : Query → Option (List Row)
     let rs ← r.rows t
     given (ls.all (fun l => !l.isEmpty) && rs.all (fun r => !r.isEmpty) && decide (rs.length < 2 ^ 62))
       (ls.filter fun l => !decide (l ∈ rs))
+  | .union l r => do
+    let ls ← l.rows t
+    let rs ← r.rows t
+    given (ls.all (fun l => !l.isEmpty) && rs.all (fun r => !r.isEmpty) && decide (ls.length < 2 ^ 62))
+      (ls ++ rs.filter fun r => !decide (r ∈ ls))
   | .count s c => do
     let rs ← s.rows t
     if c.on rs && decide (rs.length < 2 ^ 62) then

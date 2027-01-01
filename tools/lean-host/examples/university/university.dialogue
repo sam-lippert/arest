@@ -146,7 +146,7 @@ what Extension provides AccessLevel 'INT'?
 Dept 'Computer Science' employs academics of Rank 'L' in what Quantity?
 = 1
 Dept 'Computer Science' employs academics of Rank 'SL' in what Quantity?
-= No Quantity
+= 0
 # The keys of Figure 11: a name once in a department, an extension for one academic, a building by one name.
 begin
 del: Academic '715' has EmpName 'Adams A'.
