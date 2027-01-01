@@ -104,9 +104,9 @@ Function 'panes' has Description 'Apply show, back or tab to registered pane sta
 Function 'navigate' accepts Type Expression 'navigation-request-and-store'.
 Function 'navigate' yields Type Expression 'frame'.
 Function 'navigate' has Description 'Draw the addressed resource in one or two panes for an AREST client. Pass stacks, path segments, pane widths, registered controls, platform defaults, source pane and app. Returns stacks, style, panes, unpaired controls and alert. A client that registers render:tabitem also gets what the App lists as a pane of tabs. Use submit for writes.'.
-Function 'propose' accepts Type Expression 'store'.
+Function 'propose' accepts Type Expression 'name-and-store'.
 Function 'propose' yields Type Expression 'descriptor-list'.
-Function 'propose' has Description 'Answers every fact type descriptor, sorted by name: the fact type, its players and its uniqueness and mandatory roles. Takes no arguments. Use ask with a fact type for its rows.'.
+Function 'propose' has Description 'Without arguments, answers every fact type descriptor, sorted by name: the fact type, its players and its uniqueness and mandatory roles. Give [factType] for what the facts held of it show instead: the smallest sets of roles on which no two of them agree, the roles that every known instance of their player plays, and the number of those facts. Use ask with a fact type for its rows.'.
 Function 'get' accepts Type Expression 'name-and-store'.
 Function 'get' yields Type Expression 'entity-view'.
 Function 'get' has Description 'Give [id] for the facts in which it plays a role, grouped as [fact type, rows]: at each role that its object types play, or at each role that a value plays when it is no entity. Follow a fact type with describe or use say with its name and a row to speak that fact.'.

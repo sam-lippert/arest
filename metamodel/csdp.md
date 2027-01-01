@@ -125,14 +125,10 @@ Schema Design is applied.
 
 ### CSDP step-completion event facts
 
-<!-- arest: the procedure these step facts narrate is
-     DEFINED in the lambda — `arest` carries csdp (seven steps composed;
-     s1/s3/s6-acceptance as registered seams, s2/s4/s5/s7 computable:
-     population gate, uniqueness induction from example populations,
-     mandatory derivation, the n-1 elementarity gate) and rmap (rule-2
-     absorption / rule-1 separation over the schema). These
-     readings remain the workflow's fact-side narration; the lambda defs
-     are the operations the steps perform. -->
+<!-- The procedure is also defined in lambda/base (csdp). Steps 1, 3 and 6 ask a judgment. Steps 2, 4, 5 and 7
+     calculate: each fact type has examples, the smallest sets of roles on which they are unique, the roles that every
+     instance plays, and whether each fact type is elementary by the n-1 rule. The verb propose answers steps 4 and 5
+     of the facts that the store holds of a fact type. -->
 
 Schema Design notes elementary facts.
 Schema Design populates fact types.

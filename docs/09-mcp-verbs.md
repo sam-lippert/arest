@@ -63,10 +63,10 @@ You don't need to know the names beforehand. `cells` and `describe` answer links
 | --- | --- | --- |
 | `cells` | none | Every fact type the store holds, each with the link to its rows. |
 | `schema` | none | The relational schema: every table with its columns and its key. |
-| `propose` | none | Every fact type with its players and its uniqueness and mandatory roles. |
+| `propose` | none, or `[factType]` | Every fact type with its players and its uniqueness and mandatory roles. With a fact type, those that [its facts show](10-self-modification.md#what-the-facts-show). |
 | `describe` | `[""]` or `[factType]` | Links to every declared fact type, or one fact type's roles, readings, constraints and links. |
 | `declarations` | none | All declarations as rows, from which the census can rebuild the program. |
-| `rmap`, `nav` | none | The relational map, and the address patterns generated from it. |
+| `rmap`, `nav` | none | The same as `schema`, and the address patterns generated from it. |
 | `tutor` | `[pattern]` | One FORML 2 pattern with an example. A name that is no pattern answers the list of patterns. |
 
 ## Reading

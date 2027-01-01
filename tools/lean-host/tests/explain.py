@@ -235,6 +235,21 @@ class Explain(defaults.Defaults):
         self.assertEqual(set(self.found(["ValveIsWorn", "v1"])),
                          {frozenset({("ValveJammedAtSetting", "v1", s)}) for s in ("low", "high")})
 
+    def test_what_the_facts_show_of_a_fact_type(self):
+        # the smallest sets of roles on which no two facts agree, and the roles that every known instance plays
+        for ft, *shown in [
+            ("ValveIsInRoom", ["Valve", "Room"], [["1"], ["2"]], ["1", "2"], "4"),
+            ("PersonWasInRoom", ["Person", "Room"], [["2"]], ["1"], "3"),
+            ("RoomDrainsIntoRoom", ["Room", "Room"], [["1"]], [], "3"),
+            ("DoorWasPushed", ["Door"], [["1"]], [], "1"),
+            ("PersonTurnedValve", ["Person", "Valve"], [], [], "0"),
+        ]:
+            with self.subTest(fact_type=ft):
+                self.assertEqual(self.call("propose", ft), [ft, *shown])
+        self.assertEqual(self.call("propose", "PersonIsInRoom"), ["refused", [["no fact type", "PersonIsInRoom"]]])
+        said = {ft: rest for ft, *rest in self.call("propose")}
+        self.assertEqual(said["PersonWasInRoom"], [["Person", "Room"], [], []])
+
     def test_nothing_is_stored(self):
         self.explain([WET, "hall"])  # the host is up, and any index it adds is there
         before = self.digest()

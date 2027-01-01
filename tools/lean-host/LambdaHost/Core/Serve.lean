@@ -1812,7 +1812,7 @@ def verifyF (A : App) : Form :=
   .comp (.prim "and") (.pair (.comp (.prim "null") (validateF A))
     (.comp (.comp (.prim "null") (deltaF (.sel 1) (.sel 2))) both))
 
-/-- rmap: each table of the store's map with its columns and its key's columns: an object type's table with a column
+/-- schema and rmap: each table of the store's map with its columns and its key's columns: an object type's table with a column
 for each fact type it absorbs, and each fact type's own table with a column for each role. -/
 def rmapIn (tabs : Bootstrap.Tables) : Form :=
   .const (.q (tabs.map fun (n, cs, ks) => .q [.a n, .q (cs.map .a), .q (ks.map .a)]))
@@ -1905,18 +1905,41 @@ def deriveF (A : App) : Form :=
   .comp (.comp diffF (.pair (.comp (toldF A) (modelF A)) (.prim "id")))
     (.comp (enteredF A) (.comp (heldFactsF A) dbF))
 
-/-- schema: each table of the store's map with its columns and its key's columns. -/
-def schemaF (A : App) : Form :=
-  .const (.q (A.tabs.map fun (n, cs, ks) => .q [.a n, .q (cs.map .a), .q (ks.map .a)]))
+/-- Over ⟨database, an object type⟩: its name with its instances. -/
+def instancesF (ik : String) : Form :=
+  .pair (.sel 2) (.comp (.alpha (.sel 2)) (.comp (.prim "app:roles") (.pair (.sel 1) (listF [.pair (.const (.q [.a ik, .n 2])) (.sel 2)]))))
 
-/-- propose: each fact type's descriptor, by name in order: its name, its players, the roles of each uniqueness
-constraint over it and the roles each object of a player must play there, each role counted from 1. -/
-def proposeF (A : App) : Form :=
+/-- Over ⟨database, a fact type, its players⟩: the fact type with the facts held of it, and its players with their instances, as the design procedure takes them. -/
+def examplesF (ik : String) : Form :=
+  .pair (listF [listF [.sel 2, .sel 3, .const (.q []), .const (.q []), .comp (.sel 2) (.comp (.sel 1) (.comp (.prim "app:load") (.pair (.sel 1) (listF [.sel 2]))))]])
+    (.comp (.alpha (instancesF ik)) (.comp (.prim "distl") (.pair (.sel 1) (.comp (.prim "dedup") (.sel 3)))))
+
+/-- Over the same: the fact type, its players, the smallest sets of roles on which its facts are unique, the roles that every instance of their player plays, and the
+number of those facts. Where there are none they show nothing. -/
+def evidenceF (ik : String) : Form :=
+  let texts : Form := .alpha (.prim "ntoa")
+  let design : Form := .comp (.sel 1) (.comp (.sel 1) (.comp (.prim "csdp:s5") (.comp (.prim "csdp:s4") (examplesF ik))))
+  .comp (.cond (.comp (.prim "null") (.sel 5)) (listF [.sel 1, .sel 2, .const (.q []), .const (.q []), .const (.a "0")])
+    (listF [.sel 1, .sel 2, .comp (.alpha texts) (.sel 3), .comp texts (.sel 4), .comp (.prim "ntoa") (.comp (.prim "length") (.sel 5))])) design
+
+/-- What the readings say of each fact type, by name in order: its name, its players, the roles of each uniqueness constraint over it and the roles that each
+object of a player must play there, each role counted from 1. -/
+def proposals (A : App) : List (String × List String × Obj × Obj) :=
   let num (i : Nat) : Obj := .a (toString (i + 1))
-  .const (.q ((A.fts.toArray.qsort (fun a b => decide (a.1 < b.1))).toList.map fun (k, ps) =>
-    let ucs := (A.S.ucs.filter (·.1 == k)).map fun u => Obj.q (u.2.map num)
-    let mand := ((A.S.mcs.filter (·.2.1 == k)).map (·.2.2)).eraseDups
-    .q [.a k, .q (ps.map .a), .q ucs, .q (mand.map num)]))
+  (A.fts.toArray.qsort (fun a b => decide (a.1 < b.1))).toList.map fun (k, ps) =>
+    (k, ps, .q ((A.S.ucs.filter (·.1 == k)).map fun u => .q (u.2.map num)),
+      .q ((((A.S.mcs.filter (·.2.1 == k)).map (·.2.2)).eraseDups).map num))
+
+def proposalO (p : String × List String × Obj × Obj) : Obj := .q [.a p.1, row p.2.1, p.2.2.1, p.2.2.2]
+
+/-- propose: what the readings say of each fact type (proposals). propose [fact type]: the same of that one as its facts show it (evidenceF), and a refusal where
+there is none of that name. -/
+def proposeF (A : App) : Form :=
+  let all : Form := .const (.q ((proposals A).map proposalO))
+  let found : Form := .comp (.alpha (.sel 2)) (.comp (.filter (.comp (.prim "eq") (.pair (.sel 1) (.comp (.sel 1) (.sel 2))))) (.comp (.prim "distl") (.pair (argF 1) all)))
+  .cond (.comp (.prim "null") (.sel 3)) all
+    (.comp (.cond (.comp (.prim "null") (.sel 3)) (.comp Ask.strangeF (listF [.sel 2]))
+      (.comp (evidenceF A.ik) (listF [.sel 1, .sel 2, .comp (.sel 2) (.comp (.sel 1) (.sel 3))]))) (listF [dbF, argF 1, found]))
 
 /-- Over ⟨database, name⟩, each of these fact types with its rows whose first value is the name, those with none left
 out. -/
@@ -2152,7 +2175,7 @@ def verbs (A : App) (targets : List String := []) : List (String × (Unit → Fo
     ("cells", fun _ => cellLinksF A.shown), ("get", fun _ => briefedF A (getF A.roles)), ("retract", fun _ => retractF A),
     ("replace", fun _ => replaceF A), ("orient", fun _ => orientF A {}), ("actions", fun _ => actionsF A {}),
     ("facts", fun _ => factsVerbF A), ("ask", fun _ => askF A.shown), ("validate", fun _ => validateVerbF A),
-    ("verify", fun _ => verifyF A), ("schema", fun _ => schemaF A), ("rmap", fun _ => rmapF A), ("nav", fun _ => navF A),
+    ("verify", fun _ => verifyF A), ("schema", fun _ => rmapF A), ("rmap", fun _ => rmapF A), ("nav", fun _ => navF A),
     ("derive", fun _ => deriveF A), ("propose", fun _ => proposeF A),
     ("describe", fun _ => describeIn A.names true targets), ("declarations", fun _ => cellsF Bootstrap.exported),
     ("tutor", fun _ => tutorF A), ("synthesize", fun _ => synthesizeF A), ("drive", fun _ => driveF A),

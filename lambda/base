@@ -278,19 +278,19 @@ DEF("csdp:s4_ft",
 DEF("csdp:s4",
     S(A("CONS"), S(A("COMP"), S(A("ALPHA"), A("csdp:s4_ft")), N(1)), N(2)));
 
+DOC("<a role, <a fact type, the populations>> to whether the examples show the role mandatory: its player has instances, and every one of them plays it. Of a type with no instances known they show nothing.");
 DEF("csdp:mandatory_pos",
-    S(A("COMP"), A("null"),
-       S(A("COMP"), A("theta:setminus"),
-          S(A("CONS"),
-             S(A("COMP"), A("csdp:lookup"),
-                S(A("CONS"),
-                   S(A("COMP"), A("apply"),
-                      S(A("CONS"), N(1),
-                         S(A("COMP"), N(2), S(A("COMP"), N(1), N(2))))),
-                   S(A("COMP"), N(2), N(2)))),
-             S(A("COMP"), A("csdp:column"),
-                S(A("CONS"), N(1),
-                   S(A("COMP"), N(5), S(A("COMP"), N(1), N(2)))))))));
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("F")), S(A("COMP"), A("null"), A("theta:setminus"))),
+       S(A("CONS"),
+          S(A("COMP"), A("csdp:lookup"),
+             S(A("CONS"),
+                S(A("COMP"), A("apply"),
+                   S(A("CONS"), N(1),
+                      S(A("COMP"), N(2), S(A("COMP"), N(1), N(2))))),
+                S(A("COMP"), N(2), N(2)))),
+          S(A("COMP"), A("csdp:column"),
+             S(A("CONS"), N(1),
+                S(A("COMP"), N(5), S(A("COMP"), N(1), N(2))))))));
 
 DEF("csdp:keep_mandatory_pos",
     S(A("COND"), S(A("COMP"), A("csdp:mandatory_pos"), N(1)),

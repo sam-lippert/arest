@@ -1885,6 +1885,36 @@ Verbalization Pattern 'prohibition-none' has Pattern Form 'No A X.'.
 Verbalization Pattern 'prohibition-none' is read as Pattern Form 'It is impossible that some A X.'.
 Verbalization Pattern 'prohibition-none' has Pattern Example 'No Visitor is an owner.'.
 
+Verbalization Pattern 'mandatory-either-that' is in Pattern Family 'mandatory'.
+Verbalization Pattern 'mandatory-either-that' has Pattern Form 'Each A V or that A X.'.
+Verbalization Pattern 'mandatory-either-that' is read as Pattern Form 'For each A, at least one of the following holds: that A V; that A X.'.
+Verbalization Pattern 'mandatory-either-that' has Pattern Example 'Each Resource is allocated to some Cost Object or that Resource is unattributed.'.
+
+Verbalization Pattern 'mandatory-either' is in Pattern Family 'mandatory'.
+Verbalization Pattern 'mandatory-either' has Pattern Form 'Each A V or X.'.
+Verbalization Pattern 'mandatory-either' is read as Pattern Form 'For each A, at least one of the following holds: that A V; that A X.'.
+Verbalization Pattern 'mandatory-either' has Pattern Example 'Each Tutor has some Phone or has some Email Address.'.
+
+Verbalization Pattern 'mandatory-either-for-each' is in Pattern Family 'mandatory'.
+Verbalization Pattern 'mandatory-either-for-each' has Pattern Form 'For each A, that A V or that A X.'.
+Verbalization Pattern 'mandatory-either-for-each' is read as Pattern Form 'For each A, at least one of the following holds: that A V; that A X.'.
+Verbalization Pattern 'mandatory-either-for-each' has Pattern Example 'For each Tutor, that Tutor has some Phone or that Tutor has some Email Address.'.
+
+Verbalization Pattern 'exception-impossible-bare' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exception-impossible-bare' has Pattern Form 'It is impossible that A X unless Q.'.
+Verbalization Pattern 'exception-impossible-bare' is read as Pattern Form 'If some A X then Q.'.
+Verbalization Pattern 'exception-impossible-bare' has Pattern Example 'It is impossible that Order is shipped unless that Order is paid.'.
+
+Verbalization Pattern 'subtype-each' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'subtype-each' has Pattern Form 'Each A that is a B X.'.
+Verbalization Pattern 'subtype-each' is read as Pattern Form 'Each B X.'.
+Verbalization Pattern 'subtype-each' has Pattern Example 'Each Person that is a Tutor has some Age.'.
+
+Verbalization Pattern 'subtype-condition' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'subtype-condition' has Pattern Form 'If some A is a B then that A X.'.
+Verbalization Pattern 'subtype-condition' is read as Pattern Form 'Each B X.'.
+Verbalization Pattern 'subtype-condition' has Pattern Example 'If some Person is a Tutor then that Person has some Age.'.
+
 ## Populations
 
 Verbalization Pattern 'population' is in Pattern Family 'population'.

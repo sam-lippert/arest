@@ -189,17 +189,19 @@ def definedOf (objs : List Verbalization.Obj) : List (Words × String) :=
       | _ => none
     | _ => none).eraseDups
 
-/-- What a role asks that is said to be of a defined subtype, or of one of its subtypes that no definition says: whoever
-plays it is a member. Each under the fact type that says who the members are. -/
+/-- What is asked of a defined subtype and of its subtypes that no definition says: whoever plays a role that is said to be
+of one of them, or is filed as an instance of one, is a member. Each under the fact type that says who the members are. -/
 private def membersPlay (objs : List Verbalization.Obj) (short : List String) : List (String × List Join.JRule) :=
   let defined := definedOf objs
   if defined.isEmpty then [] else
   let sp := Join.subPairs objs
+  let under := fun (n p : Words) => p == n || Join.isSubOf sp sp.length p n && !defined.any (·.1 == p)
   let roles := eraseDupsH ((assertedOf objs).flatMap fun (k, ns) => ns.zipIdx.map fun (n, i) => (n, k, ns.length, i))
+  let types := eraseDupsH ((subtypePairs objs).map Prod.fst)
   (defined.filter fun d => !short.contains d.2).map fun (n, key) =>
-    (key, (roles.filter fun (p, k, _) => k != key && k != instances &&
-      (p == n || Join.isSubOf sp sp.length p n && !defined.any (·.1 == p))).map fun (_, role) =>
-        playerTest (" ".intercalate n ++ " participates") role [(key, 2, 0)])
+    (key, ((roles.filter fun (p, k, _) => k != key && k != instances && under n p).map fun (_, role) =>
+        playerTest (" ".intercalate n ++ " participates") role [(key, 2, 0)]) ++
+      (types.filter (under n)).map fun p => participationTest instances (" ".intercalate p) [(key, 2, 0)])
 
 /-- What each role of a defined subtype asks of its members where it is mandatory, each of them, whether it plays another
 role of the subtype or none. -/

@@ -250,6 +250,25 @@ Area contains Area.
 Area precedes Area.
 Area borders Area.
 Pet has Weight.
+Member(.nr) is an entity type.
+Patron is a subtype of Member.
+Hall(.nr) is an entity type.
+Member is active.
+Member is on leave.
+Member is listed.
+Member is anonymous.
+Member is present.
+Member is excused.
+Member is waiting.
+Member books Hall.
+Member sponsors Hall.
+Member tours Hall.
+Member reviews Hall.
+Member recommends Hall.
+Hall is lit.
+Hall is open.
+Hall is hired.
+Hall is clean.
 """
 WORDS = [
     ("Country is independent (it may have instances that play no other roles).", "Country is independent."),
@@ -337,6 +356,24 @@ WORDS = [
      "For each Pet, at least one of the following holds: that Pet is a Cat; that Pet is a Dog."),
     ("It is forbidden that the same Parcel has more than one Width.",
      "It is obligatory that each Parcel has at most one Width."),
+    ("Each Member is active or that Member is on leave.",
+     "For each Member, at least one of the following holds: that Member is active; that Member is on leave."),
+    ("Each Patron is listed or is anonymous.",
+     "For each Patron, at least one of the following holds: that Patron is listed; that Patron is anonymous."),
+    ("For each Patron, that Patron is present or that Patron is excused.",
+     "For each Patron, at least one of the following holds: that Patron is present; that Patron is excused."),
+    ("It is obligatory that each Patron books some Hall or is waiting.",
+     "It is obligatory that for each Patron, at least one of the following holds: that Patron books some Hall; that Patron "
+     "is waiting."),
+    ("It is impossible that Hall is lit unless that Hall is open.", "If some Hall is lit then that Hall is open."),
+    ("It is forbidden that Hall is hired unless that Hall is clean.",
+     "It is obligatory that if some Hall is hired then that Hall is clean."),
+    ("Each Member that is a Patron sponsors some Hall.", "Each Patron sponsors some Hall."),
+    ("If some Member is a Patron then that Member tours some Hall.", "Each Patron tours some Hall."),
+    ("It is obligatory that each Member that is a Patron reviews some Hall.",
+     "It is obligatory that each Patron reviews some Hall."),
+    ("It is obligatory that if some Member is a Patron then that Member recommends some Hall.",
+     "It is obligatory that each Patron recommends some Hall."),
     # A role says which fact type it is of, so a sentence that names both says no more.
     ("Function 'weigh' yields Fact Type 'Parcel has Width' with Role 'ParcelHasWidth.2' from JSON Path '$.width'.",
      "Function 'weigh' yields Role 'ParcelHasWidth.2' from JSON Path '$.width'."),

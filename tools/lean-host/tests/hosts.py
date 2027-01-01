@@ -45,6 +45,7 @@ CALLS = [
     ("submit", "SupportCase"),
     ("resource", ["SupportCase", "SC-1042"]),
     ("describe", "RoomIsWet"),
+    ("propose", "PersonWasInRoom"),
     ("say", "ValveIsInRoom", ["v1", "hall"]),
     ("orient", "leaks"),
     ("nav",),

@@ -598,6 +598,9 @@ class Defaults(unittest.TestCase):
         self.write("retract", ["Freight", "s1"], ["FreightIsInspected", "T"])
         self.write("replace", ["Shipment", "s1"], [weighs, "50"])
         self.assertNotIn("ShipmentIsFreight", self.held("s1"))
+        # Nobody is entered as an instance of a subtype whose rule says who they are.
+        self.assertEqual(self.refused(["ObjectTypeInstanceIsInstanceOfObjectType", "s2", "Freight"]),
+                         ["Each Freight is a Shipment that weighs some Kilogram Count that is at least 100."])
 
     def test_a_fact_that_is_a_thing(self):
         works, starts = ["Employment", "north", "c1"], ["EmploymentStartsOnWeekday", "north.c1", "Mon"]

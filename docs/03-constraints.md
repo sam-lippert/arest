@@ -222,6 +222,8 @@ NORMA, Halpin and Curland say one constraint in more than one way. Each way that
 | `Student passed Course only if Student enrolled in Course.` | `Student enrolled in Course if Student passed Course.` |
 | `It is forbidden that some Order is shipped unless that Order is paid.` | `It is obligatory that if some Order is shipped then that Order is paid.` |
 | `Each Order is paid unless that Order is free.` | `For each Order, that Order is paid or that Order is free.` |
+| `Each Tutor has some Phone or has some Email Address.` | `For each Tutor, at least one of the following holds: that Tutor has some Phone; that Tutor has some Email Address.` |
+| `Each Person that is a Tutor has some Age.` | `Each Tutor has some Age.` |
 | `If some Order is shipped then that Order is paid unless that Order is free.` | `If some Order is shipped and it is not true that that Order is free then that Order is paid.` |
 | `For each Parcel, all or none of the following hold: that Parcel has some Weight; that Parcel has some Width.` | `For each Parcel, that Parcel has some Weight if and only if that Parcel has some Width.` |
 | `No Person authored and reviewed the same Book.` | `It is impossible that some Person authored some Book and that Person reviewed that Book.` |

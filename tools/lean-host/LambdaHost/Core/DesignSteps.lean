@@ -352,8 +352,10 @@ omit hd in
 def popOf (ts : List (String × List String)) (t : String) : List String := ((ts.filter fun p => p.1 == t).head?.map (·.2)).getD []
 
 omit hd in
-/-- Whether every member of a role's player has a value there. -/
-def must? (ts : List (String × List String)) (d : Design) (i : Nat) : Bool := (popOf ts (d.players[i]?.getD "")).all fun v => (column i d.rows).contains v
+/-- Whether a role's player has instances, and every one of them has a value there. -/
+def must? (ts : List (String × List String)) (d : Design) (i : Nat) : Bool :=
+  let pop := popOf ts (d.players[i]?.getD "")
+  !pop.isEmpty && pop.all fun v => (column i d.rows).contains v
 
 theorem Den_column (i : Nat) (R : List (List String)) (h : ∀ r ∈ R, i < r.length) :
     Den defs reg (.s "csdp:column") (.q #[.n ((1 + i : Nat) : Int), (Obj.q (R.map row)).toV]) = some (row (column i R)).toV := by
@@ -405,9 +407,13 @@ theorem Den_mandatory (d : Design) (ts : List (String × List String)) (h : d.Fi
   rw [toV_q] at sm
   have nul := Den_null_v hd.toDedupDefs (reg := reg) ((Theta.lessL ((popOf ts (d.players[i]?.getD "")).map .a) ((column i d.rows).map .a)).map Obj.toV)
   rw [← toV_q] at nul
-  refine run2 hD (run2 hD (both hD pop col) sm) (nul.trans ?_)
+  have none_ := Den_null_v hd.toDedupDefs (reg := reg) ((popOf ts (d.players[i]?.getD "")).map V.s)
+  rw [← toV_row, List.isEmpty_map] at none_
+  refine run2 hD (both hD pop col) (when hD _ (run2 hD (one _ _) none_) (fun c => ?_) fun c => run2 hD sm (nul.trans ?_))
+  · rw [must?, c]; exact const hD _ _
   refine congrArg (fun b => some (Mu.tv b)) ?_
-  rw [Bool.eq_iff_iff, List.isEmpty_iff, List.map_eq_nil_iff, Theta.lessL, List.filter_eq_nil_iff, must?, List.all_eq_true]
+  have c' : (popOf ts (d.players[i]?.getD "")).isEmpty = false := c
+  rw [Bool.eq_iff_iff, List.isEmpty_iff, List.map_eq_nil_iff, Theta.lessL, List.filter_eq_nil_iff, must?, c', Bool.not_false, Bool.true_and, List.all_eq_true]
   simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, Bool.not_eq_true', Bool.not_eq_false, List.any_eq_true, DS.beq_iff, List.contains_iff_mem]
   exact forall₂_congr fun v _ => ⟨fun ⟨_, ⟨w, m, e⟩, e'⟩ => by subst e; simp at e'; exact e' ▸ m, fun m => ⟨_, ⟨v, m, rfl⟩, rfl⟩⟩
 
@@ -416,9 +422,9 @@ omit hd in
 def Design.withMust (ts : List (String × List String)) (d : Design) : Design := { d with must := (List.range d.players.length).filter (must? ts d) }
 
 omit hd in
-/-- STEP 5: a role is mandatory in the examples where every member of its player's population plays it. -/
+/-- STEP 5: a role is mandatory in the examples where its player has instances and every one of them plays it. -/
 theorem mem_must {ts : List (String × List String)} {d : Design} {i : Nat} :
-    i ∈ (d.withMust ts).must ↔ i < d.players.length ∧ ∀ v ∈ popOf ts (d.players[i]?.getD ""), ∃ r ∈ d.rows, r[i]?.getD "" = v := by
+    i ∈ (d.withMust ts).must ↔ i < d.players.length ∧ popOf ts (d.players[i]?.getD "") ≠ [] ∧ ∀ v ∈ popOf ts (d.players[i]?.getD ""), ∃ r ∈ d.rows, r[i]?.getD "" = v := by
   simp [Design.withMust, must?, column]
 
 omit hd in

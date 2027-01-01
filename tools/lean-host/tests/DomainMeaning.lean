@@ -12,8 +12,8 @@ private def ds := [Verbalization.Obj.readings uses [inverse] false]
 private def S := Verbalization.vocabulary [noun]
 
 private def model (order : List Nat) : Bootstrap.Model :=
-  ⟨⟨[],[]⟩,[],[⟨"DomainUsesDomain",[noun,noun],
-    [⟨[0,1],[["uses"]],[]⟩,⟨order,[["is","used","by"]],[]⟩]⟩],[],[],[],[]⟩
+  { schema := ⟨[],[]⟩, mandatoryById := [], parents := [], controls := [], modes := [], implications := []
+    speech := [⟨"DomainUsesDomain",[noun,noun],[⟨[0,1],[["uses"]],[]⟩,⟨order,[["is","used","by"]],[]⟩]⟩] }
 
 #guard checked S ds (model [1,0])
 #guard !checked S ds (model [0,1])

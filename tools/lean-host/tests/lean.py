@@ -164,6 +164,39 @@ class Module(unittest.TestCase):
         self.assertIn("is loved by", left)
 
 
+class Checks(unittest.TestCase):
+    """Checks written in Lean, each a file beside this one that says what it holds to."""
+
+    # the readings of the ui library, a repository of its own
+    UI = Path(os.environ.get("AREST_UI_READINGS", ROOT.parent / "apps" / "ui" / "readings"))
+
+    def checked(self, *args, **env):
+        ran = subprocess.run(["lake", "env", "lean", *args], cwd=HOST, env=dict(ENV, **env), capture_output=True,
+                             encoding="utf-8")
+        self.assertEqual(ran.returncode, 0, (ran.stdout + ran.stderr)[-2000:])
+
+    def test_a_relative_clause_says_who_its_subject_is(self):
+        self.checked("tests/IdentityJoins.lean")
+
+    @unittest.skipUnless(UI.is_dir(), "the ui library is not here")
+    def test_the_fields_and_pairs_of_the_ui_library(self):
+        self.checked("tests/UIScope.lean", AREST_UI_READINGS=str(self.UI))
+
+    def test_the_program_runs_over_four_definitions(self):
+        self.checked("--run", "tests/KernelCompiler.lean")
+
+    def test_the_same_words_with_another_key_are_another_fact_type(self):
+        self.checked("tests/DomainMeaning.lean")
+
+    def test_the_names_of_roles_mean_nothing(self):
+        with TemporaryDirectory(dir=HOST / ".lake" / "build") as into:
+            rows = Path(into, "rows.json")
+            ran = subprocess.run([EXE, "--meanings", ROOT / "metamodel"], cwd=into, capture_output=True, encoding="utf-8",
+                                 env=dict(ENV, CENSUS_BOOT=str(rows), CENSUS_POPULATION=str(Path(into, "population.json"))))
+            self.assertEqual(ran.returncode, 0, (ran.stdout + ran.stderr)[-2000:])
+            self.checked("--run", "tests/OpaqueRoles.lean", str(rows))
+
+
 class FasterForms(unittest.TestCase):
     def test_each_stands_before_its_use(self):
         told = subprocess.run(["lake", "env", EXE.with_name(EXE.name.replace("readings-census", "proof-axioms")), "--late"],

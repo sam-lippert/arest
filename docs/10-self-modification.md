@@ -58,6 +58,24 @@ A design that has reached the status `applied` is read at the next compile. `Com
 
 A design is entered by a write, and `assert` takes a write from any caller that reaches the app. So whoever can write to an app can add to its schema at the next compile, where before a caller could only change its facts. Give the verbs of an app that holds credentials only to callers you would let edit its readings.
 
-The steps do not check a design yet. Each step's event is a fact that a caller asserts, and so is `Schema Design is evaluated`, which the guards of step 6 read. The compile is the check. Applying a design changes no table in the write that applies it. Only the compile does.
+Each step's event is a fact that a caller asserts, and so is `Schema Design is evaluated`, which the guards of step 6 read. The compile is the check. Applying a design changes no table in the write that applies it. Only the compile does.
+
+### What the facts show
+
+Steps 4 and 5 look for the uniqueness constraints and the mandatory roles. `propose` with a fact type answers those that its facts show:
+
+```json
+{ "name": "propose", "arguments": { "args": ["PersonWasInRoom"] } }
+```
+
+```json
+["PersonWasInRoom", ["Person", "Room"], [["2"]], ["1"], "3"]
+```
+
+The third member holds the smallest sets of roles on which no two facts agree. Here each Room occurs once. The fourth holds the roles that every known instance of their player plays. Here every Person was in some Room. The last is the number of facts that the answer rests on. Without any, they show nothing.
+
+The facts cannot prove a constraint, only rule one out. Here three facts do not tell whether two persons can have been in one room. So ask someone who knows the business, and write the constraint if it holds.
+
+Where a set leaves out two roles or more, the facts split into smaller ones without loss. The fact type is then not elementary, unless the facts mislead.
 
 Next: [Hosts](11-portability.md)
