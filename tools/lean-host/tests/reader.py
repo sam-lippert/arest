@@ -335,6 +335,11 @@ WORDS = [
      "For each Pet, at least one of the following holds: that Pet is a Cat; that Pet is a Dog."),
     ("It is forbidden that the same Parcel has more than one Width.",
      "It is obligatory that each Parcel has at most one Width."),
+    # A role says which fact type it is of, so a sentence that names both says no more.
+    ("Function 'weigh' yields Fact Type 'Parcel has Width' with Role 'ParcelHasWidth.2' from JSON Path '$.width'.",
+     "Function 'weigh' yields Role 'ParcelHasWidth.2' from JSON Path '$.width'."),
+    ("Function 'tell' sends Fact Type 'Parcel has Width' with Role 'ParcelHasWidth.1' to JSON Path 'id'.",
+     "Function 'tell' sends Role 'ParcelHasWidth.1' to JSON Path 'id'."),
 ]
 
 
@@ -393,7 +398,8 @@ class Declared(unittest.TestCase):
         kinds, order = dict(self.rows["RolePathHasPathKind"]), dict(self.rows["RolePathHasDeclarationOrder"])
         out = []
         for path in sorted((p for p, n in self.rows["RolePathHasName"] if n == name), key=lambda p: int(order[p])):
-            steps = sorted((int(at), s) for p, s, at in self.rows["RolePathVisitsPathStepAtPosition"] if p == path)
+            at = dict(self.rows["PathStepHasPosition"])
+            steps = sorted((int(at[s]), s) for s, p in self.rows["PathStepIsInRolePath"] if p == path)
             out.append((kinds[path], self.bound(path),
                         [(reads.get(s, tests.get(s)), self.bound(s), s in denied) for _, s in steps]))
         return out

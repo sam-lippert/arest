@@ -17,9 +17,11 @@ def opText : Join.Op → String
   | .ge => "GreaterThanOrEqual"
   | .eq => "Equal"
   | .ne => "NotEqual"
+  | .same => "Same"
+  | .other => "Different"
 
 /-- The operator a name says. -/
-def opNamed (v : String) : Option Join.Op := [Join.Op.lt, .le, .gt, .ge, .eq, .ne].find? (opText · == v)
+def opNamed (v : String) : Option Join.Op := [Join.Op.lt, .le, .gt, .ge, .eq, .ne, .same, .other].find? (opText · == v)
 
 theorem opNamed_opText (op : Join.Op) : opNamed (opText op) = some op := by cases op <;> decide
 

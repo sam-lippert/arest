@@ -3,13 +3,15 @@ import LambdaHost.Core.ReadCommands
 WHAT THE COMMANDS THAT WRITE ASK FOR. Each command that changes the store reads its arguments to facts to add and facts
 to drop, and hands both to app:change, whose answer is the command's:
 
-  assert [facts]   adds the facts                                                                     (assertF_run)
+  assert [facts]   adds the facts, and drops those of a second list                                   (assertF_run)
   create [row]     adds the row's facts, or, of a collection and an id alone, that the instance is    (createF_run)
   replace [row]    adds the row's facts and drops those the id has in the fact types it names         (replaceF_run)
   retract [row]    drops the row's facts, or, of a collection and an id alone, those in which the id
                    plays a role of the collection                                                     (retractF_run);
                    of a recipe in the place of the id, those of every entity it answers (retractAllF, said by no
                    theorem here)
+
+The last three take one row, and say so where they are given more (oneRowF_run).
 
 Nothing is handed on where a fact names another than the caller in a role that only the writer fills: the command says
 who is not the writer, and names those facts (signedF_run). Actor.signed says that of the core's own evaluator, which
@@ -263,6 +265,14 @@ noncomputable def change (defs : Defs) (reg : Reg) (db : Obj) (add drop : List F
 noncomputable def write (defs : Defs) (reg : Reg) (A : App) (db : Obj) (I : List Fact) : Option V :=
   if unfit A.P I = [] then change defs reg db I [] else some (unplacedO A.known (unfit A.P I)).toV
 
+/-- What a write of facts to add and facts to drop comes to: the change, or, where some to add fit no place, which those
+are. -/
+noncomputable def writeBoth (defs : Defs) (reg : Reg) (A : App) (db : Obj) (I D : List Fact) : Option V :=
+  if unfit A.P I = [] then change defs reg db I D else some (unplacedO A.known (unfit A.P I)).toV
+
+/-- What a verb that takes one row comes to, where it is given these after the first. -/
+def alone (more : List Obj) (v : Option V) : Option V := if more = [] then v else some manyO.toV
+
 /-- What a write of facts comes to that a caller asks for. -/
 def signedWrite (A : App) (who : String) (I : List Fact) (v : Option V) : Option V :=
   if Actor.foreign A.signed who I = [] then v else some (refusedO A.signed who I).toV
@@ -290,14 +300,62 @@ theorem writeF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplace
     rw [un]
     exact bridge_pure hd _ (unplacedF_noDedup A) _ _ (evF_unplaced A _)
 
-/-- **assert** adds the facts it is given, where the caller is their writer. -/
+theorem writeBothF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) (db : Obj) (I D : List Fact) :
+    Den defs reg (writeBothF A).toV (Obj.q [db, popObj I, popObj D]).toV = writeBoth defs reg A db I D := by
+  let X := Obj.q [db, popObj I, popObj D]
+  have hU : evF (.comp (.filter (unfitTF A.P)) (.sel 2)) X = some (popObj (unfit A.P I)) := by
+    rw [evF_comp, show evF (.sel 2) X = some (popObj I) from rfl, Option.bind_some, evF_unfit]
+  have hn : evF (.comp (.prim "null") (.comp (.filter (unfitTF A.P)) (.sel 2))) X =
+      some (tv (unfit A.P I).isEmpty) := by
+    rw [evF_comp, hU, Option.bind_some, popObj, evF_prim, prim_null, List.isEmpty_map]
+  rw [writeBothF, Den_when hd (by simp [Form.usesDedup, unfitTF_usesDedup]) hn, writeBoth]
+  by_cases h : unfit A.P I = []
+  · rw [ite_eq_left h, h, List.isEmpty_nil, ite_eq_left (rfl : true = true),
+        Den_after hd (u := X) (.pure hd rfl rfl)]
+    rfl
+  · rw [ite_eq_right h, List.isEmpty_eq_false_iff.mpr h]
+    rw [ite_eq_right (by decide), Den_after hd (.pure hd (by simp [Form.usesDedup, unfitTF_usesDedup]) hU)]
+    show Den defs reg (.s "app:unplaced") _ = _
+    rw [un]
+    exact bridge_pure hd _ (unplacedF_noDedup A) _ _ (evF_unplaced A _)
+
+/-- **assert** adds the facts it is given and drops those given after them, in one change, where the caller is the writer
+of them all. -/
 theorem assertF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) (db : Obj) (who : String)
-    (I : List Fact) (more : List Obj) :
-    Den defs reg (assertF A).toV (Obj.q [db, .a who, .q (popObj I :: more)]).toV =
-      signedWrite A who I (write defs reg A db I) := by
-  rw [assertF, signedF_run (who := who) (I := I) hd rfl rfl rfl rfl,
-    Den_after hd (u := .q [db, popObj I]) (.pure hd rfl rfl), writeF_run hd un]
+    (I D : List Fact) (args : List Obj)
+    (given : args = [popObj I] ∧ D = [] ∨ ∃ more, args = popObj I :: popObj D :: more) :
+    Den defs reg (assertF A).toV (Obj.q [db, .a who, .q args]).toV =
+      signedWrite A who (I ++ D) (writeBoth defs reg A db I D) := by
+  let X := Obj.q [db, .a who, .q args]
+  have first : evF (argF 1) X = some (popObj I) := by rcases given with ⟨rfl, -⟩ | ⟨_, rfl⟩ <;> rfl
+  have second : evF withdrawnF X = some (popObj D) := by
+    rcases given with ⟨rfl, rfl⟩ | ⟨_, rfl⟩
+    · rfl
+    · exact (evF_cond_F _ _ _ _ rfl).trans rfl
+  have both : evF (.comp (.prim "concat") (.pair (argF 1) withdrawnF)) X = some (popObj (I ++ D)) := by
+    rw [evF_comp, evF_pair, first, second]
+    show evF (.prim "concat") (.q [popObj I, popObj D]) = _
+    rw [evF_prim, popObj, popObj]
+    have := prim_concat [I.map Fact.obj, D.map Fact.obj]
+    simp only [List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil] at this
+    rw [this, popObj, List.map_append]
+  rw [assertF, signedF_run (who := who) (I := I ++ D) hd rfl rfl rfl both,
+    Den_after hd (u := .q [db, popObj I, popObj D]) (.pure hd rfl (by
+      show evF (listF [dbF, argF 1, withdrawnF]) X = _
+      rw [evF_listF]
+      simp only [List.mapM_cons, List.mapM_nil, first, second]
+      rfl)), writeBothF_run hd un]
   rfl
+
+/-- A verb that takes one row runs where it is given one, and says so where it is given more. -/
+theorem oneRowF_run (write : Form) (db who row : Obj) (more : List Obj) :
+    Den defs reg (oneRowF write).toV (Obj.q [db, who, .q (row :: more)]).toV =
+      alone more (Den defs reg write.toV (Obj.q [db, who, .q (row :: more)]).toV) := by
+  have h : evF aloneF (.q [db, who, .q (row :: more)]) = some (tv more.isEmpty) := by cases more <;> rfl
+  rw [oneRowF, Den_when hd rfl h, alone]
+  cases more with
+  | nil => rfl
+  | cons m more => exact (ite_eq_right (by simp)).trans ((bridge_pure hd _ rfl _ _ rfl).trans (ite_eq_right (by simp)).symm)
 
 theorem Row.rowFacts_after (P : List (String × Nat)) (r : Row) {f : Form} {x : Obj} (hf : evF f x = some r.obj) :
     evF (.comp (rowFactsF P) f) x = some (popObj (r.facts P)) := by
@@ -334,9 +392,9 @@ noncomputable def created (defs : Defs) (reg : Reg) (A : App) (db : Obj) (r : Ro
   else write defs reg A db (r.facts A.P)
 
 /-- **create** adds the row's facts, where the caller is their writer. -/
-theorem createF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) {one many : List Obj}
+theorem createRowF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) {one many : List Obj}
     (asks : A.asksRoles one many = true) (db : Obj) (who : String) (r : Row) (more : List Obj) :
-    Den defs reg (createF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
+    Den defs reg (createRowF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
       signedWrite A who (r.facts A.P) (created defs reg A db r) := by
   have few := (asksRoles_reads asks).2.1.1
   let X := Obj.q [db, .a who, .q (r.obj :: more)]
@@ -372,6 +430,13 @@ theorem createF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplac
       Den_after hd (u := .q [db, popObj (r.facts A.P)]) (.pair hd (.pure hd rfl rfl)
         (.pure hd (rowFactsF_usesDedup A.P 1) facts)), writeF_run hd un]
 
+/-- **create** adds the facts of the one row it is given, or that the instance is. -/
+theorem createF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) {one many : List Obj}
+    (asks : A.asksRoles one many = true) (db : Obj) (who : String) (r : Row) (more : List Obj) :
+    Den defs reg (createF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
+      alone more (signedWrite A who (r.facts A.P) (created defs reg A db r)) := by
+  rw [createF, oneRowF_run hd, createRowF_run hd un asks]
+
 end
 
 section
@@ -386,11 +451,11 @@ def replaced (role : String → Nat → List String → List (List String)) (P :
 
 /-- **replace** adds the row's facts and drops those the id had in their fact types, in one change, where the caller is
 their writer. -/
-theorem replaceF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
+theorem replaceRowF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
     (asks : A.asksRoles one many = true) (who : String) (r : Row)
     (small : ((((r.facts A.P).filter (fitsB A.P)).map fun f => (f.1, 1)).flatMap (Subject.rowsAt role r.id)).length <
       2 ^ 62) (more : List Obj) :
-    Den defs reg (replaceF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
+    Den defs reg (replaceRowF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
       signedWrite A who (r.facts A.P) (change defs reg db (r.facts A.P) (replaced role A.P r)) := by
   obtain ⟨_, _, stated, _⟩ := asksRoles_reads asks
   let X := Obj.q [db, .a who, .q (r.obj :: more)]
@@ -424,6 +489,15 @@ theorem replaceF_run {A : App} (h : Answered defs reg one many whole quote db w 
   refine ite_congr rfl (fun _ => ?_) fun _ => rfl
   rw [Den_after hd (.cons hd (.pure (v := db) hd rfl rfl) (.cons hd (.pure hd plain facts) (.cons hd drop (.nil hd))))]
   rfl
+
+/-- **replace** puts the facts of the one row it is given in the place of those the id had. -/
+theorem replaceF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
+    (asks : A.asksRoles one many = true) (who : String) (r : Row)
+    (small : ((((r.facts A.P).filter (fitsB A.P)).map fun f => (f.1, 1)).flatMap (Subject.rowsAt role r.id)).length <
+      2 ^ 62) (more : List Obj) :
+    Den defs reg (replaceF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
+      alone more (signedWrite A who (r.facts A.P) (change defs reg db (r.facts A.P) (replaced role A.P r))) := by
+  rw [replaceF, oneRowF_run hd, replaceRowF_run hd hq h asks who r small]
 
 /-- The roles an entity of a collection plays, of the fact types that have a place: those of each top type the
 collection's name names. -/
@@ -556,7 +630,9 @@ theorem retractF_run {A : App} (h : Answered defs reg one many whole quote db w 
     (asks : A.asksRoles one many = true) (atom : defs["atom"]? = none) (who : String) (r : Row)
     (small : ((A.entityRoles r).flatMap (Subject.rowsAt role r.id)).length < 2 ^ 62) (more : List Obj) :
     Den defs reg (retractF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
-      signedWrite A who (r.facts A.places) (retracted defs reg A role db r) := by
+      alone more (signedWrite A who (r.facts A.places) (retracted defs reg A role db r)) := by
+  rw [retractF, oneRowF_run hd]
+  refine congrArg (alone more) ?_
   have named : Den defs reg (Form.comp (.prim "atom") (.comp (.sel 2) (.comp (.sel 1) (argF 1)))).toV
       (Obj.q [db, .a who, .q (r.obj :: more)]).toV = some Mu.T :=
     (Den_after hd (u := .a r.id) (.pure hd rfl rfl)).trans (Den_native atom (by decide) rfl)

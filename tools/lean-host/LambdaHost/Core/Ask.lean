@@ -270,7 +270,19 @@ def evaluatedF (ix : Obj) : Form :=
   .comp (.prim "dedup") (.comp (evalF depth) (.pair (.sel 2) (.comp keyedF
     (.comp (Sql.loadF ix) (.pair (.sel 1) (.comp (.prim "dedup") (.comp (namesF ix depth) (.sel 2))))))))
 
-/-- The same, where a fact type's name alone is answered by its statement, which gives each row once. -/
-def queryF (ix : Obj) : Form := .cond (.comp (.prim "theta:has_key") (.pair (.sel 2) (.const ix))) (Sql.readF ix) (evaluatedF ix)
+/-- A query to the names in it that the index of the store's statements lacks, to a depth d. -/
+def strangersF (ix : Obj) : Nat → Form
+  | 0 => .const (.q [])
+  | d + 1 => .cond (.comp (.prim "theta:has_key") (.pair (.prim "id") (.const ix))) (.const (.q []))
+      (.cond (.prim "atom") (listF [.prim "id"]) (.comp (.prim "concat") (.comp (.alpha (strangersF ix d)) srcsF)))
+
+/-- What a query is answered that names no fact type: each such name. -/
+def strangeF : Form := .pair (.const (.a "refused")) (.alpha (.pair (.const (.a "no fact type")) (.prim "id")))
+
+/-- The same, where a fact type's name alone is answered by its statement, which gives each row once, and a query that
+names what is no fact type is refused by those names. -/
+def queryF (ix : Obj) : Form := .cond (.comp (.prim "theta:has_key") (.pair (.sel 2) (.const ix))) (Sql.readF ix)
+  (.cond (.comp (.prim "null") (.comp (strangersF ix depth) (.sel 2))) (evaluatedF ix)
+    (.comp strangeF (.comp (strangersF ix depth) (.sel 2))))
 
 end Core.Ask

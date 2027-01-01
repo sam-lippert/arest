@@ -94,6 +94,8 @@ def says : Join.Op → Words
   | .ge => ["is", "greater", "than", "or", "equal", "to"]
   | .eq => ["is", "equal", "to"]
   | .ne => ["is", "not", "equal", "to"]
+  | .same => ["is", "the", "same", "as"]
+  | .other => ["is", "different", "from"]
 
 theorem cmpVerb_says (op : Join.Op) : Join.cmpVerb (says op) = some op := by cases op <;> rfl
 

@@ -285,6 +285,26 @@ Depot buys Shipment.
 Depot sells Shipment.
 For each Depot and Shipment, at most one of the following holds: that Depot buys that Shipment; that Depot sells that Shipment.
 
+<!-- Facts that are things, and whether two things are one. -->
+Courier(.id) is an entity type.
+Depot employs Courier.
+  Each Depot, Courier combination occurs at most once in the population of Depot employs Courier.
+Employment objectifies "Depot employs Courier".
+Employment starts on Weekday.
+  Each Employment starts on at most one Weekday.
+Depot rivals Depot.
+  Each Depot, Depot combination occurs at most once in the population of Depot rivals Depot.
+Depot rivals Depot is irreflexive.
+Rivalry objectifies "Depot rivals Depot".
+Rivalry began on Weekday.
+  Each Rivalry began on at most one Weekday.
+Courier relieves Courier.
+Courier relieves Courier is antisymmetric.
+Courier trains Courier.
+If some Courier1 trains some Courier2 then that Courier1 is different from that Courier2.
+Depot bars Courier.
+It is impossible that some Depot employs some Courier1 and that Depot bars some Courier2 and that Courier1 is the same as that Courier2.
+
 Notice 'Kilograms' is about Fact Type 'Depot has greatest- Kilogram Count'.
 Own Truck 't0' has gross Kilogram Count 7.
 Depot 'north' ships with Carrier 'red'.
@@ -579,6 +599,43 @@ class Defaults(unittest.TestCase):
         self.write("replace", ["Shipment", "s1"], [weighs, "50"])
         self.assertNotIn("ShipmentIsFreight", self.held("s1"))
 
+    def test_a_fact_that_is_a_thing(self):
+        works, starts = ["Employment", "north", "c1"], ["EmploymentStartsOnWeekday", "north.c1", "Mon"]
+        # Something is said of a fact only where it is one, and the sentence that says so is told once.
+        self.assertEqual(self.refused(starts), ['Employment objectifies "Depot employs Courier".'])
+        self.write("assert", starts, works)
+        self.assertEqual(self.call("query", "EmploymentInvolvesDepot"), [["north.c1", "north"]])
+        self.assertEqual(self.call("query", "EmploymentInvolvesCourier"), [["north.c1", "c1"]])
+        # It is not taken back from under what is said of it, unless that goes with it.
+        self.assertEqual(self.call("assert", [], [works])[0], "refused")
+        self.assertEqual(self.call("assert", [["Employment", "north", "c2"], ["EmploymentStartsOnWeekday", "north.c2", "Tue"]],
+                                   [works, starts])[0], "committed")
+        self.assertEqual(self.call("query", "EmploymentInvolvesCourier"), [["north.c2", "c2"]])
+        # Where one type plays two roles, the links tell them apart.
+        self.write("assert", ["Rivalry", "north", "south"], ["RivalryBeganOnWeekday", "north.south", "Mon"])
+        self.assertEqual(self.call("query", "RivalryInvolvesFirstDepot"), [["north.south", "north"]])
+        self.assertEqual(self.call("query", "RivalryInvolvesSecondDepot"), [["north.south", "south"]])
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_what_a_verb_does_not_read_is_refused(self):
+        said = self.call("create", ["Parcel", "p1"], ["Parcel", "p2"])
+        self.assertEqual(said[0], "refused")
+        self.assertIn("assert", said[1][0][0])
+        self.assertEqual(self.call("query", "ParcelIsAtDepto"), ["refused", [["no fact type", "ParcelIsAtDepto"]]])
+        self.assertEqual(self.call("query", ["minus", "ParcelIsAtDepot", "ParcelIsAtDepto"])[0], "refused")
+
+    def test_whether_two_are_one(self):
+        relieves, trains = "CourierRelievesCourier", "CourierTrainsCourier"
+        # Antisymmetric: either relieves the other, not both, and whoever relieves itself breaks nothing.
+        self.write("assert", [relieves, "c1", "c2"], [relieves, "c3", "c3"])
+        self.assertEqual(len(self.refused([relieves, "c2", "c1"])), 1)
+        # Two entities are one by how they are written, as their facts are, and not by what a numeral counts.
+        self.assertEqual(len(self.refused([trains, "1", "1"])), 1)
+        self.write("assert", [trains, "1", "1.0"], [trains, "1", "2"])
+        self.write("assert", ["Employment", "north", "7"], ["DepotBarsCourier", "north", "7.0"])
+        self.assertEqual(len(self.refused(["DepotBarsCourier", "north", "7"])), 1)
+        self.assertEqual(self.call("verify"), "T")
+
     def refused(self, *rows):
         """The constraints an entry breaks."""
         result = self.call("assert", list(rows))
@@ -729,7 +786,7 @@ class Defaults(unittest.TestCase):
         self.assertEqual(said[-2][1], [
             ["It is obligatory that when an asserted fact type has exactly two roles that both reference the same "
              "object type, some ring constraint spans those roles",
-             [["ParcelTravelsWithParcel"], ["ParcelAnswersParcel"]]],
+             [["ParcelTravelsWithParcel"], ["ParcelAnswersParcel"], ["CourierTrainsCourier"]]],
             ["It is obligatory that some rule or some function derives each fact type that is marked derived",
              [["ParcelIsLost"], ["ParcelIsTraceable"], ["ParcelIsFragile"]]],
             ["It is obligatory that each Depot posts some Notice.", ["south"]]])
@@ -776,7 +833,7 @@ class Refused(unittest.TestCase):
     def test_entities_compared(self):
         said = self.reason("Crate(.id) is an entity type.", "Truck(.id) is an entity type.", "Crate is on Truck.",
                            "Crate returns on Truck.", "If some Crate is on some Truck1 and that Crate returns on some "
-                           "Truck2 then that Truck1 is not equal to that Truck2.")
+                           "Truck2 then that Truck1 is less than that Truck2.")
         self.assertIn("a count or a uniqueness", said)
 
     def test_one_of_two_instances(self):

@@ -69,7 +69,7 @@ structure Answering (reg : Reg) : Prop where
   valid : type_of% @checked_nil
   /-- a write runs only where the caller is the writer -/
   signed : ∀ defs, type_of% (@signedF_run defs reg)
-  /-- assert adds the facts given -/
+  /-- assert adds the facts given and drops those given after them -/
   assert : ∀ defs, type_of% (@assertF_run defs reg)
   /-- create adds the row's facts, or that the instance is -/
   create : ∀ defs, type_of% (@createF_run defs reg)

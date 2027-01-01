@@ -338,7 +338,7 @@ theorem submitF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplac
         rw [Den_after hd hcall]
         show Den defs reg (.s "verb:assert") _ = _
         rw [asserts]
-        exact assertF_run hd un db who [o.fact id vs] []
+        exact assertF_run hd un db who [o.fact id vs] [] _ (.inl ⟨rfl, rfl⟩)
       · rw [decide_eq_false h, ite_eq_right (by decide)]
         exact (show Den defs reg missing.toV Y.toV = some missingO.toV from Ans.pure hd rfl rfl).trans
           (ite_eq_right h).symm

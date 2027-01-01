@@ -156,7 +156,17 @@ Course Place has Grade.
 
 From then on the fact type goes by the new name: enter the fact as `CoursePlace`, with the student and the course. The instance is identified by those values joined with a dot, such as `s-1.maths`. State the grade of that.
 
-Do this only where no smaller part of the fact type is unique. Where a student has at most one course, the grade belongs to the student.
+A Course Place is one of those facts, and nothing else is. The compiler reads the objectification as the sentences that say so, one group for each role:
+
+```forml2
+Course Place involves Student / Student is involved in Course Place. *
+  Each Course Place involves exactly one Student.
+* Course Place involves Student if and only if that Student is enrolled in some Course and that Course Place names that Student and that Course.
+```
+
+So a grade for `s-1.physics` is refused while nobody has enrolled that student in physics, and the enrolment can't be taken back while the grade stands. The page of a Course Place links to its student and its course, and theirs to it. Where one object type plays two of the roles, the links tell them apart: `Parenthood involves first Person` and `Parenthood involves second Person`.
+
+Do this only where no smaller part of the fact type is unique. Where a student has at most one course, the grade belongs to the student. The compiler names an objectification that breaks this rule (Halpin, "Objectification and Atomicity").
 
 ## Names
 

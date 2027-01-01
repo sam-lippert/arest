@@ -97,14 +97,16 @@ private def empty : Projections := ([], [])
 
 /-- Read the two independent requirements of "exactly one". Classification
 is subject to the same participation rule as any other fact type.
+A fact that is a thing may have nothing said of it, and then its links
+require nothing of any population (nest).
 Frequencies stronger than these quantifiers need a different interpretation. -/
-private def quantified (players : Players) (k : String) (j : Nat) :
+private def quantified (players : Players) (nest : Bool) (k : String) (j : Nat) :
     Quant → Option Projections
   | .atMostOne | .atMost 1 | .between 0 1 => some ([(k, [j])], [])
   | .some | .atLeastOne | .atLeast 1 =>
     if players.isEmpty then none else some ([], [(players, k, j)])
   | .exactlyOne | .between 1 1 =>
-    if players.isEmpty then none else some ([(k, [j])], [(players, k, j)])
+    if players.isEmpty then (if nest then some ([(k, [j])], []) else none) else some ([(k, [j])], [(players, k, j)])
   | _ => none
 
 /-- A primary position for each spoken role, including the two occurrences
@@ -127,12 +129,13 @@ private structure Index where
   names : Named
   alternates : List (BReading × BReading)
   roles : List (List Words × String × Nat)
+  nests : List Words
 
 /-- Materialize the design once per traversal. Partial application alone
 can leave the entire role-table construction inside the filter. -/
 @[noinline] private def index (os : List Statement) : Index :=
   let ds := namedOf os
-  ⟨ds, altsOf os, roleTableAll (Join.subPairs os) ds os⟩
+  ⟨ds, altsOf os, roleTableAll (Join.subPairs os) ds os, os.filterMap fun | .objectifies n _ => some n | _ => none⟩
 
 private def actual (d : Index) (o : Statement) : Projections :=
   (ucOfD d.names d.alternates o, mcOfD d.names d.alternates (playedAllIn d.roles) o)
@@ -150,7 +153,7 @@ private def expected (d : Index) : Statement → Option Projections :=
       let r := qReading a p adj b tail
       let (k,perm) ← resolve r
       let j ← (positions r perm).head?
-      quantified (players a) k j q
+      quantified (players a) (d.nests.contains a) k j q
     -- "Each Role has some Position in some Reading" has one clause.
     -- Only a genuine choice of clauses needs a disjunctive test.
     | .disj true x [atom] =>
@@ -158,7 +161,7 @@ private def expected (d : Index) : Statement → Option Projections :=
       let j ← (positions atom.r perm).head?
       guard (atom.r.head == x && atom.ts.length == (Join.nounsOf atom.r).length)
       guard (atom.ts.drop 1 |>.all fun t => t.q == .some || t.q == .quant .some)
-      quantified (players x) k j .some
+      quantified (players x) (d.nests.contains x) k j .some
     | .combination ns r =>
       let (k,perm) ← resolve r
       let ks ← combination r ns (positions r perm)
@@ -178,7 +181,7 @@ private def expected (d : Index) : Statement → Option Projections :=
       match bound with
       | [j] =>
         let noun ← (Join.nounsOf atom.r)[ps.idxOf j]?
-        quantified (players noun) k j q
+        quantified (players noun) (d.nests.contains noun) k j q
       | _ :: _ :: _ =>
         guard (q == .atMostOne || q == .atMost 1 || q == .between 0 1)
         return ([(k,bound.mergeSort)], [])

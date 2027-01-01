@@ -33,9 +33,9 @@ facts whose roles are read at explicit paths, including facts whose first role a
 def extraYields (ys : List (List String)) (fts : List (String × List Verbalization.Words))
     (m : Calls.Model) (ot : String) : List (String × List String) :=
   let paths := ys.filterMap fun row => do
-    let [fn, ft, role, path] := row | none
+    let [fn, role, path] := row | none
     guard (fn == ot)
-    let (k, i) ← Calls.boundRole m ft role
+    let (k, i) ← Calls.roleOf m role
     some (k, i, path)
   (paths.map (·.1)).eraseDups.filterMap fun k => do
     let (_, players) ← fts.find? (·.1 == k)
@@ -73,7 +73,7 @@ def compile (rows : String → List (List String)) (fts : List (String × List V
     guard (!base.isEmpty && !uri.isEmpty && !(fieldName key).isEmpty && (Fed.valueAt "d" key).isSome)
     let address := (base.dropSuffix "/").toString ++ "/" ++ (uri.dropPrefix "/").toString
     let fields := (fields.filter (·.1 == ot)).map (·.2)
-    let extra := extraYields (rows "FunctionYieldsFactTypeWithRoleFromJSONPath") fts m ot
+    let extra := extraYields (rows "FunctionYieldsRoleFromJSONPath") fts m ot
     let yields := fields.map (fun f => (f.ft, [key, f.path])) ++ extra.filter fun y => !fields.any (·.ft == y.1)
     guard (!yields.isEmpty)
     let read : Fed.Spec := {

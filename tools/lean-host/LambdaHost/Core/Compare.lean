@@ -1126,9 +1126,13 @@ def allowed : Op → List Ordering
   | .ge => [.gt, .eq]
   | .eq => [.eq]
   | .ne => [.lt, .gt]
+  | .same | .other => []
 
 /-- A comparison as a form on [x, y]: whether the values stand in the operator's relation. -/
-def holdsF (op : Op) : Form := .comp (.prim "member") (.pair ordF (.const (.q ((allowed op).map ordObj))))
+def holdsF : Op → Form
+  | .same => eqF (.sel 1) (.sel 2)
+  | .other => .comp (.prim "not") (eqF (.sel 1) (.sel 2))
+  | op => .comp (.prim "member") (.pair ordF (.const (.q ((allowed op).map ordObj))))
 
 theorem numParts_len {s : String} {n : Bool} {i f : List Char} (h : numParts s = some (n, i, f)) :
     f.length ≤ 18 := by
@@ -1221,9 +1225,16 @@ theorem evF_ordF (x y : String) : evF ordF (.q [.a x, .a y]) = some (ordObj (com
 /-- The comparison form answers Join.holds: what a rule's comparison says of two values. -/
 theorem evF_holdsF (op : Op) (x y : String) :
     evF (holdsF op) (.q [.a x, .a y]) = some (tv (Join.holds op x y)) := by
-  rw [holdsF, evF_comp, evF_pair, evF_ordF]
-  simp only [evF_const, Option.bind_some, evF_prim]
-  unfold Join.holds
-  cases op <;> cases compareVal x y <;> simp [prim, allowed, ordObj, Obj.beq]
+  have one := evF_eqF (a := .sel 1) (b := .sel 2) (x := .q [.a x, .a y]) (u := .a x) (v := .a y) rfl rfl
+  cases op
+  case same => rw [holdsF, one]; unfold Join.holds; simp [Obj.beq]
+  case other =>
+    rw [holdsF, evF_comp, one]
+    show evF (.prim "not") (tv (x == y)) = some (tv (!(x == y)))
+    cases x == y <;> rfl
+  all_goals
+    simp only [holdsF, evF_comp, evF_pair, evF_ordF, evF_const, Option.bind_some, evF_prim]
+    unfold Join.holds
+    cases compareVal x y <;> simp [prim, allowed, ordObj, Obj.beq]
 
 end Core.Compare

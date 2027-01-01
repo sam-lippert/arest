@@ -2,7 +2,8 @@ import LambdaHost.Core.AskAnswers
 /-
 THE STORE ASKED FOR WHAT A QUERY NAMES. namesF finds the fact types a query names (evF_namesF), and app:query (queryF)
 asks the store for each of those once, by the read statement the app's mapping gives it, and evaluates the query over
-their rows (queryF_answers).
+their rows (queryF_answers). A query that names what is no fact type is refused by those names, and one over fact types
+that the store has is not (strangersF_none).
 -/
 namespace Core.Ask
 open Mu Algebra Sql
@@ -28,6 +29,48 @@ theorem names_len : ∀ q : Query, q.names.length ≤ 2 ^ q.depth
 theorem namesF_noDedup (ix : Obj) : ∀ d, (namesF ix d).usesDedup = false
   | 0 => rfl
   | d + 1 => by simp [namesF, Form.usesDedup, namesF_noDedup ix d, listF, srcsF, twoF]
+
+/-- What a query that is no name reads from. -/
+theorem sources : ∀ q : Query, (∃ k, q = .name k) ∨ ∃ (as : List Obj) (srcs : List Query), q.obj = .q as ∧
+    evF srcsF (.q as) = some (.q (srcs.map Query.obj)) ∧ ∀ s ∈ srcs, s.depth < q.depth ∧ ∀ k ∈ s.names, k ∈ q.names
+  | .name k => .inl ⟨k, rfl⟩
+  | .fold f s _ _ => .inr ⟨_, [s], rfl, by cases f <;> rfl, by simp [Query.depth, Query.names]⟩
+  | .sel s _ _ | .starts s _ _ | .contains s _ _ | .cmp s _ _ | .startscol s _ _ | .containscol s _ _ | .proj s _
+  | .pairwith s _ | .flat s | .count s _ => .inr ⟨_, [s], rfl, rfl, by simp [Query.depth, Query.names]⟩
+  | .join l r _ | .joinon l r _ _ | .minus l r => .inr ⟨_, [l, r], rfl, rfl, by
+      simp only [List.mem_cons, List.not_mem_nil, or_false, Query.depth, Query.names, List.mem_append]
+      rintro s (rfl | rfl)
+      · exact ⟨by omega, fun k hk => .inl hk⟩
+      · exact ⟨by omega, fun k hk => .inr hk⟩⟩
+
+section
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (atom : defs["atom"]? = none) {ix : Obj}
+include hd atom
+
+/-- A query over fact types that the index holds names no other. -/
+theorem strangersF_none (hx : ∀ xs, evF (.prim "theta:has_key") (.q [.q xs, ix]) = some (tv false)) :
+    ∀ (d : Nat) (q : Query), (∀ k ∈ q.names, evF (.prim "theta:has_key") (.q [.a k, ix]) = some (tv true)) →
+      Ans defs reg (strangersF ix d) q.obj (.q [])
+  | 0, _, _ => .const hd
+  | d + 1, q, h => by
+    have test : ∀ x, evF (.comp (.prim "theta:has_key") (.pair (.prim "id") (.const ix))) x =
+        evF (.prim "theta:has_key") (.q [x, ix]) := fun x => by
+      rw [evF_comp, evF_pair, evF_prim, prim_id]; rfl
+    rcases sources q with ⟨k, rfl⟩ | ⟨as, srcs, hq, hs, below⟩
+    · exact .when hd rfl (b := true) ((test _).trans (h k (List.mem_singleton_self k))) (fun _ => .const hd) nofun
+    · rw [hq]
+      refine .when hd rfl (b := false) ((test _).trans (hx as)) nofun fun _ => ?_
+      refine .cond hd (b := false) (Den_native atom (by decide) rfl) nofun fun _ => ?_
+      refine .comp hd (.comp hd (.pure hd rfl hs) (.each hd (out := fun _ => .q []) fun s hs' =>
+        strangersF_none hx d s fun k hk => h k ((below s hs').2 k hk))) (.pure hd rfl ?_)
+      have := prim_concat (srcs.map fun _ => ([] : List Obj))
+      rw [List.map_map] at this
+      refine (evF_prim _ _).trans (this.trans ?_)
+      congr 2
+      induction srcs with
+      | nil => rfl
+      | cons s ss ih => simp
+end
 
 section names
 variable {ix : Obj} (hx : ∀ xs, evF (.prim "theta:has_key") (.q [.q xs, ix]) = some (tv false))
@@ -239,7 +282,11 @@ theorem queryF_answers (db : Obj) (q : Query) (deep : q.depth ≤ depth) (t : St
   · refine .when hd rfl (b := false) (by
       show evF (.prim "theta:has_key") (.q [q.obj, keyed (T.map planO)]) = _
       rw [hx]
-      exact seq_unnamed T hT xs) nofun fun _ => evaluatedF_answers hB hs reg T hT db q deep t stated held means small
+      exact seq_unnamed T hT xs) nofun fun _ => ?_
+    have known := strangersF_none (reg := reg) hd hB.dedupDefs.atom (seq_unnamed T hT) depth q fun k hk => by
+      rw [evF_prim, JoinForm.prim_hasKey, (plan_find T hT k).2, stated k hk]
+    exact .cond hd (b := true) (.comp hd (.comp hd (.pure hd rfl rfl) known) (.pure hd rfl rfl))
+      (fun _ => evaluatedF_answers hB hs reg T hT db q deep t stated held means small) nofun
 
 end store
 

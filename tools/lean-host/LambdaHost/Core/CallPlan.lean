@@ -46,12 +46,6 @@ def roleOf (m : Model) (r : String) : Option (String × Nat) := do
   let p ← parts.getLast?.bind String.toNat?
   if 0 < p && p ≤ n then some (k, p - 1) else none
 
-/-- A mapping with both a fact type and a role must name the role's owner. -/
-def boundRole (m : Model) (ft role : String) : Option (String × Nat) := do
-  let (k, i) ← roleOf m role
-  guard (m.name ft == some k)
-  return (k, i)
-
 /-- The declarations of one Function. Missing bindings stay refusals, so an incomplete declaration
 cannot silently become a different request. -/
 def plan (m : Model) (rows : Rows) (U : List (String × List Nat)) (own : Spec → List (String × Nat))
@@ -80,11 +74,10 @@ def plan (m : Model) (rows : Rows) (U : List (String × List Nat)) (own : Spec �
     if via.isNone then missing := missing.push r
   let mut sends := #[]
   let mut ys := #[]
-  for (declaration, toBody) in [("FunctionSendsFactTypeWithRoleToJSONPath", true),
-      ("FunctionYieldsFactTypeWithRoleFromJSONPath", false)] do
+  for (declaration, toBody) in [("FunctionSendsRoleToJSONPath", true), ("FunctionYieldsRoleFromJSONPath", false)] do
     for r in fields declaration do
-      if let [ft, role, path] := r then
-        match boundRole m ft role with
+      if let [role, path] := r then
+        match roleOf m role with
         | some (k, j) =>
           if path.isEmpty then missing := missing.push role
           else if toBody then sends := sends.push (k, j, path)

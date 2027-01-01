@@ -185,7 +185,7 @@ private def Ctx.atom (x : Ctx) (vs : List (Nat × String × String)) (k : String
     return some (" ".intercalate (predName k :: "c" :: (ns.zip args).map fun (n, a) => x.arg vs n a))
 
 private def opText : Op → String
-  | .lt => "<" | .le => "≤" | .gt => ">" | .ge => "≥" | .eq => "=" | .ne => "≠"
+  | .lt => "<" | .le => "≤" | .gt => ">" | .ge => "≥" | .eq | .same => "=" | .ne | .other => "≠"
 
 private def playerOf (vs : List (Nat × String × String)) : Arg → Option String
   | .var i => (vs.lookup i).map (·.2)

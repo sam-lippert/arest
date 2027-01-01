@@ -1225,6 +1225,12 @@ def writeF (A : App) (places : List (String × Nat) := A.P) : Form :=
   .cond (.comp (.prim "null") unfit) (.comp (.prim "app:change") (listF [.sel 1, .sel 2, .const (.q [])]))
     (.comp (.prim "app:unplaced") unfit)
 
+/-- ⟨database, facts to enter, facts to withdraw⟩ in one judged step (app:change), where each to enter has a caller's
+place. -/
+def writeBothF (A : App) : Form :=
+  let unfit := Form.comp (.filter (unfitTF A.P)) (.sel 2)
+  .cond (.comp (.prim "null") unfit) (.comp (.prim "app:change") (.prim "id")) (.comp (.prim "app:unplaced") unfit)
+
 /-- Facts entered for the store and no caller, as what a call answers is. -/
 def enterF (A : App) : Form := .comp (writeF A A.places) (.pair dbF (argF 1))
 
@@ -1277,10 +1283,24 @@ def carryF (A : App) : Form :=
     (.comp (.prim "app:unplaced") unfit))
     (listF [dbF, facts, .const (.q [])])
 
-/-- assert [facts]: each fact a fact type's name and its values in role order, written in one judged step. As create,
-replace and retract, it is refused where one of the facts it names holds another than the caller in a role that only
-the writer fills (Actor.signedF). -/
-def assertF (A : App) : Form := Actor.signedF A.signed (.sel 2) (argF 1) (.comp (writeF A) (.pair dbF (argF 1)))
+/-- Whether a verb is given one argument alone. -/
+def aloneF : Form := .comp (.prim "null") (.comp (.prim "tl") (.sel 3))
+
+/-- The facts to take back that an assert is given after those to add, or none. -/
+def withdrawnF : Form := .cond aloneF (.const (.q [])) (argF 2)
+
+/-- assert [facts] or [facts, facts to take back]: each fact a fact type's name and its values in role order, all in one
+judged step, so facts of several things can change places at once. As create, replace and retract, it is refused where
+one of the facts it names holds another than the caller in a role that only the writer fills (Actor.signedF). -/
+def assertF (A : App) : Form := Actor.signedF A.signed (.sel 2) (.comp (.prim "concat") (.pair (argF 1) withdrawnF))
+  (.comp (writeBothF A) (listF [dbF, argF 1, withdrawnF]))
+
+/-- What a verb that takes one row answers where it is given more, of which it would read none. -/
+def manyO : Obj := .q [.a "refused", .q [.q [.a
+  "one row at a time; assert takes the facts to add, and after them the facts to take back, all in one step"]]]
+
+/-- A write asked for as one row. -/
+def oneRowF (write : Form) : Form := .cond aloneF write (.const manyO)
 
 /-- A write asked for as a row, behind the check of the facts the row names. -/
 private def signedRowF (A : App) (write : Form) (places : List (String × Nat) := A.P) : Form :=
@@ -1297,8 +1317,8 @@ def referenceF (A : App) : Form :=
     (.comp (.prim "distl") (.pair (.sel 2)
       (.comp (.prim "theta:at_key") (.pair (.sel 1) (.const ix)))))
 
-/-- create [row]: the row's facts written in one judged step. -/
-def createF (A : App) : Form :=
+/-- The row's facts written in one judged step. -/
+def createRowF (A : App) : Form :=
   let row := argF 1
   let ref := Form.comp (referenceF A) (.comp (.sel 1) row)
   let name := Form.comp (.sel 1) (.comp (.sel 1) row)
@@ -1307,6 +1327,9 @@ def createF (A : App) : Form :=
       (listF [.const (.a "refused"), listF [listF [.const (.a "no reference population"), name]]])
       (.comp (writeF A) (.pair dbF ref)))
     (.comp (writeF A) (.pair dbF (.comp (rowFactsF A.P) row)))
+
+/-- create [row]: the row's facts written in one judged step. -/
+def createF (A : App) : Form := oneRowF (createRowF A)
 
 /-- Over ⟨T, x, ⟨⟨collection, id⟩, …⟩⟩: the roles the collection's top types play, ⟨fact type, position⟩, of the fact
 types that have a place. -/
@@ -1377,16 +1400,19 @@ def retractAllF (A : App) : Form :=
 
 /-- retract [row]: of the one thing the row names (retractRowF), or, where a recipe stands in the place of its id, of
 every one the recipe answers (retractAllF). -/
-def retractF (A : App) : Form :=
+def retractF (A : App) : Form := oneRowF <|
   .cond (.comp (.prim "atom") (.comp (.sel 2) (.comp (.sel 1) (argF 1)))) (retractRowF A) (retractAllF A)
 
-/-- replace [row]: each fact type the row names, its facts whose first value is the id dropped and the row's fact put
-in their place, in one step judged over the model the change leaves. -/
-def replaceF (A : App) : Form :=
+/-- Each fact type the row names, its facts whose first value is the id dropped and the row's fact put in their place,
+in one step judged over the model the change leaves. -/
+def replaceRowF (A : App) : Form :=
   let row := Form.comp (rowFactsF A.P) (argF 1)
   let probes := Form.comp (.alpha (.pair (.pair (.sel 1) (.const (.n 1))) (.sel 2)))
     (.comp (.filter (.comp (.prim "not") (unfitTF A.P))) row)
   signedRowF A <| .comp (.prim "app:change") (listF [dbF, row, .comp (.prim "app:roles") (.pair dbF probes)])
+
+/-- replace [row]: the row's facts put in the place of those the id has in the fact types the row names (replaceRowF). -/
+def replaceF (A : App) : Form := oneRowF (replaceRowF A)
 
 /-! ### orient: what an agent reads first
 
@@ -1711,8 +1737,8 @@ def judges (A : App) : List (String × (Unit → V)) :=
 /-- The constraints' checks that these call. -/
 def judgeParts (A : App) : List Parts.Part := Parts.ofChecks A.S A.ik ++ Parts.ofChecks A.says.D A.ik
 
-/-- The constraints that the store violates at rest. -/
-def validateF (A : App) : Form := .comp (.prim "app:judged") (cellsF A.names)
+/-- The constraints that the store violates at rest, those that one sentence says and that are violated alike once. -/
+def validateF (A : App) : Form := .comp (.prim "dedup") (.comp (.prim "app:judged") (cellsF A.names))
 
 /-- The fact types that the obligations read, among those the app holds, with that of the instances (newLSpec_restrict). -/
 def App.owedReads (A : App) : List String :=
@@ -1722,7 +1748,7 @@ def App.owedReads (A : App) : List String :=
 /-- The obligations the store does not meet, each with its violations. An obligation can be violated, so this refuses
 nothing and is told. The facts that they read are loaded, and no others. -/
 def unmetF (A : App) : Form :=
-  if A.says.dns.isEmpty then .const (.q []) else .comp (.prim "app:owing") (cellsF A.owedReads)
+  if A.says.dns.isEmpty then .const (.q []) else .comp (.prim "dedup") (.comp (.prim "app:owing") (cellsF A.owedReads))
 
 /-- validate as a verb: the constraints the store violates, and, as a write tells them, the obligations it does not
 meet. -/

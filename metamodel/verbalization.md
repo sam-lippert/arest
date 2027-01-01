@@ -288,7 +288,7 @@ Verbalization Pattern 'fact-type-binary' has Pattern Note 'an elementary fact ty
 
 Verbalization Pattern 'fact-type-ternary' is in Pattern Family 'fact type'.
 Verbalization Pattern 'fact-type-ternary' has Pattern Form 'A R B S C.'.
-Verbalization Pattern 'fact-type-ternary' has Pattern Example 'Function sends Fact Type with Role to JSON Path.'.
+Verbalization Pattern 'fact-type-ternary' has Pattern Example 'Function sends Role to JSON Path.'.
 Verbalization Pattern 'fact-type-ternary' has Pattern Note 'three or more roles; the predicate words fall between and after the players, and the uniqueness sentence beneath names the roles that identify a fact'.
 
 ## Uniqueness
@@ -1827,4 +1827,13 @@ Verbalization Pattern 'ring-kinds' has Pattern Example 'Task precedes Task is as
 
 Verbalization Pattern 'population' is in Pattern Family 'population'.
 Verbalization Pattern 'population' has Pattern Form 'A x R B y.'.
-Verbalization Pattern 'population' has Pattern Note 'an instance fact names the object types with their values in single quotes after each; it must match a declared fact type reading word for word'.
+Verbalization Pattern 'population' has Pattern Note 'an instance fact names the object types with their values in single quotes after each; it must match a declared fact type reading word for word, or be said in the words of another pattern of this family'.
+
+Verbalization Pattern 'population-yield' is in Pattern Family 'population'.
+Verbalization Pattern 'population-yield' has Pattern Form 'Function P yields Fact Type Q with Role V from JSON Path W.'.
+Verbalization Pattern 'population-yield' is read as Pattern Form 'Function P yields Role V from JSON Path W.'.
+Verbalization Pattern 'population-yield' has Pattern Note 'a role says which fact type it is of'.
+
+Verbalization Pattern 'population-send' is in Pattern Family 'population'.
+Verbalization Pattern 'population-send' has Pattern Form 'Function P sends Fact Type Q with Role V to JSON Path W.'.
+Verbalization Pattern 'population-send' is read as Pattern Form 'Function P sends Role V to JSON Path W.'.

@@ -78,7 +78,7 @@ You don't need to know the names beforehand. `cells` and `describe` answer links
 
 ### Recipes
 
-A recipe for `query` is a list whose first element names its form. A source is a fact type or another recipe.
+A recipe for `query` is a list whose first element names its form. A source is a fact type or another recipe. A name that is no fact type refuses the query: `["refused", [["no fact type", "OrderHasTotl"]]]`.
 
 | Form | Rows |
 | --- | --- |
@@ -115,10 +115,13 @@ Every write is one step. The rules derive what follows from it, the constraints 
 | `submit` | a link's arguments, then `[[position, value], ...]` | Takes a transition that `actions` or `resource` offered. |
 | `create` | `[{"Collection": id, "FactType": value, ...}]` | Adds one entity with its facts. |
 | `assert` | `[[fact, ...]]` | Adds a list of facts. |
+| `assert` | `[[fact, ...], [fact, ...]]` | Adds the facts of the first list and takes back those of the second. The constraints judge what is left after both. |
 | `replace` | `[{"Collection": id, "FactType": value}]` | Gives one fact a new value. |
 | `retract` | `[{"Collection": id, "FactType": value}]` | Takes back one fact. |
 | `retract` | `[{"Collection": id}]` | Takes back an entity whole, with what others say of it. Refused where another entity would lack a fact it must have. |
 | `retract` | `[{"Collection": recipe}]` | Does so for every entity a recipe answers, by the first value of each row, in one step. |
+
+`create`, `replace` and `retract` take one row. Given more, they refuse the call and name `assert`, which takes any number of facts in one step.
 
 An object stands for the list of its entries: `{"Room": "20", "RoomIsLocked": true}` is `[["Room", "20"], ["RoomIsLocked", "T"]]`. A fact type of one role takes any value. One of more than two takes the values of its other roles in their order, which only the list can say: `[["Room", "20"], ["RoomAtHourSlotIsBookedForActivity", "Mo9", "AQD"]]`.
 

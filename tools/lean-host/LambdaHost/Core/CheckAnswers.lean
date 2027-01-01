@@ -391,7 +391,8 @@ theorem placed_of (h : Answered defs reg one many whole quote db w O role all) {
   · cases hv
 
 /-- **The verb validate**: the constraints the store violates, and, where the app has obligations that are not met, a
-last entry, warnings, that lists those in the same way. -/
+last entry, warnings, that lists those in the same way. What one sentence says of several constraints that are violated
+alike is told once. -/
 theorem validateVerbF_run {A : App}
     (h : Answered defs reg one many whole quote db (fun k => (Reach.widths A.arity)[k]?) O role all)
     (judged : Reach.Stands defs reg "app:judged" (judgedF A.S A.ik A.ns))
@@ -399,11 +400,12 @@ theorem validateVerbF_run {A : App}
     (fit : Phrased whole) (ok : A.checkable = true)
     (kept : (ofType (tblFacts (table whole all A.names)) A.ik).length < 2 ^ 62)
     (small : ∀ S ∈ [A.S, A.says.D], ∀ l ∈ newLSpec S (fun _ => true) (tblFacts (table whole all A.names)) [],
-      l.length < 2 ^ 62 ∧ (l.flatMap membersO).length < 2 ^ 62) (rest : List Obj) :
+      l.length < 2 ^ 62 ∧ (l.flatMap membersO).length < 2 ^ 62)
+    (named : A.ns.length < 2 ^ 62 ∧ A.says.dns.length < 2 ^ 62) (rest : List Obj) :
     let P := tblFacts (table whole all A.names)
     let unmet := checked A.says.D A.says.dns P
-    Ans defs reg (validateVerbF A) (.q (db :: rest)) (.q (checkedO (checked A.S A.ns P) ++
-      if unmet.isEmpty then [] else [.q [.a "warnings", .q (checkedO unmet)]])) := by
+    Ans defs reg (validateVerbF A) (.q (db :: rest)) (.q (dedupL (checkedO (checked A.S A.ns P)) ++
+      if unmet.isEmpty then [] else [.q [.a "warnings", .q (dedupL (checkedO unmet))]])) := by
   intro P unmet
   simp only [App.checkable, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at ok
   obtain ⟨⟨few, n1, p1⟩, n2, p2⟩ := ok
@@ -421,17 +423,22 @@ theorem validateVerbF_run {A : App}
     unfold Ans at hv ⊢
     rw [show Den defs reg _ = Den defs reg _ from Parts.same_comp hd.base same (g := cellsF names) rfl]
     exact hv
-  have first := by_ A.names rfl judged (validateIn_run (rest := rest) hd hq h fit few (Nat.le_of_eq n1)
-    (placed_of h A.names (inside _ p1)) kept (small _ (List.mem_cons_self ..)))
+  have short : ∀ (S : CSchema) {ns : List String}, ns.length < 2 ^ 62 → (checkedO (checked S ns P)).length < 2 ^ 62 := by
+    intro S ns hs
+    refine Nat.lt_of_le_of_lt ?_ hs
+    rw [checkedO, List.length_map, checked, List.length_map]
+    exact Nat.le_trans (List.length_filter_le _ _) (Nat.le_of_eq (List.length_mapIdx ..))
+  have first := Ans.dedup hd hq (by_ A.names rfl judged (validateIn_run (rest := rest) hd hq h fit few (Nat.le_of_eq n1)
+    (placed_of h A.names (inside _ p1)) kept (small _ (List.mem_cons_self ..)))) (short A.S named.1)
   have reads : A.owedReads = A.names.filter ((A.ik :: A.says.D.readLists.flatten).contains ·) := by
     unfold App.owedReads
     exact List.filter_congr fun _ _ => Std.HashSet.contains_ofList
   have own := table_restrict whole all A.names (A.ik :: A.says.D.readLists.flatten)
   have among : ∀ ft ∈ A.says.D.readLists.flatten, ft ∈ A.ik :: A.says.D.readLists.flatten :=
     fun _ => List.mem_cons_of_mem _
-  have second : Ans defs reg (.comp (.prim "app:owing") (cellsF A.owedReads)) (.q (db :: rest))
-      (.q (checkedO unmet)) := by
-    refine by_ A.owedReads rfl owing ?_
+  have second : Ans defs reg (.comp (.prim "dedup") (.comp (.prim "app:owing") (cellsF A.owedReads))) (.q (db :: rest))
+      (.q (dedupL (checkedO unmet))) := by
+    refine Ans.dedup hd hq (by_ A.owedReads rfl owing ?_) (short A.says.D named.2)
     have run := validateIn_run (rest := rest) hd hq h fit (names := A.owedReads) (S := A.says.D) (ik := A.ik)
       (by rw [reads]; exact Nat.lt_of_le_of_lt (List.length_filter_le _ _) few) (Nat.le_of_eq n2)
       (placed_of h A.owedReads (inside _ p2))
@@ -453,18 +460,23 @@ theorem validateVerbF_run {A : App}
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]
     have two : Ans defs reg (.pair (validateF A) (unmetF A)) (.q (db :: rest))
-        (.q [.q (checkedO (checked A.S A.ns P)), .q (checkedO unmet)]) := by
+        (.q [.q (dedupL (checkedO (checked A.S A.ns P))), .q (dedupL (checkedO unmet))]) := by
       refine .pair hd first ?_
       rw [unmetF, he]
       exact second
     refine .comp hd two ?_
-    have hn : unmet.isEmpty = (checkedO unmet).isEmpty := by cases unmet <;> rfl
+    have hn : unmet.isEmpty = (dedupL (checkedO unmet)).isEmpty := by
+      have once : ∀ l : List Obj, (dedupL l).isEmpty = l.isEmpty := fun l => by
+        rw [Bool.eq_iff_iff]
+        simp only [List.isEmpty_iff, List.eq_nil_iff_forall_not_mem, mem_dedupL]
+      rw [once]
+      cases unmet <;> rfl
     refine .pure hd rfl ?_
-    have test : evF (.comp (.prim "null") (.sel 2)) (.q [.q (checkedO (checked A.S A.ns P)), .q (checkedO unmet)]) =
-        some (tv (checkedO unmet).isEmpty) := by
-      rw [evF_comp, show evF (.sel 2) _ = some (.q (checkedO unmet)) from rfl, Option.bind_some, evF_prim, prim_null]
+    have test : evF (.comp (.prim "null") (.sel 2)) (.q [.q (dedupL (checkedO (checked A.S A.ns P))),
+        .q (dedupL (checkedO unmet))]) = some (tv (dedupL (checkedO unmet)).isEmpty) := by
+      rw [evF_comp, show evF (.sel 2) _ = some (.q (dedupL (checkedO unmet))) from rfl, Option.bind_some, evF_prim, prim_null]
     rw [hn]
-    cases hb : (checkedO unmet).isEmpty with
+    cases hb : (dedupL (checkedO unmet)).isEmpty with
     | true =>
       rw [evF_cond_T _ _ _ _ (by rw [test, hb]; rfl)]
       simp only [↓reduceIte, List.append_nil]

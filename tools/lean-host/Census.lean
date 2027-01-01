@@ -1256,6 +1256,12 @@ def Phrasing.read (p : Phrasing) (n : Nat) (raw : List Raw) : Option (List Obj) 
     | 0 => none
     | n + 1 => Core.Wording.readAs p.S.nounOK p.rows (p.read n) raw
 
+/-- A fact said in other words, as one of a declared fact type. -/
+def Phrasing.fact (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
+  Core.Wording.asRead p.S.nounOK p.rows (fun r => match parseSentence p.S (tokens r) with
+    | some o@(.fact r _) => if (p.res r).isSome then some [o] else none
+    | _ => none) raw
+
 /-- How often what a sentence is read as is read as another in turn: as often as a list of clauses has clauses. -/
 def wordingDepth : Nat := 8
 
@@ -1289,8 +1295,8 @@ def reworded (S : Segmenter) (w : Wordings) (said : Array (String × Obj)) (objs
       out := { out with unread := out.unread.push (s, m, tokens raw), withdrawn := out.withdrawn.push (s, o) }
   return out
 
-/-- The constraints and rules that say a fact type no sentence declares, and the sentences nothing has read, read in other
-words where they say declared ones. -/
+/-- The constraints, rules and facts that say a fact type no sentence declares, and the sentences nothing has read, read in
+other words where they say declared ones. -/
 def Phrasing.again (p : Phrasing) (said : Array (String × Obj)) (unread : Array (String × String × List Tok)) :
     Reworded := Id.run do
   let mut out : Reworded := {}
@@ -1299,6 +1305,9 @@ def Phrasing.again (p : Phrasing) (said : Array (String × Obj)) (unread : Array
       let (m, raw) := body (semiBase s)
       if let some os := p.read wordingDepth raw then
         out := { out with read := out.read.push (s, m, os), withdrawn := out.withdrawn.push (s, o) }
+    if let .fact r _ := o then if (p.res r).isNone then
+      if let some os := p.fact (body (semiBase s)).2 then
+        out := { out with read := out.read.push (s, "", os), withdrawn := out.withdrawn.push (s, o) }
   for (s, m, ts) in unread do
     match p.read wordingDepth (body (semiBase s)).2 with
     | some os => out := { out with read := out.read.push (s, m, os) }
@@ -2314,14 +2323,18 @@ def nounsSaid (nounSet : Std.HashSet Words) (longest : Nat) (s : String) : List 
       | none => pure ()
   return out.reverse.eraseDups
 
+/-- The fact types that a function's answer states: those of the roles it yields, and those a call that succeeds asserts. -/
+def answeredTypes (rowsOf : String → List (List String)) : List String :=
+  (rowsOf "FunctionAssertsFactTypeOnSuccess").filterMap (·[1]?) ++
+    (rowsOf "FunctionYieldsRoleFromJSONPath").filterMap fun r => r[1]?.map Core.Serve.ofRole
+
 /-- The fact types the design states from outside an input: those a function's answer or a transition's event states, and
 the events a predicate creates. A fact type marked as entered or derived is an input whoever else gives its facts, so
 only an event reserves it. One with an actor's role is an input whose form holds the caller there (Crud.plan). -/
 def reservedOf (modes : List (String × String)) (rowsOf : String → List (List String)) : List String :=
   let entered := Std.HashSet.ofList (modes.filterMap fun (k, mode) =>
     if mode.startsWith "semi-derived" then some k else none)
-  let answered := (["FunctionAssertsFactTypeOnSuccess", "FunctionYieldsFactTypeWithRoleFromJSONPath"].flatMap
-    rowsOf).filterMap (·[1]?) ++ (rowsOf "EventTypeCanBeCreatedByPredicate").filterMap List.head?
+  let answered := answeredTypes rowsOf ++ (rowsOf "EventTypeCanBeCreatedByPredicate").filterMap List.head?
   (rowsOf "TransitionIsTriggeredByEventType").filterMap (·[1]?) ++ answered.filter (!entered.contains ·)
 
 /-- What each Source reads through its Connector and what its answer yields, as the facts said of them state it, with the
@@ -2341,11 +2354,11 @@ def fetchSpecs (rowsOf : String → List (List String)) (callModel : Core.Calls.
       | some u => if u.startsWith "http" then u
           else (if base.endsWith "/" && u.startsWith "/" then String.ofList base.toList.dropLast else base) ++ u
       | none => (valOf "SourceHasURL" src).getD base
-    let ys := (rowsOf "FunctionYieldsFactTypeWithRoleFromJSONPath").filterMap fun r => match r with
-      | [f, ft, role, path] => if f == fn then some (ft, role, path) else none
+    let ys := (rowsOf "FunctionYieldsRoleFromJSONPath").filterMap fun r => match r with
+      | [f, role, path] => if f == fn then some (role, path) else none
       | _ => none
-    let named := ys.filterMap fun (ft, role, path) => do
-      let (n, pos) ← Core.Calls.boundRole callModel ft role
+    let named := ys.filterMap fun (role, path) => do
+      let (n, pos) ← Core.Calls.roleOf callModel role
       some (n, pos, path)
     unresolved := unresolved + (ys.length - named.length)
     let yields := (named.map (·.1)).eraseDups.map fun n =>
@@ -2383,8 +2396,7 @@ def fetchSpecs (rowsOf : String → List (List String)) (callModel : Core.Calls.
 /-- The fact types filled from outside the rules: those a function's answer or a federated field states, and own, the ones
 the core itself keeps. -/
 def filledIn (name : String → Option String) (rows : String → List (List String)) (own : List String) : List String :=
-  (((["FunctionAssertsFactTypeOnSuccess", "FunctionYieldsFactTypeWithRoleFromJSONPath"].flatMap rows).filterMap
-    (·[1]?) ++ (rows "FactTypeIsFederatedAtJSONPath").filterMap List.head?).eraseDups).filterMap name ++ own
+  ((answeredTypes rows ++ (rows "FactTypeIsFederatedAtJSONPath").filterMap List.head?).eraseDups).filterMap name ++ own
 
 /-- What the design breaks of the metamodel's deontic constraints over schemas (Core.Audit): each constraint as the
 metamodel's facts P say it, with the fact types that break it. -/
@@ -2500,6 +2512,8 @@ structure ReadBy where
   words : Wordings
   /-- each fact type in its primary reading -/
   declared : List Verbalization.BReading
+  /-- the alternate readings that no sentence says and an objectification implies (Core.Nested), each with the primary one -/
+  implied : List (Verbalization.BReading × Verbalization.BReading)
   sub : List (Words × Words)
   shapes : Std.HashMap String Shape
   /-- the constraints that a definition is made from, and what is said of a rule for a judge by more than loose facts -/
@@ -2515,22 +2529,25 @@ structure Short extends ReadBy where
   names : List String
   spots : Core.Worded.Spots
 
-/-- The alternate readings that some fact types' sentences say: the fact type, the roles in the order of each, and the
-reading. -/
+/-- The alternate readings that some fact types' sentences say, and those that are implied: the fact type, the roles in the
+order of each, and the reading. -/
 def alternatesOf (w : ReadBy) (primaries : Std.HashMap String String) (declaring : List String) :
     Except String (List (String × List Nat × Verbalization.BReading)) := do
-  let mut out := #[]
+  let mut pairs := #[]
   for s in declaring do
     let (m, raw) := body (semiBase s)
     unless w.words.declaration m raw == [(m, raw)] do throw s!"a declaration in other words: {s}"
     match (readOne w.S (tokens raw)).1 with
     | some (.readings r alts d) =>
       if Phrasing.doubts w.words.others raw (.readings r alts d) then throw s!"it may say something else: {s}"
-      let some k := primaries[" ".intercalate r.words]? | throw s!"not the primary reading: {s}"
-      for a in alts do
-        let some (order, _) := Core.Join.permOf r a | throw s!"an alternate that does not have the roles: {s}"
-        unless out.contains (k, order, a) do out := out.push (k, order, a)
+      pairs := pairs ++ alts.toArray.map (r, ·)
     | _ => throw s!"not read as a fact type's: {s}"
+  let mut out := #[]
+  for (r, a) in pairs ++ w.implied.toArray do
+    let said := " ".intercalate r.words
+    let some k := primaries[said]? | throw s!"not a primary reading: {said}"
+    let some (order, _) := Core.Join.permOf r a | throw s!"an alternate that does not have the roles of {said}"
+    unless out.contains (k, order, a) do out := out.push (k, order, a)
   return out.toList
 
 def gathered (alts : List (String × List Nat × Verbalization.BReading)) : Core.Worded.Alternates :=
@@ -2859,13 +2876,22 @@ def looseSaid (said : List (String × Option Core.Fact)) : Std.HashMap String (L
     | none => h) ({} : Std.HashMap String (List Core.Fact))
   said.foldl (fun h (s, f) => if f.isNone && h.contains s then h.erase s else h) all
 
+/-- The alternate readings that objectifications imply, each with the primary one: those of the links that one's sentence
+is read as. -/
+def impliedBy (said : Array (String × Obj)) : List (Verbalization.BReading × Verbalization.BReading) :=
+  let nests := Std.HashSet.ofList (said.toList.filterMap fun | (s, .objectifies ..) => some s | _ => none)
+  said.toList.flatMap fun
+    | (s, .readings r alts _) => if nests.contains s then alts.map (r, ·) else []
+    | _ => []
+
 /-- What the next compile reads changed sentences by, worked out beside what goes on. -/
-def readingOf (S : Segmenter) (words : Wordings) (declared : List Verbalization.BReading) (sub : List (Words × Words))
+def readingOf (S : Segmenter) (words : Wordings) (declared : List Verbalization.BReading)
+    (implied : List (Verbalization.BReading × Verbalization.BReading)) (sub : List (Words × Words))
     (signed : Std.HashSet String) (kept : List Core.Fact) (raws : Array (String × String × List Raw))
     (loose : Std.HashMap String (List Core.Fact)) (counts : Nat × Nat × Nat × Nat) : Task ReadBy := Task.spawn fun _ =>
   let lines := raws.toList.filterMap fun (s, m, raw) => loose[s]?.map (shapeOf m raw, ·)
   let (nouns, sentences, parsed, refused) := counts
-  { S, words, declared, sub, signed, shapes := shapesOf lines, held := kept.filter fun f => Core.Loose.ofRule.contains f.1
+  { S, words, declared, implied, sub, signed, shapes := shapesOf lines, held := kept.filter fun f => Core.Loose.ofRule.contains f.1
     counts := (nouns, sentences - lines.length, parsed - lines.length, refused) }
 
 /-- What the readings say without the sentences of loose facts, which are told apart (Core.Loose), each with its facts,
@@ -2908,7 +2934,7 @@ def takenApart (nm : Core.Named) (sublinks : List (Words × Words)) (inFull : Ob
   let others := objs.filter fun o => !isGone (factOf o)
   mark s!"taken out {others.size}"
   return { loose := Core.eraseDupsH (apart.filterMap fun x => x.2.map (·.1)), saying, readings := kept, said := left, objs := others
-           reading := readingOf S words (Core.declared objs.toList) sublinks signed (kept.filterMap fun x => x.2.map (·.1)) raws
+           reading := readingOf S words (Core.declared objs.toList) (impliedBy said) sublinks signed (kept.filterMap fun x => x.2.map (·.1)) raws
              saying counts }
 
 /-- The state saved beside what goes on, with the length it has: what the account names it by, or nothing where it could
@@ -3355,6 +3381,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   if dump == some "compound" then dumped := dumped ++ compoundLines objs.toList
   refuseUnsettled objs.toList
   objs := (Core.withCompounds objs.toList).toArray
+  -- and so is an objectification, as the links between a fact that is a thing and the players of its roles
+  -- (Core.Nested), each said by the objectification's sentence
+  for (s, o) in said do
+    if let .objectifies n r := o then
+      let links := Core.Nested.linkObjs [(r, n)] objs.toList
+      said := said ++ links.toArray.map (s, ·)
+      objs := objs ++ links.toArray
   let nImplied := objs.size - nSaid
   -- which are said by their canonical reading, so that a violation of one is answered with a sentence (Definition 5)
   said := said ++ (objs.extract nSaid objs.size).map fun o =>

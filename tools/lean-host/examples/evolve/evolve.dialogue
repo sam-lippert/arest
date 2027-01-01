@@ -38,12 +38,10 @@ what Person was born in Year '1961'?
 # A rule and the facts it states, a machine and where each instance stands in it, a value that is not allowed.
 read: Person is a compatriot of Person. * * Person1 is a compatriot of Person2 iff Person1 speaks some Language and Person2 speaks that Language and Person1 is not equal to Person2.
 = accepted
-! no rule says yet that two things of one type differ
 add: Person 'Norma' speaks Language 'French'.
 = accepted
 what Person is a compatriot of Person 'Terry'?
 = Norma
-! no rule says yet that two things of one type differ
 read: The possible values of Language are 'French', 'English'.
 = accepted
 add: Person 'Norma' speaks Language 'Latin'.

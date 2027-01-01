@@ -27,15 +27,18 @@ theorem inputPlace_mode {m : Bootstrap.Model} {s : CSchema} {k : String} {n : Na
 A fact that another system answers enters the population as any other does (AREST, Subscription representation). A fact
 type is marked derived where the Function that reads it is what gives its facts, and no caller has a place for one. -/
 
-/-- Where the readings say which fact types another system gives: by a yield, by what a call that succeeds asserts, and
-by a field of a document. -/
-def answeredBy : List (String × Nat) :=
-  [("FunctionYieldsFactTypeWithRoleFromJSONPath", 1), ("FunctionAssertsFactTypeOnSuccess", 1),
-    ("FactTypeIsFederatedAtJSONPath", 0)]
+/-- The fact type that a role is of: a role is named by its fact type and its place. -/
+def ofRole (r : String) : String := ".".intercalate (r.splitOn ".").dropLast
+
+/-- Where the readings say which fact types another system gives: by a role that a Function yields, by what a call that
+succeeds asserts, and by a field of a document. Each says how the fact type is found in the fact. -/
+def answeredBy : List (String × (List String → Option String)) :=
+  [("FunctionYieldsRoleFromJSONPath", fun vs => vs[1]?.map ofRole), ("FunctionAssertsFactTypeOnSuccess", (·[1]?)),
+    ("FactTypeIsFederatedAtJSONPath", List.head?)]
 
 /-- The fact types so given, each named there by one of its readings. -/
 def givenTypes (m : Bootstrap.Model) (said : List Fact) : List String :=
-  let named := (answeredBy.flatMap fun (k, i) => (ofType said k).filterMap (·[i]?)).eraseDups
+  let named := (answeredBy.flatMap fun (k, named) => (ofType said k).filterMap named).eraseDups
   named.filterMap (resolveEvent (m.fts.map Prod.fst) m.aliases)
 
 /-- The places that another system alone fills: those of the fact types it gives that are marked derived in full and

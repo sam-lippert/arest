@@ -9,7 +9,8 @@ def occurs := "ConstraintOccursAtDeclarationOrder"
 def pathKind := "RolePathHasPathKind"
 def pathName := "RolePathHasName"
 def pathOrder := "RolePathHasDeclarationOrder"
-def visit := "RolePathVisitsPathStepAtPosition"
+def within := "PathStepIsInRolePath"
+def place := "PathStepHasPosition"
 def readsFt := "PathStepReadsFactType"
 def readsValues := "PathStepTestsValuesOfObjectType"
 def denies := "PathStepIsNegated"
@@ -24,7 +25,7 @@ def calculates := "RolePathCalculatesByImplementation"
 def rangeOrder := "ValueRangeHasDeclarationOrder"
 def ranges := "ObjectTypeHasValueRange"
 
-def pathRelations := [assertedAt, occurs, pathKind, pathName, pathOrder, visit, readsFt, readsValues,
+def pathRelations := [assertedAt, occurs, pathKind, pathName, pathOrder, within, place, readsFt, readsValues,
   denies, compares, argument, constantValue, width, foldOp, groupBy, foldAt, calculates, rangeOrder, ranges]
 
 def exported := relations ++ pathRelations
@@ -53,14 +54,14 @@ def pathFacts (id : String) (n : Nat) (kind : String) (r : Join.JRule) (agg : Op
   rows := rows ++ (argsOfStep id r.out).toArray
   for (l, i) in r.legs.zipIdx do
     let step := id ++ ".step." ++ toString (i+1)
-    rows := rows.push (visit, [id, step, toString (i+1)])
+    rows := rows ++ #[(within, [step, id]), (place, [step, toString (i+1)])]
     if l.ft.startsWith "VC " then rows := rows.push (readsValues, [step, (l.ft.drop 3).toString])
     else rows := rows.push (readsFt, [step, l.ft])
     if l.neg then rows := rows.push (denies, [step])
     rows := rows ++ (argsOfStep step l.args).toArray
   for (cmp, i) in r.cmps.zipIdx do
     let step := id ++ ".comparison." ++ toString (i+1)
-    rows := rows.push (visit, [id, step, toString (r.legs.length + i+1)])
+    rows := rows ++ #[(within, [step, id]), (place, [step, toString (r.legs.length + i+1)])]
     rows := rows.push (compares, [step, opText cmp.op])
     rows := rows ++ (argsOfStep step [cmp.a, cmp.b]).toArray
   if let some a := agg then
@@ -87,8 +88,9 @@ def planIndex (p : List Fact) : Index := Id.run do
   let mut ix := comparisonIndex p
   for (k, vs) in p do
     if !pathRelations.contains k then continue
+    if let [step, path] := vs then if k == within then ix := ix.insert (k, path) ([step] :: ix.getD (k, path) [])
     if let id :: rest := vs then
-      ix := ix.insert (k, id) (rest :: ix.getD (k, id) [])
+      if k != within then ix := ix.insert (k, id) (rest :: ix.getD (k, id) [])
   return ix
 
 private def ordinal (s : String) : Except String Nat := do
@@ -112,9 +114,9 @@ private def readArgsOfStep (ix : Index) (id : String) : Except String (List Join
 
 def readPath (ix : Index) (id : String) : Except String Join.JRule := do
   let mut steps := []
-  for row in ix.getD (visit, id) [] do
-    let [s, pos] := row | throw s!"invalid step of {id}"
-    steps := (← ordinal pos, s) :: steps
+  for row in ix.getD (within, id) [] do
+    let [s] := row | throw s!"invalid step of {id}"
+    steps := (← ordinal (← one ix place s), s) :: steps
   let mut legs := #[]
   let mut cmps := #[]
   for step in ← orderedValues id steps do

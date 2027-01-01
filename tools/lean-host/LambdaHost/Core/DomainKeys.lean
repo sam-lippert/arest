@@ -87,7 +87,8 @@ def pathKeys : List Entry :=
    (Bootstrap.pathKind, ["Role Path", "Path Kind"], "Role Path has Path Kind"),
    (Bootstrap.pathName, ["Role Path", "Name"], "Role Path has Name"),
    (Bootstrap.pathOrder, ["Role Path", "Declaration Order"], "Role Path has Declaration Order"),
-   (Bootstrap.visit, ["Role Path", "Path Step", "Position"], "Role Path visits Path Step at Position"),
+   (Bootstrap.within, ["Path Step", "Role Path"], "Path Step is in Role Path"),
+   (Bootstrap.place, ["Path Step", "Position"], "Path Step has Position"),
    (Bootstrap.readsFt, ["Path Step", "Fact Type"], "Path Step reads Fact Type"),
    (Bootstrap.readsValues, ["Path Step", "Object Type"], "Path Step tests values of Object Type"),
    (Bootstrap.denies, ["Path Step"], "Path Step is negated"),
@@ -209,10 +210,8 @@ def callKeys : List Entry :=
    ("FunctionHasDefinitionOrigin", ["Function", "Definition Origin"], "Function has Definition Origin"),
    ("FunctionReachesItsSubjectThroughFactType", ["Function", "Fact Type"],
     "Function reaches its subject through Fact Type"),
-   ("FunctionYieldsFactTypeWithRoleFromJSONPath", ["Function", "Fact Type", "Role", "JSON Path"],
-    "Function yields Fact Type with Role from JSON Path"),
-   ("FunctionSendsFactTypeWithRoleToJSONPath", ["Function", "Fact Type", "Role", "JSON Path"],
-    "Function sends Fact Type with Role to JSON Path"),
+   ("FunctionYieldsRoleFromJSONPath", ["Function", "Role", "JSON Path"], "Function yields Role from JSON Path"),
+   ("FunctionSendsRoleToJSONPath", ["Function", "Role", "JSON Path"], "Function sends Role to JSON Path"),
    ("FunctionListsFactTypeAtJSONPath", ["Function", "Fact Type", "JSON Path"],
     "Function lists Fact Type at JSON Path"),
    ("FunctionOrdersJSONPathByFactType", ["Function", "JSON Path", "Fact Type"],
@@ -295,7 +294,7 @@ def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 158
+#guard required.length == 159
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

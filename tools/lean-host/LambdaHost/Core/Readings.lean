@@ -2,6 +2,7 @@ import LambdaHost.Core.Root
 import LambdaHost.Core.Join
 import LambdaHost.Core.Families
 import LambdaHost.Core.Comparison
+import LambdaHost.Core.Nested
 import LambdaHost.Core.Indexed
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -178,7 +179,7 @@ values, as the reading a fact type is declared in or as an alternate whose roles
 the adjective a declared reading binds, or binding words it holds as text, among them), a constraint under the forbidden
 modality, facts said together one of whose roles is said "more than one" or "the same", Halpin and Curland's negative
 verbalization of a uniqueness, a statement that it is possible that a role is played more than once, which says no
-constraint, a data type sentence, an obliged value sentence, an acyclic or antisymmetric ring constraint, which no join
+constraint, a data type sentence, an obliged value sentence, an acyclic ring constraint, which no join
 tests (ringTested, ringTests_untested), a ring constraint in a reading that is not binary or whose two nouns differ, a
 subtype constraint, a choice one of whose clauses is no unary reading of its noun naming a fact type (a subtype's, a
 role's said with "some", or that of a choice over two nouns), a choice over the roles two nouns play, the inclusive-or
@@ -3145,6 +3146,12 @@ theorem fnTypesIn_named {key : BReading → Option String} {rs : List BReading} 
   have hk' : key r' = some name := by simpa using List.find?_some hf
   exact ⟨_, List.mem_filterMap.mpr ⟨_, ho, by simp [implFact, hw, hf, hk']; rfl⟩, hk', rfl⟩
 
+/-- What names each fact of a fact type that an object type objectifies: a function of its values, said in words that
+declare no fact type (Nested.names). -/
+def namesFns (nests : List (BReading × Words)) : List FnType :=
+  nests.map fun (r, n) =>
+    { r := Nested.names n r, result := some 0, form := Nested.nameForm (Nested.names n r).mids.length }
+
 /-- The number of decimals each noun is held to (Object Type has Scale). -/
 def scalesOf (objs : List Verbalization.Obj) : List (Words × String) :=
   objs.filterMap fun o => match o with
@@ -3298,9 +3305,22 @@ def calcOfIn (jr : Verbalization.Obj → Option (Bool × Join.JRule)) (sp : List
           | .val _ => none
   | _ => none
 
-/-- The fact types the sentences say a function for. -/
+/-- The functions that the sentences say: those of the fact types they say one for, and those that name the facts which
+are things. -/
 def fnTypes (objs : List Verbalization.Obj) : List FnType :=
-  fnTypesIn (ftKey objs) (declared objs) (objs.flatMap (ucOf objs)) objs
+  fnTypesIn (ftKey objs) (declared objs) (objs.flatMap (ucOf objs)) objs ++ namesFns (objectified objs)
+
+/-- Each objectification has the function that names its facts: over a fact's values, in the order of its roles, it
+answers them joined with a dot. -/
+theorem namesFn_mem {objs : List Verbalization.Obj} {r : BReading} {n : Words} (h : (r, n) ∈ objectified objs) :
+    ∃ f ∈ fnTypes objs, f.r = Nested.names n r ∧ f.result = some 0 ∧
+      ∀ vs : List String, vs.length = (Nested.players r).length →
+        evF f.form (row vs) = some (.a (".".intercalate vs)) := by
+  refine ⟨_, List.mem_append_right _ (List.mem_map_of_mem h), rfl, rfl, fun vs hv => ?_⟩
+  have hn : (Nested.names n r).mids.length = vs.length := by rw [hv]; simp [Nested.names, Nested.players]
+  show evF (Nested.nameForm _) _ = _
+  rw [hn]
+  exact Nested.evF_nameForm vs
 
 /-- A rule sentence's calculated value, over what the sentences declare. -/
 def calcOf (objs : List Verbalization.Obj) : Verbalization.Obj → Option Agg.ARule :=
@@ -4558,6 +4578,8 @@ k at issue: a fact it forbids, which holds, or a fact it requires, which does no
 def ringTests (k : String) : Verbalization.Ring → List Join.JRule
   | .irreflexive => [{ head := k, out := [.var 0, .var 0], legs := [rleg k 0 0] }]
   | .asymmetric => [{ head := k, out := [.var 0, .var 1], legs := [rleg k 0 1, rleg k 1 0] }]
+  | .antisymmetric =>
+      [{ head := k, out := [.var 0, .var 1], legs := [rleg k 0 1, rleg k 1 0], cmps := [⟨.other, .var 0, .var 1⟩] }]
   | .symmetric => [{ head := k, out := [.var 1, .var 0], legs := [rleg k 0 1, rleg k 1 0 true] }]
   | .intransitive => [{ head := k, out := [.var 0, .var 2], legs := [rleg k 0 1, rleg k 1 2, rleg k 0 2] }]
   | .transitive => [{ head := k, out := [.var 0, .var 2], legs := [rleg k 0 1, rleg k 1 2, rleg k 0 2 true] }]
@@ -4566,10 +4588,9 @@ def ringTests (k : String) : Verbalization.Ring → List Join.JRule
   | _ => []
 
 /-- The kinds of ring constraint a join over the fact type tests: all but acyclic, whose violation is a path of any
-length, and antisymmetric, whose violation is two values that differ, which no comparison says where two distinct
-values compare equal (`1` and `1.0`). -/
+length. -/
 def ringTested : Verbalization.Ring → Bool
-  | .acyclic | .antisymmetric => false
+  | .acyclic => false
   | _ => true
 
 /-- The binary fact type k's facts in P, as a relation of its first value to its second. -/
@@ -4732,7 +4753,14 @@ theorem mem_ringTests_derive {P : List Fact} {k : String} {rk : Verbalization.Ri
     · rintro ⟨x, ⟨y, h | h⟩, hn, rfl⟩
       · exact .inl ⟨fun i => if i = 0 then x else y, by simpa using h, by simpa using hn, by simp⟩
       · exact .inr ⟨fun i => if i = 0 then y else x, by simpa using h, by simpa using hn, by simp⟩
-  | antisymmetric => simp [ringTested] at ht
+  | antisymmetric =>
+    simp only [ringTests, ringViol, List.mem_singleton, exists_eq_left]
+    rw [mem_derive_bound (said := [rleg k 0 1, rleg k 1 0]) (denied := [])
+      ⟨by simp, by simp [rleg], by simp, (Join.safeB_iff _).mp rfl⟩ (by simp)]
+    simp only [List.mem_cons, forall_eq_or_imp, rleg, List.map_cons, List.map_nil, Join.ev, false_imp_iff,
+      implies_true, true_and, List.mem_nil_iff, and_assoc, Join.holds, bne_iff_ne, and_true]
+    refine Iff.trans (sigma2 (p := fun x y => (k, [x, y]) ∈ P ∧ (k, [y, x]) ∈ P ∧ x ≠ y ∧ f = (k, [x, y]))) ?_
+    exact ⟨fun ⟨x, y, h, h', n, e⟩ => ⟨x, y, n, h, h', e⟩, fun ⟨x, y, n, h, h', e⟩ => ⟨x, y, h, h', n, e⟩⟩
   | acyclic => simp [ringTested] at ht
 
 /-- The kinds no join tests compile to no test. -/
@@ -5689,13 +5717,13 @@ def comparable (t : Join.JRule) : Bool :=
 
 /-- The tests the value comparisons a sentence says compile to, over the subtype pairs, the resolver and the value types
 of the readings, each named by the constraint's sentence after the modality it is said under: one for each comparison of
-its consequent, over the path the rest of the sentence says (Join.comparisonOf), where both nouns compared are value
-types and the core checks the test (comparable). -/
+its consequent, over the path the rest of the sentence says (Join.comparisonOf), where the two nouns can be compared
+(Join.compares) and the core checks the test (comparable). -/
 def comparisonsIn (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
     (vt : Words → Bool) (modal : List Verbalization.Tok) (o : Verbalization.Obj) : List Join.JRule :=
   let s := saidIf (boundOf o)
   let path := Join.comparisonPath sp res s.1 s.2
-  (s.1.filter fun c => (Join.nounsOf c.r).all (Join.valueIn sp vt)).filterMap fun c =>
+  (s.1.filter (Join.compares sp vt res)).filterMap fun c =>
     (Join.comparisonOf sp vt res modal path c).filter comparable
 
 /-- comparisonsIn over the objects' subtype pairs, resolver and value types. -/
@@ -5707,15 +5735,14 @@ def comparisonsOf (objs : List Verbalization.Obj) (modal : List Verbalization.To
 def obligatory : List Verbalization.Tok := [.kw (.deon .obligatory)]
 
 /-- The tests of a sentence's value comparisons: each is of an atom of the sentence's consequent that says an operator
-of two nouns both value types, over the path the rest of the sentence says, and is one the core checks. -/
+of two nouns that it can compare, over the path the rest of the sentence says, and is one the core checks. -/
 theorem mem_comparisonsOf {objs : List Verbalization.Obj} {modal : List Verbalization.Tok} {o : Verbalization.Obj}
     {t : Join.JRule} : t ∈ comparisonsOf objs modal o ↔
-      ∃ c ∈ (saidIf (boundOf o)).1, (∀ n ∈ Join.nounsOf c.r, Join.valueIn (Join.subPairs objs) (valueNouns objs).contains n =
-        true) ∧ Join.comparisonOf (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) modal
+      ∃ c ∈ (saidIf (boundOf o)).1, Join.compares (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) c =
+        true ∧ Join.comparisonOf (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) modal
           (Join.comparisonPath (Join.subPairs objs) (Join.resolve objs) (saidIf (boundOf o)).1 (saidIf (boundOf o)).2)
           c = some t ∧ comparable t = true := by
-  simp only [comparisonsOf, comparisonsIn, List.mem_filterMap, List.mem_filter, List.all_eq_true,
-    Option.filter_eq_some_iff, and_assoc]
+  simp only [comparisonsOf, comparisonsIn, List.mem_filterMap, List.mem_filter, Option.filter_eq_some_iff, and_assoc]
 
 /-- A value comparison's test is the join of a path with what an operator says of two arguments denied, its said legs
 binding what it reads. -/
@@ -5764,14 +5791,19 @@ theorem comparison_named {objs : List Verbalization.Obj} {o : Verbalization.Obj}
     Join.parse_retold S (hc c hm).1 (hc c hm).2.1 hpne (fun na h => (hpath na h).1) (fun na h => (hpath na h).2.1)
       fun na h => (hpath na h).2.2, ?_⟩
   · exact (Join.comparisonOf_some ht).2.1
-  · have hop : (Join.cmpAtomIn (Join.subPairs objs) (Join.resolve objs) (Join.retoldAtom (Join.told path) c)).isNone =
-        false := by
+  · have hsame : Join.cmpAtomIn (Join.subPairs objs) (Join.resolve objs) (Join.retoldAtom (Join.told path) c) =
+        Join.cmpAtomIn (Join.subPairs objs) (Join.resolve objs) c := by
       rw [← Join.cmpAtomIn_bare, Join.bare_retold, Join.cmpAtomIn_bare]
+    have hop : (Join.cmpAtomIn (Join.subPairs objs) (Join.resolve objs) (Join.retoldAtom (Join.told path) c)).isNone =
+        false := by
+      rw [hsame]
       obtain ⟨⟨_, h⟩, -⟩ := Join.comparisonOf_some ht
       rw [h]
       rfl
-    have hall : (Join.nounsOf (Join.retoldAtom (Join.told path) c).r).all
-        (Join.valueIn (Join.subPairs objs) (valueNouns objs).contains) = true := List.all_eq_true.mpr hv
+    have hall : Join.compares (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs)
+        (Join.retoldAtom (Join.told path) c) = true := by
+      rw [Join.compares, hsame]
+      exact hv
     simp only [comparisonsOf, comparisonsIn, boundOf, saidIf, Join.comparisonPath, List.filter_cons, hop,
       Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.map_nil, List.append_nil, hall, List.filterMap_cons,
       List.filterMap_nil, Join.comparisonOf_retold]
@@ -7148,7 +7180,7 @@ structure CalcSaid where
 /-- Each list read off the sentences once, over the declared readings and the uniqueness constraints ucs. A compile
 makes it before it asks any sentence: made again for each of n sentences, it is n passes over the n of them. -/
 def calcSaidD (ds : Named) (ucs : List (String × List Nat)) (objs : List Verbalization.Obj) : CalcSaid :=
-  { vals := valueNouns objs, fns := fnTypesIn (ftKeyIn ds) (declared objs) ucs objs, scales := scalesOf objs }
+  { vals := valueNouns objs, fns := fnTypesIn (ftKeyIn ds) (declared objs) ucs objs ++ namesFns (objectified objs), scales := scalesOf objs }
 
 /-- calcOf over the declared readings, the alternates, the declarations, the subtype pairs sp and what the sentences say
 of calculated values, each listed once, its bound rules compiled by jr. -/
@@ -7454,12 +7486,14 @@ def saidComparisons (sp : List (Words × Words)) (res : BReading → Option (Str
     (o : Verbalization.Obj) : List (Verbalization.Atom × Join.Op) :=
   (sentenceAtoms o).filterMap fun a => (Join.cmpAtomIn sp res a).map (a, ·)
 
-/-- A noun a sentence may not compare, where it does: one that is no value type, in a comparison its constraint
-concludes or in one that asks whether two things are equal. -/
+/-- A noun a sentence may not compare, where it does: an entity type in a comparison by size that its constraint
+concludes, or one whose equality with a value is asked. Two entities are compared by which they are. -/
 def entityCompared (sp : List (Words × Words)) (vt : Words → Bool) (heads : List Verbalization.Atom)
     (said : List (Verbalization.Atom × Join.Op)) : Option Words :=
   said.findSome? fun (a, op) =>
-    if heads.contains a || op == .eq || op == .ne then (Join.nounsOf a.r).find? (!Join.valueIn sp vt ·) else none
+    if op.not == .ne || op.not == .eq || op.not == .other || op.not == .same then
+      if (Join.nounsOf a.r).any (Join.valueIn sp vt) then (Join.nounsOf a.r).find? (!Join.valueIn sp vt ·) else none
+    else if heads.contains a then (Join.nounsOf a.r).find? (!Join.valueIn sp vt ·) else none
 
 /-- Why the comparisons of a sentence are asked of nothing, where they are: none of a constraint with a check for each
 of the comparisons it concludes, and none of any other sentence that gives a rule or a check. -/

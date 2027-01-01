@@ -112,7 +112,7 @@ Function 'read payments' is called with HTTP Method 'GET'.
 Function 'read payments' has Query Parameter 'limit' with Parameter Value '100'.
 Function 'read payments' reads rows at JSON Path '$.data'.
 Function 'read payments' reads rows where JSON Path '$.status' equals Condition Value 'paid'.
-Function 'read payments' yields Fact Type 'Order is paid' with Role 'OrderIsPaid.1' from JSON Path '$.order'.
+Function 'read payments' yields Role 'OrderIsPaid.1' from JSON Path '$.order'.
 Function 'read payments' pages while JSON Path '$.has_more'.
 Function 'read payments' pages by Query Parameter 'starting_after'.
 Function 'read payments' pages from JSON Path '$.data[-1].id'.
@@ -145,8 +145,8 @@ The mark of a fact type says who gives its facts and how they are kept. Without 
 
 ```forml2
 Order was found in Source. **
-Function 'read payments' yields Fact Type 'Order was found in Source' with Role 'OrderWasFoundInSource.1' from JSON Path '$.order'.
-Function 'read payments' yields Fact Type 'Order was found in Source' with Role 'OrderWasFoundInSource.2' from JSON Path '{@source}'.
+Function 'read payments' yields Role 'OrderWasFoundInSource.1' from JSON Path '$.order'.
+Function 'read payments' yields Role 'OrderWasFoundInSource.2' from JSON Path '{@source}'.
 ```
 
 In a path, `{@source}` is the name of the source that is read. `{@path}` is what the caller gave as `path`, and `{path}` in the callback URI is replaced by it: `[["a page", {"path": "/guide"}]]`. Several are read in one call: `[["a page", {"path": "/guide"}], ["a page", {"path": "/prices"}]]`.
@@ -166,7 +166,7 @@ Predicate 'send receipt' is performed during Transition 'place'.
 Function 'send receipt' is backed by Federation 'mail'.
 Function 'send receipt' has callback URI '/send'.
 Function 'send receipt' is called with HTTP Method 'POST'.
-Function 'send receipt' sends Fact Type 'Order was placed by Customer' with Role 'OrderWasPlacedByCustomer.2' to JSON Path 'to'.
+Function 'send receipt' sends Role 'OrderWasPlacedByCustomer.2' to JSON Path 'to'.
 Function 'send receipt' fills JSON Path 'subject' with Body Template 'Your order'.
 Function 'send receipt' asserts Fact Type 'Order is acknowledged' on success.
 Event Type 'Order is acknowledged' can be created by Predicate 'send receipt'.

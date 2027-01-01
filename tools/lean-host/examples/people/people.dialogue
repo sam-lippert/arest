@@ -87,4 +87,3 @@ add: Person 'Bob' was born in Year 1970.
 add: Person 'Jim' is a brother of Person 'Bob'.
 end
 = accepted
-! one step puts new facts of one thing in the place of its old ones, or adds facts, and not both

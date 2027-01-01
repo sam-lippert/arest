@@ -180,8 +180,9 @@ Status is leaf initial in State Machine Definition. *
      non-monotonic remnant — retained, not newly added. -->
 
 ### Effective Transition (post-Harel available-transition relation)
-<!-- The post-Harel <from, to, event> available-transition
-     relation, multi-valued. Rule 1 is the DIRECT declared edge; rule 2 is the
+<!-- The post-Harel available-transition relation, multi-valued. What a Transition is to and what triggers
+     it are facts of the Transition (`Transition is to Status`, `Transition is triggered by Event Type`), so
+     the relation is of a Status and a Transition alone. Rule 1 is the DIRECT declared edge; rule 2 is the
      INHERITED (Harel) edge: a composite Status has its sub-machine (`Status has
      sub-machine State Machine Definition`), so a Transition whose single `from`
      Status is the composite induces an effective transition out of every child
@@ -190,8 +191,8 @@ Status is leaf initial in State Machine Definition. *
      kind, and it would recurse through negation over this same FT) — the union
      deliberately over-emits and consumer-side firing precedence prefers the
      DIRECT row. The rules are under "## Derivation Rules". -->
-Status has effective Transition to Status on Event Type. *
-  Each Status, Transition, Status, Event Type combination occurs at most once in the population of Status has effective Transition to Status on Event Type.
+Status has effective Transition. *
+  Each Status, Transition combination occurs at most once in the population of Status has effective Transition.
 
 ### What may come next (the forecast's edges)
 <!-- A Transition may follow another in a machine where it exits the Status the other enters, by the relation
@@ -431,7 +432,7 @@ It is forbidden that some Predicate1 is performed only during some Transition an
      (direct + inherited); firing precedence (consumer-side) picks the direct
      row, the affordance path tolerates the extra legal row. -->
 
-* Status1 has effective Transition1 to Status2 on Event Type if Transition1 is from Status1 and Transition1 is to Status2 and Transition1 is triggered by Event Type.
+* Status has effective Transition if that Transition is from that Status.
 
 <!-- RULE 2 (Harel inherited edge), ENABLED. A composite Status has
      its sub-machine, so a Transition whose single `from` Status is the
@@ -440,7 +441,7 @@ It is forbidden that some Predicate1 is performed only during some Transition an
      join threads through the SMD), so shared status names never
      cross-attach. The union over-emits a child's overridden edge (direct +
      inherited); consumer-side firing precedence picks the direct row. -->
-* Status1 has effective Transition1 to Status2 on Event Type if Transition1 is from Status3 and Status3 has sub-machine State Machine Definition1 and Transition1 is to Status2 and Transition1 is triggered by Event Type and Status1 is defined in State Machine Definition1.
+* Status1 has effective Transition if that Transition is from some Status2 and that Status2 has sub-machine some State Machine Definition and that Status1 is defined in that State Machine Definition.
 
 <!-- What may come next: the forecast's edges. For each, the first rule is the plain case and the second the
      entry into a composite Status, whose first Transitions are those that exit the leaf initial of its

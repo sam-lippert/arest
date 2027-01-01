@@ -30,8 +30,8 @@ def restrict (q : V) (cols : List Arg) (cmps : List Comp) : Except String V := d
       | .gt => byValue b a "value"
       | .le => byValue a b "value-le"
       | .ge => byValue b a "value-le"
-      | .eq => equal
-      | .ne => .q #[.s "minus",src,equal]
+      | .eq | .same => equal
+      | .ne | .other => .q #[.s "minus",src,equal]
   return src
 
 end Core.KernelPredicate

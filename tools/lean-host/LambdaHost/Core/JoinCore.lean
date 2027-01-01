@@ -45,9 +45,10 @@ structure Leg where
   neg : Bool := false
 deriving DecidableEq, Repr
 
-/-- A comparison's operator. -/
+/-- A comparison's operator. The first six compare values. An entity is what its reference says, letter by letter, so
+two entities are the same or they are not: '1' and '1.0' are one number and may be two rooms. -/
 inductive Op where
-  | lt | le | gt | ge | eq | ne
+  | lt | le | gt | ge | eq | ne | same | other
 deriving DecidableEq, Repr
 
 /-- A comparison between two arguments: "Timestamp1 < Timestamp2", "Span Size is at most 3". -/
@@ -147,6 +148,8 @@ def compareVal (x y : String) : Ordering :=
 /-- Whether two values stand in an operator's relation. -/
 def holds (op : Op) (x y : String) : Bool :=
   match op, compareVal x y with
+  | .same, _ => x == y
+  | .other, _ => x != y
   | .lt, .lt | .le, .lt | .le, .eq | .gt, .gt | .ge, .gt | .ge, .eq | .eq, .eq | .ne, .lt | .ne, .gt => true
   | _, _ => false
 

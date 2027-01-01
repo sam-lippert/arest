@@ -280,12 +280,12 @@ def followV (apart : List String) : V :=
 /-! ## What a change breaks -/
 
 /-- Over ⟨state before, state after, lost, gained⟩: each constraint the change adds a violation to, named, with the
-violations. The joins of the constraints that read a changed fact say which, at this stage of the definitions, and of a
+violations, and once where one sentence says several that they break alike. The joins of the constraints that read a changed fact say which, at this stage of the definitions, and of a
 subset at the next one what no longer covers it. -/
 def breaksF (apart : List String) (stage : Nat) : Form :=
   let found := uniq (join (.comp (givesF apart) (Core.listF [.sel 3, .sel 4, .const (.n stage), .sel 2]))
     (.comp (doubtsF apart) (Core.listF [.sel 3, .sel 4, .const (.n (stage + 1)), .sel 1])))
-  .comp (callF [] "told ") (.pair found (.pair (.sel 1) (.sel 2)))
+  uniq (.comp (callF [] "told ") (.pair found (.pair (.sel 1) (.sel 2))))
 
 deriving instance Hashable for Join.Arg, Join.Leg, Join.Op, Join.Comp, Join.JRule, Agg.AggOp, Agg.ARule
 instance : Hashable Form := ⟨fun f => hashV f.toV⟩

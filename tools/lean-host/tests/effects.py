@@ -150,11 +150,11 @@ Function 'tell depot' is backed by Federation 'depot'.
 Function 'tell depot' has callback URI '/receive'.
 Function 'tell depot' is called with HTTP Method 'POST'.
 Function 'tell depot' reaches its subject through Fact Type 'Parcel receives Dispatch'.
-Function 'tell depot' sends Fact Type 'Parcel has Parcel Code' with Role 'ParcelHasParcelCode.2' to JSON Path 'code'.
-Function 'tell depot' sends Fact Type 'Parcel has Parcel Note' with Role 'ParcelHasParcelNote.2' to JSON Path 'note'.
+Function 'tell depot' sends Role 'ParcelHasParcelCode.2' to JSON Path 'code'.
+Function 'tell depot' sends Role 'ParcelHasParcelNote.2' to JSON Path 'note'.
 Function 'tell depot' fills JSON Path 'label' with Body Template 'Parcel {code}{?note}\n\{x\} {note|quoted}{/note}'.
-Function 'tell depot' yields Fact Type 'Parcel has Receipt Code' with Role 'ParcelHasReceiptCode.2' from JSON Path 'id'.
-Function 'tell depot' yields Fact Type 'Parcel has Extra Code' with Role 'ParcelHasExtraCode.2' from JSON Path 'extra'.
+Function 'tell depot' yields Role 'ParcelHasReceiptCode.2' from JSON Path 'id'.
+Function 'tell depot' yields Role 'ParcelHasExtraCode.2' from JSON Path 'extra'.
 Function 'tell depot' asserts Fact Type 'Parcel is accepted' on success.
 Function 'tell depot' asserts Fact Type 'Parcel is delivered by Federation' on success.
 Function 'tell depot' asserts Fact Type 'Parcel is exempt' on success.
@@ -172,7 +172,7 @@ Function 'read releases' belongs to Domain 'trial'.
 Function 'read releases' is backed by Federation 'inbox'.
 Function 'read releases' has callback URI '/releases'.
 Function 'read releases' is called with HTTP Method 'GET'.
-Function 'read releases' yields Fact Type 'Dispatch is released' with Role 'DispatchIsReleased.1' from JSON Path 'id'.
+Function 'read releases' yields Role 'DispatchIsReleased.1' from JSON Path 'id'.
 
 Letter is an entity type.
 Letter Text is a value type.
@@ -193,12 +193,12 @@ Function 'read letters' has callback URI '/{folder}'.
 Function 'read letters' is called with HTTP Method 'GET'.
 Function 'read letters' has Query Parameter 'from' with Parameter Value '{sender}'.
 Function 'read letters' reads rows at JSON Path '$.messages'.
-Function 'read letters' yields Fact Type 'Letter says Letter Text' with Role 'LetterSaysLetterText.1' from JSON Path 'message_id'.
-Function 'read letters' yields Fact Type 'Letter says Letter Text' with Role 'LetterSaysLetterText.2' from JSON Path 'own_text'.
-Function 'read letters' yields Fact Type 'Letter answers Letter Mark' with Role 'LetterAnswersLetterMark.1' from JSON Path 'message_id'.
-Function 'read letters' yields Fact Type 'Letter answers Letter Mark' with Role 'LetterAnswersLetterMark.2' from JSON Path 'in_reply_to'.
-Function 'read letters' yields Fact Type 'Letter was sent at Timestamp' with Role 'LetterWasSentAtTimestamp.1' from JSON Path 'message_id'.
-Function 'read letters' yields Fact Type 'Letter was sent at Timestamp' with Role 'LetterWasSentAtTimestamp.2' from JSON Path 'date|iso'.
+Function 'read letters' yields Role 'LetterSaysLetterText.1' from JSON Path 'message_id'.
+Function 'read letters' yields Role 'LetterSaysLetterText.2' from JSON Path 'own_text'.
+Function 'read letters' yields Role 'LetterAnswersLetterMark.1' from JSON Path 'message_id'.
+Function 'read letters' yields Role 'LetterAnswersLetterMark.2' from JSON Path 'in_reply_to'.
+Function 'read letters' yields Role 'LetterWasSentAtTimestamp.1' from JSON Path 'message_id'.
+Function 'read letters' yields Role 'LetterWasSentAtTimestamp.2' from JSON Path 'date|iso'.
 Tray is an entity type.
 Shelf Mark is a value type.
 Keeper Name is a value type.
@@ -217,12 +217,12 @@ Function 'read trays' belongs to Domain 'trial'.
 Function 'read trays' is backed by Federation 'inbox'.
 Function 'read trays' has callback URI '/trays'.
 Function 'read trays' is called with HTTP Method 'GET'.
-Function 'read trays' yields Fact Type 'Tray stands at Shelf Mark' with Role 'TrayStandsAtShelfMark.1' from JSON Path 'id'.
-Function 'read trays' yields Fact Type 'Tray stands at Shelf Mark' with Role 'TrayStandsAtShelfMark.2' from JSON Path 'at'.
-Function 'read trays' yields Fact Type 'Tray was seen by Source' with Role 'TrayWasSeenBySource.1' from JSON Path 'id'.
-Function 'read trays' yields Fact Type 'Tray was seen by Source' with Role 'TrayWasSeenBySource.2' from JSON Path '{@source}'.
-Function 'read trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.1' from JSON Path 'id'.
-Function 'read trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.2' from JSON Path 'keeper'.
+Function 'read trays' yields Role 'TrayStandsAtShelfMark.1' from JSON Path 'id'.
+Function 'read trays' yields Role 'TrayStandsAtShelfMark.2' from JSON Path 'at'.
+Function 'read trays' yields Role 'TrayWasSeenBySource.1' from JSON Path 'id'.
+Function 'read trays' yields Role 'TrayWasSeenBySource.2' from JSON Path '{@source}'.
+Function 'read trays' yields Role 'TrayHasKeeperName.1' from JSON Path 'id'.
+Function 'read trays' yields Role 'TrayHasKeeperName.2' from JSON Path 'keeper'.
 Source 'tray question' has URL 'SERVER/pallets'.
 Source 'tray question' uses Connector 'ask for trays'.
 Source 'tray question' is for an answer alone.
@@ -236,10 +236,10 @@ Function 'ask for trays' reads rows at JSON Path '$.data'.
 Function 'ask for trays' pages while JSON Path '$.has_more'.
 Function 'ask for trays' pages by Query Parameter 'after'.
 Function 'ask for trays' pages from JSON Path '$.next'.
-Function 'ask for trays' yields Fact Type 'Tray stands at Shelf Mark' with Role 'TrayStandsAtShelfMark.1' from JSON Path 'id'.
-Function 'ask for trays' yields Fact Type 'Tray stands at Shelf Mark' with Role 'TrayStandsAtShelfMark.2' from JSON Path 'at'.
-Function 'ask for trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.1' from JSON Path 'id'.
-Function 'ask for trays' yields Fact Type 'Tray has Keeper Name' with Role 'TrayHasKeeperName.2' from JSON Path 'keeper'.
+Function 'ask for trays' yields Role 'TrayStandsAtShelfMark.1' from JSON Path 'id'.
+Function 'ask for trays' yields Role 'TrayStandsAtShelfMark.2' from JSON Path 'at'.
+Function 'ask for trays' yields Role 'TrayHasKeeperName.1' from JSON Path 'id'.
+Function 'ask for trays' yields Role 'TrayHasKeeperName.2' from JSON Path 'keeper'.
 Tray is described with Keeper Name. *
 * Tray is described with Keeper Name iff that Tray has that Keeper Name.
 Fact Type 'Tray is described with Keeper Name' is for a call alone.
@@ -264,14 +264,14 @@ Function 'read page' belongs to Domain 'trial'.
 Function 'read page' is backed by Federation 'inbox'.
 Function 'read page' has callback URI '/pages/{name}'.
 Function 'read page' is called with HTTP Method 'GET'.
-Function 'read page' yields Fact Type 'Page has Page Text' with Role 'PageHasPageText.1' from JSON Path '{@name}'.
-Function 'read page' yields Fact Type 'Page has Page Text' with Role 'PageHasPageText.2' from JSON Path '$.text'.
-Function 'read page' yields Fact Type 'Page Field reads Field Text' with Role 'PageFieldReadsFieldText.1' from JSON Path '$.key'.
-Function 'read page' yields Fact Type 'Page Field reads Field Text' with Role 'PageFieldReadsFieldText.2' from JSON Path '$.value'.
-Function 'read page' yields Fact Type 'Page links to Link' with Role 'PageLinksToLink.1' from JSON Path '{@name}'.
-Function 'read page' yields Fact Type 'Page links to Link' with Role 'PageLinksToLink.2' from JSON Path '$.url'.
-Function 'read page' yields Fact Type 'Link has Link Text' with Role 'LinkHasLinkText.1' from JSON Path '$.url'.
-Function 'read page' yields Fact Type 'Link has Link Text' with Role 'LinkHasLinkText.2' from JSON Path '$.description'.
+Function 'read page' yields Role 'PageHasPageText.1' from JSON Path '{@name}'.
+Function 'read page' yields Role 'PageHasPageText.2' from JSON Path '$.text'.
+Function 'read page' yields Role 'PageFieldReadsFieldText.1' from JSON Path '$.key'.
+Function 'read page' yields Role 'PageFieldReadsFieldText.2' from JSON Path '$.value'.
+Function 'read page' yields Role 'PageLinksToLink.1' from JSON Path '{@name}'.
+Function 'read page' yields Role 'PageLinksToLink.2' from JSON Path '$.url'.
+Function 'read page' yields Role 'LinkHasLinkText.1' from JSON Path '$.url'.
+Function 'read page' yields Role 'LinkHasLinkText.2' from JSON Path '$.description'.
 
 Piece is an entity type.
 Piece Rank is a value type.
@@ -296,7 +296,7 @@ Function 'list pieces' has callback URI '/manifest'.
 Function 'list pieces' is called with HTTP Method 'POST'.
 Function 'list pieces' lists Fact Type 'Parcel contains Piece' at JSON Path 'lines'.
 Function 'list pieces' orders JSON Path 'lines' by Fact Type 'Piece has Piece Rank'.
-Function 'list pieces' sends Fact Type 'PieceHasPieceText' with Role 'PieceHasPieceText.2' to JSON Path 'lines.*.text'.
+Function 'list pieces' sends Role 'PieceHasPieceText.2' to JSON Path 'lines.*.text'.
 Slip is an entity type.
 Slip Number is a value type.
   The data type of Slip Number is integer.
@@ -305,7 +305,7 @@ Slip has Slip Number.
   Each Slip has at most one Slip Number.
 Function 'list pieces' lists Fact Type 'Parcel carries Slip' at JSON Path 'slips'.
 Function 'list pieces' orders JSON Path 'slips' by Fact Type 'Slip has Slip Number'.
-Function 'list pieces' sends Fact Type 'SlipHasSlipNumber' with Role 'SlipHasSlipNumber.2' to JSON Path 'slips.*.number'.
+Function 'list pieces' sends Role 'SlipHasSlipNumber.2' to JSON Path 'slips.*.number'.
 Function 'list pieces' lists Fact Type 'Parcel contains fragile Piece' at JSON Path 'care'.
 Function 'list pieces' fills JSON Path 'facts' with Body Template '{#Parcel contains Piece}'.
 Function 'list pieces' fills JSON Path 'summary' with Body Template 'Parts\n{#ParcelContainsPiece}'.
@@ -495,7 +495,7 @@ Function 'send crate' sends Role 'CrateHasCrateCode.2' to Header 'Idempotency-Ke
 Function 'read trace' is backed by Federation 'depot'.
 Function 'read trace' has callback URI '/trace'.
 Function 'read trace' is called with HTTP Method 'GET'.
-Function 'read trace' yields Fact Type 'Crate has Trace Code' with Role 'CrateHasTraceCode.2' from JSON Path 'trace'.
+Function 'read trace' yields Role 'CrateHasTraceCode.2' from JSON Path 'trace'.
 Function 'read trace' is read again until its answer yields.
 Event Type 'Crate has Trace Code' can be created by Predicate 'read trace'.
 Domain 'trial' connects to Federation 'yard'.
@@ -527,14 +527,14 @@ API 'CrateIsTraceable.check crate' accepts Object Type 'Crate' as parameter.
 Function 'check crate' is backed by Federation 'depot'.
 Function 'check crate' has callback URI '/check'.
 Function 'check crate' is called with HTTP Method 'POST'.
-Function 'check crate' sends Fact Type 'Crate has Trace Code' with Role 'CrateHasTraceCode.2' to JSON Path 'trace'.
-Function 'check crate' yields Fact Type 'Crate has Check Code' with Role 'CrateHasCheckCode.2' from JSON Path 'id'.
-Function 'check crate' yields Fact Type 'Crate has Part Code' with Role 'CrateHasPartCode.2' from JSON Path 'parts'.
-Function 'check crate' yields Fact Type 'Crate stands in Slot Mark' with Role 'CrateStandsInSlotMark.2' from JSON Path 'slot'.
-Function 'check crate' yields Fact Type 'Crate is weighed by Name' with Role 'CrateIsWeighedByName.2' from JSON Path 'weigher'.
-Function 'check crate' yields Fact Type 'Crate has Flaw' with Role 'CrateHasFlaw.2' from JSON Path 'reports.*.flaws.*'.
-Function 'check crate' yields Fact Type 'Inspector finds Flaw' with Role 'InspectorFindsFlaw.1' from JSON Path 'reports.*.by'.
-Function 'check crate' yields Fact Type 'Inspector finds Flaw' with Role 'InspectorFindsFlaw.2' from JSON Path 'reports.*.flaws.*'.
+Function 'check crate' sends Role 'CrateHasTraceCode.2' to JSON Path 'trace'.
+Function 'check crate' yields Role 'CrateHasCheckCode.2' from JSON Path 'id'.
+Function 'check crate' yields Role 'CrateHasPartCode.2' from JSON Path 'parts'.
+Function 'check crate' yields Role 'CrateStandsInSlotMark.2' from JSON Path 'slot'.
+Function 'check crate' yields Role 'CrateIsWeighedByName.2' from JSON Path 'weigher'.
+Function 'check crate' yields Role 'CrateHasFlaw.2' from JSON Path 'reports.*.flaws.*'.
+Function 'check crate' yields Role 'InspectorFindsFlaw.1' from JSON Path 'reports.*.by'.
+Function 'check crate' yields Role 'InspectorFindsFlaw.2' from JSON Path 'reports.*.flaws.*'.
 Event Type 'Crate has Check Code' can be created by Predicate 'check crate'.
 Event Type 'Crate has Part Code' can be created by Predicate 'check crate'.
 Event Type 'Crate stands in Slot Mark' can be created by Predicate 'check crate'.
@@ -557,10 +557,10 @@ Function 'pack crate' is backed by Federation 'depot'.
 Function 'pack crate' has callback URI '/pack'.
 Function 'pack crate' is called with HTTP Method 'POST'.
 Function 'pack crate' sends Role 'CrateHasCrateCode.1' to Header 'Idempotency-Key'.
-Function 'pack crate' sends Fact Type 'Crate has Crate Code' with Role 'CrateHasCrateCode.2' to JSON Path 'code'.
-Function 'pack crate' sends Fact Type 'Crate is handled under Crate Code' with Role 'CrateIsHandledUnderCrateCode.2' to JSON Path 'care'.
-Function 'pack crate' sends Fact Type 'Crate goes back under Crate Code' with Role 'CrateGoesBackUnderCrateCode.2' to JSON Path 'back'.
-Function 'pack crate' sends Fact Type 'Crate is followed under Crate Code' with Role 'CrateIsFollowedUnderCrateCode.2' to JSON Path 'trail.last'.
+Function 'pack crate' sends Role 'CrateHasCrateCode.2' to JSON Path 'code'.
+Function 'pack crate' sends Role 'CrateIsHandledUnderCrateCode.2' to JSON Path 'care'.
+Function 'pack crate' sends Role 'CrateGoesBackUnderCrateCode.2' to JSON Path 'back'.
+Function 'pack crate' sends Role 'CrateIsFollowedUnderCrateCode.2' to JSON Path 'trail.last'.
 Function 'pack crate' fills JSON Path 'marks.Hold-On' with Body Template '<{care}>'.
 Function 'pack crate' fills JSON Path 'marks.top' with Body Template 'up {care}'.
 Function 'pack crate' fills JSON Path 'slip' with Body Template '{code}{?back}, {care}{/back}'.
@@ -963,14 +963,14 @@ class Effects(unittest.TestCase):
                  ["EarlyEnrollmentHasSubject", "math"]]
         self.assertEqual(self.call("replace", early[:2])[0], "refused")
         self.assertEqual(self.call("replace", early)[0], "committed")
-        # Filing the subtype also requires the supertype's witness. Neither
-        # occurrence of the mandatory role supersedes its participation test,
-        # which is answered with the same sentence.
+        # Filing the subtype also requires the supertype's witness. The
+        # mandatory role does not supersede its participation test, which is
+        # answered with the same sentence, and what is alike is told once.
         manifest = [["Manifest", key], [signed, "T"]]
         before = self.facts(key)
         missing = self.call("replace", manifest)
         self.assertEqual(missing[0], "refused", missing)
-        self.assertEqual([name for name, _ in missing[1]], ["Each Manifest has exactly one Parcel Code."] * 3, missing)
+        self.assertEqual([name for name, _ in missing[1]], ["Each Manifest has exactly one Parcel Code."] * 2, missing)
         self.assertTrue(any(w[0] == "Manifest participates" for _, ws in missing[1] for w in ws if len(w) == 2), missing)
         self.assertEqual(self.facts(key), before)
         self.assertEqual(self.call("replace", manifest + [[code, "one"]])[0], "committed")
@@ -986,7 +986,7 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("verify"), "T")
 
         # Reproduce the refused candidate only in this disposable database.
-        # Full validation must return the same ordered list, duplicates included.
+        # Full validation must return the same ordered list.
         self.stop_host()
         with closing(sqlite3.connect(self.store / "store.db")) as db:
             db.execute('UPDATE "Manifest" SET "ManifestHasParcelCode" = NULL WHERE "Manifest" = ?', (key,))
@@ -2304,10 +2304,10 @@ class Effects(unittest.TestCase):
         replay(cells, "expected a singleton range")
         bound[1] = "inclusive"
         # A repeated fact type must retain each visit and argument separately.
-        steps = dict(cells)["RolePathVisitsPathStepAtPosition"]
+        steps = dict(cells)["PathStepIsInRolePath"]
         reads = dict(dict(cells)["PathStepReadsFactType"])
         by_path = {}
-        for path, step, _ in steps:
+        for step, path in steps:
             if step in reads:
                 by_path.setdefault((path, reads[step]), []).append(step)
         repeats = next(v for v in by_path.values() if len(v) > 1)
@@ -3265,7 +3265,7 @@ Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Pie
 
     def test_a_thing_that_lacks_a_fact(self):
         """The census names each thing without a fact that it must have, but for a fact that a rule may conclude and a
-        thing whose facts may be unknown. A fact type that a function gives and no reading declares lacks its reading."""
+        thing whose facts may be unknown. A role that a function gives and no fact type has lacks its fact type."""
         root = CENSUS.parent.parent.resolve() / ("lack-" + os.urandom(12).hex())
         self.addCleanup(shutil.rmtree, root)
         root.mkdir()
@@ -3278,14 +3278,14 @@ Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Pie
                                        "Medal is from Mint.\nMedal 'd1' is from Mint 'm1'.\n"
                                        "Object Type 'Medal' is declared open-world.\n"
                                        "Federation 'scales' has URL 'http://127.0.0.1:1'.\nFunction 'weigh' is backed by Federation 'scales'.\n"
-                                       "Function 'weigh' yields Fact Type 'Coin has Weight' with Role 'CoinHasWeight.2' from JSON Path 'w'.\n"
-                                       "Function 'weigh' yields Fact Type 'Coin has Hue' with Role 'CoinHasHue.2' from JSON Path 'h'.\n",
+                                       "Function 'weigh' yields Role 'CoinHasWeight.2' from JSON Path 'w'.\n"
+                                       "Function 'weigh' yields Role 'CoinHasHue.2' from JSON Path 'h'.\n",
                                        encoding="utf-8")
         read = subprocess.run([CENSUS, root], cwd=root, capture_output=True, encoding="utf-8", timeout=120,
                               env=dict(os.environ, CENSUS_METAMODEL=str(ROOT / "metamodel")))
         self.assertEqual(read.returncode, 0)
         self.assertIn("  lacks a mandatory fact: CoinHasWeight says nothing of [c2]\n", read.stdout)
-        self.assertIn("  lacks a mandatory fact: FactTypeHasReading says nothing of [Coin has Hue]\n", read.stdout)
+        self.assertIn("  lacks a mandatory fact: FactTypeHasRole says nothing of [CoinHasHue.2]\n", read.stdout)
         self.assertNotIn("Medal", "".join(l for l in read.stdout.splitlines() if "lacks a mandatory fact" in l))
         self.assertIn("its lack is only unknown: 1, of 1 object types\n", read.stdout)
 
@@ -3305,7 +3305,7 @@ Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Pie
         self.addCleanup(self.stop_host)
         (package / "package.json").write_text("{}", encoding="utf-8")
         yields = lambda reading, key, path: "".join(
-            f"Function 'list sacks' yields Fact Type '{reading}' with Role '{key}.{i}' from JSON Path '{at}'.\n"
+            f"Function 'list sacks' yields Role '{key}.{i}' from JSON Path '{at}'.\n"
             for i, at in ((1, "id"), (2, path)))
         base = ("Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nShelf is a value type.\n"
                 "Size(.Name) is an entity type.\nSize Word is a value type.\nSack is stacked.\nSack is independent.\nSize is independent.\n"

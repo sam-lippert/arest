@@ -109,7 +109,6 @@ add: TeachingProf '715' serves on Committee 'Library'.
 = rejected: Each Professor holds exactly one Chair. (Professor '715')
 add: TeachingProf '430' serves on Committee 'Library'.
 = accepted
-waits for: what is known of an object that is a fact to need that fact, and facts of several things to go and come in one step
 # A teaching is an object, and is rated from 1 to 7.
 add: Teaching '715.CS100' gets Rating '5'.
 = accepted
@@ -117,9 +116,10 @@ Teaching '715.CS100' gets what Rating?
 = 5
 # What is not taught can't be rated, and what is rated can't be withdrawn under its rating.
 add: Teaching '715.CS226' gets Rating '5'.
-= rejected: Teaching objectifies 'Academic teaches Subject'. (Teaching '715.CS226')
+= rejected: Teaching objectifies "Academic teaches Subject". (Teaching '715.CS226')
 del: Academic '715' teaches Subject 'CS100'.
-= rejected: Teaching objectifies 'Academic teaches Subject'. (Teaching '715.CS100')
+= rejected: Each Teacher is an Academic that teaches some Subject. (Teacher '715')
+= rejected: Teaching objectifies "Academic teaches Subject". (Teaching '715.CS100')
 begin
 add: Teaching '715.CS226' gets Rating '4'.
 add: Academic '715' teaches Subject 'CS226'.
@@ -180,6 +180,7 @@ del: Dept 'Computer Science' is headed by Professor '430'.
 end
 = rejected: Each Dept is headed by exactly one Professor. (Dept 'Computer Science')
 = rejected: If some Dept is headed by some Professor then that Professor works for that Dept. (Dept 'Chemistry', Professor '430')
+waits for: questions over several fact types, asked in the words of the readings
 # The query of page 14: the empNr, the name and how many subjects each academic teaches who has a room in the Chemistry building and
 # teaches more than two. The buildings are those of Table 3, and for the query two of Table 2 have moved to Chemistry.
 begin
@@ -249,4 +250,4 @@ del: Teaching '715.CS100' gets Rating '5'.
 Academic '715' teaches Subject 'CS100'?
 = yes
 add: Teaching '715.CS999' gets Rating '5'.
-= rejected: Teaching objectifies 'Academic teaches Subject'. (Teaching '715.CS999')
+= rejected: Teaching objectifies "Academic teaches Subject". (Teaching '715.CS999')

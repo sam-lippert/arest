@@ -92,7 +92,7 @@ Connector translates with Translator.
      running the requested federations is the main deliverable. A Connector is a Function, so it
      is addressed as any Function is -- backed by a Federation, called with an HTTP Method
      at its Callback URI, with the system`s headers and the connection`s credential (core.md) --
-     and what its answer yields is `Function yields Fact Type with Role from JSON Path`, the
+     and what its answer yields is `Function yields Role from JSON Path`, the
      declaration a webhook payload and a performed call`s receipt already use, read here once per
      ROW with every role taken from its own path. These say what the call carries and how its
      answer pages: its query parameters, where in the answer the rows are, which path says there
@@ -150,11 +150,8 @@ Function sends Query Text.
      payload API makes the external federation r/w. A Function's Query Parameters are fixed
      values, which is all a read needs; a write is about one entity, and Payload addresses the
      document it updates by its query, PATCH /api/users?where[email][equals]=<email>. This is the
-     mirror of `Function sends Fact Type with Role to JSON Path` (core.md) for the query: the value
-     is the subject's, from the role named, and a value that cannot be filled refuses the call.
-     The Role names its Fact Type (Fact Type has Role), so the fact is the Role's alone: a
-     uniqueness over a Function and a Query Parameter spans two roles of a quaternary that also
-     names the Fact Type, and Halpin's n-1 rule says such a fact type is not elementary. -->
+     mirror of `Function sends Role to JSON Path` (core.md) for the query: the value
+     is the subject's, from the role named, and a value that cannot be filled refuses the call. -->
 Function sends Role to Query Parameter.
   Each Function, Query Parameter combination occurs at most once in the population of Function sends Role to Query Parameter.
 <!-- A CALL CAN CARRY A VALUE OF ITS SUBJECT IN A HEADER, as it carries one in its query: an Idempotency-Key the

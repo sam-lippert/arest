@@ -174,7 +174,13 @@ A row that lacks one of the two values breaks nothing.
 
 Two numerals compare by what they count, so `1.0` is equal to `1`. Any other two values compare as text, which puts ISO dates in their order. The compiler names a comparison of two kinds of data, such as a number with a date.
 
-Only values are compared. To say how many there are of an entity, use a count or a uniqueness.
+Of two entities, only whether they are one thing can be asked: `is the same as` or `=`, and `is different from` or `<>`. Here a letter and a digit of an identifier count as they are written, so Order `1` and Order `1.0` are two orders:
+
+```forml2
+It is impossible that some Referee1 judges some Match and some Referee2 coaches some Team that plays in that Match and that Referee1 is the same as that Referee2.
+```
+
+A constraint that asks which of two entities is greater is refused. To say how many there are of an entity, use a count or a uniqueness.
 
 A value is compared with a literal by naming the literal. In a rule these say the same:
 
@@ -203,7 +209,6 @@ A sentence that is none of these and says no declaration is named by the compile
 
 ## What is read but not checked
 
-- An antisymmetric ring constraint.
 - Single values that identify an entity type, beside a range, as in `The possible values of Grade_code are 'A' to 'F', 'X'`, or in an obligation.
 - A least number of instances in a population, such as `Each population of President contains at least 1 instance`.
 

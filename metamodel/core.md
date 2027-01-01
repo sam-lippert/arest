@@ -422,7 +422,7 @@ Constraint Match Keyword is a value type.
   The data type of Constraint Match Keyword is text.
 
 Value Comparison Operator is a value type.
-  The possible values of Value Comparison Operator are 'LessThan', 'LessThanOrEqual', 'GreaterThan', 'GreaterThanOrEqual', 'Equal', 'NotEqual'.
+  The possible values of Value Comparison Operator are 'LessThan', 'LessThanOrEqual', 'GreaterThan', 'GreaterThanOrEqual', 'Equal', 'NotEqual', 'Same', 'Different'.
   The data type of Value Comparison Operator is text.
 
 ## Fact Types
@@ -641,7 +641,13 @@ Role has Position in Reading / Reading has Role at Position.
        ReadingOrderHasRole, a reading order's ordered roles). A Reading
        needs no Role: Halpin relates the role to the predicate, and the
        predicate to the reading text. A Reading a Domain Change retires
-       outlives the Fact Type and the Roles it created. -->
+       outlives the Fact Type and the Roles it created.
+       ELEMENTARY, AND NOT TO BE OBJECTIFIED. A role has another place in
+       another reading, and a place in a reading another role, so the fact does
+       not split: its two keys are each one role short of it. No uniqueness
+       spans it, so an object type for it would be identified by one key or
+       the other and its facts would say more than one thing (Halpin,
+       "Objectification and Atomicity", case 3). -->
 
 ### Fact Type (subtype of Object Type)
 Fact Type has Title.
@@ -1192,8 +1198,14 @@ Role Path has Name.
   Each Role Path has exactly one Name.
 Role Path has Declaration Order.
   Each Role Path has exactly one Declaration Order.
-Role Path visits Path Step at Position.
-  Each Role Path, Position combination occurs at most once in the population of Role Path visits Path Step at Position.
+Path Step is in Role Path.
+  Each Path Step is in at most one Role Path.
+Path Step has Position.
+  Each Path Step has at most one Position.
+  For each Role Path and Position, at most one Path Step is in that Role Path and has that Position.
+  <!-- A step is one visit, in one path and at one place, so these are two facts about the step (Halpin, "Information
+       Modeling and Relational Databases": Role is in Predicate, Role has Position). One fact type of the three would
+       have a simple key and be a conjunction: a fact type of n roles has a key of n-1 at least. -->
 Path Step has Arity.
   Each Path Step has exactly one Arity.
 Path Step reads Fact Type.
@@ -1436,15 +1448,16 @@ Function reaches its subject through Fact Type.
        federated subject wants, and is why this is optional rather than one more
        mandatory that nothing can satisfy. -->
 JSON Path is a value type.
-Function yields Fact Type with Role from JSON Path.
-  Each Function, Fact Type, Role combination occurs at most once in the population of Function yields Fact Type with Role from JSON Path.
-  It is possible that some Function yields more than one Fact Type.
-  It is possible that more than one Function yields the same Fact Type.
+Function yields Role from JSON Path.
+  Each Function, Role combination occurs at most once in the population of Function yields Role from JSON Path.
+  <!-- The Role says which Fact Type it is of (Fact Type has Role), so a fact that names the Fact Type too says two
+       things, and by the n-1 rule it is not elementary. `Function 'f' yields Fact Type 'Order is paid' with Role
+       'OrderIsPaid.1' from JSON Path '$.order'` is read as this one (verbalization.md). -->
   <!-- ONE DECLARATION FOR EVERY ANSWER THAT LANDS. A payload that ARRIVES
        unbidden (a webhook, whose kind is the Function), the rows a federated
        read answers (federation.md), and the answer to a call the app itself
        made, where a send receipt comes back, are each a Function's answer, and
-       this says where in it each role's value is found. `Function sends ... to
+       this says where in it each role's value is found. `Function sends Role to
        JSON Path` below covers the body that LEAVES. `Function yields Type Expression` is the
        signature's return type, not a projection, and was the near-miss that
        made this look already modelled.
@@ -1479,11 +1492,9 @@ Function asserts Fact Type on success.
        is also the Send Tool's value. A call that does not succeed asserts none of them, and a dry
        run reports them without asserting. The may-create ceiling still decides, as it
        does for a yield. -->
-Function sends Fact Type with Role to JSON Path.
-  Each Function, Fact Type, Role combination occurs at most once in the population of Function sends Fact Type with Role to JSON Path.
-  It is possible that some Function sends more than one Fact Type.
-  It is possible that more than one Function sends the same Fact Type.
-  <!-- THE MIRROR OF `Function yields Fact Type with Role from JSON Path`.
+Function sends Role to JSON Path.
+  Each Function, Role combination occurs at most once in the population of Function sends Role to JSON Path.
+  <!-- THE MIRROR OF `Function yields Role from JSON Path`.
        That says how an arriving payload becomes facts; nothing said how facts become a LEAVING one, so a request
        body could not be assembled from the model at all and every outbound call
        had to carry its shape in host code.
@@ -1493,7 +1504,7 @@ Function sends Fact Type with Role to JSON Path.
        the Request role is the subject being sent, not a field. -->
 Function lists Fact Type at JSON Path.
   For each Function and JSON Path, that Function lists at most one Fact Type at that JSON Path.
-  <!-- A PART OF A BODY THAT IS A LIST. `Function sends Fact Type with Role to JSON Path` carries one value to a
+  <!-- A PART OF A BODY THAT IS A LIST. `Function sends Role to JSON Path` carries one value to a
        path, the one the subject has, so a call could say one thing about one entity and never a sequence of them:
        a conversation given turn by turn, the lines of an order, the recipients of a notice. A Function names the
        fact type whose facts about its subject are the list at a path: the subject fills its first role and each
@@ -1515,8 +1526,8 @@ Function fills JSON Path with Body Template.
   Each Function, JSON Path combination occurs at most once in the population of Function fills JSON Path with Body Template.
   <!-- A FIELD COMPOSED FROM THE OTHERS, WORDED BY THE APP: the LLM does not
        format the email with the original message body; the sending call
-       formats the email to contain the original message. `Function sends Fact
-       Type with Role to JSON Path` carries one role's value to each path, so a reply that
+       formats the email to contain the original message. `Function sends Role
+       to JSON Path` carries one role's value to each path, so a reply that
        quotes the message it answers would have no declared shape, and the quote could only be pasted
        into the draft -- where the approved text and the text on the wire stop being the same
        reply. A template names how one path is composed from the values the Function sends to

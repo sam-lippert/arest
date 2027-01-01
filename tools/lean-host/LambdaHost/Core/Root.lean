@@ -98,10 +98,12 @@ def opTag : Join.Op → String
   | .ge => ">="
   | .eq => "="
   | .ne => "<>"
+  | .same => "same"
+  | .other => "other"
 
 def opOf (s : String) : Join.Op :=
   if s = "<=" then .le else if s = ">" then .gt else if s = ">=" then .ge else if s = "=" then .eq else
-    if s = "<>" then .ne else .lt
+    if s = "<>" then .ne else if s = "same" then .same else if s = "other" then .other else .lt
 
 theorem readOp_tag (o : Join.Op) : opOf (opTag o) = o := by cases o <;> decide
 

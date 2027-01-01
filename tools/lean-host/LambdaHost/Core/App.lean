@@ -333,9 +333,8 @@ What is stated here of a result is not always all of it:
   Definition 2's two families are stated of any population, with Definition 6's violations of each (ConstraintFamilies),
     and the uniqueness constraints, an external one over the rows of its join, and the mandatory constraints are shown
     to be counts; that every other constraint of Definition 2 is one of them, the paper's claim, is not stated. Some are
-    not one test of the shapes stated: an antisymmetric ring constraint needs values that differ, which no comparison
-    says where two distinct values compare equal (`1` and `1.0`), a range of decimal values has no finite literal
-    relation, and an acyclic ring constraint is one of the derived pairs its facts lead between. A denied leg reads a
+    not one test of the shapes stated: a range of decimal values has no finite literal relation, and an acyclic ring
+    constraint is one of the derived pairs its facts lead between. A denied leg reads a
     fact's absence as its falsity, which is Definition 3's "not" over a fact type read under the closed world and the misreading
     LambdaHost.OpenWorld exhibits over an open one (OpenWorldRead). The schema the readings give holds as tests the
     subset and equality constraints of the shapes Core.Readings lists whose consequent's fact type is declared asserted
@@ -510,7 +509,11 @@ where it is well formed (definedSubtypeOf_eq). A compound reference scheme, Halp
 (mem_withCompounds, mem_compoundOf): the value type of each part no sentence names, `Line has Hexagram` of each part
 with no reading declared, its one declared reading otherwise (partReading_none, partReading_one), each part's uniqueness
 and mandatory said in that reading (partSents_first), and the external uniqueness over the parts, Line's preferred
-identifier, where every part's reading reads Line first. A part more than one declared reading gives has none of them, and
+identifier, where every part's reading reads Line first. An objectification, Halpin's
+`Teaching objectifies "Academic teaches Subject".`, is read as the sentences it abbreviates ("Objectification and
+Atomicity", 2020): of each role that no sentence gives a link, the link `Teaching involves Academic`, that each Teaching
+has exactly one, and the rule that gives it from the fact the Teaching names (Nested.mem_linkObjs), which is the fact
+whose values, in the order of its roles, joined with a dot are the Teaching's name (namesFn_mem). A part more than one declared reading gives has none of them, and
 the readings are refused by its name unless a sentence says itself which facts identify a Line (unsettledParts); so each
 part of an accepted scheme that no sentence says has its reading (settled_parts). The core places a fact said in an
 alternate reading in the primary's order: the values said name
@@ -656,8 +659,7 @@ fact type, it holds the tests of its kind over that fact type (mem_tests), which
 says, each a fact it forbids, which holds, or one it requires, which does not (ringViol, mem_ringTests), none exactly
 where the constraint holds as Halpin states it (ringHolds, ringHolds_iff), and the same constraint where it is said in
 the inverse reading, whose placement reads a fact's two values swapped (ringViol_inverse, inverseOf_alt); of an acyclic
-or antisymmetric one, which no join over its fact type tests, it holds no test (ringTests_untested), an acyclic one
-having been read as an irreflexive one over its traversals; of each choice whose every clause,
+one, which no join over its fact type tests, it holds no test (ringTests_untested), having been read as an irreflexive one over its traversals; of each choice whose every clause,
 said after its noun, is a unary reading of the noun naming a fact type, or names a subtype of the noun, whose member the
 object then is as a rule's leg says it (clausesOf, clauseIn_some), it holds the choice's tests over those clauses
 (mem_tests): of an exclusion, at most one or exactly one of the following holding, a test of each two of them, and of an inclusive-or, at least one or exactly one, a test of each role an asserted binary fact type gives the
@@ -863,7 +865,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
         r.legs = Join.saidFirst legs.eraseDups) ∧
       r.cmps = as.filterMap fun na => (Join.cmpAtom objs na.2).map fun op =>
         let args := Join.argsOf al ks na.2
-        ({ op := if na.1 then op.not else op, a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } :
+        ({ op := Join.opIn (Join.subPairs objs) (valueNouns objs).contains na.2 (if na.1 then op.not else op)
+           a := args.headD (.var 0), b := (args.drop 1).headD (.var 0) } :
           Join.Comp))) ∧
   (∀ (objs : List Verbalization.Obj)
       (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
@@ -1033,7 +1036,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (["is", "after"], .gt), (["is", "later", "than"], .gt),
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
       (["is", "no", "earlier", "than"], .ge),
-      (["="], .eq), (["is", "equal", "to"], .eq), (["<>"], .ne), (["is", "not", "equal", "to"], .ne)]) ∧
+      (["="], .eq), (["is", "equal", "to"], .eq), (["<>"], .ne), (["is", "not", "equal", "to"], .ne),
+      (["is", "the", "same", "as"], .same), (["is", "different", "from"], .other)]) ∧
   (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (op : Join.Op),
     Join.cmpAtom objs a = some op ↔ ∃ h v n, a.r = ⟨h, [(v, [], n)], []⟩ ∧ (Join.resolve objs a.r).isNone ∧
       (Join.subAtom objs a).isNone ∧ a.ts.length = 2 ∧ Join.cmpVerb v = some op) ∧
@@ -1113,6 +1117,14 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     (r : Join.JRule), Join.jruleOf objs (conjRule a as) = some (b, r) → ∀ l ∈ r.legs, l.neg = false) ∧
   (∀ (objs : List Verbalization.Obj) (o : Verbalization.Obj),
     o ∈ withCompounds objs ↔ o ∈ objs ∨ ∃ e ∈ objs, o ∈ compoundOf objs e) ∧
+  (∀ (nests : List (Verbalization.BReading × Verbalization.Words)) (objs : List Verbalization.Obj) (o : Verbalization.Obj),
+    o ∈ Nested.linkObjs nests objs ↔ ∃ r n i, (r, n) ∈ nests ∧ (∀ p ∈ Nested.players r, p.2 ≠ n) ∧
+      i < (Nested.players r).length ∧ Nested.involves n r i ∉ declared objs ∧ o ∈ Nested.linkOf n r i) ∧
+  (∀ (objs : List Verbalization.Obj) (r : Verbalization.BReading) (n : Verbalization.Words),
+    (r, n) ∈ objectified objs →
+    ∃ f ∈ fnTypes objs, f.r = Nested.names n r ∧ f.result = some 0 ∧
+      ∀ vs : List String, vs.length = (Nested.players r).length →
+        evF f.form (row vs) = some (.a (".".intercalate vs))) ∧
   (∀ (objs : List Verbalization.Obj) (n : Verbalization.Words) (m : String) (o : Verbalization.Obj),
     o ∈ compoundOf objs (.entityType n m) ↔
       ∃ rs, (refParts m).mapM (partReading (declared objs) n) = some rs ∧
@@ -1521,8 +1533,8 @@ back as the operator the sentence says (Bootstrap.opNamed_opText). -/
 def ValueComparisons : Prop :=
   (∀ (objs : List Verbalization.Obj) (modal : List Verbalization.Tok) (o : Verbalization.Obj) (t : Join.JRule),
     t ∈ comparisonsOf objs modal o ↔
-      ∃ c ∈ (saidIf (boundOf o)).1, (∀ n ∈ Join.nounsOf c.r, Join.valueIn (Join.subPairs objs) (valueNouns objs).contains n =
-        true) ∧ Join.comparisonOf (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) modal
+      ∃ c ∈ (saidIf (boundOf o)).1, Join.compares (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) c =
+        true ∧ Join.comparisonOf (Join.subPairs objs) (valueNouns objs).contains (Join.resolve objs) modal
           (Join.comparisonPath (Join.subPairs objs) (Join.resolve objs) (saidIf (boundOf o)).1 (saidIf (boundOf o)).2)
           c = some t ∧ comparable t = true) ∧
   (∀ (Sg : Segmenter) (objs : List Verbalization.Obj) (o : Verbalization.Obj) (t : Join.JRule),
@@ -3460,7 +3472,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ _ hcs f => mem_disjTests hcs f, fun _ _ _ => disjHolds_iff, fun _ _ _ _ _ h => disjRoles_lt h,
     fun _ _ _ _ _ hcs f => mem_roleChoiceTests hcs f, fun _ _ _ _ => roleChoiceHolds_iff,
     fun _ _ hp hs f => mem_conjTest hp hs f, fun _ _ _ _ _ h => conjRule_said h,
-    fun _ _ => mem_withCompounds, fun _ _ _ _ => mem_compoundOf, fun _ _ _ h => partReading_none h,
+    fun _ _ => mem_withCompounds, fun _ _ _ => Nested.mem_linkObjs, fun _ _ _ h => namesFn_mem h, fun _ _ _ _ => mem_compoundOf, fun _ _ _ h => partReading_none h,
     fun _ _ _ _ h => partReading_one h, fun _ _ _ h hs => settled_parts h hs, partSents_first,
     fun objs => ⟨readC?_schemaOf objs, schemaOfFast_eq objs, fun _ => mem_tests, fun _ => mem_lits,
       fun _ _ => agreed_iff,
@@ -3469,7 +3481,8 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
       fun _ hs => subs_shape hs, fun s _ P => subViol_nil P s, fun _ => mem_mcs,
       fun _ _ _ => mem_played, fun _ _ _ => mem_playedAll, fun _ _ _ _ => mem_playedAr, fun _ _ h => playedAr_lt h,
       popOf_binds, fun _ _ _ => popOf_roles, fun _ => mem_rules, schemaOf_strat objs, fun _ ha => mem_aggs ha,
-      fun _ ha h => aggs_calc ha h, fun _ hr _ _ hk ho hw => fnTypesIn_named hr hk ho hw,
+      fun _ ha h => aggs_calc ha h, fun _ hr _ _ hk ho hw =>
+        let ⟨f, hf, h⟩ := fnTypesIn_named hr hk ho hw; ⟨f, List.mem_append_left _ hf, h⟩,
       schemaOf_lv_strat objs, fun _ hn hU h => schemaOf_denied hn hU h, fun _ => mem_shortHeads, fun _ => mem_ruleOf,
       fun _ _ _ _ => rfl, fun _ _ _ _ h => givenOf_shape h,
       fun _ _ _ _ _ hc ho hi hs hy hg => givenOf_all hc ho hi hs hy hg,

@@ -141,7 +141,19 @@ def partsOver (sp : List (Words × Words)) (vt : Words → Bool)
     (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat))
     (path : List (Bool × Atom)) (c : Atom) : Option ((List Leg × List Comp) × Op × Arg × Arg) :=
   (cmpAtomIn sp res c).bind fun op => (joinPartsIn sp vt res al ks path).map fun p =>
-    (p, op, (argsOf al ks c).headD (.var 0), ((argsOf al ks c).drop 1).headD (.var 0))
+    (p, opIn sp vt c op, (argsOf al ks c).headD (.var 0), ((argsOf al ks c).drop 1).headD (.var 0))
+
+/-- Whether an operator asks only if two things are one. -/
+def asksWhich : Op → Bool
+  | .eq | .ne | .same | .other => true
+  | _ => false
+
+/-- Whether an atom compares two things that can be: two values, by what they count or say, or two entities, by whether
+they are one. -/
+def compares (sp : List (Words × Words)) (vt : Words → Bool)
+    (res : BReading → Option (String × Option (List Nat × List Nat))) (c : Atom) : Bool :=
+  (nounsOf c.r).all (valueIn sp vt) ||
+    (nounsOf c.r).all (fun n => !valueIn sp vt n) && (cmpAtomIn sp res c).any asksWhich
 
 /-- A comparison over a path as its test (comparisonTest), named by its sentence. -/
 def comparisonOf (sp : List (Words × Words)) (vt : Words → Bool)
@@ -340,6 +352,9 @@ theorem cmpAtomIn_bare (sp : List (Words × Words)) (res : BReading → Option (
   rw [show subAtomIn sp (bareAtomOf a) = subAtomIn sp a from rfl]
   simp only [bareAtomOf, List.length_map]
 
+theorem opIn_bare (sp : List (Words × Words)) (vt : Words → Bool) (a : Atom) (op : Op) :
+    opIn sp vt (bareAtomOf a) op = opIn sp vt a op := rfl
+
 theorem atomLegIn_bare (sp : List (Words × Words)) (res : BReading → Option (String × Option (List Nat × List Nat)))
     (al : List ((Words × Option Nat) × (Words × Option Nat))) (ks : List (Words × Option Nat)) (a : Atom) :
     atomLegIn sp res al ks (bareAtomOf a) = atomLegIn sp res al ks a := by
@@ -370,7 +385,7 @@ theorem joinPartsIn_bare (sp : List (Words × Words)) (vt : Words → Bool)
     joinPartsIn sp vt res al ks (as.map fun na => (na.1, bareAtomOf na.2)) = joinPartsIn sp vt res al ks as := by
   unfold joinPartsIn
   simp only [List.filterMap_map, List.filter_map, List.mapM_map, Function.comp_def, cmpAtomIn_bare, argsOf_bare,
-    anteLegIn_bare]
+    anteLegIn_bare, opIn_bare]
 
 theorem snds_bare (path : List (Bool × Atom)) (c : Atom) :
     bareAtomOf c :: (path.map fun na => (na.1, bareAtomOf na.2)).map (·.2) = (c :: path.map (·.2)).map bareAtomOf := by
@@ -393,7 +408,7 @@ theorem partsOver_bare (sp : List (Words × Words)) (vt : Words → Bool)
     partsOver sp vt res al ks (path.map fun na => (na.1, bareAtomOf na.2)) (bareAtomOf c) =
       partsOver sp vt res al ks path c := by
   unfold partsOver
-  rw [cmpAtomIn_bare, argsOf_bare, joinPartsIn_bare]
+  simp only [cmpAtomIn_bare, argsOf_bare, joinPartsIn_bare, opIn_bare]
 
 /-- Two paths compile to one join where they say the same roles bare. -/
 theorem partsOver_same {sp : List (Words × Words)} {vt : Words → Bool}

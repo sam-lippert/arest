@@ -706,7 +706,7 @@ def render : IO Unit := do
     ", ".intercalate (knames.map fun n => s!"A(\"{n}\")") ++ ")));\n"
   kindTests := kindTests ++ ["test:core_keyed"]
   let cmpCases : List (String × Form) := ("test:core_cmp_ord", .alpha Compare.ordF) ::
-    [Join.Op.lt, .le, .gt, .ge, .eq, .ne].zipIdx.map fun (op, i) => (s!"test:core_cmp_{i}", .alpha (Compare.holdsF op))
+    [Join.Op.lt, .le, .gt, .ge, .eq, .ne, .same, .other].zipIdx.map fun (op, i) => (s!"test:core_cmp_{i}", .alpha (Compare.holdsF op))
   let mut cmpNames : List String := []
   for (name, f) in cmpCases do
     match emitTest name f cmpPairs with

@@ -84,15 +84,8 @@ class Dialogues(unittest.TestCase):
     packaged, said = toolbox.Toolbox.packaged, toolbox.Toolbox.said
 
     def step(self, lines):
-        """The answer to one step: the facts that come, and those that go or give their place to them."""
-        adds = [fact(s) for add, s in lines if add]
-        gone = [[[s.split(" '")[0], fact(s)[1]], [fact(s)[0], *fact(s)[2:]]] for add, s in lines if not add]
-        if not gone:
-            return self.call("assert", adds)
-        if not adds:
-            return self.call("retract", *gone)
-        collection = gone[0][0]
-        return self.call("replace", [collection, *[[f[0], *f[2:]] for f in adds if f[1] == collection[1]]])
+        """The answer to one step: the facts that come and those that go, judged together."""
+        return self.call("assert", *([fact(s) for add, s in lines if add == come] for come in (True, False)))
 
     def recipe(self, question):
         """What query takes for a question about one fact type, and the value at each role, none where it asks what."""
@@ -189,8 +182,7 @@ class Dialogues(unittest.TestCase):
         if first == "tables":
             return answers, self.tables(a.split("(")[0] for a in answers)
         if refused:
-            reply = self.rpc("tools/call", {"name": "query", "arguments": {"args": [self.recipe(line)[0]]}})
-            return True, reply["isError"]
+            return "refused", self.call("query", self.recipe(line)[0])[0]
         if not re.search(r"\bwhat [A-Z]", line):
             return answers, ["yes" if fact(line.rstrip("?")) in self.held(line) else "no"]
         return [] if answers[0].startswith("No ") else sorted(answers[0].split(", ")), self.values(line)
