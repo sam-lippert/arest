@@ -219,7 +219,10 @@ public static partial class Arest
             object body;
             if (DEFS.TryGetValue(s, out body))
             {
-                try { return Ev(body, x); }
+                // An object of a kind, <MADE, m, o>, does what the function that m makes of o does (lambda/base;
+                // Core.Made: Den_made). Neither changes, so the function is made when the object is first applied, and
+                // kept in its place.
+                try { return Ev(body is object[] o && o.Length == 3 && o[0] is "MADE" ? DEFS[s] = Ev(o[1], o[2]) : body, x); }
                 catch (Traced t) { t.Add(s); throw; }
                 catch (Exception e) { var t = new Traced(e); t.Add(s); throw t; }
             }

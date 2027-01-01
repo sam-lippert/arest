@@ -494,6 +494,11 @@ DOC("Construction (Backus 13.3.2): Def rhoCONS = alpha apply o tl o distr. Over 
 DEF("CONS",
     S(A("COMP"), S(A("ALPHA"), A("apply")), A("tl"), A("distr")));
 
+DOC("An object of a kind (AREST, The metamodel, equation K): over <<MADE, m, o>, x>, the function that m makes of the object o is applied to x. Neither m nor o changes, so a host may make the function once and keep it.");
+
+DEF("MADE",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("apply"), A("tl"), N(1)), N(2))));
+
 DOC("The functional form bu (Backus 11.2.4): (bu f x):y = f:<x, y>.");
 
 DEF("BU",

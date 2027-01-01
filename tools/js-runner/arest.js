@@ -193,6 +193,10 @@ function traced(e, name) {
 class Later { constructor(read) { this.read = read; } }
 const later = (name, text) => { DEFS.set(name, new Later(() => readValue(text()))); };
 
+// An object of a kind, <MADE, m, o>, does what the function that m makes of o does (lambda/base; Core.Made: Den_made).
+// Neither changes, so the function is made when the object is first applied, and kept in its place.
+const ofKind = (body) => Array.isArray(body) && body.length === 3 && body[0] === "MADE" ? Ev(body[1], body[2]) : body;
+
 function Ev(f, x) {
   if (typeof f === "bigint") {
     if (!Array.isArray(x)) throw new Error("selector " + f + " on atom: " + show(x));
@@ -202,7 +206,7 @@ function Ev(f, x) {
   }
   if (typeof f === "string") {
     let body = DEFS.get(f);
-    if (body instanceof Later) { body = body.read(); DEFS.set(f, body); }
+    if (body instanceof Later) { body = ofKind(body.read()); DEFS.set(f, body); }
     if (body !== undefined) { try { return Ev(body, x); } catch (e) { throw traced(e, f); } }
     const prim = PRIMS.get(f);
     if (prim !== undefined) return prim(x);

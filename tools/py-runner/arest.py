@@ -186,6 +186,12 @@ def register(name, f):
     PRIMS[name] = f
 
 
+def of_kind(body):
+    """An object of a kind, <MADE, m, o>, does what the function that m makes of o does (lambda/base; Core.Made: Den_made).
+    Neither changes, so the function is made when the object is first applied, and kept in its place."""
+    return Ev(body[1], body[2]) if type(body) is tuple and len(body) == 3 and body[0] == "MADE" else body
+
+
 def Ev(f, x):
     """The value of a form applied to an object (Backus 13.3.2)."""
     if type(f) is int:
@@ -201,7 +207,7 @@ def Ev(f, x):
                 raise Bottom("unresolved atom: " + f)
             return PRIMS[f](x)
         if type(body) is Later:
-            body = DEFS[f] = body.read()
+            body = DEFS[f] = of_kind(body.read())
         try:
             return Ev(body, x)
         except Exception as e:

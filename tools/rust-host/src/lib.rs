@@ -67,12 +67,24 @@ impl Text {
     fn named(&self) -> Option<&Named> {
         if let Some(n) = self.named.get() { return Some(n); }
         let defined = |body| match &*self.text { "CONS" => Named::Cons(body), "CONST" => Named::Const(body), _ => Named::Def(body) };
-        let n = DEFS.with(|d| d.borrow().get(&*self.text).cloned()).map(defined)
+        let n = DEFS.with(|d| d.borrow().get(&*self.text).cloned()).map(|body| defined(of_kind(&self.text, body)))
             .or_else(|| PRIMS.with(|p| p.borrow().get(&*self.text).cloned()).map(Named::Host))
             .or_else(|| base(&self.text).map(Named::Base))
             .or_else(|| form(&self.text).map(Named::Form))?;
         Some(self.named.get_or_init(|| n))
     }
+}
+
+/// An object of a kind, <MADE, m, o>, does what the function that m makes of o does (lambda/base; Core.Made: Den_made).
+/// Neither changes, so the function is made when the object is first applied, and kept in its place.
+fn of_kind(name: &str, body: V) -> V {
+    let f = match &body {
+        V::Q(o) if o.len() == 3 && matches!(&o[0], V::S(h) if &**h == "MADE") => ev(&o[1], &o[2]),
+        _ => return body,
+    };
+    let Ok(f) = f else { return body };
+    DEFS.with(|d| d.borrow_mut().insert(Rc::from(name), f.clone()));
+    f
 }
 
 fn form(name: &str) -> Option<Form> {

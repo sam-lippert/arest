@@ -238,6 +238,13 @@ public class Arest {
         return r;
     }
 
+    // An object of a kind, <MADE, m, o>, does what the function that m makes of o does (lambda/base; Core.Made: Den_made).
+    // Neither changes, so the function is made when the object is first applied, and kept in its place.
+    static Object ofKind(Object body) {
+        Object[] kind = body instanceof Object[] ? (Object[]) body : null;
+        return kind != null && kind.length == 3 && "MADE".equals(kind[0]) ? Ev(kind[1], kind[2]) : body;
+    }
+
     static Object Ev0(Object f, Object x) {
         if (f instanceof Long) {
             long n = (Long) f;
@@ -249,7 +256,7 @@ public class Arest {
         if (f instanceof String) {
             String fn = (String) f;
             Object body = DEFS.get(fn);
-            if (body instanceof Reader.Later) { body = ((Reader.Later) body).read(); DEFS.put(fn, body); }
+            if (body instanceof Reader.Later) { body = ofKind(((Reader.Later) body).read()); DEFS.put(fn, body); }
             if (body != null) try {
                 return body instanceof Overrides.Override ? ((Overrides.Override) body).apply(x) : Ev(body, x);
             } catch (Traced t) { t.add(fn); throw t; } catch (RuntimeException e) { Traced t = new Traced(e); t.add(fn); throw t; }

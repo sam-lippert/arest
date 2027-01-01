@@ -31,7 +31,7 @@ writes app.lam there, which a host serves as it serves an app beside an empty st
 i-th application, and cases.json, the cases in order: the rule, the application as text and the answer, a JSON value in
 a list or an empty list where there is none. tests/evaluator.py asks each host for each of them.
 -/
-DEFS_OF("../../../lambda/base", "host:holds", "rewrite:witness_pins", "rewrite:witness_apply");
+DEFS_OF("../../../lambda/base", "host:holds", "MADE", "rewrite:witness_pins", "rewrite:witness_apply");
 open Mu
 
 namespace Conformance
@@ -76,7 +76,7 @@ def cases : List Case := List.flatten [
   ([0, -1, 1, 2, 3, 4, MAX, MIN].flatMap fun n => ([t "ab", i 12, q [], q [t "a"], q [t "a", i 2, q []]]).map
     fun x => ⟨"selector", i n, x⟩),
   -- a defined name is its definition, whether the name is asked or its body is
-  ([t "case:swap", t "case:twice", t "case:both", t "lt"].flatMap fun f =>
+  ([t "case:swap", t "case:twice", t "case:both", t "lt", t "case:made", t "case:unmade"].flatMap fun f =>
     [q [i 1, i 2], q [t "a"], t "a"].map fun x => ⟨"definition", f, x⟩),
   -- a name nothing gives a function: no definition, no primitive, no registration; a numeral as a text is a name
   ([t "case:none", t "", t "1", t "COMP", t "ALPHA", t "T"].flatMap fun f => [t "a", q [t "a"]].map
@@ -104,7 +104,7 @@ def cases : List Case := List.flatten [
   -- a form a defined name controls is that name at <form, operand>, and so is one a number or a form controls
   ([q [t "case:whole", t "a", i 2], q [t "case:whole"], q [t "CONS"], q [t "CONS", i 2, i 1], q [t "CONS", t "tl", i 3],
     q [t "CONST", t "k"], q [t "CONST"], q [t "BU", t "+", i 10], q [t "BU", t "cat", q [t "k"]], q [t "BU",
-      t "cat"]].flatMap
+      t "cat"], q [t "MADE", t "case:maker", t "k"], q [t "MADE", t "case:fails", t "k"], q [t "MADE", t "id"]].flatMap
     fun f => [i 7, q [], q [t "p", t "q"]].map fun x => ⟨"metacomposition", f, x⟩),
   ([q [i 2, t "a"], q [i 1], q [i 3, t "a"], q [q [t "COMP", i 2], t "a"], q [q [t "CONST", t "k"], t "a"], q [q []],
     q []].flatMap
@@ -196,7 +196,7 @@ def reg : Algebra.Reg := fun
   | _ => none
 
 /-- lambda/base's definitions that the cases apply: those that the proofs look up, and which verbs hold the writer. -/
-def asking : Defs := (Core.numberNamed ++ [("host:holds", L.«host:holds»), ("BU", L.BU)]).foldl
+def asking : Defs := (Core.numberNamed ++ [("host:holds", L.«host:holds»), ("BU", L.BU), ("MADE", L.MADE)]).foldl
     (fun d p => d.insert p.1 p.2) Core.spelledTable
 
 def registered : List Case := List.flatten [
@@ -541,10 +541,13 @@ def engine : List (String × V × Option V) :=
 /-! ## The suite -/
 
 /-- The definitions the cases name, over those of lambda/base: a definition's own name, one another calls, one no
-application of which has a value and one that answers its whole operand. -/
+application of which has a value, one that answers its whole operand, one that makes the function that pairs its object
+with an operand, an object that it makes this of and one that nothing is made of. -/
 def defs : List (String × V) := [
   ("case:swap", q [t "CONS", i 2, i 1]), ("case:twice", q [t "COMP", t "case:swap", t "case:swap"]),
-  ("case:both", q [t "CONS", i 1, i 1]), ("case:fails", q [t "COMP", i 1, q [t "CONST", q []]]), ("case:whole", t "id")]
+  ("case:both", q [t "CONS", i 1, i 1]), ("case:fails", q [t "COMP", i 1, q [t "CONST", q []]]), ("case:whole", t "id"),
+  ("case:maker", q [t "CONS", q [t "CONST", t "CONS"], q [t "CONS", q [t "CONST", t "CONST"], t "id"], q [t "CONST", t "id"]]),
+  ("case:made", q [t "MADE", t "case:maker", q [t "k", i 1]]), ("case:unmade", q [t "MADE", t "case:fails", t "k"])]
 
 def table : Defs := defs.foldl (fun d p => d.insert p.1 p.2) asking
 

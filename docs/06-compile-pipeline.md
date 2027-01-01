@@ -57,7 +57,7 @@ Halpin's Rmap turns the fact types into tables:
 
 ## Write
 
-The result is a program in Backus's algebra: one definition for each verb, with the checks and rules it needs compiled into it. The store directory then holds:
+The result is a program in Backus's algebra: one definition for each verb, with the checks and rules it needs compiled into it. What follows a change is not written as code. Each of its definitions is an object that names its kind and then what the readings say: the legs of a rule, where each is read, what is compared. One definition for each kind, the same in every app, makes the functions of its objects, and a host makes each at its first use and keeps it. This is the paper's equation for kinds (Definition "The metamodel"), and Lean proves it of what a compile writes (`LambdaHost/Core/ChangeItems.lean`). The store directory then holds:
 
 | File | Holds |
 | --- | --- |

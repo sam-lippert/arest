@@ -460,10 +460,6 @@ def stagesF : List (Nat × List Form) → Form
 private def push {α : Type} (m : Std.HashMap String (Array α)) (k : String) (x : α) : Std.HashMap String (Array α) :=
   m.alter k fun xs => some ((xs.getD #[]).push x)
 
-private def byStage (xs : Array (Nat × Form)) : List (Nat × List Form) :=
-  let l := xs.toList
-  (l.map (·.1)).eraseDups.map fun n => (n, (l.filter (·.1 == n)).map (·.2))
-
 /-- The level at which the facts of each fact type that a rule concludes are concluded. -/
 def Source.levels (D : Source) : Std.HashMap String Nat := .ofList (Core.levels D.S.lv)
 
@@ -609,26 +605,6 @@ inductive Item where
   | owed (owes plays : String) (o : Owed)
 deriving Hashable
 
-def Item.definitions : Item → List (String × (Unit → V))
-  | .cell c k said denied again why own subjects held asked =>
-    let E := asked.setting
-    let wakes := (((said.map (·.1) ++ denied.map (·.1)).filter (4 ≤ ·)).map (· / 2)).eraseDups
-    let staged := fun (ps : List (Nat × Part)) => (stagesF (byStage (ps.map fun (n, p) => (n, p.form E)).toArray)).toV
-    [("from " ++ c, fun (_ : Unit) => staged said), ("against " ++ c, fun (_ : Unit) => staged denied),
-     ("again " ++ c, fun (_ : Unit) => (Core.catF (again.map (·.form E))).toV)] ++
-    (why.toList.map fun rs => ("why " ++ c, fun (_ : Unit) => (uniq (Core.catF (rs.map fun (r, text) => whyF E text r))).toV)) ++
-    [("wakes " ++ c, fun (_ : Unit) => (Form.const (.q (wakes.map .n))).toV),
-     ("own " ++ c, fun (_ : Unit) => (match own with
-       | some n => each (.pair (.const (.n n)) (.prim "id")) (.sel 1)
-       | none => nilF).toV),
-     ("subject " ++ c, fun (_ : Unit) => (uniq (Core.catF (subjects.map fun i => each (.sel (i + 1)) (.sel 1)))).toV),
-     ("held " ++ c, fun (_ : Unit) => (Form.comp (.comp diffF (.pair (.sel 1) diffF))
-      (.pair (.sel 1) (.comp (atF k (some held)) (.pair (uniq (each (.sel (held + 2)) (.sel 1))) (.sel 2))))).toV)]
-  | .told h c asked => [("told " ++ h, fun (_ : Unit) => (c.toldF asked.setting h).toV)]
-  | .folds name a seed asked => [(name, fun (_ : Unit) => (foldF asked.setting a seed).toV)]
-  | .owed owes plays o => [(owes, fun (_ : Unit) => o.owesF.toV), (plays, fun (_ : Unit) => o.playsF.toV)] ++
-      o.roles.map fun (h, name, k, j) => ("told " ++ h, fun (_ : Unit) => (Owed.toldF plays name k j).toV)
-
 /-- What the definitions of the schema's fact types are formed from. The stages 0 and 1 are those of the constraints that
 refuse, 2 and 3 those of the ones that warn, and from 4 each level has one for its folds and one for its rules. -/
 def Source.items (D : Source) : List Item := Id.run do
@@ -688,17 +664,5 @@ def Source.items (D : Source) : List Item := Id.run do
       ((subjects.getD k []).eraseDups) (heldAt E k) (asked ((s ++ d).flatMap (·.2.reads) ++ a.flatMap (·.reads) ++
         (whys.getD []).flatMap fun (r, _) => (heldR r).legs.map (·.ft))))
   return out.toList
-
-/-- The definitions that follow a change through those of its fact types. -/
-def Source.following (D : Source) : List (String × (Unit → V)) :=
-  let apart := D.apart.map (·.1)
-  [("change:ask", fun _ => askF.toV), ("change:held", fun _ => heldF.toV), ("change:doubt", fun _ => whileNew (doubtF apart)),
-    ("change:gain", fun _ => whileNew (gainF apart)),
-    ("change:follow", fun _ => followV apart), ("change:breaks", fun _ => (breaksF apart 0).toV),
-    ("change:why", fun _ => (whysF apart D.worded).toV),
-    ("change:warns", fun _ => (breaksF apart 2).toV)]
-
-/-- Every definition of the schema's fact types. -/
-def Source.definitions (D : Source) : List (String × (Unit → V)) := D.items.flatMap Item.definitions ++ D.following
 
 end Core.Change
