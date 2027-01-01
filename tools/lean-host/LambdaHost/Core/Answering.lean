@@ -5,6 +5,8 @@ import LambdaHost.Core.CheckAnswers
 import LambdaHost.Core.SubmitAnswers
 import LambdaHost.Core.Standing
 import LambdaHost.Core.Shown
+import LambdaHost.Core.Replay
+import LambdaHost.Core.Spoken
 /-
 WHAT AN APP'S COMMANDS ANSWER, in one place: of each command that reads the store, its rows (AskStore, SubjectReads,
 ReadCommands), of each that writes, what it hands to the change it asks for (WriteCommands) and what a change sends to
@@ -73,6 +75,15 @@ structure Answering (reg : Reg) : Prop where
   assert : ∀ defs, type_of% (@assertF_run defs reg)
   /-- create adds the row's facts, or that the instance is -/
   create : ∀ defs, type_of% (@createF_run defs reg)
+  /-- the number that the store gives is the id of nothing there is -/
+  fresh : type_of% @nextOf_fresh
+  /-- replay states again the triggers that have moved none of the instances named, and no others -/
+  replay : ∀ defs, type_of% (@replayF_run defs reg)
+  waits : type_of% @mem_waiting
+  /-- verbalize answers the sentence told of a constraint -/
+  verbalize : type_of% @evF_verbalize
+  /-- which is a sentence of the readings that gives it -/
+  gives : type_of% @givenIn_gives
   /-- replace adds the row's facts and drops those the id had in their fact types -/
   replace : ∀ defs, type_of% (@replaceF_run defs reg)
   /-- retract drops the row's facts, or those of the entity -/
@@ -93,7 +104,8 @@ theorem answering (reg : Reg) : Answering reg :=
     fun defs => @Subject.getF_run defs reg, Subject.mem_together,
     fun defs => @askF_run defs reg, fun defs => @tools_run defs reg, fun defs => @sayF_run defs reg, fun defs => @sayNamed_run defs reg,
     fun defs => @validateVerbF_run defs reg, checked_nil, fun defs => @signedF_run defs reg,
-    fun defs => @assertF_run defs reg, fun defs => @createF_run defs reg, fun defs => @replaceF_run defs reg,
+    fun defs => @assertF_run defs reg, fun defs => @createF_run defs reg, @nextOf_fresh,
+    fun defs => @replayF_run defs reg, @mem_waiting, @evF_verbalize, @givenIn_gives, fun defs => @replaceF_run defs reg,
     fun defs => @retractF_run defs reg, Commands.opening reg, Commands.offering reg, fun defs => @submitF_run defs reg,
     fun defs => @replyF_run defs reg, fun defs => @editF_run defs reg⟩
 

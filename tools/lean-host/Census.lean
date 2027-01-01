@@ -159,6 +159,7 @@ import LambdaHost.Core.Falsity
 import LambdaHost.Core.ToLean
 import LambdaHost.Core.Vocabulary
 import LambdaHost.Core.Pieces
+import LambdaHost.Core.Spoken
 import Lean.Data.Json
 import Lean.CompactedRegion
 open Verbalization
@@ -3544,6 +3545,20 @@ def waitFor {α β γ : Type} (checked : Unit → Except String α) (reported : 
   pending.set join
   return join
 
+/-- The page verb of an app: its resources as the App starts with them, and its diagram. -/
+def resourceOf (A : Core.Serve.App) (mapping : Core.Bootstrap.Mapping) (fts : Core.Serve.NavPolicy.Types)
+    (ms : List Core.Serve.Machine) (spoken : Bool) (entities : List String) (rules : List (String × String))
+    (known : Core.Obj) : Core.Form :=
+  let captions := Core.Publication.captions A.says.rd
+  Core.Serve.Commands.diagrammed mapping fts
+    (Core.Serve.Commands.ranked fts A.S.ucs (entities.eraseDups.mergeSort.map (·.splitOn " ")) captions) true
+    (Core.Serve.Commands.resource mapping fts ms spoken true A.cur rules captions A.sealed known)
+
+/-- The collections whose ids the store gives, by the data types that are declared. -/
+def numberedIn (m : Core.Bootstrap.Model) (mapping : Core.Bootstrap.Mapping) (A : Core.Serve.App)
+    (typed : Std.HashMap String String) : List (String × String) :=
+  Core.Serve.Crud.counting m mapping A (typed.toList.map fun (n, d) => ("ObjectTypeHasConceptualDataType", [n, d]))
+
 open Census in
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 400000 in
@@ -4599,7 +4614,10 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         numeric.contains
     -- Sources, owed calls and federated documents all use the same primary role bindings.
     let callModel := Core.Calls.model A planRows (boot.map (·.model.schema)) aliases numberTypes
-    let A := { A with briefs := (rowsOf "FactTypeIsForACallAlone").filterMap (·.head?.bind callModel.name) }
+    let A := { A with
+      briefs := (rowsOf "FactTypeIsForACallAlone").filterMap (·.head?.bind callModel.name)
+      counted := (boot.map fun b => numberedIn b.model mapping A typed).getD []
+      told := (boot.map fun b => Core.Serve.givenIn playerOf (refusing ++ warning) (b.model.judged sch dsch)).getD [] }
     -- what is asked for further on and takes long enough to be worked out beside it
     let parts := Task.spawn fun _ => formedOf "part" Core.Parts.Part.definitions (Core.Parts.ofModel A.whole ++ Core.Serve.judgeParts A)
     let installed := Task.spawn fun _ => Core.Serve.Install.serves A
@@ -4716,8 +4734,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let spoken : List (String × (Unit → Core.Form)) := boot.toList.flatMap fun b =>
       [("say", fun _ => Core.Serve.sayOver (Core.Serve.widest b.model) (.prim Core.Worded.sayings)), ("consequences", fun _ => Core.Serve.consequencesF b.model)]
     let paged := Task.spawn fun _ => Core.Serve.Resource.plans mapping fts
-    let resource := Task.spawn fun _ => Core.Serve.Commands.resource mapping fts ms boot.isSome true A.cur rules
-      (Core.Publication.captions A.says.rd) A.sealed paged.get
+    let resource := Task.spawn fun _ => resourceOf A mapping fts ms boot.isSome entities rules paged.get
     -- each verb, formed where it is written (Share.rowsOf)
     let more : List (String × (Unit → Core.Form)) :=
       if reads.isEmpty then [] else [("sync", fun (_ : Unit) => Core.Fed.syncF reads held)]

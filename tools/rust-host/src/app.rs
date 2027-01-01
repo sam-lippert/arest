@@ -8,9 +8,9 @@ pub fn boot(base: &str, core: &str, program: &str) -> Result<(), String> {
     platform::register_all(base)
 }
 
-/// A verb over <database, caller, arguments>. A submit reads its offer before it writes, so the store's writer is held
-/// from before that read.
+/// A verb over <database, caller, arguments>. What reads the store to say what it writes holds the store's writer from
+/// before it reads: submit its offer, create the next number, replay the triggers that wait.
 pub fn invoke(db: &str, verb: &str, caller: &str, argv: V) -> R {
     let ask = || ev(&a(verb), &q(vec![a(db), a(caller), argv]));
-    if verb == "verb:submit" { platform::reserve(db, ask) } else { ask() }
+    if matches!(verb, "verb:submit" | "verb:create" | "verb:replay") { platform::reserve(db, ask) } else { ask() }
 }

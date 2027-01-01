@@ -365,6 +365,16 @@ function breadcrumbs(path) {
 }
 function directory() {
   children(collections(), filter.value ? "Matching collections" : "Directory", "directory");
+  if (!filter.value) for (const [name, path] of resource.references || []) content.append(link(path, "button", name));
+}
+// Each rank with its types, and under a type the functions that lead from it to others.
+function diagram() {
+  const lists = new Map(resource.links);
+  for (const rank of new Set(resource.facts.map(([at]) => at))) {
+    const types = resource.facts.filter(([at]) => at === rank);
+    content.append(section("Rank " + rank, types.length), el("div", "directory", ...types.map(([, name, said]) =>
+      link(lists.get(name), "card", item(name, { Subtext: said.join(" · ") })))));
+  }
 }
 function selectionPanel() {
   const { selected, deletion } = client.getSnapshot();
@@ -695,7 +705,7 @@ function render() {
   const { forms } = client.getSnapshot();
   const shown = shownItems(resource);
   const own = kind === "item" && shown.get("") || {};
-  const title = kind === "root" ? "Collections" : kind === "error" ? "Resource unavailable" : own.Text || path.at(-1);
+  const title = kind === "root" ? "Collections" : kind === "diagram" ? "Diagram" : kind === "error" ? "Resource unavailable" : own.Text || path.at(-1);
   document.title = title + " · AREST";
   breadcrumbs(path);
   if (kind !== "root") content.append(el("p", "kind", own.Type || kind));
@@ -720,6 +730,7 @@ function render() {
     return;
   }
   if (kind === "root") return directory();
+  if (kind === "diagram") return diagram();
   if (kind === "prefix") {
     const parts = path.slice(1).map((value, i) =>
       el("div", "record", el("dt", "", identifier(columns[i] || "Role " + (i + 1))), el("dd", "", value)));

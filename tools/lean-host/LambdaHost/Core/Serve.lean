@@ -453,6 +453,10 @@ structure App where
   tabs : List (String × List String × List String) := []
   /-- The tables the app is browsed by: its own, and each fact type read from its other roles (Mapping.pages). -/
   pages : List (String × List String × List String) := []
+  /-- The collections whose ids the store gives, each with the statement that answers the next (numberedF). -/
+  counted : List (String × String) := []
+  /-- Each constraint the readings give by its name, with the sentence that gives it (givenIn). -/
+  told : List (String × String) := []
   fts : List (String × List String) := []
   says : Says := {}
   /-- The object types stored through a Function: a value of one is sealed where the store takes it. -/
@@ -1319,6 +1323,28 @@ def referenceF (A : App) : Form :=
     (.comp (.prim "distl") (.pair (.sel 2)
       (.comp (.prim "theta:at_key") (.pair (.sel 1) (.const ix)))))
 
+/-- The next number over the statements that read the ids there are, each as a column n: one above the greatest, and 1
+where there is none. -/
+def nextSql (ids : List String) : String :=
+  "SELECT CAST(COALESCE(MAX(CAST(n AS INTEGER)), 0) + 1 AS TEXT) FROM (" ++ " UNION ALL ".intercalate ids ++ ")"
+
+/-- Over ⟨database, caller, ⟨row, …⟩⟩: the same, the row with the next number for its id where it has none and its
+collection is counted, each ⟨collection, statement⟩. -/
+def numberedF (counted : List (String × String)) : Form :=
+  if counted.isEmpty then .prim "id" else
+  let key := Form.comp (.sel 1) (argF 1)
+  let found := Form.cond (.comp (.prim "eq") (.pair (.comp (.sel 2) key) (.const (.a ""))))
+    (.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) key)
+      (.const (Sql.keyed (counted.map fun (c, sql) => .q [.a c, .a sql]))))) (.const (.q []))
+  let next := Form.comp (.sel 1) (.comp (.sel 1) (.comp (.prim "sqlite:query")
+    (listF [.comp dbF (.sel 1), .comp (.sel 2) (.comp (.sel 1) (.sel 2)), .const (.q [])])))
+  let row := Form.comp (.prim "apndl") (.pair (.pair (.comp (.sel 1) (.comp key (.sel 1))) next)
+    (.comp (.prim "tl") (.comp (argF 1) (.sel 1))))
+  .comp (.cond (.comp (.prim "null") (.sel 2)) (.sel 1)
+    (listF [.comp dbF (.sel 1), .comp (.sel 2) (.sel 1), .comp (.prim "apndl") (.pair row
+      (.comp (.prim "tl") (.comp (.sel 3) (.sel 1))))]))
+    (.pair (.prim "id") found)
+
 /-- The row's facts written in one judged step. -/
 def createRowF (A : App) : Form :=
   let row := argF 1
@@ -1330,8 +1356,8 @@ def createRowF (A : App) : Form :=
       (.comp (writeF A) (.pair dbF ref)))
     (.comp (writeF A) (.pair dbF (.comp (rowFactsF A.P) row)))
 
-/-- create [row]: the row's facts written in one judged step. -/
-def createF (A : App) : Form := oneRowF (createRowF A)
+/-- create [row]: the row's facts written in one judged step, under the id it is given or the next number. -/
+def createF (A : App) : Form := .comp (oneRowF (createRowF A)) (numberedF A.counted)
 
 /-- Over ⟨T, x, ⟨⟨collection, id⟩, …⟩⟩: the roles the collection's top types play, ⟨fact type, position⟩, of the fact
 types that have a place. -/
@@ -2066,6 +2092,60 @@ identity into every reading, including readings with a repeated player. -/
 def sayF (m : Bootstrap.Model) : Form :=
   sayOver ((m.speech.map (·.players.length)).foldl max 0) (.const (sayTable m))
 
+/-- A place in which a trigger names an instance: the fact type, the role from 1 on, and the Transitions it triggers. -/
+structure Trigger where
+  k : String
+  i : Nat
+  trs : List String
+
+/-- The triggers that are entered. What a rule concludes is judged when it comes to hold, and nobody states it. -/
+def App.triggers (A : App) : List Trigger :=
+  let steps := (A.ms.flatMap (·.steps)).filter fun s =>
+    0 < s.pos && A.places.any (·.1 == s.k) && !(ruleHeads A.S.lv).contains s.k
+  (steps.map fun s => (s.k, s.pos)).eraseDups.map fun (k, i) =>
+    ⟨k, i, (steps.filter fun s => s.k == k && s.pos == i).map (·.tr)⟩
+
+/-- ⟨database, instances⟩ to the facts the store holds that name one of them in a role. -/
+def namingF (k : String) (i : Nat) : Form :=
+  .comp (.prim "app:roles") (.pair (.sel 1) (.comp (.prim "distl") (.pair (.pair (.const (.a k)) (.const (.n i))) (.sel 2))))
+
+/-- ⟨database, instances, the passages of them⟩ to those among them that have passed one of these Transitions. -/
+def goneF (trs : List String) : Form :=
+  .comp (.alpha (.sel 2)) (.comp (.filter (.comp (.prim "member") (.pair (.sel 3) (.const (atoms trs))))) (.sel 3))
+
+/-- The same to the facts of a trigger that have moved none of them. -/
+def waitingAtF (t : Trigger) : Form :=
+  .comp (.alpha (.sel 1)) (.comp
+    (.filter (.comp (.prim "not") (.comp (.prim "member") (.pair (.comp (.sel (t.i + 1)) (.sel 1)) (.sel 2)))))
+    (.comp (.prim "distr") (.pair (namingF t.k t.i) (goneF t.trs))))
+
+/-- ⟨database, instances⟩ to the triggers the store holds of them that have yet to move them. -/
+def waitingF (passed : String) (ts : List Trigger) : Form :=
+  .comp (.prim "dedup") (.comp (catF (ts.map waitingAtF)) (listF [.sel 1, .sel 2, namingF passed 1]))
+
+/-- replay [instance] or [[instance, …]]: the triggers that have yet to move them are stated again, in one judged step. -/
+def replayF (A : App) : Form :=
+  .comp (.prim "app:change") (.comp (listF [.sel 1, waitingF A.passed A.triggers, .const (.q [])])
+    (.pair dbF (.cond (.comp (.prim "atom") (argF 1)) (listF [argF 1]) (argF 1))))
+
+/-- The sentence that gives each of these constraints, by its name: the first where several say it. -/
+def givenIn (player : String → Nat → String) (sentences : List (CSchema × String)) (named : List (String × CSchema)) :
+    List (String × String) :=
+  let ix : Std.HashMap String (List (CSchema × String)) := sentences.foldr (fun g m =>
+    (vnames g.1 player).foldl (fun m n => m.insert n (g :: m.getD n [])) m) {}
+  named.filterMap fun (c, s) => do
+    let n ← (vnames s player).head?
+    let g ← (ix.getD n []).find? fun g => givesAll g.1 s
+    return (c, g.2)
+
+/-- verbalize [constraint]: the sentence that gives it. -/
+def verbalizeF (told : List (String × String)) : Form :=
+  .comp (.cond (.comp (.prim "null") (.sel 2))
+      (listF [.const (.a "refused"), listF [listF [.const (.a "no sentence says a constraint of this name"), .sel 1]]])
+      (.comp (.sel 2) (.comp (.sel 1) (.sel 2))))
+    (.pair (argF 1) (.comp (.prim "theta:at_key") (.pair (argF 1)
+      (.const (Sql.keyed (told.map fun (c, t) => .q [.a c, .a t]))))))
+
 /-- The verbs the core serves, each with its form over ⟨database, caller, arguments⟩, formed where it is asked for. -/
 def verbs (A : App) (targets : List String := []) : List (String × (Unit → Form)) :=
   [("query", fun _ => queryF), ("assert", fun _ => assertF A), ("create", fun _ => createF A),
@@ -2075,7 +2155,8 @@ def verbs (A : App) (targets : List String := []) : List (String × (Unit → Fo
     ("verify", fun _ => verifyF A), ("schema", fun _ => schemaF A), ("rmap", fun _ => rmapF A), ("nav", fun _ => navF A),
     ("derive", fun _ => deriveF A), ("propose", fun _ => proposeF A),
     ("describe", fun _ => describeIn A.names true targets), ("declarations", fun _ => cellsF Bootstrap.exported),
-    ("tutor", fun _ => tutorF A), ("synthesize", fun _ => synthesizeF A), ("drive", fun _ => driveF A)]
+    ("tutor", fun _ => tutorF A), ("synthesize", fun _ => synthesizeF A), ("drive", fun _ => driveF A),
+    ("replay", fun _ => replayF A), ("verbalize", fun _ => verbalizeF A.told)]
 
 /-- A database to the tools a host lists: the rows of Function has Description whose Function is one of the verbs
 served. -/

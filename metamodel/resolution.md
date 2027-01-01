@@ -148,7 +148,7 @@ Function 'orient' yields Type Expression 'orientation-rows'.
 Function 'orient' has Description 'Answers the context of an App or a Domain, over each Domain in scope (the Domain and the Domains it reaches): first each instance that belongs to one and is required orientation, less the instances in a terminal status, as a row of the Domain, the fact type ObjectTypeInstanceIsRequiredOrientation, the instance and its facts, less that one (get answers what it links to); then the Description of each Domain, as a row of the Domain, FunctionHasDescription and the text. No other instance is answered. args: [name]; the empty name answers the work standing in each status.'.
 Function 'verbalize' accepts Type Expression 'name-and-cells'.
 Function 'verbalize' yields Type Expression 'text'.
-Function 'verbalize' has Description 'Speaks one constraint as NORMA does, in its positive form, from the constraint`s facts and the snippet and pattern facts of verbalization.md (AREST.tex prop:spec). args: [constraint id].'.
+Function 'verbalize' has Description 'Says one constraint in the sentence of the readings that gives it, the one a violation of it is answered with. args: [constraint], the name that its facts are entered under, as describe and query answer it.'.
 Function 'tutor' accepts Type Expression 'name-and-cells'.
 Function 'tutor' yields Type Expression 'tutorial-text'.
 Function 'tutor' has Description 'Teaches one FORML 2 verbalization pattern: its form, an example and a note. args: [pattern name]; a name that is no pattern answers the list of pattern names.'.
@@ -161,7 +161,7 @@ Function 'tutor' has Description 'Teaches one FORML 2 verbalization pattern: its
      refused and names that role. -->
 Function 'create' accepts Type Expression 'row-and-cells'.
 Function 'create' yields Type Expression 'outcome-and-store'.
-Function 'create' has Description 'Creates one entity with its facts in one step, validated once. args: [row], an object pairing the collection with the new id and then each fact type with its value, as {"Function": "f-1", "FunctionHasName": "a name"}. Answers the outcome and its violations.'.
+Function 'create' has Description 'Creates one entity with its facts in one step, validated once. args: [row], an object pairing the collection with the new id and then each fact type with its value, as {"Function": "f-1", "FunctionHasName": "a name"}. An empty id is the next number where the reference value of the collection has the data type autoCounter. Answers the outcome and its violations.'.
 Function 'replace' accepts Type Expression 'row-and-cells'.
 Function 'replace' yields Type Expression 'outcome-and-store'.
 Function 'replace' has Description 'Replaces one fact in one step. args: [row], the collection with the id and exactly one fact type with its new value, as {"Function": "f-1", "FunctionHasName": "a new name"}.'.
@@ -187,12 +187,13 @@ Operation 'sync' is overridable.
 Function 'sync' accepts Type Expression 'response-and-cells'.
 Function 'sync' yields Type Expression 'outcome-and-store'.
 Function 'sync' has Description 'Reads a Source through its Connector and asserts what each page yields, one step per page, until no page follows or sixteen are read. args: [source] or [[source, {key: value}]], the bindings filling the parameters the Connector declares; a driver passes back the page it fetched as [source, {key: value}, [parameter, cursor], page]. Answers each page: the address it came from, what it asserted or its violations, whether more follow and the cursor they follow from; then, where more follow than one call reads, the cursor a call goes on from. A connection that declares no live Send Mode answers the request it would send, and a Fetcher that is not registered answers the request for its driver; a Source read only while a fact type holds answers committed and needed F, reading nothing, while none of it does (one the store does not declare counts as holding, and a request missing a binding is refused first).'.
-<!-- An Event that no transition took when it was recorded moves nothing later by itself. replay is for a person to fire it
-     again, oldest first, and mints no Event of its own. -->
+<!-- A fact that triggers a Transition moves an instance only where the Transition leads from the Status it is in and its
+     guards hold then. One that came before its time stays a fact and moves nothing later by itself. replay is for a
+     person to state it again. -->
 Operation 'replay' is overridable.
 Function 'replay' accepts Type Expression 'row-and-cells'.
 Function 'replay' yields Type Expression 'outcome-and-store'.
-Function 'replay' has Description 'Replays by hand the Events that reached a state machine and were never consumed, oldest first. args: [name] or [[name, ...]], each an Event or an instance.'.
+Function 'replay' has Description 'States again the facts that trigger a Transition of an instance and have not moved it, such as one that came before its time, in one step that is judged as any write is. args: [instance] or [[instance, ...]].'.
 
 <!-- What a host may fill with a function of its own. What one has filled is said further down, and the difference awaits
      a driver. synthesize and validate have a definition too, which answers where no host fills them. -->

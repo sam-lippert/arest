@@ -52,8 +52,9 @@ class Host:
         args = wire.member(given, "args", given)
         args = args if type(args) is tuple else (args,)
         try:
-            # a submit reads its offer before it writes, so the store's writer is held from before that read
-            with self.store.call(reserved=name == "submit"):
+            # what reads the store to say what it writes holds the store's writer from before it reads: submit its offer,
+            # create the next number, replay the triggers that wait
+            with self.store.call(reserved=name in ("submit", "create", "replay")):
                 return wire.write(Ev("verb:" + name, (self.database, self.login, args))), False
         except Exception as e:
             return self.say("route:unanswered", name, str(e)), True

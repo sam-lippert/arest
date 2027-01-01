@@ -252,6 +252,7 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   unless (targets p factInput).all (Crud.eligibleIn names A) do throw "publication includes a protected input"
   let mapping := shownMap m s
   let whole := storedMap m s
+  let A := { A with counted := Crud.counting m mapping A p }
   let fts := m.fts
   let stored := keptTypes A.enters fts
   if let some why := Bootstrap.membershipFault mapping.group fts m.links then throw why
@@ -264,7 +265,8 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let rules ← notes (explainable m A) p
   let resource := Commands.resourceWith "app:say" mapping fts ms true true A.cur rules (captions A.says.rd) A.sealed
   let moments := FieldDesign.moments (A.S.lits ++ p) (A.fts.flatMap Prod.snd)
-  let served : List (String × Form) := [("resource", Commands.rooted mapping fts resource),
+  let diagram := Commands.ranked fts s.ucs ((targets p entityInput).mergeSort.map (·.splitOn " ")) (captions A.says.rd)
+  let served : List (String × Form) := [("resource", Commands.diagrammed mapping fts diagram true (Commands.rooted mapping fts resource)),
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
     ("panes", PaneProgram.verb), ("actions", Commands.actionsFor A moments),
     ("submit", Commands.submitWith A "app:submitAssert" moments)]

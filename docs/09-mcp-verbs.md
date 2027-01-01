@@ -76,7 +76,7 @@ You don't need to know the names beforehand. `cells` and `describe` answer links
 | `get` | `[id]` | The facts in which it plays a role, grouped by fact type. |
 | `ask` | `[[[1, factType]]]` | A fact type with its rows. |
 | `query` | `[recipe]` or `[question]` | The rows of one recipe, or the answer to a question in the words of the readings (see below). |
-| `resource` | `[[]]`, `[[], app]` or `[path]` | The root, a collection or an entity, with its links, facts and available transitions. |
+| `resource` | `[[]]`, `[[], app]` or `[path]` | The root, a collection or an entity, with its links, facts and available transitions. `[["diagram"]]` is the schema drawn as a page: every entity type in its rank, below each other type that a function leads from it to, with a link to its collection. |
 | `actions` | `[id]` | The transitions the entity may take now, each with its link. |
 | `say` | `[factType, row]` | The fact in each of its readings. |
 | `synthesize` | `[id]` | An entity as FORML 2 sentences, with the violations that name it. |
@@ -136,7 +136,7 @@ Every write is one step. The rules derive what follows from it, the constraints 
 | Verb | `args` | Effect |
 | --- | --- | --- |
 | `submit` | a link's arguments, then `[[position, value], ...]` | Takes a transition that `actions` or `resource` offered. |
-| `create` | `[{"Collection": id, "FactType": value, ...}]` | Adds one entity with its facts. |
+| `create` | `[{"Collection": id, "FactType": value, ...}]` | Adds one entity with its facts. An empty id is the next number where the collection's reference value is an `autoCounter`. |
 | `assert` | `[[fact, ...]]` or `[sentence, ...]` | Adds a list of facts. |
 | `assert` | `[[fact, ...], [fact, ...]]` | Adds the facts of the first list and takes back those of the second. The constraints judge what is left after both. |
 | `replace` | `[{"Collection": id, "FactType": value}]` | Gives one fact a new value. |

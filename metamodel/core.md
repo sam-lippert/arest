@@ -2384,28 +2384,13 @@ Conceptual Data Type 'largeRaw' has JSON Format 'byte'.
 Conceptual Data Type 'picture' has JSON Format 'byte'.
 Conceptual Data Type 'oleObject' has JSON Format 'byte'.
 
-<!--
-SQL/DDL projection of the catalog (P2b). NORMA maps a Conceptual
-Data Type to SQL in two stages: first to an abstract SQL type (the
-DCIL layer — a SQL-standard "predefined type" name), then to the
-vendor type per dialect (a shared sql-dialects connector). The
-Abstract SQL Type facts below are stage one. They absorb `abstractSqlType`
-onto the Conceptual Data Type cell via RMAP, the same way `jsonType`
-absorbs (P2a) and `conceptualDataType` absorbs onto Noun (P1). The
-generator's `AbstractSqlTypeTable` reads them back; its boot fallback
-mirrors this block one-for-one.
--->
+<!-- NORMA maps a Conceptual Data Type to SQL in two stages: to an abstract type, which the SQL standard names, and from
+     that to the type of each vendor. These facts are the first stage. An unsigned type is the smallest signed one that
+     holds its values, which no check of its range goes with. uuid is the abstract UUID type, and a vendor without one
+     stores text.
 
-<!--
-Type-mapping only (P2b): the IDENTITY / auto-increment semantics of
-autoCounter / autoTimestamp and the unsigned-range CHECK constraints
-of the unsigned* leaves are deferred to a later phase — here they map
-to the abstract type that holds their VALUES (autoCounter / rowId /
-objectId → INTEGER; the unsigned* leaves → the smallest signed
-abstract type that fits, i.e. one width up where needed). uuid maps
-to the abstract UUID type; dialects without a native UUID fall back to
-CHARACTER in the vendor layer.
--->
+     An autoCounter is numbered by the store: an instance that is created without an id has the next number (create,
+     metamodel/resolution.md). -->
 
 Conceptual Data Type 'text' has Abstract SQL Type 'CHARACTER VARYING'.
 Conceptual Data Type 'fixedText' has Abstract SQL Type 'CHARACTER'.

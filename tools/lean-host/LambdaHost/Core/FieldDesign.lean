@@ -253,6 +253,11 @@ def moment (a : Asked) (noun : String) : Obj :=
   let d := a.design noun
   wire { d with placeholder := fallback d.placeholder "now" }
 
+/-- The design of the id of an entity that the store numbers: left empty, it is the next number. -/
+def counter (a : Asked) (noun : String) : Obj :=
+  let d := a.design noun
+  wire { d with placeholder := fallback d.placeholder "next number" }
+
 private def atF (i : Nat) (f : Form) : Form := .comp (.sel i) f
 private def valueAt (i : Nat) (f : Form) := atF 2 (atF i f)
 private def literal (s : String) := Form.const (.a s)

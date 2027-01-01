@@ -1,7 +1,7 @@
 """A package's readings written as a Lean module (CENSUS_LEAN), and what Lean proves from it. And that the census runs
 every definition in the faster form that is proved equal to it.
 
-Run with python -B tests/lean.py after lake build readings-census proof-axioms. It needs the Lean of this folder.
+Run with python -B tests/lean.py after lake build readings-census proof-axioms Sentences. It needs the Lean of this folder.
 """
 import os
 from pathlib import Path
@@ -143,11 +143,17 @@ class Module(unittest.TestCase):
         path = self.folder / "Check.lean"
         path.write_text(text, encoding="utf-8")
         ran = subprocess.run(["lake", "env", "lean", str(path)], cwd=HOST, capture_output=True, encoding="utf-8")
-        return ran.stdout + ran.stderr if ran.returncode else ""
+        return ran.stdout + ran.stderr
 
     def test_lean_proves_what_the_readings_conclude(self):
         text = self.module(TAX)
         self.assertEqual(self.lean(text + PROOFS), "", text)
+
+    def test_the_readings_stand_in_a_lean_file(self):
+        said = "import Sentences\nforml Tax where\n{}end forml\n"
+        self.assertEqual(self.lean(said.format(TAX) + PROOFS), "")
+        # and what is no reading is said of the file
+        self.assertIn("Sale is lost", self.lean(said.format(TAX + "Sale is lost to some.\n")))
 
     def test_what_it_leaves_out_is_said(self):
         text = self.module(TAX + "Sale has greatest Price. *\n* Sale has greatest Price iff Price is the greatest Price1 where that "

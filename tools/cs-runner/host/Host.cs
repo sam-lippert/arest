@@ -63,11 +63,12 @@ public static class Host
         return Arest.Ev(verb, new object[] { db, caller }.Concat(argv).ToArray());
     }
 
-    // a verb over its arguments; a submit reads its offer before it writes, so the store's writer is held from before that read
+    // a verb over its arguments; what reads the store to say what it writes holds the store's writer from before it reads:
+    // submit its offer, create the next number, replay the triggers that wait
     public static object Invoke(string verb, string caller, object argv)
     {
         Func<object> ask = () => Ask(verb, caller, argv);
-        return verb == "verb:submit" ? Registrations.Reserve(db, ask) : ask();
+        return verb is "verb:submit" or "verb:create" or "verb:replay" ? Registrations.Reserve(db, ask) : ask();
     }
 
     // a call of a verb: the JSON text of its answer, or what went wrong, and whether it went wrong

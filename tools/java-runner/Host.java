@@ -148,11 +148,12 @@ public class Host {
         return String.valueOf(j);
     }
 
-    // All three transports enter the same generated submit, with the
-    // store reserved before its permission, guard and witness checks.
+    // What reads the store to say what it writes holds the store's writer from before it reads: submit for its
+    // permission, guard and witness checks, create for the next number, replay for the triggers that wait.
+    static final java.util.Set<String> HOLDS = java.util.Set.of("verb:submit", "verb:create", "verb:replay");
     static Object invoke(String verb, String caller, Object argv) {
         Object[] arguments = { db, caller, argv };
-        return Registrations.during(() -> "verb:submit".equals(verb) && Arest.DEFS.containsKey(verb)
+        return Registrations.during(() -> HOLDS.contains(verb) && Arest.DEFS.containsKey(verb)
             ? Registrations.submit(db, () -> Arest.Ev(verb, arguments)) : Arest.Ev(verb, arguments));
     }
 

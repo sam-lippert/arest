@@ -4,7 +4,8 @@ WHAT THE COMMANDS THAT WRITE ASK FOR. Each command that changes the store reads 
 to drop, and hands both to app:change, whose answer is the command's:
 
   assert [facts]   adds the facts, and drops those of a second list                                   (assertF_run)
-  create [row]     adds the row's facts, or, of a collection and an id alone, that the instance is    (createF_run)
+  create [row]     adds the row's facts, or, of a collection and an id alone, that the instance is,
+                   under the next number where the store gives the ids                                 (createF_run)
   replace [row]    adds the row's facts and drops those the id has in the fact types it names         (replaceF_run)
   retract [row]    drops the row's facts, or, of a collection and an id alone, those in which the id
                    plays a role of the collection                                                     (retractF_run);
@@ -430,12 +431,128 @@ theorem createRowF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unp
       Den_after hd (u := .q [db, popObj (r.facts A.P)]) (.pair hd (.pure hd rfl rfl)
         (.pure hd (rowFactsF_usesDedup A.P 1) facts)), writeF_run hd un]
 
+/-- What the statement comes to over the ids held: an id that is no numeral counts as nothing. -/
+def nextOf (held : List String) : String := toString ((held.filterMap String.toNat?).foldl max 0 + 1)
+
+omit hd in
+private theorem le_foldl : ∀ (l : List Nat) (a : Nat), a ≤ l.foldl max a ∧ ∀ n ∈ l, n ≤ l.foldl max a
+  | [], a => ⟨Nat.le_refl _, by simp⟩
+  | x :: l, a => by
+    obtain ⟨h, hl⟩ := le_foldl l (max a x)
+    refine ⟨Nat.le_trans (Nat.le_max_left ..) h, fun n hn => ?_⟩
+    rcases List.mem_cons.mp hn with rfl | hn
+    · exact Nat.le_trans (Nat.le_max_right ..) h
+    · exact hl n hn
+
+omit hd in
+/-- **The number given is the id of no instance there is.** -/
+theorem nextOf_fresh (held : List String) : nextOf held ∉ held := by
+  intro h
+  have : (nextOf held).toNat? = some ((held.filterMap String.toNat?).foldl max 0 + 1) := Nat.toNat?_repr _
+  have := (le_foldl (held.filterMap String.toNat?) 0).2 _ (List.mem_filterMap.mpr ⟨_, h, this⟩)
+  omega
+
+/-- A row with the number it is given: its own id, where it has one or its collection is not counted. -/
+def Row.numbered (counted : List (String × String)) (next : String → String) (r : Row) : Row :=
+  if r.id = "" then match counted.lookup r.coll with
+    | some sql => { r with id := next sql }
+    | none => r
+  else r
+
+omit hd in
+/-- What a table of pairs holds under a name begins with what a lookup of the name finds. -/
+theorem told_head (c : String) : ∀ L : List (String × String),
+    (L.filter fun d => Obj.beq (.a d.1) (.a c)).head? = (L.lookup c).map fun t => (c, t)
+  | [] => rfl
+  | (k, t) :: L => by
+    have ih := told_head c L
+    rw [List.filter_cons, List.lookup_cons, beq_atoms]
+    by_cases hk : k = c
+    · subst hk; simp
+    · have : (c == k) = false := by simpa using fun h => hk h.symm
+      rw [this]
+      simpa [hk] using ih
+
+/-- **A row takes the number that the store's statement answers.** -/
+theorem numberedF_run {counted : List (String × String)} (few : counted.length < 2 ^ 62) {next : String → String}
+    {db : Obj} (reads : ∀ c sql, (c, sql) ∈ counted → Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q []])
+      (.q [.q [.a (next sql)]])) (who : Obj) (r : Row) (more : List Obj) :
+    Ans defs reg (numberedF counted) (.q [db, who, .q (r.obj :: more)])
+      (.q [db, who, .q ((r.numbered counted next).obj :: more)]) := by
+  let X := Obj.q [db, who, .q (r.obj :: more)]
+  let L := counted.filter fun d => Obj.beq (.a d.1) (.a r.coll)
+  let rows := if r.id = "" then L else []
+  have look : prim "theta:at_key" (.q [.a r.coll, Sql.keyed (counted.map fun d => .q [.a d.1, .a d.2])]) =
+      some (.q (L.map fun d => .q [.a d.1, .a d.2])) :=
+    Reach.keyed_find counted (fun d => .a d.1) (fun d => [.a d.2]) few (.a r.coll)
+  have head := told_head r.coll counted
+  by_cases hc : counted.isEmpty
+  · have : r.numbered counted next = r := by
+      rw [List.isEmpty_iff.mp hc, Row.numbered]; split <;> rfl
+    rw [numberedF, ite_eq_left hc, this]
+    exact .pure hd rfl rfl
+  have blank : evF (.comp (.prim "eq") (.pair (.comp (.sel 2) (.comp (.sel 1) (argF 1))) (.const (.a "")))) X =
+      some (tv (r.id == "")) := by
+    rw [evF_comp, show evF (.pair (.comp (.sel 2) (.comp (.sel 1) (argF 1))) (.const (.a ""))) X =
+      some (.q [.a r.id, .a ""]) from rfl, Option.bind_some, evF_prim, prim_eq]
+    rfl
+  have found : evF (.cond (.comp (.prim "eq") (.pair (.comp (.sel 2) (.comp (.sel 1) (argF 1))) (.const (.a ""))))
+      (.comp (.prim "theta:at_key") (.pair (.comp (.sel 1) (.comp (.sel 1) (argF 1)))
+        (.const (Sql.keyed (counted.map fun (c, sql) => .q [.a c, .a sql]))))) (.const (.q []))) X =
+        some (.q (rows.map fun d => .q [.a d.1, .a d.2])) := by
+    by_cases hi : r.id = ""
+    · rw [evF_cond_T _ _ _ _ (by rw [blank, hi]; rfl), evF_comp,
+        show evF (.pair (.comp (.sel 1) (.comp (.sel 1) (argF 1))) (.const _)) X =
+          some (.q [.a r.coll, Sql.keyed (counted.map fun d => .q [.a d.1, .a d.2])]) from rfl, Option.bind_some,
+        evF_prim, look, show rows = L from ite_eq_left hi]
+    · rw [evF_cond_F _ _ _ _ (by rw [blank, beq_false_of_ne hi]; rfl), evF_const, show rows = [] from ite_eq_right hi]
+      rfl
+  rw [numberedF, ite_eq_right hc]
+  refine .comp hd (.pure hd rfl (by rw [evF_pair, show evF (.prim "id") X = some X from rfl, Option.bind_some, found]; rfl)) ?_
+  cases hr : rows with
+  | nil =>
+    have : r.numbered counted next = r := by
+      rw [Row.numbered]
+      split
+      · rename_i hi
+        have : L = [] := by rw [← hr]; exact (ite_eq_left hi).symm
+        rw [show (counted.filter _).head? = none from by rw [show counted.filter _ = [] from this]; rfl] at head
+        cases h : counted.lookup r.coll with
+        | none => rfl
+        | some t => rw [h] at head; cases head
+      · rfl
+    rw [this]
+    exact .when hd (b := true) rfl rfl (fun _ => .pure hd rfl rfl) (fun h => by cases h)
+  | cons d ds =>
+    have hi : r.id = "" := by
+      by_cases hi : r.id = ""
+      · exact hi
+      · rw [show rows = [] from ite_eq_right hi] at hr; cases hr
+    have hL : L = d :: ds := by rw [← hr]; exact (ite_eq_left hi).symm
+    rw [show (counted.filter _).head? = some d from by rw [show counted.filter _ = d :: ds from hL]; rfl] at head
+    obtain ⟨sql, hs, rfl⟩ : ∃ sql, counted.lookup r.coll = some sql ∧ d = (r.coll, sql) := by
+      cases h : counted.lookup r.coll with
+      | none => rw [h] at head; cases head
+      | some t => rw [h] at head; exact ⟨t, rfl, Option.some.inj head⟩
+    have mem : (r.coll, sql) ∈ counted := (List.mem_filter.mp (show _ ∈ L from hL ▸ List.mem_cons_self)).1
+    have : r.numbered counted next = { r with id := next sql } := by rw [Row.numbered, ite_eq_left hi, hs]
+    rw [this]
+    refine .when hd (b := false) rfl rfl (fun h => by cases h) fun _ => ?_
+    refine .cons hd (.pure hd rfl rfl) (.cons hd (.pure hd rfl rfl) (.cons hd ?_ (.nil hd)))
+    refine .comp hd (.pair hd (.comp hd (.pair hd (.pair hd (.pure hd rfl rfl) (.comp hd (.comp hd (.comp hd
+      (.cons hd (.pure hd rfl rfl) (.cons hd (.pure hd rfl rfl) (.cons hd (.pure hd rfl rfl) (.nil hd))))
+      (reads _ _ mem)) (.pure hd rfl rfl)) (.pure hd rfl rfl))) (.pure hd rfl rfl)) (.pure hd rfl rfl))
+      (.pure hd rfl rfl)) (.pure hd rfl rfl)
+
 /-- **create** adds the facts of the one row it is given, or that the instance is. -/
 theorem createF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) {one many : List Obj}
-    (asks : A.asksRoles one many = true) (db : Obj) (who : String) (r : Row) (more : List Obj) :
+    (asks : A.asksRoles one many = true) (few : A.counted.length < 2 ^ 62) {next : String → String} {db : Obj}
+    (reads : ∀ c sql, (c, sql) ∈ A.counted → Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q []])
+      (.q [.q [.a (next sql)]])) (who : String) (r : Row) (more : List Obj) :
     Den defs reg (createF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
-      alone more (signedWrite A who (r.facts A.P) (created defs reg A db r)) := by
-  rw [createF, oneRowF_run hd, createRowF_run hd un asks]
+      alone more (signedWrite A who ((r.numbered A.counted next).facts A.P)
+        (created defs reg A db (r.numbered A.counted next))) := by
+  rw [createF, Den_after hd (numberedF_run hd few reads (.a who) r more), oneRowF_run hd, createRowF_run hd un asks]
 
 end
 

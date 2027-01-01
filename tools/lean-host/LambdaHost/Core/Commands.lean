@@ -1,5 +1,6 @@
 import LambdaHost.Core.Resource
 import LambdaHost.Core.NavPolicy
+import LambdaHost.Core.SchemaView
 
 /- Executable hypermedia in a compiled application. The read server recovered
 from declarations has no write definitions and keeps its forecast only. -/
@@ -371,6 +372,56 @@ def rooted (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (read : Form) :
   let root := cat (bin "theta:take" (.sel 2) (num 3))
     (bin "apndl" (prop "links" (.sel 1)) (bin "theta:drop" (.sel 2) (num 4)))
   .cond (isEmpty (argF 1)) (.comp (.cond (isEmpty (.sel 1)) (.sel 2) root) (.pair (.prim "app:lists") read)) read
+
+/-! ### The diagram
+
+The ranks of Corollary 3 lay out the schema too: ranks are rows and types are cells, and the page of it is drawn as
+any other is. It has the App's own entity types, as far as the caller may see their lists, each with the functions that
+lead from it to others, so it stands below each of those or is on a cycle with it (SchemaView.laid_ranks). -/
+
+/-- Each entity type with its rank and the readings of its functions to the others. -/
+def ranked (fts : NavPolicy.Types) (ucs : List (String × List Nat)) (types : List Verbalization.Words)
+    (captions : List (String × String)) : List (Verbalization.Words × Nat × List String) :=
+  let words := Std.HashMap.ofList captions
+  let leads := SchemaView.functions fts ucs types
+  (SchemaView.laid fts ucs types).map fun (t, r, _) => (t, r, (leads.filter (·.1 == t)).map fun f => words.getD f.2.2 f.2.2)
+
+/-- The address of the diagram. A collection begins with a capital, so it is the address of none. -/
+def diagramAt : Obj := .q [.a "diagram"]
+
+/-- The lists in which an entity type stands: its own, or where it has none those of the facts in which it plays. -/
+def standsIn (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (t : Verbalization.Words) : List String :=
+  let paged := Std.HashSet.ofList (mapping.tables.map Prod.fst)
+  let list := String.join (mapping.top t)
+  if paged.contains list then [list] else
+    (eraseDupsH ((fts.filter (·.2.contains t)).map fun (k, ns) =>
+      ((mapping.group k ns).map (mapping.player ns)).getD (mapping.own k))).filter paged.contains
+
+/-- Over ⟨database, caller, [path, App]⟩: the diagram at its address, ⟨its rank, its name, its functions⟩ of each type
+that stands in a list the caller may see, with a link to the list that is its own, and the root, where it leads
+to any list, with a link to it. -/
+def diagrammed (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (types : List (Verbalization.Words × Nat × List String))
+    (writable : Bool) (read : Form) : Form :=
+  let entries := types.map fun (t, r, said) =>
+    let lists := standsIn mapping fts t
+    let own := lists.filter (· == String.join (mapping.top t))
+    Obj.q [.a (" ".intercalate t), .q (own.map .a), .a (toString r), .q (said.map .a), .q (lists.map .a)]
+  if entries.isEmpty then read else
+  let lists := eraseDupsH (types.flatMap fun (t, _) => standsIn mapping fts t)
+  let seen := project (atF 1 (.sel 2)) (keep (leads (topsOf mapping fts) (mapping.turned fts)) (bin "distl"
+    (accessAt "resource" (text "")) (.const (.q (lists.map fun l => .q [.a l, .q [.a l]])))))
+  let shown := project (.sel 2) (keep (intersects (atF 5 (.sel 2)) (.sel 1)) (bin "distl" seen (.const (.q entries))))
+  let page := listF ([prop "status" (text "200"), prop "kind" (text "diagram"), prop "path" (.const diagramAt),
+    prop "links" (project (listF [.sel 1, .sel 2]) (keep (neg (isEmpty (.sel 2))) (.prim "id"))),
+    prop "columns" (.const (.q [.a "Rank", .a "Object Type", .a "Functions"])),
+    prop "facts" (project (listF [.sel 3, .sel 1, .sel 4]) (.prim "id")), prop "actions" empty, prop "readings" empty,
+    prop "state" (text "")] ++ (if writable then [prop "commands" empty] else []) ++
+    [prop "references" empty, prop "explanations" empty, prop "items" empty])
+  let before := if writable then 10 else 9
+  let linked := cat (bin "theta:take" (.prim "id") (num before)) (bin "apndl"
+    (prop "references" (bin "apndr" (val (before + 1) (.prim "id")) (.const (.q [.a "Diagram", diagramAt]))))
+    (bin "theta:drop" (.prim "id") (num (before + 1))))
+  .cond (isEmpty (argF 1)) (.comp (.cond (isEmpty (val 4 (.prim "id"))) (.prim "id") linked) read) (.cond (eqF (argF 1) (.const diagramAt)) (.comp page shown) read)
 
 def resource (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)

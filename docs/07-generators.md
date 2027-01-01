@@ -64,6 +64,8 @@ example (c : Case) (s : Sale) (h : c (SaleIsMadeInState.fact s ⟨"MN"⟩)) (fre
   .rule1 (.given h) (.said (by simp [StateTaxesSalesAtRate.facts])) free
 ```
 
+The readings can also stand in the Lean file itself. `import Sentences`, a library of [tools/lean-host](../tools/lean-host), and say them between `forml Tax where` and a line `end forml`. The same module stands in their place, and what it leaves out is a warning there.
+
 A denied condition is Lean's `¬`: a predicate stands after those that it denies. Counts and sums are over a list of all the rows and no other. The greatest, the least and a calculated value are left out, as are constraints other than a uniqueness. The end of the module lists each sentence that it leaves out, with the reason.
 
 Next: [Federation](08-federation.md)

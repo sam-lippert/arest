@@ -57,6 +57,9 @@ which sentences it refuses, with no host.
 words, each as a rule and as an obligation, and writes facts that keep and that
 break each: a rule refuses and an obligation warns, with the sentence it is said in.
 
+[verbs.py](verbs.py) covers what a store does when it is asked: the number that a new
+entity takes, a trigger that came before its time, and a constraint in words.
+
 [dialogues.py](dialogues.py) holds conversations with the worked examples of the
 literature and the paper ([examples](../examples)) against the answers they
 print. Its header says how a dialogue is written. A line `! ...` in one says what

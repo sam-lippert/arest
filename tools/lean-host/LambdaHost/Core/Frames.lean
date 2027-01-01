@@ -474,9 +474,25 @@ def entityRows (action : Form) : Form :=
       refs (.cond entity own (.const T)), page (appRows action)])) true,
     page (groupRows "Derivation rules" (.comp (.alpha (content (.sel 2))) (after 2)) true)])
 
+/-- The rows of the diagram: each rank under its header, and under the name of each of its types the functions that lead
+from it to others. A type with a list of its own is a link to it. -/
+def rankRows : Form :=
+  let header := prop "sectionheader" (listF [prop "Text" (join " " (listF [text "Rank", .sel 1]))])
+  -- over ⟨rank, ⟨⟨rank, name, functions⟩, the links keyed⟩⟩
+  let fact := fun (k : Nat) => atF k (atF 1 (.sel 2))
+  let list := binary "theta:at_key" (fact 2) (atF 2 (.sel 2))
+  let said := Form.cond (isEmpty (fact 3)) empty (listF [listF [text "Subtext", join " · " (fact 3)]])
+  let type := Form.cond (isEmpty list) (prop "label" (listF [prop "Text" (fact 2)]))
+    (.comp (dressed (readButton (.sel 1))) (listF [fact 2, atF 2 (.comp (.sel 1) list), said]))
+  let rank := binary "apndl" header (.comp (.alpha type)
+    (.comp (.filter (binary "eq" (.sel 1) (atF 1 (atF 1 (.sel 2))))) (.prim "distl")))
+  .comp (.prim "concat") (.comp (.alpha rank) (binary "distr" (.comp (.prim "dedup") (.comp (.alpha (.sel 1)) (value 6)))
+    (binary "distr" (value 6) (binary "theta:keyed" (num 1) (value 4)))))
+
 /-- Over ⟨resource, ⟨entry, the list it leads to⟩ …⟩: the rows of any page. -/
 def pageRows : Form :=
-  .cond (binary "eq" (.comp (value 2) (.sel 1)) (text "item")) (entityRows actionRows) (.comp controls (.sel 1))
+  let is := fun (k : String) => binary "eq" (.comp (value 2) (.sel 1)) (text k)
+  .cond (is "item") (entityRows actionRows) (.comp (.cond (binary "eq" (value 2) (text "diagram")) rankRows controls) (.sel 1))
 
 private def parentControls : Form :=
   let targets := binary "distr" (.comp (entries) (.sel 4)) (.comp (value 3) (.sel 1))

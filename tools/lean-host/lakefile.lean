@@ -30,6 +30,10 @@ package «lean-host» where
 @[default_target]
 lean_lib LambdaHost where
 
+-- readings as commands of a Lean file, a library of its own, since a file that imports it reserves the word forml
+@[default_target]
+lean_lib Sentences where
+
 -- the kernel's files, which Kernel.lean reads with PART while it compiles: inputs of the library, so that a change to
 -- any of them rebuilds it (Lake tracks a module's imports, not what an elaborator reads)
 input_file kernelDefsFile where

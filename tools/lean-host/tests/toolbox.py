@@ -229,6 +229,13 @@ Prize goes to Winner.
 Prize is withheld.
   Each population of Winner contains at most 2 instances.
   For each population of “Prize is withheld”, the number of Prize instances is at most 1.
+Judge(.name) is an entity type.
+Judge is seated.
+  Each population of Judge contains at least 2 and at most 3 instances.
+Juror(.name) is an entity type.
+Juror is sworn.
+  For each population of “Juror is sworn”, the number of Juror instances is at least 1.
+Judge 'J1' is seated. Judge 'J2' is seated. Juror 'Bob' is sworn.
 
 <!-- Possible values -->
 FitnessRating(.nr) is an entity type.
@@ -387,6 +394,14 @@ STEPS = """
 + Prize 'Bowl' goes to Winner 'W3'. → Each population of Winner contains at most 2 instances.
 + Prize 'Cup' is withheld.
 + Prize 'Medal' is withheld. → For each population of “Prize is withheld”, the number of Prize instances is at most 1.
+
++ Judge 'J3' is seated.
++ Judge 'J4' is seated. → Each population of Judge contains at least 2 and at most 3 instances.
+- Judge 'J1' is seated.
+- Judge 'J2' is seated. → Each population of Judge contains at least 2 and at most 3 instances.
+- Juror 'Bob' is sworn. → For each population of “Juror is sworn”, the number of Juror instances is at least 1.
++ Juror 'Ann' is sworn.
+- Juror 'Bob' is sworn.
 
 + Person 'Ann' has FitnessRating '1'; Person 'Ann' has FitnessRating '10'.
 + Person 'Ann' has FitnessRating '11'. → The possible values of FitnessRating_nr are at least 1 to at most 10.

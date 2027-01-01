@@ -102,6 +102,31 @@ def Counted.tests (c : Counted) (b : Bounds) (duty : Bool) : List Verbalization.
   (if 2 ≤ b.least then [never ["is", "less", "than"] b.least] else []) ++
     b.most.toList.map (never ["is", "greater", "than"])
 
+/-- The reading that says what an instance is an instance of. -/
+def membership : BReading := ⟨["Object", "Type", "Instance"], [(["is", "instance", "of"], [], ["Object", "Type"])], []⟩
+
+/-- The object type a count over all facts together counts the instances of. -/
+def Counted.whom (c : Counted) : String := match c.held with
+  | [(_, n)] => n
+  | _ => " ".intercalate (Join.nounAt c.r (c.of.headD 0))
+
+/-- The reading that says that it counts none: `Object Type has no president instance` and `Object Type has no prize
+instance in prize is withheld`. -/
+def Counted.nobody (c : Counted) : BReading :=
+  ⟨["Object", "Type"], [], ["has", "no"] ++ within (c.whom.splitOn " ") ++ ["instance"] ++
+    if c.held.isEmpty then which c.r c.of ++ "in" :: within c.r.words else []⟩
+
+/-- That an object type has an instance there. A count has no fact where there is nothing to count, so no test of a count
+finds an empty population, and the object type is what the test is of (mem_nobody). -/
+def Counted.any (c : Counted) (duty : Bool) : List Verbalization.Obj :=
+  let it : Term := { val := some c.whom }
+  [.factType c.nobody true,
+    .drule true ⟨c.nobody, [it]⟩ [(false, ⟨membership, [it, { val := some "Object Type" }]⟩),
+      (true, ⟨c.r, (rolesOf c.r).map fun i => match c.held.lookup i with
+        | some v => { val := some v }
+        | none => { q := .some, sub := some (i + 1) }⟩)],
+    .impossible duty [⟨c.nobody, [{ q := .some }]⟩]]
+
 /-- What occurs at a count's roles occurring once: the uniqueness over them, where a sentence says it. -/
 def Counted.once (c : Counted) (duty : Bool) : Option Verbalization.Obj :=
   let said : Option Verbalization.Obj := match c.of, c.key.reverse with
@@ -233,9 +258,6 @@ def frequency (atom : List Item → Option Atom) (is : List Item) : Option (Coun
   if key.isEmpty || of.isEmpty || !decide key.Nodup then none else
   some (⟨a.r, (rolesOf a.r).filter key.contains, of, []⟩, b)
 
-/-- The reading that says what an instance is an instance of. -/
-def membership : BReading := ⟨["Object", "Type", "Instance"], [(["is", "instance", "of"], [], ["Object", "Type"])], []⟩
-
 /-- An object cardinality constraint as NORMA says it, of an object type or of a role: `Each population of President
 contains at most 2 instances` and `For each population of “Prize is withheld”, the number of Prize instances is at most
 1`. -/
@@ -257,16 +279,19 @@ def cardinality (entity : Words → Bool) (atom : List Item → Option Atom) (is
       some (⟨a.r, [], [← roleNamed a who.dropLast], []⟩, b) else none
 
 /-- A frequency or an object cardinality constraint, or an obligation of one, in NORMA's words, as the sentences that
-say it. A population may be empty where a cardinality says no least, and no join finds an empty one, so a sentence that
-says one is not read. -/
+say it. What occurs somewhere occurs there once at least, and a population may be empty, so a least of one is a test of
+a population alone (any). -/
 def said (entity : Words → Bool) (atom : List Item → Option Atom) (is : List Item) : Option (List Verbalization.Obj) := do
   let duty := after ["it", "is", "obligatory", "that"] is
   let is := duty.getD is
   let (c, b) ← (frequency atom is).orElse fun _ => cardinality entity atom is
-  if c.key.isEmpty && b.least != 0 then none else
   match if b.most == some 1 then c.once duty.isSome else none with
   | some o => some [o]
-  | none => if (c.tests b duty.isSome).isEmpty then none else some (c.given ++ c.tests b duty.isSome)
+  | none =>
+    let tests := c.tests b duty.isSome
+    let all := (if tests.isEmpty then [] else c.given ++ tests) ++
+      if c.key.isEmpty && b.least != 0 then c.any duty.isSome else []
+    if all.isEmpty then none else some all
 
 /-! ### A number in a condition
 
@@ -656,5 +681,20 @@ theorem mem_least {P : List Fact} {k c l : String} {n : Nat} {js : List Nat} {j 
     · have := (hge _).mpr hh
       simpa [leastRule, Join.ev, ← hlen v] using this
     · rw [hr _ _ (hlen v)]; rfl
+
+/-! ### Where there is nothing to count -/
+
+/-- The join that rule compiles to, over the instances ik and the fact type k that is counted. -/
+def nobodyRule (e ik k t kind : String) (args : List Join.Arg) : Join.JRule :=
+  { head := e, out := [.val t], legs := [{ ft := ik, args := [.val t, .val kind] }, { ft := k, args, neg := true }] }
+
+/-- **It is so of the object type exactly where there is nothing to count.** -/
+theorem mem_nobody {P : List Fact} {e ik k t kind : String} {args : List Join.Arg} (f : Fact) :
+    f ∈ Join.derive P (nobodyRule e ik k t kind args) ↔
+      (ik, [t, kind]) ∈ P ∧ (∀ τ : Nat → String, (k, args.map (Join.ev τ)) ∉ P) ∧ f = (e, [t]) := by
+  rw [mem_derive_saidFirst (said := [{ ft := ik, args := [.val t, .val kind] }])
+    (denied := [{ ft := k, args, neg := true }]) ⟨rfl, by simp, by simp, by
+      constructor <;> simp [nobodyRule, Join.vars]⟩]
+  simp [nobodyRule, Join.ev, Join.vars]
 
 end Core.Counts

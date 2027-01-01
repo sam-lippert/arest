@@ -65,6 +65,35 @@ def taken (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (declared : 
   let said := Std.HashSet.ofList declared
   ((Sql.ownFts m.group fts).map Prod.fst).filter fun k => said.contains k && allowed k
 
+/-- Each collection whose ids the store gives, by each name it has, with the statement of the next one: an entity type
+whose reference value has the data type autoCounter, as the value type that identifies it says or its own declaration,
+and each subtype of it. The ids are those of its table and those in each role that it, or a type of the same table,
+plays. typed holds the data types that are declared. -/
+def counting (b : Bootstrap.Model) (m : Bootstrap.Mapping) (A : App) (typed : List Fact) : List (String × String) :=
+  let auto := (ofType typed "ObjectTypeHasConceptualDataType").filterMap fun
+    | [n, "autoCounter"] => some n
+    | _ => none
+  if auto.isEmpty then [] else
+  let own := (ofType b.controls Bootstrap.refMode).filterMap fun
+    | [e, v] => if auto.contains e || auto.contains v then some (e.splitOn " ") else none
+    | _ => none
+  let types := (ofType b.controls Bootstrap.objectKind).filterMap fun v => v.head?.map (·.splitOn " ")
+  let counted := types.filter fun n => (n :: Join.ancestorsIn b.links b.links.length [n]).any own.contains
+  let table := fun (n : Verbalization.Words) => String.join (m.top n)
+  let statement := fun (t : String) =>
+    let held := if m.tables.any fun (x, _, ks) => x == t && ks == [t] then
+      ["SELECT " ++ Sql.quote t ++ " AS n FROM " ++ Sql.quote t] else []
+    nextSql (held ++ A.pl.roles.filterMap fun (x, k, i) => do
+      guard (x == t)
+      let p ← Sql.projectionIn m.top m.own m.group k (← b.fts.lookup k)
+      let col ← p.columns[i-1]?
+      guard (p.table != Sql.quote t || col != Sql.quote t)
+      return p.selectCols [col ++ " AS n"])
+  let next := (counted.map table).eraseDups.map fun t => (t, statement t)
+  counted.flatMap fun n => match next.lookup (table n) with
+    | some sql => [String.join n, " ".intercalate n].eraseDups.map (·, sql)
+    | none => []
+
 /-- A field is identified by the predicate in a grouped row or by its
 one-based primary position in a tuple. Slots never depend on a label.
 A role that only the writer fills (Actor.rolesOf) is a field that holds
@@ -128,8 +157,10 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
     let of_ := fun (i : Nat) => if entity then "" else
       let t := m.player (players.getD ft []) i
       if paged.contains t then t else ""
+    let next := if entity then (A.counted.lookup noun).getD "" else ""
+    let named := if next.isEmpty then FieldDesign.descriptor metadata noun else FieldDesign.counter metadata noun
     let row := fun (page : String) (fields : List Obj) (of_ : String) => Obj.q [.a page, .q [.a ft, .q fields, .a ref,
-      .q (targets.map .a), .a blocked, .a duplicate, .a noun, FieldDesign.descriptor metadata noun, .a table, .q order, .a of_]]
+      .q (targets.map .a), .a blocked, .a duplicate, .a noun, named, .a table, .q order, .a of_, .a next]]
     return row table fields (of_ 0) :: (across.getD table []).map fun (page, roles) =>
       row page (roles.filterMap (fields[·]?)) (of_ (roles.headD 0))
   let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
@@ -225,7 +256,8 @@ private def offer (op title confirmation : String) (allow specific : Nat) : Form
         (bin "theta:take" (cat (tail path) (project (text "") fields)) (unary "length" fields)))) else
     Form.cond entity (project initial (bin "distr" fields ix)) (tail path)
   let populated := project wireField (zip fields values)
-  let key := listF [text "id", atF 7 p, text "", .const T]
+  -- an id that the store gives may be left empty
+  let key := listF [text "id", atF 7 p, text "", eqF (atF 12 p) (text "")]
   let shown := if creating then Form.cond entity (prepend key populated) populated else populated
   let rows := project designed (bin "distl" caller fields)
   let descriptors := if deleting then empty else if creating then
@@ -356,15 +388,20 @@ def completed : Form :=
     (listF [.sel 1, .sel 2, listF [argF 1, argF 2, argF 3, whole]])
 
 /-- Over ⟨request, plan⟩: the request, with the present moment for each role of the fact that says when and was left
-empty. The clock is asked here alone, so the fact and the page it leads to name one moment. A field of an entity's row
-that is left empty is no fact, and stays so. -/
+empty, and the next number for the id of a new entity that the store numbers. Each is asked for here alone, so the
+fact and the page it leads to name one moment and one id. A field of an entity's row that is left empty is no fact, and
+stays so. -/
 def atOnce : Form :=
   let entity := eqF (atF 1 (.sel 2)) (text "")
   let arg := fun i => Form.comp (argF i) (.sel 1)
   let blank := both (eqF (atF 2 (.sel 1)) (text "")) (.comp FieldDesign.momentF (atF 5 (.sel 2)))
   let filled := project (.cond blank (.pair (atF 1 (.sel 1)) (unary "clock" empty)) (.sel 1)) (zip (arg 4) (atF 2 (.sel 2)))
-  .cond (either entity (eqF (arg 2) (text "delete"))) (.sel 1)
-    (listF [atF 1 (.sel 1), atF 2 (.sel 1), listF [arg 1, arg 2, arg 3, filled]])
+  let given := fun fields => listF [atF 1 (.sel 1), atF 2 (.sel 1), listF [arg 1, arg 2, arg 3, fields]]
+  let next := atF 1 (atF 1 (unary "sqlite:query" (listF [atF 1 (.sel 1), atF 12 (.sel 2), empty])))
+  let numbered := both (eqF (arg 2) (text "create")) (both (neg (eqF (atF 12 (.sel 2)) (text "")))
+    (eqF (atF 2 (atF 1 (arg 4))) (text "")))
+  .cond (eqF (arg 2) (text "delete")) (.sel 1) (.cond entity
+    (.cond numbered (given (prepend (.pair (text "id") next) (tail (arg 4)))) (.sel 1)) (given filled))
 
 private def submitted (ik : String) (signed : List (String × Nat)) : Form :=
   let address := listF [text "submit", argF 1, argF 2, argF 3]
