@@ -998,6 +998,28 @@ theorem instant_iso (s : Int) (h : inYears s = true) : instant? (isoText s) = so
   omega
 
 end
+DEFS_OF("../../../../lambda/base", "time:add_days", "time:add_hours", "time:add_minutes", "time:add_seconds");
+
+section
+variable {defs : Defs} {reg : Reg} (hd : DateDefs defs)
+include hd
+
+/-- An instant some units after another, by the definition that names the unit: time:add_days, time:add_hours, time:add_minutes and time:add_seconds. -/
+theorem Den_added {n : String} {k : Nat} (h : defs[n]? = some (.q #[.s "COMP", .s "time:plus", .q #[.s "CONS", .n 1, .n 2, .q #[.s "CONST", .n k]]])) (t x : V) :
+    Den defs reg (.s n) (.q #[t, x]) = Den defs reg (.s "time:plus") (.q #[t, x, .n k]) := by
+  have hD := hd.toDecDefs
+  rw [Den_def defs reg h, eC hd.base]
+  simp only [compL, Option.bind_eq_bind, Option.bind_some]
+  rw [three hD (one t [x]) (two t x []) (const hD (.n k) _), Option.bind_some]
+
+omit hd in
+theorem units_named : L.«time:add_days» = .q #[.s "COMP", .s "time:plus", .q #[.s "CONS", .n 1, .n 2, .q #[.s "CONST", .n (86400 : Nat)]]] ∧
+    L.«time:add_hours» = .q #[.s "COMP", .s "time:plus", .q #[.s "CONS", .n 1, .n 2, .q #[.s "CONST", .n (3600 : Nat)]]] ∧
+    L.«time:add_minutes» = .q #[.s "COMP", .s "time:plus", .q #[.s "CONS", .n 1, .n 2, .q #[.s "CONST", .n (60 : Nat)]]] ∧
+    L.«time:add_seconds» = .q #[.s "COMP", .s "time:plus", .q #[.s "CONS", .n 1, .n 2, .q #[.s "CONST", .n (1 : Nat)]]] := ⟨rfl, rfl, rfl, rfl⟩
+
+end
+
 /-! ## In lambda/base as it stands -/
 
 set_option maxRecDepth 8000 in

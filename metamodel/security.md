@@ -84,13 +84,16 @@ It is forbidden that some Federation reaches into some CIDR Block.
 
 ## Instance Facts
 
-<!-- The loopback, link-local and private address blocks (RFC 1122, 1918, 3927, 4193, 4291). -->
+<!-- The loopback, link-local and private address blocks (RFC 1122, 1918, 3927, 4193, 4291). An address that says no
+     host, 0.0.0.0 or ::, reaches the host that asks, as its loopback address does. -->
 CIDR Block '127.0.0.0/8' has Block Kind 'internal-loopback'.
+CIDR Block '0.0.0.0/8' has Block Kind 'internal-loopback'.
 CIDR Block '10.0.0.0/8' has Block Kind 'private-rfc1918'.
 CIDR Block '169.254.0.0/16' has Block Kind 'link-local'.
 CIDR Block '192.168.0.0/16' has Block Kind 'private-rfc1918'.
 CIDR Block '172.16.0.0/12' has Block Kind 'private-rfc1918'.
 CIDR Block '::1/128' has Block Kind 'ipv6-loopback'.
+CIDR Block '::/128' has Block Kind 'ipv6-loopback'.
 CIDR Block 'fe80::/10' has Block Kind 'ipv6-link-local'.
 CIDR Block 'fc00::/7' has Block Kind 'ipv6-unique-local'.
 

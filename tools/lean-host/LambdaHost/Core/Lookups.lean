@@ -12,7 +12,7 @@ Den_escape_uri.
 thetaTable holds these definitions and Codd's operators as lambda/base writes them, and it meets what the proofs here and
 in Theta.lean assume of a table of definitions (thetaTable_defs).
 -/
-DEFS_OF("../../../../lambda/base", "theta:keep_named", "theta:find_desc", "theta:ftpop", "cellkey", "theta:last3",
+DEFS_OF("../../../../lambda/base", "theta:ftpop", "cellkey", "theta:last3",
   "escape_uri", "escape_uri:esc");
 
 namespace Core
@@ -203,9 +203,12 @@ theorem Den_joinon (on : List (V × V)) (ts : List V) (R S : List (List V)) (f g
 
 end joinon
 /-- The lookups by a name, as lambda/base writes them. -/
-structure NamedDefs (defs : Defs) : Prop extends ThetaDefs defs where
+structure FindDefs (defs : Defs) : Prop extends DedupDefs defs where
   keep_named : defs["theta:keep_named"]? = some L.«theta:keep_named»
   find_desc : defs["theta:find_desc"]? = some L.«theta:find_desc»
+
+/-- And what finds a fact type's population by it, and a cell's key. -/
+structure NamedDefs (defs : Defs) : Prop extends ThetaDefs defs, FindDefs defs where
   ftpop : defs["theta:ftpop"]? = some L.«theta:ftpop»
   cellkey : defs["cellkey"]? = some L.cellkey
 
@@ -213,12 +216,13 @@ section named
 variable {defs : Defs} {reg : Reg} (hd : NamedDefs defs)
 include hd
 
+omit hd in
 /-- theta:find_desc ⟨n, D⟩: the first of D whose first member is n, and the empty sequence where there is none. -/
-theorem Den_find_desc (n : V) (D : List (V × List V)) :
+theorem Den_find_desc {defs : Defs} {reg : Reg} (hd : FindDefs defs) (n : V) (D : List (V × List V)) :
     Den defs reg (.s "theta:find_desc") (.q #[n, .q (D.map fun d => V.q (d.1 :: d.2).toArray).toArray]) =
       some (((D.find? fun d => veq n d.1).map fun d => V.q (d.1 :: d.2).toArray).getD (.q #[])) := by
-  have ht := hd.toThetaDefs
-  have keep := Den_gather ht (reg := reg) (.s "theta:keep_named")
+  have ht := hd.toDedupDefs
+  have keep := Den_gather ht.toBaseDefs (reg := reg) (.s "theta:keep_named")
     (fun d : V × List V => V.q #[n, .q (d.1 :: d.2).toArray])
     (fun d => if veq n d.1 then [V.q (d.1 :: d.2).toArray] else []) D fun d _ kept => by
       have e1 : ∀ a b : V, Den defs reg (.n 1) (.q #[a, b]) = some a := fun a b => eN1 _ _
@@ -227,20 +231,20 @@ theorem Den_find_desc (n : V) (D : List (V × List V)) :
       rw [Den_def defs reg hd.keep_named]
       simp only [L.«theta:keep_named», eIf ht.base, eC ht.base, compL, eS ht.base, List.mapM_cons, List.mapM_nil, e1, e2, e3,
         Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.map_some]
-      have he := Den_eq_v ht.toDedupDefs (reg := reg) n d.1
+      have he := Den_eq_v ht (reg := reg) n d.1
       refine (congrArg (Option.bind · _) he).trans ?_
       simp only [Option.bind_some, isT_mtv]
       cases veq n d.1
       · rfl
-      · exact Den_apndl_v ht.toDedupDefs _ _
+      · exact Den_apndl_v ht _ _
   rw [Den_def defs reg hd.find_desc, show L.«theta:find_desc» = .q #[.s "COMP",
     .q #[.s "COND", .s "null", .q #[.s "CONST", .q #[]], .n 1], .q #[.s "INSERT", .s "theta:keep_named"],
     .s "theta:append_phi", .s "distl"] from rfl, eC ht.base]
   rw [eC ht.base] at keep
-  simp only [compL, Option.bind_eq_bind, Option.bind_some, Den_distl_v ht.toDedupDefs, List.map_map]
+  simp only [compL, Option.bind_eq_bind, Option.bind_some, Den_distl_v ht, List.map_map]
   simp only [compL, Option.bind_eq_bind, Option.bind_some] at keep
   refine (congrArg (Option.bind · _) keep).trans ?_
-  simp only [Option.bind_some, eIf ht.base, Den_null_v ht.toDedupDefs, isT_mtv, eK ht.base]
+  simp only [Option.bind_some, eIf ht.base, Den_null_v ht, isT_mtv, eK ht.base]
   clear keep
   induction D with
   | nil => rfl
@@ -258,7 +262,7 @@ theorem Den_ftpop (n : V) (D : List (V × List V)) (hD : ∀ d ∈ D, 4 ≤ d.2.
   have ht := hd.toThetaDefs
   rw [Den_def defs reg hd.ftpop, show L.«theta:ftpop» = .q #[.s "COMP",
     .q #[.s "COND", .s "null", .q #[.s "CONST", .q #[]], .n 5], .s "theta:find_desc"] from rfl, eC ht.base]
-  simp only [compL, Option.bind_eq_bind, Option.bind_some, Den_find_desc hd]
+  simp only [compL, Option.bind_eq_bind, Option.bind_some, Den_find_desc hd.toFindDefs]
   cases h : D.find? fun d => veq n d.1 with
   | none =>
     have := Den_null_v ht.toDedupDefs (reg := reg) []
@@ -452,8 +456,7 @@ def thetaNamed : List (String × V) :=
    ("theta:unfold_heads", L.«theta:unfold_heads»), ("theta:unfold_rows", L.«theta:unfold_rows»),
    ("theta:unfold_atoms", L.«theta:unfold_atoms»), ("theta:unfold_pairs", L.«theta:unfold_pairs»),
    ("value:is_scalar", L.«value:is_scalar»), ("theta:join_pick", L.«theta:join_pick»),
-   ("theta:JoinOn", L.«theta:JoinOn»), ("fp:swap", L.«fp:swap»), ("theta:keep_named", L.«theta:keep_named»),
-   ("theta:find_desc", L.«theta:find_desc»), ("theta:ftpop", L.«theta:ftpop»), ("cellkey", L.cellkey),
+   ("theta:JoinOn", L.«theta:JoinOn»), ("fp:swap", L.«fp:swap»), ("theta:ftpop", L.«theta:ftpop»), ("cellkey", L.cellkey),
    ("theta:last3", L.«theta:last3»), ("escape_uri", L.escape_uri), ("escape_uri:esc", L.«escape_uri:esc»)]
 
 /-- coreTable and those. -/
@@ -489,7 +492,7 @@ set_option maxRecDepth 8000 in
 set_option maxHeartbeats 8000000 in
 theorem thetaNamed_fresh : ∀ p ∈ thetaNamed, coreTable[p.1]? = none ∧ Unresolved (fun _ => none) p.1 := by
   simp only [thetaNamed, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     exact ⟨by core_get, by decide, by decide, fun _ => rfl, rfl⟩
 
 /-- It extends lambda/base's definitions by names of its own, so what is proved of those holds of it. -/
@@ -508,26 +511,29 @@ theorem named_at {k : String} {v : V} (h : thetaNamed.lookup k = some v) : theta
 set_option maxRecDepth 8000 in
 set_option maxHeartbeats 1000000 in
 /-- lambda/base's definitions are what the proofs of Theta.lean and of this file assume. -/
-theorem thetaTable_defs : NamedDefs thetaTable :=
-  { toKeyedDefs := thetaTable_on.keyedDefs,
-    Filter := named_at rfl, Project := named_at rfl, selrow := named_at rfl, join_combine := named_at rfl, natjoin0 := named_at rfl,
-    natjoin := named_at rfl, NatJoin := named_at rfl, Restrict := named_at rfl, AntiRestrict := named_at rfl,
-    tie_keep := named_at rfl, Tie := named_at rfl, firstseen := named_at rfl, union := named_at rfl, subset := named_at rfl,
-    seteq := named_at rfl, reverse := ext_none thetaTable_on (by core_get) (.inr (.inr rfl)),
-    last := ext_none thetaTable_on (by core_get) (.inr (.inr rfl)),
-    front := ext_none thetaTable_on (by core_get) (.inr (.inr rfl)), keep_notmember := named_at rfl,
-    setminus_scan := named_at rfl, setminus := named_at rfl, dedup_on := named_at rfl, proj1 := named_at rfl,
-    assoc_at := named_at rfl, keep_single_uc := named_at rfl, singles := named_at rfl, or_ := named_at rfl, stream := named_at rfl,
-    groupby1 := named_at rfl, groupby1_rest := named_at rfl, gb_keys := named_at rfl, gb_key_keep := named_at rfl,
-    gb_restof := named_at rfl, matches_ := named_at rfl, matches_at := named_at rfl, keep_keyed_at := named_at rfl,
-    natjoin1 := named_at rfl, pairs_lt := named_at rfl, headp := named_at rfl, descp := named_at rfl, rowp := named_at rfl,
-    pairp := named_at rfl, all_headp := named_at rfl, all_descp := named_at rfl, all_rowp := named_at rfl, all_atomp := named_at rfl,
-    all_pairp := named_at rfl, unfold_descs := named_at rfl, unfold_heads := named_at rfl, unfold_rows := named_at rfl,
-    unfold_atoms := named_at rfl, unfold_pairs := named_at rfl, is_scalar := named_at rfl,
-    is_ := ext_some thetaTable_on (by core_get), isint := ext_some thetaTable_on (by core_get),
-    join_pick := named_at rfl, JoinOn := named_at rfl, whileNone := ext_none thetaTable_on (by core_get) (.inr (.inl (by decide))),
-    and_all := ext_some thetaTable_on (by core_get), swap := named_at rfl,
-    keep_named := named_at rfl, find_desc := named_at rfl, ftpop := named_at rfl, cellkey := named_at rfl }
+theorem thetaNamed_defs {defs : Defs} (on : OnBase defs) (named : ∀ {k : String} {v : V}, thetaNamed.lookup k = some v → defs[k]? = some v) :
+    NamedDefs defs :=
+  { toKeyedDefs := on.keyedDefs,
+    Filter := named rfl, Project := named rfl, selrow := named rfl, join_combine := named rfl, natjoin0 := named rfl,
+    natjoin := named rfl, NatJoin := named rfl, Restrict := named rfl, AntiRestrict := named rfl,
+    tie_keep := named rfl, Tie := named rfl, firstseen := named rfl, union := named rfl, subset := named rfl,
+    seteq := named rfl, reverse := ext_none on (by core_get) (.inr (.inr rfl)),
+    last := ext_none on (by core_get) (.inr (.inr rfl)),
+    front := ext_none on (by core_get) (.inr (.inr rfl)), keep_notmember := named rfl,
+    setminus_scan := named rfl, setminus := named rfl, dedup_on := named rfl, proj1 := named rfl,
+    assoc_at := named rfl, keep_single_uc := named rfl, singles := named rfl, or_ := named rfl, stream := named rfl,
+    groupby1 := named rfl, groupby1_rest := named rfl, gb_keys := named rfl, gb_key_keep := named rfl,
+    gb_restof := named rfl, matches_ := named rfl, matches_at := named rfl, keep_keyed_at := named rfl,
+    natjoin1 := named rfl, pairs_lt := named rfl, headp := named rfl, descp := named rfl, rowp := named rfl,
+    pairp := named rfl, all_headp := named rfl, all_descp := named rfl, all_rowp := named rfl, all_atomp := named rfl,
+    all_pairp := named rfl, unfold_descs := named rfl, unfold_heads := named rfl, unfold_rows := named rfl,
+    unfold_atoms := named rfl, unfold_pairs := named rfl, is_scalar := named rfl,
+    is_ := ext_some on (by core_get), isint := ext_some on (by core_get),
+    join_pick := named rfl, JoinOn := named rfl, whileNone := ext_none on (by core_get) (.inr (.inl (by decide))),
+    and_all := ext_some on (by core_get), swap := named rfl,
+    keep_named := ext_some on (by core_get), find_desc := ext_some on (by core_get), ftpop := named rfl, cellkey := named rfl }
+
+theorem thetaTable_defs : NamedDefs thetaTable := thetaNamed_defs thetaTable_on named_at
 
 end Theta
 end Core

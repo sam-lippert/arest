@@ -1,5 +1,6 @@
 import LambdaHost.Core.PutSteps
 import LambdaHost.Core.Served
+import LambdaHost.Core.TextTable
 /-
 THE TABLE AN APP IS SERVED FROM GIVES ITS COMMANDS WHAT THEY ASK. The theorems about a command are over any table in
 which the reads and the statements it goes through stand for the forms they were built as (Reach.Answered, Sql.Steps).
@@ -25,14 +26,13 @@ theorem stand_of {reg : Reg} {baseText appText : String} {ds : Definitions}
 theorem implode_none {defs : Defs} (h : OnBase defs) : defs["implode"]? = none := h.dedupDefs.implode
 
 /-- What SQLite answers for the statements of the app's roles and fact types, over a store that holds what O says. -/
-structure Stored (defs : Defs) (reg : Reg) (one many whole : List Obj) (quote : String → String) (db : Obj)
+structure Stored (defs : Defs) (reg : Reg) (one many whole : List Obj) (db : Obj)
     (w : String → Option Nat) (O : Fact → Prop) (role : String → Nat → List String → List (List String))
     (all : String → List (List String)) : Prop where
-  quoted : ∀ x, Den defs reg (.s "quote_str") (.s x) = some (.s (quote x))
   byOne : ∀ k j sql, statement one (.q [.a k, .n (j + 1)]) = some sql → ∀ x,
     Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q [.a x]]) (.q ((role k j [x]).map row))
   bySeveral : ∀ k j sql, statement many (.q [.a k, .n (j + 1)]) = some sql → ∀ xs,
-    Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q [.a (listText quote xs)]]) (.q ((role k j xs).map row))
+    Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q [.a (listText Quoted.quote xs)]]) (.q ((role k j xs).map row))
   ofAll : ∀ k sql, statement whole (.a k) = some sql →
     Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q []]) (.q ((all k).map row))
   heldAt : ∀ k j xs vs, vs ∈ role k j xs ↔ O (k, vs) ∧ valueAt? (k, vs) (some j) ∈ xs
@@ -74,13 +74,12 @@ private theorem statement_stands {d : String × Form}
 
 /-- **The reads an app is served by are those its commands are proved over**, so that of the store is asked only what
 SQLite answers. -/
-theorem stand_answered (hB : OnBase defs) (hix : ix = Sql.keyed (mapping.statements fts)) {quote : String → String}
-    {db : Obj} {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
+theorem stand_answered (hB : OnBase defs) (hix : ix = Sql.keyed (mapping.statements fts)) {db : Obj} {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
     {all : String → List (List String)}
     (store : Stored defs reg (Sql.roleRows mapping.top mapping.own mapping.group (Bootstrap.withKept mapping.group fts))
-      (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) (mapping.statements fts) quote db w O role all) :
+      (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) (mapping.statements fts) db w O role all) :
     Answered defs reg (Sql.roleRows mapping.top mapping.own mapping.group (Bootstrap.withKept mapping.group fts))
-      (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) (mapping.statements fts) quote db w O role all where
+      (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) (mapping.statements fts) Quoted.quote db w O role all where
   roles := first h (.tail _ (.tail _ (.head _)))
   rows := first h (.tail _ (.tail _ (.tail _ (.head _))))
   roleSets := first h (.tail _ (.head _))
@@ -102,7 +101,7 @@ theorem stand_answered (hB : OnBase defs) (hix : ix = Sql.keyed (mapping.stateme
       exact ⟨_, _, _, rfl⟩) hs)))
   load := hix ▸ first h (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))))))
   implode := implode_none hB
-  quoted := store.quoted
+  quoted := Quoted.Den_quote hB.quoteDefs
   byOne := store.byOne
   bySeveral := store.bySeveral
   ofAll := store.ofAll

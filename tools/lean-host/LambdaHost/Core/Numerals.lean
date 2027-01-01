@@ -72,8 +72,6 @@ include hd
 
 theorem Den_ge_s (a b : String) : Den defs reg (.s "ge") (.q #[.s a, .s b]) = some (Mu.tv (compare a b != .lt)) := by
   rw [eP hd.ge (by decide)]; simp [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.cmpAtoms]
-theorem Den_le_s (a b : String) : Den defs reg (.s "le") (.q #[.s a, .s b]) = some (Mu.tv (compare a b != .gt)) := by
-  rw [eP hd.le (by decide)]; simp [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.cmpAtoms]
 theorem Den_lt_s (a b : String) : Den defs reg (.s "lt") (.q #[.s a, .s b]) = some (Mu.tv (compare a b == .lt)) := by
   rw [Den_def defs reg hd.lt, lt_body]
   have := run2 hd.toDecDefs (Den_ge_s hd (reg := reg) a b) (Den_not_v hd.toDedupDefs _)
@@ -187,7 +185,7 @@ theorem Den_isdigit (c : Char) : Den defs reg (.s "charisdigit") (ch c) = some (
   have h1 := run2 hD hc (Den_first c [])
   refine when hD false (run2 hD hc (Den_null_v hd.toDedupDefs [ch c])) (fun b => absurd b (by decide)) fun _ => ?_
   have hge := run2 hD (both hD h1 (const hD (.s "0") _)) (Den_ge_s hd _ _)
-  have hle := run2 hD (both hD h1 (const hD (.s "9") _)) (Den_le_s hd _ _)
+  have hle := run2 hD (both hD h1 (const hD (.s "9") _)) (Den_le_s hd.toDedupDefs _ _)
   rw [show ("0" : String) = String.singleton '0' from rfl, ge_single] at hge
   rw [show ("9" : String) = String.singleton '9' from rfl, le_single] at hle
   have := run2 hD (both hD hge hle) (Den_and_v hd.toDedupDefs _ _)

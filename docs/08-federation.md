@@ -50,7 +50,7 @@ Object Type 'Secret Reference' is stored through Function 'crypt:encrypt'.
 
 Keep the app's key in the `.env` of its own package, as the line `AREST_MASTER_KEY=<the key>`. The compile and the host look there first, then in their environment, and last in the `.env` of the `arest` checkout. An app that seals nothing needs no key.
 
-The URL is used as written. Nothing checks whether it leads into your own network, so only name services you trust.
+The URL is used as written, also where it leads into your own network. `validate` warns of one that names `localhost` or writes an address there, however the address is written. It looks no other name up, so only name services you trust.
 
 ## An object type that lives elsewhere
 

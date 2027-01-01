@@ -9,8 +9,9 @@ namespace Theta
 open Mu Algebra
 
 /-- The definitions that compare a text's start and its end, over lambda/base. -/
-structure EndDefs (defs : Defs) : Prop extends ThetaDefs defs where
+structure EndDefs (defs : Defs) : Prop extends DedupDefs defs where
   onBase : OnBase defs
+  reverse : defs["reverse"]? = none
   heads : defs["text:heads"]? = some L.«text:heads»
   starts : defs["text:starts"]? = some L.«text:starts»
   ends : defs["text:ends"]? = some L.«text:ends»
@@ -63,7 +64,7 @@ theorem Den_chars_run (t : String) : Den defs reg (.s "chars") (.s t) = some (ru
 /-- text:starts says whether a text's characters start with another's. -/
 theorem Den_starts (s t : String) (hs : s.toList.length < 2 ^ 63 - 1) :
     Den defs reg (.s "text:starts") (.q #[.s s, .s t]) = some (Mu.tv (t.toList.isPrefixOf s.toList)) := by
-  have both := Den_alpha hd.toThetaDefs (reg := reg) (.s "chars") V.s (fun x => run x.toList) [s, t]
+  have both := Den_each hd.toBaseDefs (reg := reg) (.s "chars") V.s (fun x => run x.toList) [s, t]
     fun x _ => Den_chars_run hd x
   rw [Den_def defs reg hd.starts, L.«text:starts», eC hd.base]
   simp only [compL]
@@ -73,7 +74,7 @@ theorem Den_starts (s t : String) (hs : s.toList.length < 2 ^ 63 - 1) :
 /-- text:ends says whether a text's characters end with another's. -/
 theorem Den_ends (s t : String) (hs : s.toList.length < 2 ^ 63 - 1) :
     Den defs reg (.s "text:ends") (.q #[.s s, .s t]) = some (Mu.tv (t.toList.isSuffixOf s.toList)) := by
-  have both := Den_alpha hd.toThetaDefs (reg := reg) (.q #[.s "COMP", .s "reverse", .s "chars"]) V.s
+  have both := Den_each hd.toBaseDefs (reg := reg) (.q #[.s "COMP", .s "reverse", .s "chars"]) V.s
     (fun x => run x.toList.reverse) [s, t] fun x _ => by
       simp only [eC hd.base, compL, Option.bind_eq_bind, Option.bind_some, Den_chars_run hd]
       rw [eP hd.reverse (by decide)]

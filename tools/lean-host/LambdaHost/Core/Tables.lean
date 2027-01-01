@@ -14,8 +14,9 @@ joined, whether the address a text writes lies in a block of addresses, and an i
 answering a text, or the empty sequence where it has no value. They are operations the mu implements, whose programs
 need not terminate, so the core takes each on the mu's word, as Backus's algebra takes the meaning of its primitives
 (12.2): its meaning in the core is the mu's own run of it over the table holding every definition named here
-(givenPrim), read back as an object, and no theorem of the core says what it is. An aggregate's fold, and a calculated
-value's function, is built of them (Core.Aggregate).
+(givenPrim), read back as an object. What that run answers is proved of the definitions: a sum and an average
+(Core.NumberTable), an instant (Core.Dates.shifted), and each test of a text (Core.Said). An aggregate's fold, and a
+calculated value's function, is built of them (Core.Aggregate).
 
 Each definition is read from lambda/base, by DEFS_OF, once, here: coreTable holds them all, and the
 mu's own primitives and forms are left to the mu. Obj.toV is an object as the mu's value; Obj.ofV? reads an atom or the
@@ -56,7 +57,13 @@ DEFS_OF("../../../../lambda/base", "text:contains", "text:within", "text:dashed"
   "chardown", "charisup", "charmap:pick", "chardown:pairs");
 
 DEFS_OF("../../../../lambda/base", "net:in_block", "net:address", "net:host", "net:colons", "net:quad", "net:digits",
-  "net:hextet", "net:groups", "net:alldigits", "net:bits8", "net:bits16", "net:upto_empty", "text:tail");
+  "net:hextet", "net:groups", "net:alldigits", "net:bits16", "net:upto_empty", "text:tail");
+
+DEFS_OF("../../../../lambda/base", "strdown", "text:ascii", "net:labels", "net:inet", "net:horner", "net:numbered",
+  "net:radix", "net:number", "net:octet", "net:last", "net:joined", "net:bits32", "net:mapped", "net:filled",
+  "net:spaceless", "net:until", "net:unslashed", "net:authority", "net:after_colon", "net:unported", "net:decoded",
+  "net:undone", "net:said", "net:block", "theta:keep_named", "theta:find_desc", "quote_str", "quote_str:esc",
+  "quote_str:ctl", "quote_str:ctls");
 
 namespace Core
 open Mu Algebra
@@ -183,8 +190,21 @@ def coreTable : Defs :=
     |>.insert "net:address" L.«net:address» |>.insert "net:host" L.«net:host» |>.insert "net:colons" L.«net:colons»
     |>.insert "net:quad" L.«net:quad» |>.insert "net:digits" L.«net:digits» |>.insert "net:hextet" L.«net:hextet»
     |>.insert "net:groups" L.«net:groups» |>.insert "net:alldigits" L.«net:alldigits»
-    |>.insert "net:bits8" L.«net:bits8» |>.insert "net:bits16" L.«net:bits16»
+    |>.insert "net:bits16" L.«net:bits16»
     |>.insert "net:upto_empty" L.«net:upto_empty» |>.insert "text:tail" L.«text:tail»
+    |>.insert "strdown" L.«strdown» |>.insert "text:ascii" L.«text:ascii» |>.insert "net:labels" L.«net:labels»
+    |>.insert "net:inet" L.«net:inet» |>.insert "net:horner" L.«net:horner» |>.insert "net:numbered" L.«net:numbered»
+    |>.insert "net:radix" L.«net:radix» |>.insert "net:number" L.«net:number» |>.insert "net:octet" L.«net:octet»
+    |>.insert "net:last" L.«net:last» |>.insert "net:joined" L.«net:joined» |>.insert "net:bits32" L.«net:bits32»
+    |>.insert "net:mapped" L.«net:mapped» |>.insert "net:filled" L.«net:filled»
+    |>.insert "net:spaceless" L.«net:spaceless» |>.insert "net:until" L.«net:until»
+    |>.insert "net:unslashed" L.«net:unslashed» |>.insert "net:authority" L.«net:authority»
+    |>.insert "net:after_colon" L.«net:after_colon» |>.insert "net:unported" L.«net:unported»
+    |>.insert "net:decoded" L.«net:decoded» |>.insert "net:undone" L.«net:undone» |>.insert "net:said" L.«net:said»
+    |>.insert "net:block" L.«net:block» |>.insert "theta:keep_named" L.«theta:keep_named»
+    |>.insert "theta:find_desc" L.«theta:find_desc» |>.insert "quote_str" L.«quote_str»
+    |>.insert "quote_str:esc" L.«quote_str:esc» |>.insert "quote_str:ctl" L.«quote_str:ctl»
+    |>.insert "quote_str:ctls" L.«quote_str:ctls»
 
 /-- The definitions the core leaves to the mu. -/
 def givenNames : List String :=

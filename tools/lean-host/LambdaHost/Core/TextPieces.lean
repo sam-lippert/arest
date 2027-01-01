@@ -61,7 +61,8 @@ theorem parts_free (c : Char) : ∀ xs : List Char, ∀ p ∈ parts c xs, c ∉ 
         · exact ih p (by simp [hq, h])
 
 /-- The definitions that take a text apart. -/
-structure TextDefs (defs : Defs) : Prop extends ThetaDefs defs where
+structure TextDefs (defs : Defs) : Prop extends DedupDefs defs where
+  reverse : defs["reverse"]? = none
   pieces : defs["text:pieces"]? = some L.«text:pieces»
 
 section text
@@ -156,7 +157,7 @@ theorem Den_pieces (c : Char) (t : String) :
     rw [toV_q, List.map_map]; rfl
   have append : ∀ (l : List V) (z : V), Den defs reg (.s "apndr") (.q #[.q l.toArray, z]) = some (.q (l ++ [z]).toArray) := fun l z => by
     rw [eP hd.apndr (by decide)]; simp [primOr, Mu.prim, Mu.pair, Mu.seq]
-  have last := Den_alpha hd.toThetaDefs (reg := reg) (.q #[.s "COMP", .s "implode", .q #[.s "CONS", .q #[.s "CONST", .s ""], .s "id"]]) run
+  have last := Den_each hd.toBaseDefs (reg := reg) (.q #[.s "COMP", .s "implode", .q #[.s "CONS", .q #[.s "CONST", .s ""], .s "id"]]) run
     (fun p => V.s (String.ofList p)) (parts c t.toList) fun p _ => Den_implode_run hd.toDedupDefs p
   rw [Den_def defs reg hd.pieces, form]
   simp only [eC hd.base, compL, eS hd.base, List.mapM_cons, List.mapM_nil, eK hd.base, e1, e2, chars, Option.pure_def,

@@ -99,14 +99,15 @@ theorem Den_Filter (p : V) : Den defs reg (.s "theta:Filter") p = some (filterV 
   rw [Den_def defs reg hd.Filter]
   simp [L.«theta:Filter», filterV, eS hd.base, eK hd.base, eId hd.base]
 
+omit hd in
 /-- A fold from the right over the members with the empty sequence last, by a form that puts what a member gives before
 what the ones after it gave. The members are given by what stands for them. -/
-theorem Den_gather {α : Type} (g : V) (e : α → V) (out : α → List V) (l : List α)
+theorem Den_gather {defs : Defs} {reg : Reg} (hd : BaseDefs defs) {α : Type} (g : V) (e : α → V) (out : α → List V) (l : List α)
     (h : ∀ a ∈ l, ∀ kept : List V, Den defs reg g (.q #[e a, .q kept.toArray]) = some (.q (out a ++ kept).toArray)) :
     Den defs reg (.q #[.s "COMP", .q #[.s "INSERT", g], .s "theta:append_phi"]) (.q (l.map e).toArray) =
       some (.q (l.flatMap out).toArray) := by
   rw [eC hd.base]
-  simp only [compL, Option.bind_eq_bind, Option.bind_some, Den_append_phi hd.toBaseDefs]
+  simp only [compL, Option.bind_eq_bind, Option.bind_some, Den_append_phi hd]
   refine (Den_insert defs reg hd.insert _ _).trans ?_
   induction l with
   | nil => rfl
@@ -121,7 +122,7 @@ theorem Den_keep {α : Type} (g : V) (e : α → V) (c : α → Bool) (l : List 
       some (.q (if c a then e a :: kept else kept).toArray)) :
     Den defs reg (.q #[.s "COMP", .q #[.s "INSERT", g], .s "theta:append_phi"]) (.q (l.map e).toArray) =
       some (.q ((l.filter c).map e).toArray) := by
-  have := Den_gather hd (reg := reg) g e (fun a => if c a then [e a] else []) l fun a ha kept => by
+  have := Den_gather hd.toBaseDefs (reg := reg) g e (fun a => if c a then [e a] else []) l fun a ha kept => by
     rw [h a ha kept]; cases c a <;> rfl
   rw [this]
   congr 3
@@ -479,7 +480,7 @@ theorem Den_singles (a b : V) (ls : List (List V)) :
     rw [eN]
     have := select_list [a, b, .q (ls.map fun l => V.q l.toArray).toArray] 2 (by simp)
     simpa using this
-  have all := Den_gather hd (reg := reg) (.s "theta:keep_single_uc") (fun l : List V => V.q l.toArray)
+  have all := Den_gather hd.toBaseDefs (reg := reg) (.s "theta:keep_single_uc") (fun l : List V => V.q l.toArray)
     (fun l => if l.length = 1 then l else []) ls fun l _ kept => by
       have e1 : Den defs reg (.n 1) (.q #[.q l.toArray, .q kept.toArray]) = some (.q l.toArray) := eN1 _ _
       have e2 : Den defs reg (.n 2) (.q #[.q l.toArray, .q kept.toArray]) = some (.q kept.toArray) := eN2 _ _ _
@@ -519,7 +520,7 @@ theorem Den_matches_at {α : Type} (p k : V) (row f : α → V) (R : List α)
       some (.q ((R.filter fun r => veq k (f r)).map row).toArray) := by
   have e1 : ∀ a b : V, Den defs reg (.n 1) (.q #[a, b]) = some a := fun a b => eN1 _ _
   have e2 : ∀ a b : V, Den defs reg (.n 2) (.q #[a, b]) = some b := fun a b => eN2 _ _ _
-  have keep := Den_gather hd (reg := reg) (.s "csdp:keep_keyed_at") (fun r => V.q #[.q #[p, k], row r])
+  have keep := Den_gather hd.toBaseDefs (reg := reg) (.s "csdp:keep_keyed_at") (fun r => V.q #[.q #[p, k], row r])
     (fun r => if veq k (f r) then [row r] else []) R fun r hr kept => by
       rw [Den_def defs reg hd.keep_keyed_at]
       simp only [L.«csdp:keep_keyed_at», eIf hd.base, eC hd.base, compL, eS hd.base, List.mapM_cons, List.mapM_nil, e1, e2,
@@ -574,7 +575,7 @@ def restL (R : List (List Obj)) (k : Obj) : List (List Obj) :=
 
 theorem Den_gb_keys (R : List (List Obj)) (hn : R.length < 2 ^ 63 - 1) :
     Den defs reg (.s "theta:gb_keys") (Obj.q (R.map .q)).toV = some (Obj.q (keysL R)).toV := by
-  have all := Den_gather hd (reg := reg) (.s "theta:gb_key_keep") (fun r : List Obj => (Obj.q r).toV)
+  have all := Den_gather hd.toBaseDefs (reg := reg) (.s "theta:gb_key_keep") (fun r : List Obj => (Obj.q r).toV)
     (fun r => if 2 ≤ r.length then [(r.headD (.q [])).toV] else []) R fun r _ kept => by
       have e1 : ∀ a b : V, Den defs reg (.n 1) (.q #[a, b]) = some a := fun a b => eN1 _ _
       have e2 : ∀ a b : V, Den defs reg (.n 2) (.q #[a, b]) = some b := fun a b => eN2 _ _ _

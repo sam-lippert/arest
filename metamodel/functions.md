@@ -54,7 +54,8 @@ Value has a title line. *
 
 Value is in address block Value. *
   <!-- Whether the address a text writes, or the host of a URL, lies in a block of addresses such as '10.0.0.0/8' or
-       'fc00::/7' (RFC 4291). The name localhost is the address 127.0.0.1; any other name says no address here. -->
+       'fc00::/7' (RFC 4291). A host is read as a browser reads it (the URL Standard): 127.1, 0x7f.1 and 2130706433 write
+       one address. The name localhost is the address 127.0.0.1; any other name says no address here. -->
 
 ### Time: an instant is its ISO 8601 text in UTC, or a date alone
 

@@ -1,5 +1,4 @@
-import LambdaHost.Core.DecimalRoots
-import LambdaHost.Core.Http
+import LambdaHost.Core.SpelledTable
 import LambdaHost.Rules
 import LambdaHost.Text
 /-
@@ -22,6 +21,9 @@ Decimals are calculated by lambda/base alone (Core/Decimals.lean and the three f
 answers), so each operation is asked of pairs of decimals whose sizes and scales are far apart, where a product or a
 power of ten would pass 64 bits, and each reader of a number is asked of numerals of every form (reckoned).
 The definitions of time are asked of dates and instants that the calendar has and of ones that it hasn't (dated).
+Those of letters and texts are asked of characters on both sides of the alphabet's ends (lettered), and of lines as a letter has them (styled),
+those of addresses of URLs that write one host in many ways (addressed), json:read of texts that are JSON and ones that come near to it (jsons),
+the steps of the design procedure of example facts (designed), and the laws of the algebra of their own witnesses (rewritten).
 
   AREST_CONFORMANCE=<directory> lake env lean LambdaHost/ConformanceTests.lean
 
@@ -29,7 +31,7 @@ writes app.lam there, which a host serves as it serves an app beside an empty st
 i-th application, and cases.json, the cases in order: the rule, the application as text and the answer, a JSON value in
 a list or an empty list where there is none. tests/evaluator.py asks each host for each of them.
 -/
-DEFS_OF("../../../lambda/base", "host:holds", "json:scalar", "theta:aton");
+DEFS_OF("../../../lambda/base", "host:holds", "rewrite:witness_pins", "rewrite:witness_apply");
 open Mu
 
 namespace Conformance
@@ -193,20 +195,9 @@ def reg : Algebra.Reg := fun
   | "storage:engine" => some fun _ => pure (.s "sqlite")
   | _ => none
 
-/-- lambda/base's definitions that say what a request asks and is answered, over those the core names. -/
-def asking : Defs := [("host:holds", L.«host:holds»), ("http:word", L.«http:word»), ("http:width", L.«http:width»),
-  ("http:json", L.«http:json»), ("http:wants", L.«http:wants»), ("http:paged", L.«http:paged»),
-  ("http:submission", L.«http:submission»), ("http:frame", L.«http:frame»), ("http:panes", L.«http:panes»),
-  ("http:linked", L.«http:linked»), ("http:moved", L.«http:moved»), ("http:submits", L.«http:submits»),
-  ("http:follows", L.«http:follows»), ("http:asked", L.«http:asked»), ("http:said", L.«http:said»),
-  ("http:receipt", L.«http:receipt»), ("http:answered", L.«http:answered»), ("json:get", L.«json:get»),
-  ("theta:subset", L.«theta:subset»), ("json:scalar", L.«json:scalar»), ("theta:aton", L.«theta:aton»),
-  ("dec:ge", L.«dec:ge»), ("dec:floor", L.«dec:floor»), ("dec:floor2", L.«dec:floor2»), ("dec:sqrt", L.«dec:sqrt»),
-  ("dec:sqrt_of", L.«dec:sqrt_of»), ("dec:sqrt_start", L.«dec:sqrt_start»), ("dec:sqrt_f", L.«dec:sqrt_f»),
-  ("dec:sqrt_f0", L.«dec:sqrt_f0»), ("dec:sqrt_pairs", L.«dec:sqrt_pairs»), ("dec:sqrt_loop", L.«dec:sqrt_loop»),
-  ("dec:sqrt_step", L.«dec:sqrt_step»), ("dec:sqrt_put", L.«dec:sqrt_put»), ("dec:sqrt_digit", L.«dec:sqrt_digit»),
-  ("dec:sqrt_fin", L.«dec:sqrt_fin»)].foldl
-    (fun d p => d.insert p.1 p.2) (Core.coreTable.insert "BU" L.BU)
+/-- lambda/base's definitions that the cases apply: those that the proofs look up, and which verbs hold the writer. -/
+def asking : Defs := (Core.numberNamed ++ [("host:holds", L.«host:holds»), ("BU", L.BU)]).foldl
+    (fun d p => d.insert p.1 p.2) Core.spelledTable
 
 def registered : List Case := List.flatten [
   (((cross [i 0, i 5, i 14, i 15, i (-15), i 25, i (-25), i 249, i 250, i MAX, i MIN] [i 0, i 2, i (-1), i (-2),
@@ -355,6 +346,90 @@ def dated : List Case := List.flatten [
   ([0, -1, -62167219201, 253402300800, MIN, MAX] : List Int).map fun s => ⟨"time:written", t "time:written", i s⟩,
   ([0, -1, 59, 60, -719528, 2932896, 11016] : List Int).map fun x => ⟨"tpl:civil", t "tpl:civil", i x⟩]
 
+/-- Characters on both sides of the ends of the alphabets and the digits, the ones that JSON and HTML write otherwise, and what is no character. -/
+def characters : List V :=
+  (["A", "Z", "a", "z", "@", "[", "`", "{", "é", "É", "ß", "0", "9", "/", ":", "_", "-", " ", "\"", "\\", "\n", "\r", "\t", "\x00", "\x01", "\x08",
+    "\x0B", "\x0C", "\x1F", "\x7F", "<", ">", "&", "'", "😀", "", "ab"] : List String).map t ++ [i 1, q []]
+
+def lettered : List Case := List.flatten [
+  ["chardown", "charup", "charisup", "charislow", "slug:alnum", "escape_html:esc", "quote_str:esc"].flatMap fun f =>
+    characters.map fun x => ⟨f, t f, x⟩,
+  ["strdown", "slug", "escape_html", "quote_str"].flatMap fun f =>
+    (phrases ++ texts ++ characters ++ (["__a__b__", "Ünder 1", "A-b_C d", "___"] : List String).map t).map fun x => ⟨f, t f, x⟩,
+  (cross ((["", "a", "ab", "abc", "éa"] : List String).map t) ((["", "a", "ab", "b", "abcd", "é"] : List String).map t) ++ pairs).map fun x => ⟨"strip_prefix", t "strip_prefix", x⟩,
+  pairs.map fun x => ⟨"or", t "or", x⟩,
+  ["rotl", "rotr", "theta:last", "theta:butlast"].flatMap fun f => values.map fun x => ⟨f, t f, x⟩,
+  (cross [q [], q [t "a"], q [t "a", i 2, q []], t "a"] ([-1, 0, 1, 2, 3].map i)).map fun x => ⟨"theta:nth", t "theta:nth", x⟩]
+
+/-- Texts as a letter has them: greetings, signatures, titles, lists, dashes and marks, and ones that come near to them. -/
+def letters : List V :=
+  (["Hi Ann,", "hi ann", "Hello", "Hello,\nthe plan is new.", "Hey there!", "Dear Bob,\n\nThanks.", "History is long.", "The plan is new.", "Best,\nBob", "Best, Bob",
+    "Thanks,\nBob\n", "Thanks for the note.", "Regards", "a\n\nSincerely,\nAnn Lee", "a - b", "a -- b", "a\u2014b", "a\u2013b", "well-known", "- a\n- b", "* a", "1. a\n2. b", "# Title",
+    "a # b", "**bold**", "a * b", "`code`", "[a](b)", "| a | b |", "> said", "The Plan Is New", "The plan", "The Plan:", "PLAN", "Plan\nIt is new.", "one", "", " ", "\n", "\n\n a \n",
+    "http://a.b/c_d_e"] : List String).map t
+
+def styled : List Case :=
+  (["text:dashed", "text:marked", "text:greeted", "text:signed", "text:titled", "text:lines", "text:words", "text:ascii"].flatMap fun f =>
+    (letters ++ texts ++ [i 1, q []]).map fun x => ⟨f, t f, x⟩)
+
+/-- URLs that write a host: an address in each of the ways that a browser reads, with what stands around it, and what comes near to one. -/
+def urls : List V :=
+  (["http://127.0.0.1/x", "HTTPS://u:p@127.1:8080?q=@evil.example", "http://2130706433#/@evil.example", "http:0x7f.1", "http:\\\\017700000001\\@evil.example/", "\thttp:///0177.0.0.01/a b ",
+    "http://127.0.0.1./", "http://127.0.0.1../", "1.2.3.4.5", "http://256.1.1.1", "http://1.2.3.256", "http://1.2.65535", "http://1.2.65536", "4294967295", "4294967296", "0x", "08.1.1.1",
+    "1..2", "http://%31%32%37.0.0.1/", "http://%2531.0.0.1/", "http://\uFF11\uFF12\uFF17.0.0.1/", "http://[::1]:80/", "::1", "http://[::ffff:10.0.0.1]/", "::ffff:a00:1", "[fe80::1%25eth0]",
+    "fe80::1%eth0", "1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7::", "1:2:3:4:5:6:7:8:9", "1::2::3", ":1:", ":::", "::1.2.3", "::01.2.3.4", "12345::", "g::", "http://localhost:3000", "LOCALHOST.",
+    "http://localhost.evil.example", "http://evil.example/127.0.0.1", "http://a@b@127.0.0.1", "ws://10.1.2.3", "ftp:10.1.2.3", "http", "https:", "//10.1.2.3/a", "http://", "", " ", "http://a:b:c/"] :
+      List String).map t
+
+def blocks : List V :=
+  (["127.0.0.0/8", "10.0.0.0/8", "10.0.0.0/33", "0.0.0.0/0", "1.2.3.4", "::1/128", "::1", "fe80::/10", "fc00::/7", "::/0", "::ffff:0:0/96", "10.0.0.0/", "10.0.0.0/8/8", "10.0.0/8", "x/8", ""] :
+      List String).map t
+
+def addressed : List Case := List.flatten [
+  urls.flatMap fun x => [⟨"net:said", t "net:said", x⟩, ⟨"net:host", t "net:host", x⟩],
+  blocks.map fun x => ⟨"net:block", t "net:block", x⟩,
+  (cross (urls ++ [i 1, q []]) ([t "127.0.0.0/8", i 8]) ++ cross ((["10.1.2.3", "::1", "http://[fe80::1%25eth0]/", "a.example"] : List String).map t) blocks).map fun x =>
+    ⟨"net:in_block", t "net:in_block", x⟩]
+
+/-- JSON texts, ones with blanks, escapes and numbers of every form, and ones that are cut off or are none. -/
+def jsons : List Case :=
+  (["{}", "[]", " [ ] ", "{\"a\":1}", "{ \"a\" : [1, \"b\", {\"c\": null}] , \"d\" : \"\" }", "[[],[[]],{}]", "\"a\\nb\\t\\\"\\\\\\/\\b\\f\\r\"", "\"\\u0041\\u000a\\u00e9\\uD83D\\uDE00\"",
+    "\"\\u004\"", "\"é😀\"", "1", "-1", "0", "1.5", "1e3", "-0", "9223372036854775807", "9223372036854775808", "true", "false", "null", "[true,false]", "[1,2", "{\"a\"", "\"a", "{\"a\":}", "[1 2]",
+    "[1,]", "", " ", "a", "{a:1}", "[\"a\"]x", "\n{\n\"a\"\n:\n1\n}\n"] : List String).map fun s => ⟨"json:read", t "json:read", t s⟩
+
+/-- Example facts of a design's fact types, as the procedure takes them. -/
+def designs : List V :=
+  let fact := fun (name : String) (players : List String) (keys must : List V) (rows : List (List String)) =>
+    q [t name, q (players.map t), q keys, q must, q (rows.map fun r => q (r.map t))]
+  let score := fact "score" ["Student", "Mark", "Subject"] [] [] [["ann", "5", "cs"], ["ann", "6", "ma"], ["bob", "5", "cs"], ["bob", "6", "cs2"], ["cat", "5", "ma"]]
+  let drives := fact "drives" ["Person", "Car"] [q [i 2]] [] [["ann", "c1"], ["ann", "c2"], ["bob", "c3"]]
+  let speaks := fact "speaks" ["Person", "Language"] [q [i 1, i 2]] [i 1] [["ann", "en"], ["ann", "fr"], ["bob", "en"]]
+  let born := fact "born" ["Person", "Year", "Place"] [q [i 1]] [] [["ann", "1990", "oslo"], ["bob", "1990", "rome"]]
+  let types := q ([("Student", ["ann", "bob", "cat"]), ("Person", ["ann", "bob"]), ("Mark", ["5", "6", "7"]), ("Subject", ["cs", "ma", "cs2"]), ("Car", ["c1", "c2", "c3"]),
+    ("Language", ["en", "fr"]), ("Year", ["1990"]), ("Place", ["oslo", "rome", "bonn"]), ("Ghost", [])].map fun (n, p) => q [t n, q (p.map t)])
+  [q [q [score, drives, speaks], types], q [q [born], types], q [q [fact "none" ["Person"] [] [] []], types], q [q [], q []], q [q [score], q []]]
+
+def designed : List Case :=
+  ["csdp:s2", "csdp:s4", "csdp:s5", "csdp:s7"].flatMap (fun f => designs.map fun x => ⟨f, t f, x⟩) ++
+    designs.map fun x => ⟨"csdp:subtype_candidates", q [t "COMP", t "csdp:subtype_candidates", i 2], x⟩
+
+/-- The pairs that a definition of lambda/base holds as its constant. -/
+def constants : V → List (V × V)
+  | .q #[.s "CONST", .q ps] => ps.toList.filterMap fun | .q #[a, b] => some (a, b) | _ => none
+  | _ => []
+
+def stepped (f : V) : Option V := (ev (m := Except String) asking (fun _ => none) (pure ()) 100000 (t "rewrite:step") f).toOption
+
+-- what lambda/base says that one step makes of each of its forms is what one makes, and where a function answers, the one it becomes answers the same
+#guard (constants L.«rewrite:witness_pins»).length == 5 && (constants L.«rewrite:witness_pins»).all fun (f, g) => stepped f == some g
+#guard (constants L.«rewrite:witness_apply»).length == 4 && (constants L.«rewrite:witness_apply»).all fun (f, x) =>
+  let at_ := fun g => (ev (m := Except String) asking (fun _ => none) (pure ()) 100000 g x).toOption
+  (at_ f).isSome && (stepped f).bind at_ == at_ f
+
+def rewritten : List Case :=
+  (constants L.«rewrite:witness_pins» ++ constants L.«rewrite:witness_apply»).flatMap fun (f, _) =>
+    [⟨"rewrite:step", t "rewrite:step", f⟩, ⟨"rewrite:normalize", t "rewrite:normalize", f⟩]
+
 /-- A program's answer over the store, by what it does: a table made anew, then the steps asked. -/
 def over (f : String) (args : V) : V :=
   q [t "COMP", t f, q [t "CONS", i 1, q [t "CONST", args]]]
@@ -478,11 +553,17 @@ partial def json : V → String
   | .q xs => "[" ++ ",".intercalate (xs.toList.map json) ++ "]"
 
 /-- The answer at f:x: none where the mu is ⊥; and no case may be one the mu does not end on. -/
-def answer (c : Case) : IO (Option V) :=
+def answer (c : Case) : Except String (Option V) :=
   match ev (m := Except String) table reg (pure ()) 100000 c.f c.x with
-  | .ok v => pure (some v)
-  | .error e => if (e.splitOn "out of fuel").length > 1 then throw (IO.userError s!"no end: {showV c.f} : {showV c.x}")
-      else pure none
+  | .ok v => .ok (some v)
+  | .error e => if (e.splitOn "out of fuel").length > 1 then .error s!"no end: {showV c.f} : {showV c.x}" else .ok none
+
+/-- The answers to all of them, a hundred to a task. -/
+partial def answersOf (cs : List Case) : List (Case × Task (Except String (Option V))) :=
+  if cs.isEmpty then [] else
+    let part := cs.take 100
+    let all := Task.spawn fun _ => (part.map answer).toArray
+    (part.zipIdx.map fun (c, k) => (c, all.map fun a => a.getD k (.ok none))) ++ answersOf (cs.drop 100)
 
 def main : IO Unit := do
   let some dir ← IO.getEnv "AREST_CONFORMANCE" | IO.println "AREST_CONFORMANCE names no directory"
@@ -491,9 +572,10 @@ def main : IO Unit := do
   for (n, b) in defs do lam := lam ++ Text.line n b
   let mut rows : Array String := #[]
   let mut asked : List (String × V × String × Option V) := []
-  for c in cases ++ registered ++ requested ++ compared ++ reckoned ++ dated do
+  for (c, a) in answersOf (cases ++ registered ++ requested ++ compared ++ reckoned ++ dated ++ lettered ++ styled ++ addressed ++
+      jsons ++ designed ++ rewritten) do
     asked := (c.rule, q [t "COMP", t "apply", q [t "CONST", q [c.f, c.x]]], s!"{showV c.f} : {showV c.x}",
-      ← answer c) :: asked
+      ← IO.ofExcept a.get) :: asked
   for (rule, body, out) in engine do asked := (rule, body, showV body, out) :: asked
   for (rule, body, said, out) in asked.reverse do
     lam := lam ++ Text.line s!"verb:case_{rows.size}" body
