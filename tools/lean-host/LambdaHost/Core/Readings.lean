@@ -3610,10 +3610,13 @@ theorem restrictedIn_unique {S : Segmenter} {res : BReading → Option (String �
   rw [restrictedIn_eq h] at hm
   simpa using hm
 
-/-- The reading that says what a Function's answer gives: `Function 'f' yields Fact Type 'R' with Role 'r' from JSON Path
-'p'`. -/
-def yieldsReading : BReading :=
-  ⟨["Function"], [(["yields"], [], ["Fact", "Type"]), (["with"], [], ["Role"]), (["from"], [], ["JSON", "Path"])], []⟩
+/-- The reading that says what a Function's answer gives: `Function 'f' yields Role 'r' from JSON Path 'p'`. -/
+def yieldsReading : BReading := ⟨["Function"], [(["yields"], [], ["Role"]), (["from"], [], ["JSON", "Path"])], []⟩
+
+/-- The fact type a role is of: `OrderIsPaid.1` is the first role of OrderIsPaid. -/
+def ownerOf (role : String) : Option String :=
+  let parts := role.splitOn "."
+  if (parts.getLast?.bind String.toNat?).isSome && 1 < parts.length then some (".".intercalate parts.dropLast) else none
 
 /-- A reading as a fact quotes it, the hyphen of a bound adjective at its word. -/
 def quoted (r : BReading) : String := (" ".intercalate r.words).replace " - " "- "
@@ -3622,16 +3625,21 @@ def quoted (r : BReading) : String := (" ".intercalate r.words).replace " - " "-
 `Fact Type 'R' is federated at JSON Path 'p'`. -/
 def federatedReading : BReading := ⟨["Fact", "Type"], [(["is", "federated", "at"], [], ["JSON", "Path"])], []⟩
 
-/-- The reading of the fact type a fact says some Function yields, or is federated. -/
+/-- The fact type a fact says some Function yields: the one the role it names is of. -/
 def yielded? : Verbalization.Obj → Option String
-  | .fact r (a :: b :: _) => if r == yieldsReading then some b else if r == federatedReading then some a else none
+  | .fact r (_ :: role :: _) => if r == yieldsReading then ownerOf role else none
   | _ => none
 
-/-- The fact types the sentences say some Function yields, or are federated, each named by one of the readings rs, key giving the fact type
-a reading names. -/
+/-- The reading of the fact type a fact says is federated. -/
+def federated? : Verbalization.Obj → Option String
+  | .fact r (t :: _) => if r == federatedReading then some t else none
+  | _ => none
+
+/-- The fact types the sentences say some Function yields, or are federated: these are each named by one of the readings
+rs, key giving the fact type a reading names. -/
 def yieldedIn (key : BReading → Option String) (rs : List BReading) (objs : List Verbalization.Obj) : List String :=
-  let ts := (objs.filterMap yielded?).eraseDups
-  if ts.isEmpty then [] else
+  let ts := (objs.filterMap federated?).eraseDups
+  (objs.filterMap yielded?).eraseDups ++ if ts.isEmpty then [] else
     let named := rs.map fun r => (quoted r, r)
     ts.filterMap fun t => (named.find? (·.1 == t)).bind fun p => key p.2
 

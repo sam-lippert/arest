@@ -53,4 +53,3 @@ read: Each Person is a cousin of some Person2.
 = rejected: Each Person is a cousin of some Person2. (is not read)
 read: No Person1 is a parent of some Person2 that is a parent of Person1.
 = accepted
-! a relative clause that comes back to the thing the sentence began with is not read yet

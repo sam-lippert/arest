@@ -39,6 +39,13 @@ The event is the write, not the row. Stating a trigger again is an event again, 
 
 The status is stored, and so is each transition an instance has passed. A write reads the status the instance has and none of its history.
 
+A rule reads the status as a fact like any other. Every instance is an Object Type Instance, of which the metamodel says `Object Type Instance is currently in Status`, so an Order can be said to be in one:
+
+```forml2
+Order is to be packed. *
+* Order is to be packed iff that Order is currently in Status 'Placed'.
+```
+
 - **One trigger takes one step.** Triggers stated in one write have no order among themselves. They are taken in the order of the machine's transitions, so one write can take an instance several steps.
 - **A trigger with no transition to take moves nothing,** then or later. Its fact is stored.
 - **Withdrawing the trigger of the last step takes that step back,** where a write stated it. Withdrawing an earlier one leaves the instance where it stands. A step that a derived fact triggered stands when the fact no longer follows, since the condition held when the step was taken.

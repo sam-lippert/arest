@@ -75,7 +75,19 @@ Order has Order Total. *
 * Order has Order Total iff Order Total is the sum of Line Total where Order has some Order Line and that Order Line has that Line Total.
 ```
 
-`the max of` and `the min of` give the greatest and the least of a group. A count, a greatest and a least take each value of the group once. A sum takes one for each way the clauses hold, so two lines of the same amount both count. The greatest and the least go by the order that [comparisons](03-constraints.md#values) use, with a number before any other text.
+`the max of` and `the min of`, or `the greatest of` and `the least of`, give the greatest and the least of a group. A count, a greatest and a least take each value of the group once. A sum takes one for each way the clauses hold, so two lines of the same amount both count. The greatest and the least go by the order that [comparisons](03-constraints.md#values) use, with a number before any other text.
+
+A condition can say how many there are:
+
+```forml2
+Person is a cosmopolitan. *
+* Person is a cosmopolitan iff that Person is a citizen of at least 2 Country.
+Person is a homebody. *
+* Person is a homebody iff that Person was born in some Country and that Person is a citizen of at most one Country.
+If some Person is a cosmopolitan then that Person drives at most one Vehicle.
+```
+
+It takes `at least`, `at most`, `exactly` and `more than`. `At most one` is also true of a Person who is a citizen of none, so another condition has to say which Person is meant, as the birth does here. The third sentence is a constraint: it refuses a second Vehicle for a cosmopolitan.
 
 ## Calculated values
 

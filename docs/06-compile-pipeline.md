@@ -38,7 +38,7 @@ The census names each sentence of the package that holds less than it says:
 - **derives nothing:** a rule that can't be used, for example because it leaves a role of its conclusion open.
 - **holds in part:** only some of it is checked.
 
-These don't stop the compile, so look at the list. What does stop it is a set of rules that lead in a circle to something one of them denies. The census names the circle.
+A compile names them too, as the last thing its report says. These don't stop the compile, so look at the list. What does stop it is a set of rules that lead in a circle to something one of them denies. The census names the circle.
 
 It also names each type that is declared in two ways, with the domain of each: as an entity type in one place and as a value type in another, or with two reference modes. One name then stands for two things, and a fact of the one is taken for a fact of the other. The census only names them, but a compile stops. An entity type that is declared without its reference mode agrees with every other.
 

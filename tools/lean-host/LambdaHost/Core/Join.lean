@@ -607,13 +607,14 @@ theorem atomLeg_spec {objs : List Verbalization.Obj} {al : List ((Words × Optio
 
 /-- The comparison a verb says between two roles. -/
 def cmpVerb : List String → Option Op
-  | ["<"] | ["is", "less", "than"] | ["is", "before"] | ["is", "earlier", "than"] => some .lt
-  | ["<="] | ["is", "at", "most"] | ["is", "less", "than", "or", "equal", "to"] | ["is", "no", "later", "than"] =>
-    some .le
+  | ["<"] | ["is", "less", "than"] | ["is", "before"] | ["is", "earlier", "than"]
+  | ["is", "fewer", "than"] => some .lt
+  | ["<="] | ["is", "at", "most"] | ["is", "less", "than", "or", "equal", "to"] | ["is", "no", "later", "than"]
+  | ["is", "no", "more", "than"] => some .le
   | [">"] | ["is", "greater", "than"] | ["is", "more", "than"] | ["exceeds"] | ["is", "after"]
   | ["is", "later", "than"] => some .gt
-  | [">="] | ["is", "at", "least"] | ["is", "greater", "than", "or", "equal", "to"] | ["is", "no", "earlier", "than"] =>
-    some .ge
+  | [">="] | ["is", "at", "least"] | ["is", "greater", "than", "or", "equal", "to"] | ["is", "no", "earlier", "than"]
+  | ["is", "no", "less", "than"] => some .ge
   | ["="] | ["is", "equal", "to"] => some .eq
   | ["<>"] | ["is", "not", "equal", "to"] => some .ne
   | ["is", "the", "same", "as"] => some .same
@@ -624,12 +625,13 @@ def cmpVerb : List String → Option Op
 theorem cmpVerb_some {v : List String} {op : Op} :
     cmpVerb v = some op ↔ (v, op) ∈ [
       (["<"], .lt), (["is", "less", "than"], .lt), (["is", "before"], .lt), (["is", "earlier", "than"], .lt),
+      (["is", "fewer", "than"], .lt),
       (["<="], .le), (["is", "at", "most"], .le), (["is", "less", "than", "or", "equal", "to"], .le),
-      (["is", "no", "later", "than"], .le),
+      (["is", "no", "later", "than"], .le), (["is", "no", "more", "than"], .le),
       ([">"], .gt), (["is", "greater", "than"], .gt), (["is", "more", "than"], .gt), (["exceeds"], .gt),
       (["is", "after"], .gt), (["is", "later", "than"], .gt),
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
-      (["is", "no", "earlier", "than"], .ge),
+      (["is", "no", "earlier", "than"], .ge), (["is", "no", "less", "than"], .ge),
       (["="], .eq), (["is", "equal", "to"], .eq), (["<>"], .ne), (["is", "not", "equal", "to"], .ne),
       (["is", "the", "same", "as"], .same), (["is", "different", "from"], .other)] := by
   constructor
@@ -639,9 +641,9 @@ theorem cmpVerb_some {v : List String} {op : Op} :
   · intro h
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-      ⟨rfl, rfl⟩ <;> rfl
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
 
 /-- The comparison that holds exactly where an operator's does not. -/
 def Op.not : Op → Op

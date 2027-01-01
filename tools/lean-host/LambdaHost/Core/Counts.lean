@@ -268,6 +268,104 @@ def said (entity : Words → Bool) (atom : List Item → Option Atom) (is : List
   | some o => some [o]
   | none => if (c.tests b duty.isSome).isEmpty then none else some (c.given ++ c.tests b duty.isSome)
 
+/-! ### A number in a condition
+
+`Person is a cosmopolitan iff that Person is a citizen of at least 2 Country` asks how many
+countries a person is a citizen of, and no leg of a join counts. So such a clause is read as one of a fact type of its
+own, that says of whom it is so (leastGiven): Person is a citizen of country at least 2 times. That one is derived from
+the count (Counts), and holds exactly those who occur as often as that (mem_least). "At most" says that nobody occurs
+there more often, "at most 2" that it is not so of at least 3, so whoever occurs nowhere is in it (clause). A
+condition's conclusion that says a most is a prohibition: if some Person is a cosmopolitan then that Person drives at most
+one Vehicle, so none that is drives at least 2 (rule).
+-/
+
+/-- A quantifier as the least and the most it allows. -/
+def range : Quant → Bounds
+  | .atMostOne => ⟨0, some 1⟩
+  | .exactlyOne => ⟨1, some 1⟩
+  | .atLeastOne | .some => ⟨1, none⟩
+  | .atMost n => ⟨0, some n⟩
+  | .atLeast n => ⟨n, none⟩
+  | .between n m => ⟨n, some m⟩
+
+/-- The reading that says who occurs somewhere at least n times: `Person occurs in person is a citizen of country at
+least 2 times`. -/
+def Counted.least (c : Counted) (n : Nat) : BReading :=
+  let ks := c.key.map (Join.nounAt c.r)
+  ⟨ks.headD [], ks.tail.map (["with"], [], ·),
+    "occurs" :: which c.r c.key ++ "in" :: within c.r.words ++ ["at", "least", toString n, "times"]⟩
+
+/-- What says that fact type: the count, and that it is no less than n. -/
+def Counted.leastGiven (c : Counted) (n : Nat) : List Verbalization.Obj :=
+  c.given ++ [.factType (c.least n) true, .drule true ⟨c.least n, c.key.map fun j => { sub := some (j + 1) }⟩
+    [(false, ⟨c.reading, c.key.map that ++ [{ q := .some }]⟩),
+      (false, ⟨⟨noun, [(["is", "greater", "than", "or", "equal", "to"], [], noun)], []⟩, [{ q := .that }, { val := some (toString n) }]⟩)]]
+
+/-- A clause that says at the role i how many there are, as clauses that a join asks: whoever it is said of occurs at least
+as often as the least, and not as often as one more than the most. A role of it that nothing else says is of any thing
+that occurs there, so it has none that says a most, which one that occurs nowhere has as well; and what denies a clause of
+two parts is no clause. -/
+def clause (neg : Bool) (a : Atom) (i : Nat) (b : Bounds) : Option (List (Bool × Atom) × List Verbalization.Obj) :=
+  let c : Counted := ⟨a.r, (rolesOf a.r).filter (· != i), [i], []⟩
+  let key := c.key.map (a.ts.getD · {})
+  let few := fun n => (⟨c.least n, key⟩ : Atom)
+  let low := if b.least = 0 then [] else [(false, if b.least = 1 then a else few b.least)]
+  let high := b.most.toList.map fun m => (true, if m = 0 then a else few (m + 1))
+  let given := (if 2 ≤ b.least then c.leastGiven b.least else []) ++
+    b.most.toList.flatMap fun m => if m = 0 then [] else c.leastGiven (m + 1)
+  if c.key.isEmpty || (!high.isEmpty && key.any (·.q == .some)) then none else
+  if neg then match low ++ high with
+    | [(d, x)] => some ([(!d, x)], given)
+    | _ => none
+  else some (low ++ high, given)
+
+/-- A sentence whose clauses say, at a role each that `said` finds, how many there are, as sentences that say it with no
+number: a rule of which a clause does, or of which the conclusion says a most, and a prohibition. -/
+def rule (said : Atom → Option (Nat × Bounds)) : Verbalization.Obj → Option (List Verbalization.Obj)
+  | .drule i c as => match said c with
+    | some (j, b) =>
+      if i || b.least > 1 || as.any (fun a => a.1 || (said a.2).isSome) then none else do
+      let (cs, given) ← clause false c j ⟨0, b.most⟩
+      let never := cs.map fun x => Verbalization.Obj.impossible false (as.map (·.2) ++ [x.2])
+      some (given ++ (if b.least = 1 then [.drule false c as] else []) ++ never)
+    | none =>
+      if as.all fun a => (said a.2).isNone then none else do
+      let parts ← as.mapM fun a => match said a.2 with
+        | some (j, b) => clause a.1 a.2 j b
+        | none => some ([a], [])
+      some ((parts.flatMap (·.2)).eraseDups ++ [.drule i c (parts.flatMap (·.1))])
+  | .impossible d as =>
+    if as.all fun a => (said a).isNone then none else do
+    let parts ← as.mapM fun a => match said a with
+      | some (j, b) => clause false a j b
+      | none => some ([(false, a)], [])
+    let all := parts.flatMap (·.1)
+    if all.any (·.1) then none else
+    some ((parts.flatMap (·.2)).eraseDups ++ [.impossible d (all.map (·.2))])
+  | _ => none
+
+/-- Which role of a clause says how many there are, and how many. -/
+def saysMany (a : Verbalization.Atom) : Option (Nat × Bounds) :=
+  match (a.ts.zipIdx).filterMap fun (t, i) => match t.q with | .quant q => some (i, range q) | _ => none with
+  | [x] => some x
+  | _ => none
+
+/-- The same sentence with "some" for each number of things. -/
+def uncounted (o : Verbalization.Obj) : Verbalization.Obj :=
+  let atom := fun (a : Verbalization.Atom) => { a with ts := a.ts.map fun t => match t.q with
+    | .quant _ => { t with q := .some } | _ => t }
+  match o with
+  | .drule i c as => .drule i (atom c) (as.map fun p => (p.1, atom p.2))
+  | .impossible d as => .impossible d (as.map atom)
+  | o => o
+
+/-! ### Who occurs at least that often -/
+
+/-- The rule of a least compiles to this join: whoever the count c says, where the count is no less than the bound. -/
+def leastRule (l c : String) (m bound : Nat) : Join.JRule :=
+  { head := l, out := (List.range m).map .var, legs := [{ ft := c, args := (List.range (m + 1)).map .var }]
+    cmps := [{ op := .ge, a := .var m, b := .val (toString bound) }] }
+
 /-! ### What the tests find
 
 The count of the objects at the role j of the facts of k, each of n values, for each combination at the roles js, is
@@ -512,5 +610,51 @@ theorem counted_tests (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i)))
   · simp only [found, hgt, not_exists, not_and]
     exact ⟨fun h v hv => Nat.not_lt.mp fun hl => h _ v hv hl rfl, fun h f v hv hl => absurd (h v hv) (Nat.not_le.mpr hl)⟩
 end
+
+/-- **A least holds exactly those who occur at least that often.** -/
+theorem mem_least {P : List Fact} {k c l : String} {n : Nat} {js : List Nat} {j : Nat}
+    (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i))) (har : ∀ v, (k, v) ∈ P → v.length = n)
+    (hjs : ∀ i ∈ js, i < n) (hj : j < n) (hc : ∀ v, (c, v) ∉ P) (few : P.length < 10 ^ 18) {bound : Nat}
+    (hb : bound < 10 ^ 18) (f : Fact) :
+    f ∈ Join.derive (P ++ (countRule c k n js j).derive P) (leastRule l c js.length bound) ↔
+      ∃ v, (k, v) ∈ P ∧ bound ≤ times P k js j (valuesAt js v) ∧ f = (l, valuesAt js v) := by
+  have hlen : ∀ v : List String, (valuesAt js v).length = js.length := by simp [valuesAt]
+  have small : ∀ ks, times P k js j ks < 10 ^ 18 := fun ks => by
+    refine Nat.lt_of_le_of_lt (Nat.le_trans (length_ddS_le _) ?_) few
+    rw [List.length_map]
+    refine Nat.le_trans (List.length_filter_le _ _) ?_
+    simp only [ofType, List.length_map]
+    exact List.length_filter_le _ _
+  have hge : ∀ ks, Join.holds .ge (toString (times P k js j ks)) (toString bound) = true ↔ bound ≤ times P k js j ks := by
+    intro ks
+    unfold Join.holds
+    rw [compare_numerals (small ks) hb]
+    rcases h : compare (times P k js j ks) bound with _ | _ | _ <;> simp_all [Nat.compare_eq_lt, Nat.compare_eq_gt] <;> omega
+  rw [mem_one (q := leastRule l c js.length bound) (n := js.length + 1) rfl
+    (by simp only [leastRule, Join.vars, List.filterMap_map, Function.comp_def]
+        intro i hi
+        simp at hi
+        omega) (by simp [leastRule, Join.vars])]
+  have hr : ∀ (ks : List String) (x : String), ks.length = js.length →
+      (leastRule l c js.length bound).out.map (Join.ev ((ks ++ [x]).getD · "")) = ks := by
+    intro ks x hk
+    apply List.ext_getElem (by simp [leastRule, hk])
+    intro i h1 h2
+    simp [leastRule, Join.ev, List.getD_eq_getElem?_getD, List.getElem?_append_left h2, h2]
+  constructor
+  · rintro ⟨w, hw, hm, hcm, rfl⟩
+    rcases List.mem_append.mp hm with hm | hm
+    · exact absurd hm (hc w)
+    · obtain ⟨v, hv, he⟩ := (mem_counted num har hjs hj _).mp hm
+      obtain rfl := congrArg Prod.snd he
+      refine ⟨v, hv, ?_, by rw [hr _ _ (hlen v)]; rfl⟩
+      have := hcm { op := .ge, a := .var js.length, b := .val (toString bound) } (by simp [leastRule])
+      rw [← hge]
+      simpa [Join.ev, ← hlen v] using this
+  · rintro ⟨v, hv, hh, rfl⟩
+    refine ⟨_, by simp [hlen], List.mem_append_right _ ((mem_counted num har hjs hj _).mpr ⟨v, hv, rfl⟩), ?_, ?_⟩
+    · have := (hge _).mpr hh
+      simpa [leastRule, Join.ev, ← hlen v] using this
+    · rw [hr _ _ (hlen v)]; rfl
 
 end Core.Counts

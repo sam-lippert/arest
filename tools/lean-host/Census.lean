@@ -136,7 +136,10 @@ import LambdaHost.Core.Apart
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
 import LambdaHost.Core.Counts
+import LambdaHost.Core.Question
 import LambdaHost.Core.Bounds
+import LambdaHost.Core.Until
+import LambdaHost.Core.Adjective
 import LambdaHost.Core.Sequences
 import LambdaHost.Core.Denied
 import LambdaHost.Core.Wording
@@ -1037,6 +1040,17 @@ def Binding.bare (b : Binding) (r : Verbalization.BReading) : Verbalization.BRea
 /-- An atom whose reading Binding.bare reads. -/
 def Binding.atom (b : Binding) (a : Verbalization.Atom) : Verbalization.Atom := { a with r := b.bare a.r }
 
+/-- The name of a role of these clauses, for one that says it without the adjective that the role binds, or without that
+one's hyphen: `Top is the max of Mark`, of `Person has best- Top`. -/
+def inRole (clauses : List Verbalization.Atom) (n : Words × Option Nat) : Words × Option Nat :=
+  let roles := clauses.flatMap fun a => (a.ts.zipIdx.filter fun t => t.1.sub == n.2 && t.1.val.isNone).map fun t =>
+    Core.roleWords a.r t.2
+  if roles.contains n.1 then n else
+    match (roles.filter fun w => Verbalization.unhyph w == n.1 || clauses.any fun a => a.r.mids.any fun m =>
+        m.2.2 == n.1 && Verbalization.hyph m.2.1 ++ m.2.2 == w).eraseDups with
+    | [w] => (w, n.2)
+    | _ => n
+
 /-- Each clause of a rule, a join subset, an aggregate, a prohibition, a For-each sentence, a disjunctive mandatory, a
 choice over the roles of fact types or facts said, its reading read by Binding.bare. -/
 def Binding.clauses (b : Binding) : Verbalization.Obj → Verbalization.Obj
@@ -1044,7 +1058,9 @@ def Binding.clauses (b : Binding) : Verbalization.Obj → Verbalization.Obj
   | .rule i c as => .rule i (b.bare c) (as.map fun p => (p.1, b.bare p.2))
   | .drule i c as => .drule i (b.atom c) (as.map fun p => (p.1, b.atom p.2))
   | .jrule i cs as => .jrule i (cs.map b.atom) (as.map fun p => (p.1, b.atom p.2))
-  | .agg i c v f x as => .agg i (b.atom c) v f x (as.map fun p => (p.1, b.atom p.2))
+  | .agg i c v f x as =>
+    let (c, as) := (b.atom c, as.map fun p => (p.1, b.atom p.2))
+    .agg i c (inRole [c] v) f (inRole (as.map (·.2)) x) as
   | .impossible d as => .impossible d (as.map b.atom)
   | .forEach xs x a => .forEach xs x (b.atom a)
   | .disj e x as => .disj e x (as.map b.atom)
@@ -1195,22 +1211,33 @@ structure Phrasing where
   facts : List Verbalization.BReading
   /-- an object type for the name of the value type that its reference mode stands for -/
   modes : List (String × Words)
+  /-- each adjective that a declared reading binds, with its noun -/
+  bound : List (Words × Words)
+  /-- what the reference mode of each object type says -/
+  refs : List (Words × Words)
 
-def Phrasing.of (S : Segmenter) (rows : List Core.Wording.Reads) (objs : List Obj) : Phrasing :=
+/-- The sentences that a compound reference scheme abbreviates are among the declarations: a part of an identifier is a
+value that its role holds. -/
+def Phrasing.of (S : Segmenter) (rows : List Core.Wording.Reads) (said : List Obj) : Phrasing :=
+  let objs := Core.withCompounds said
   { S, rows, res := Core.resolveIn (Core.namedOf objs) (Core.altsOf objs), facts := Core.declared objs
+    refs := Core.InFull.refsOf objs
     modes := objs.flatMap fun
       | .entityType n m =>
         let m := String.ofList (m.toList.filter fun c => c != '.' && c != ':')
         if m == "" || !(Core.refParts m).isEmpty then [] else
           [(s!"{" ".intercalate n}_{m}", n), (s!"{m}Value", n), (m, n)]
       | _ => []
+    bound := ((Core.declared objs).flatMap fun r => r.mids.filterMap fun m =>
+      if m.2.1.isEmpty then none else some m.2).eraseDups
     entities := (objs.filterMap fun | .entityType n _ => some n | _ => none) ++ (Core.subtypePairs objs).map (·.1)
     b := Binding.of (Core.declared objs ++ (Core.altsOf objs).map (·.2)) (Core.subtypePairs objs) }
 
 /-- Whether a fact type's sentence may say something else: it is written as no declaration is, or says the words of a
 form. -/
 def Phrasing.doubts (rows : List Core.Wording.Reads) (raw : List Raw) : Obj → Bool
-  | .factType .. | .readings .. => !plainly raw || rows.any fun w => Core.Wording.mayFit w.form raw
+  | .factType .. | .readings .. => !plainly raw || Core.Cycles.endsStrongly raw ||
+    rows.any fun w => Core.Wording.mayFit w.form raw
   | _ => false
 
 /-- A sentence as one of the passes reads it, where it constrains or derives by declared fact types alone. -/
@@ -1240,27 +1267,299 @@ def Phrasing.plays (p : Phrasing) (n : Words) : List (Verbalization.BReading × 
   p.facts.flatMap fun r => (Core.Counts.rolesOf r).filterMap fun j =>
     if Core.Join.isSubOf p.b.sp p.b.sp.length (Core.Join.nounAt r j) n then some (r, j) else none
 
-/-- The role that is named in a reading: `Height in Person has Height`. -/
-def Phrasing.role (p : Phrasing) (raw : List Raw) : Option (Verbalization.BReading × Nat) := do
+/-- The role that an object type's name and its other player's in one word say, a dot between them, with its unit or
+none, as Halpin writes it: `Person.height(cm)`, `Person.weight`. -/
+def Phrasing.dotted (p : Phrasing) (raw : List Raw) : Option (Verbalization.BReading × Nat) := do
+  let .w last ← raw.getLast? | none
+  match last.splitOn "." with
+  | [who, role] =>
+    let n ← p.type (raw.dropLast ++ [.w who])
+    match (p.plays n).filter fun (r, i) => r.mids.length == 1 &&
+        Core.Until.oneWord (Core.Join.nounAt r (1 - i)) == role.toLower with
+    | [(r, i)] => some (r, 1 - i)
+    | _ => none
+  | _ => none
+
+/-- The role that is named in a reading, `Height in Person has Height`, or by a dot (Phrasing.dotted). -/
+def Phrasing.role (p : Phrasing) (raw : List Raw) : Option (Verbalization.BReading × Nat) :=
+  (p.dotted (match raw.getLast? with | some (.ref _) => raw.dropLast | _ => raw)).orElse fun _ => do
   let (who, r) ← Core.Counts.cut ["in"] raw
   let a ← p.atom (((Core.Counts.quoted r).map (·.1)).getD r)
   some (a.r, ← Core.Counts.roleNamed a who)
 
-/-- What a sentence says: as one of the passes reads it, or as a bound on a count (Core.Counts.said) or on values
-(Core.Bounds.said), or as an order of positions (Core.Sequences.said), or else as the forms its words are read as, which
-may be said in other words themselves, up to a depth. -/
+/-- A number of things in the words that a question or a condition may say it in: `more than 2`, `fewer than 3`,
+`at most 1`. -/
+partial def numbers : List Tok → List Tok
+  | .word "is" :: rest => .word "is" :: skip rest
+  | .word a :: .word "than" :: .lit n :: rest => match n.toNat?, a, noun rest with
+    | some k, "more", some r => .kw (.quant (.atLeast (k + 1))) :: numbers r
+    | some k, "fewer", some r | some k, "less", some r => .kw (.quant (.atMost (k - 1))) :: numbers r
+    | _, _, _ => .word a :: numbers (.word "than" :: .lit n :: rest)
+  | .word "at" :: .word "most" :: .lit "1" :: rest => one .atMostOne rest
+  | .word "at" :: .word "least" :: .lit "1" :: rest => one .atLeastOne rest
+  | .word "exactly" :: .lit "1" :: rest => one .exactlyOne rest
+  | .kw .moreThanOne :: rest => one (.atLeast 2) rest
+  | t :: rest => t :: numbers rest
+  | [] => []
+where
+  noun : List Tok → Option (List Tok)
+    | .word "instances" :: .word "of" :: r => some r
+    | r@(.word w :: _) => if (w.toList.head?.map Char.isUpper).getD false then some r else none
+    | _ => none
+  one (q : Quant) (rest : List Tok) : List Tok := .kw (.quant q) :: numbers ((noun rest).getD rest)
+  skip : List Tok → List Tok
+    | .word a :: .word "than" :: rest => .word a :: .word "than" :: numbers rest
+    | r => numbers r
+
+/-- What a sentence says whose clauses say how many there are, said with no number (Core.Counts.rule). -/
+def Phrasing.counted (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
+  let read := fun (f : List Tok → Option Obj) => do
+    let o := p.b.clauses (← f (numbers (tokens raw)))
+    if p.b.says (Core.Counts.uncounted o) then Core.Counts.rule Core.Counts.saysMany o else none
+  (read (Verbalization.parseRaw p.S)).orElse fun _ => read (Core.Apart.relatively (Verbalization.relRule p.S))
+
+/-- What a sentence says in its own words: as one of the passes reads it, or with a number in a condition
+(Phrasing.counted), or as a bound on a count (Core.Counts.said) or on values (Core.Bounds.said), or as what may become of
+a value (Core.Until.said) or how two stand to each other (Core.Until.existing), or as an order of positions
+(Core.Sequences.said), or as that no longer way leads around a fact (Core.Cycles.strongly). -/
+def Phrasing.direct (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
+  ((p.passes raw).map ([·])).orElse fun _ => (p.counted raw).orElse fun _ =>
+  (Core.Counts.said p.entities.contains p.atom raw).orElse fun _ =>
+  (Core.Bounds.said p.type p.plays p.role raw).orElse fun _ => (Core.Until.said p.type p.plays raw).orElse fun _ =>
+  (Core.Until.existing p.type p.plays raw).orElse fun _ => (Core.Sequences.said p.facts raw).orElse fun _ =>
+  Core.Cycles.strongly (fun r => (p.atom r).map (·.r)) raw
+
+/-- What a sentence says: in its own words, or with each bound adjective before its quantifier (Core.Adjective.moved), or
+else as the forms its words are read as, which may be said in other words themselves, up to a depth. -/
 def Phrasing.read (p : Phrasing) (n : Nat) (raw : List Raw) : Option (List Obj) :=
-  ((p.passes raw).map ([·])).orElse fun _ => (Core.Counts.said p.entities.contains p.atom raw).orElse fun _ =>
-  (Core.Bounds.said p.type p.plays p.role raw).orElse fun _ => (Core.Sequences.said p.facts raw).orElse fun _ =>
+  (p.direct raw).orElse fun _ => ((Core.Adjective.moved p.bound raw).bind p.direct).orElse fun _ =>
     match n with
     | 0 => none
     | n + 1 => Core.Wording.readAs p.S.nounOK p.rows (p.read n) raw
+
+/-- The tests of the sentences that say what may become of a value, which are asked of a change (Core.Until), given what
+each sentence gives of the constraints. The role a sentence speaks of holds one value at a time by a uniqueness
+constraint of the schema. -/
+def updatesOf (S : Core.CSchema) (each : List (Core.CSchema × String)) : Except String (List Core.Join.JRule) :=
+  (each.filter fun (_, s) => Core.Until.spoken (body s).2).foldlM (init := []) fun out (d, s) =>
+    if d.tests.all (Core.Until.single S.ucs) then .ok (out ++ d.tests) else
+      .error s!"nothing says that the role holds at most one value at a time, so it has no old one and no new one: {s}"
 
 /-- A fact said in other words, as one of a declared fact type. -/
 def Phrasing.fact (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
   Core.Wording.asRead p.S.nounOK p.rows (fun r => match parseSentence p.S (tokens r) with
     | some o@(.fact r _) => if (p.res r).isSome then some [o] else none
     | _ => none) raw
+
+/-! ### A question in the words of the readings
+
+`what Academic occupies some Room that is in Building '69'?` is read as a rule that concludes what is asked for: each
+"what" is one of the things that the conclusion says, and a clause that leaves its subject out has the question's first.
+A question with no "what" asks whether there is one. -/
+
+/-- The noun that tokens open with, with its number. -/
+def nounOf (S : Segmenter) (ts : List Tok) : Option (Words × Option Nat × List Tok) :=
+  let ws := ts.takeWhile (· matches .word _)
+  let n := (S.nounSplit (ws.filterMap fun | .word w => some w | _ => none)).1
+  if n.isEmpty || !S.nounOK n then none else
+    match ts.drop n.length with
+    | .sub k :: rest => some (n, some k, rest)
+    | rest => some (n, none, rest)
+
+/-- A question as clauses, and what it asks for: what each "what" says, or whether there is what its first noun says. -/
+structure Asked where
+  clauses : List (List Tok)
+  things : List (Words × Term)
+  whether : Bool
+deriving Repr
+
+/-- The clauses that a question's tokens say, each "and" between two of them where `every`, and else only one that a
+clause opens after. What follows a count belongs to it. -/
+def clausesOf (every : Bool) (ts : List Tok) : List (List Tok) :=
+  go [] ts
+where
+  go (acc : List Tok) : List Tok → List (List Tok)
+    | [] => [acc.reverse]
+    | .kw (.aggOf f) :: rest => [acc.reverse ++ .kw (.aggOf f) :: rest]
+    | .kw .andKw :: rest => acc.reverse :: go [] rest
+    | .word "and" :: rest =>
+      if every || rest.head? == some (.word "what") then acc.reverse :: go [] rest else go (.word "and" :: acc) rest
+    | t :: rest => go (t :: acc) rest
+
+/-- Each "what" as "that", with the things asked for in the order they are said in: one said twice has a number. -/
+def whats (S : Segmenter) (ts : List Tok) : List Tok × List (Words × Term) :=
+  let said := all ts
+  let twice := fun n => 1 < (said.filter (·.1 == n)).length
+  go twice [] ts
+where
+  all : List Tok → List (Words × Option Nat)
+    | .word "what" :: rest => ((nounOf S rest).map fun x => (x.1, x.2.1)).toList ++ all rest
+    | _ :: rest => all rest
+    | [] => []
+  go (twice : Words → Bool) (seen : List (Words × Term)) : List Tok → List Tok × List (Words × Term)
+    | .word "what" :: rest => match nounOf S rest with
+      | some (n, k, _) =>
+        let k' := if k.isNone && twice n then some (50 + (seen.filter (·.1 == n)).length + 1) else k
+        let (ts, xs) := go twice (seen ++ [(n, { sub := k' })]) rest
+        let ts := if k'.isSome && k.isNone then ts.take n.length ++ .sub k'.get! :: ts.drop n.length else ts
+        (.kw .that :: ts, if seen.any (fun s => s.1 == n && s.2.sub == k') then xs else (n, { sub := k' }) :: xs)
+      | none => let (ts, xs) := go twice seen rest; (.word "what" :: ts, xs)
+    | t :: rest => let (ts, xs) := go twice seen rest; (t :: ts, xs)
+    | [] => ([], [])
+
+/-- A question's clauses, each with a subject, and what is asked for. -/
+def askedOf (S : Segmenter) (every : Bool) (raw : List Raw) : Option Asked := do
+  let ts := numbers (toks { start := false, ruled := true } raw)
+  -- the first noun, which is asked about where no "what" is
+  let opening := match ts with | .kw .someKw :: r | .kw .that :: r | .word "what" :: r => r | r => r
+  let (n, k, after) ← nounOf S opening
+  let first : Term := match after with | .lit v :: _ => { sub := k, val := some v } | _ => { sub := k }
+  let (ts, things) := whats S (match ts with | .kw .someKw :: r => .kw .that :: r | r => r)
+  let subject : List Tok := .kw .that :: n.map .word ++ (match things.find? (·.1 == n) with
+    | some (_, t) => t.sub.toList.map .sub | none => k.toList.map .sub) 
+  let subject := match first.val with | some v => subject.drop 1 ++ [.lit v] | none => subject
+  let full := fun (c : List Tok) => match c with
+    | .kw .that :: _ | .kw .someKw :: _ | .kw .notTrue :: _ | .kw .no :: _ => c
+    | c => if (nounOf S c).isSome then c else subject ++ c
+  some { clauses := (clausesOf every ts).map full, things := if things.isEmpty then [(n, first)] else things
+         whether := things.isEmpty }
+
+/-- What says the things asked for. -/
+def Asked.head (a : Asked) (text : String) : Verbalization.Atom :=
+  ⟨⟨(a.things.headD ([], {})).1, a.things.tail.map (["with"], [], ·.1), text.splitOn " "⟩, a.things.map (·.2)⟩
+
+/-- What a question is compiled from: the sentences read, what says its things, and the fact types it adds. -/
+structure Compiling where
+  sp : List (Words × Words)
+  value : Words → Bool
+  res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))
+  made : List (Verbalization.BReading × String) := []
+  base : List (String × Core.Ask.Query) := []
+
+def Compiling.rule (c : Compiling) (o : Verbalization.Obj) : Option Core.Join.JRule :=
+  (Core.Join.jruleOfIn c.sp c.value (fun r => ((c.made.lookup r).map (·, none)).orElse fun _ => c.res r) o).map (·.2)
+
+/-- One sentence more: a fact type that has a query of its own, by the rule it is derived by. -/
+def Compiling.with (c : Compiling) : Verbalization.Obj → Option Compiling
+  | .factType r _ => if (c.made.lookup r).isSome then some c else
+      some { c with made := (r, s!"asked {c.made.length}") :: c.made }
+  | o@(.drule _ h _) => do
+    let r ← c.rule o
+    -- what nests deepest is matched last, so that the query is as shallow as it can be
+    let (said, no) := r.legs.partition (!·.neg)
+    let (own, given) := said.partition fun l => (c.base.lookup l.ft).isSome
+    let q ← Core.Question.queryOf { r with legs := given ++ own ++ no }
+    some { c with base := (← c.made.lookup h.r, Core.Question.over (fun k => c.base.lookup k) q) :: c.base }
+  | .agg i h v f x as => do
+    let k := Core.freshSub (h :: as.map (·.2))
+    let h' := Core.foldAtom h v k
+    let r ← c.rule (.drule i h' as)
+    let al := Core.Join.linksIn c.sp (h' :: as.map (·.2))
+    let a ← Core.aggOfJ al (Core.Join.keysOf al (h' :: as.map (·.2))) h' (v.1, some k) f x as r
+    let q ← Core.Question.aggQuery a
+    some { c with base := (← c.made.lookup h.r, Core.Question.over (fun k => c.base.lookup k) q) :: c.base }
+  | _ => some c
+
+/-- A question's rule, and the rules of the numbers that it asks after. -/
+def Phrasing.rules (p : Phrasing) (a : Asked) : Option (Verbalization.Atom × List Verbalization.Obj) := do
+  let sep := [Tok.kw .andKw]
+  let head := a.head "are asked for"
+  -- a count that a clause makes, as a fact type of its own over what it is said of
+  let folds := fun (c : List Tok) => c.any (· matches .kw (.aggOf _))
+  let plain := a.clauses.filter (!folds ·)
+  let counts : List (Verbalization.Atom × Verbalization.Obj) ← (a.clauses.filter folds).zipIdx.mapM fun (c, i) => do
+    let c := match c with | .kw .that :: r => r | c => c
+    let (v, vk, _) ← nounOf p.S c
+    let (n, t) ← a.things.head?
+    let h : Verbalization.Atom := ⟨⟨n, [(["stands", "with"], [], v)], ["in", s!"count{i}"]⟩, [t, { sub := vk }]⟩
+    let o ← Verbalization.parseRaw p.S (Verbalization.atomToks h ++ .kw .iff :: c)
+    let .agg j h v f x as := p.b.clauses o | none
+    some (h, Verbalization.Obj.agg j h v f x as)
+  let said := counts.map fun (h, _) => Verbalization.atomToks { h with ts := h.ts.map fun t => { t with q := .that } }
+  let ts := Verbalization.atomToks head ++ .kw .iff :: sep.intercalate (plain ++ said)
+  let asked : List Verbalization.BReading := head.r :: counts.map fun x => x.1.r
+  let b : Binding := { p.b with known := asked.foldl (fun m r => m.insert r) p.b.known }
+  let res := fun r => if asked.contains r then some ("", none) else p.res r
+  let read := fun (f : List Tok → Option Verbalization.Obj) => do
+    let o := Core.InFull.raise p.b.sp p.refs res (b.clauses (← f ts))
+    guard (b.says (Core.Counts.uncounted o))
+    match Core.Counts.rule Core.Counts.saysMany o with
+    | some os => some os
+    | none => if Core.Counts.uncounted o == o then some [o] else none
+  let os ← (read (Verbalization.parseRaw p.S)).orElse fun _ => read (Core.Apart.relatively (Verbalization.relRule p.S))
+  some (head, counts.flatMap (fun (h, o) => [.factType h.r true, o]) ++ .factType head.r true :: os)
+
+/-- The query of a question, and whether it asks if there is one. -/
+def Phrasing.question (p : Phrasing) (value : Words → Bool) (raw : List Raw) : Option (Core.Ask.Query × Bool) :=
+  (raw :: (Core.Adjective.moved p.bound raw).toList).findSome? fun raw => [true, false].findSome? fun every => do
+    let a ← askedOf p.S every raw
+    let (h, os) ← p.rules a
+    let c ← os.foldlM (·.with ·) ({ sp := p.b.sp, value, res := p.res } : Compiling)
+    some (← c.base.lookup (← c.made.lookup h.r), a.whether)
+
+/-- What questions are read by: the declarations as sentences are read by them, the value types, and the values that are
+possible. -/
+structure Asking where
+  p : Phrasing
+  value : List Words
+  possible : List (Words × List String)
+
+def Asking.of (p : Phrasing) (objs : List Verbalization.Obj) : Asking where
+  p
+  value := Core.valueNouns objs
+  possible := objs.filterMap fun | .values n vs => some (n, vs) | _ => none
+
+/-- What a question comes to: a query, and whether it asks if there is anything; or what is said to it at once. -/
+inductive Reply where
+  | ask (q : Core.Ask.Query) (whether : Bool)
+  | say (lines : List String)
+  | none (why : String)
+
+/-- The object types that tokens name, and the words between them. -/
+partial def named (S : Segmenter) : List Tok → List Words × List String
+  | [] => ([], [])
+  | ts@(t :: rest) => match nounOf S ts with
+    | some (n, _, rest) => let (ns, ws) := named S rest; (n :: ns, ws)
+    | none => let (ns, ws) := named S rest
+      (ns, match t with | .word w => if w == "what" then ws else w :: ws | _ => ws)
+
+/-- The readings that say something of the things that a clause names, in words that readings say. The clause puts them
+together in another way. -/
+def Asking.meant (a : Asking) (c : List Tok) : List String :=
+  let (ns, ws) := named a.p.S c
+  let words := a.p.facts.flatMap (·.words)
+  if ns.isEmpty || !ws.all words.contains then [] else
+    (a.p.facts.filter fun r => (Core.Join.nounsOf r).length == ns.length && (Core.Join.nounsOf r).isPerm ns).map
+      fun r => " ".intercalate r.words
+
+/-- A question answered from the readings: its query, a type's possible values, the readings that it may mean, or the
+clause that no fact type reads. -/
+def Asking.reply (a : Asking) (raw : List Raw) : Reply :=
+  let words := raw.filterMap fun | .w s => some s | _ => none
+  let type := words.dropLast
+  if words.length == raw.length && words.getLast? == some "values" && a.p.S.nounOK type then
+    match a.possible.lookup type with
+    | some vs => .say vs
+    | none => .none s!"No values of {" ".intercalate type} are given"
+  else match a.p.question a.value.contains raw with
+    | some (q, w) =>
+      if q.depth ≤ 12 then .ask q w else .none "the question joins more facts than one query can: ask it in parts"
+    | none =>
+      let clauses := ((askedOf a.p.S true raw).map (·.clauses)).getD [numbers (toks { start := false, ruled := true } raw)]
+      let things := ((askedOf a.p.S true raw).map (·.things)).getD []
+      let bad := (clauses.find? fun c => (a.p.rules { clauses := [c], things, whether := false }).isNone).getD
+        (clauses.headD [])
+      match a.meant bad with
+      | [] => .none s!"no fact type reads “{" ".intercalate (bad.filterMap sayTok)}”"
+      | rs => .none s!"the reading is: {"; ".intercalate rs}"
+where
+  sayTok : Tok → Option String
+    | .word w => some w
+    | .lit v => some s!"'{v}'"
+    | .sub n => if n > 50 then none else some (toString n)
+    | .kw .someKw => some "some"
+    | .kw .notTrue => some "it is not true that"
+    | _ => none
 
 /-- How often what a sentence is read as is read as another in turn: as often as a list of clauses has clauses. -/
 def wordingDepth : Nat := 8
@@ -1400,6 +1699,31 @@ def refuseUnsettled (objs : List Obj) : IO Unit := do
   if !open_.isEmpty then
     throw <| IO.userError <| "These sentences do not say which facts identify an instance. Say it with `For each … and …, " ++
       "at most one …`, or say two readings of one fact type in one sentence, `/` between them:\n" ++ "\n".intercalate open_
+
+/-- Sentences with those that they abbreviate, and how many a compound reference scheme or an objectification implies. -/
+structure SaidWhole where
+  said : Array (String × Obj)
+  objs : Array Obj
+  implied : Nat
+
+/-- What some sentences abbreviate is said beside them. A sentence about exclusive subtypes declares them, and says of
+each instance that it is at most one. A compound reference scheme is read as the sentences that it abbreviates, those
+that the corpus does not say added after every other. And so is an objectification, as the links between a fact that is a
+thing and the players of its roles (Core.Nested), each said by the objectification's sentence. What is implied is said by
+its canonical reading, so that a violation of it is answered with a sentence (Definition 5). -/
+def SaidWhole.of (said : Array (String × Obj)) (objs : Array Obj) : SaidWhole := Id.run do
+  let exclusive := said.filterMap fun (s, o) => (Core.Wording.exclusion o).map (s, ·)
+  let mut said := said ++ exclusive
+  let before := objs ++ exclusive.map (·.2)
+  let mut objs := (Core.withCompounds before.toList).toArray
+  for (s, o) in said do
+    if let .objectifies n r := o then
+      let links := Core.Nested.linkObjs [(r, n)] objs.toList
+      said := said ++ links.toArray.map (s, ·)
+      objs := objs ++ links.toArray
+  let implied := objs.extract before.size objs.size
+  return { objs, implied := implied.size, said := said ++ implied.map fun o =>
+    (((Core.Join.sentenceText (Verbalization.verbalize o)).dropEnd 1).toString, o) }
 
 /-- The relational schema of the readings asked about (CENSUS_SCHEMA): those of the last package or folder named. Their
 sentences without effect come first, then the statements in the dialect named, then what the tables do not hold. -/
@@ -2713,6 +3037,37 @@ def Short.changed (w : Short) (a : Account) (raws : Array (String × String × L
   return { loose, saying := lines.toList, news
            worded := some (wordedDefs model (Core.Worded.probed w.spots (Core.Worded.texts model))) }
 
+/-- What questions are read by, for whoever asks one later: how nouns are told, the wordings, and what is declared but the
+alternate readings, which may be others by then and which the account has. -/
+structure Declared where
+  S : Segmenter
+  others : List Core.Wording.Reads
+  objs : List Obj
+
+/-- The declarations among the sentences read, a fact type's in its primary reading. -/
+def Declared.of (S : Segmenter) (others : List Core.Wording.Reads) (objs : Array Obj) : Declared :=
+  { S, others, objs := objs.toList.filterMap fun
+      | .readings r _ d => some (.factType r d)
+      | o@(.factType ..) | o@(.entityType ..) | o@(.valueType ..) | o@(.subtype ..) | o@(.values ..) | o@(.objectifies ..)
+      | o@(.exclusiveSubtypes ..) => some o
+      | _ => none }
+
+/-- The same with the alternate readings that these facts say. -/
+def Declared.asking (d : Declared) (loose : List Core.Fact) : Asking :=
+  let named := Core.namedOf d.objs
+  let primaries : Std.HashMap String Verbalization.BReading := .ofList (d.objs.filterMap fun
+    | .factType r _ => (Core.ftKeyIn named r).map (·, r)
+    | _ => none)
+  let alts := loose.filterMap fun
+    | (k, [id, t]) =>
+      if k != Core.Bootstrap.textOf || !Core.Worded.isAlternate (k, [id, t]) then none else do
+        let r ← primaries[(id.splitOn ".alt.").headD ""]?
+        let a ← match (readOne d.S (tokens (body t).2)).1 with | some (.factType a _) => some a | _ => none
+        some (Obj.readings r [a] false)
+    | _ => none
+  let objs := d.objs ++ alts
+  .of (Phrasing.of d.S d.others objs) d.objs
+
 /-- What a compile hands the next as it holds it (app.lam.state): what it said of its store with these loose facts, the
 parts of its schema for a store that was given others since, the facts its readings said but the loose ones, and the
 schema's own facts. It is read by the compiler that wrote it alone, so nothing of it is
@@ -2726,6 +3081,8 @@ structure State where
   schema : List Core.Fact
   /-- what changed sentences are read by alone, where it reads this compile's as the whole of it did -/
   short : Option Short := none
+  /-- what a question is read by -/
+  asked : Option Declared := none
 
 private unsafe def saveStateImpl (file : System.FilePath) (s : State) : IO Unit :=
   discard <| Lean.CompactedRegion.save file `arest s #[] none (allowClosures := true)
@@ -2940,7 +3297,8 @@ def takenApart (nm : Core.Named) (sublinks : List (Words × Words)) (inFull : Ob
 /-- The state saved beside what goes on, with the length it has: what the account names it by, or nothing where it could
 not be written, and then the next compile reads the account's lists. -/
 def savedBeside (path made : String) (footing : Task (Option Core.Serve.Install.Footing))
-    (nowSide : Task (Option Core.Serve.Install.Side)) (loose said schema : List Core.Fact) (short : Task (Option Short)) :
+    (nowSide : Task (Option Core.Serve.Install.Side)) (loose said schema : List Core.Fact) (short : Task (Option Short))
+    (asked : Thunk Declared) :
     IO (Task (Except IO.Error (Option String))) := do
   let token := s!"{made}-{← IO.monoNanosNow}"
   IO.asTask do
@@ -2949,7 +3307,7 @@ def savedBeside (path made : String) (footing : Task (Option Core.Serve.Install.
     let some now ← IO.wait nowSide | return none
     let file := path ++ ".state"
     try
-      saveState file { token, side := now, loose, footing := f, said, schema, short := ← IO.wait short }
+      saveState file { token, side := now, loose, footing := f, said, schema, short := ← IO.wait short, asked := asked.get }
       return some s!"{token} {← sizeOf file}"
     catch _ => return none
 
@@ -2982,6 +3340,26 @@ def changedAlone (compiler env inputs : String) (program : IO Program) (left : O
     IO.println line
     mark "the changed sentences alone"
     return none
+
+/-- A recipe as a caller of query writes it. -/
+partial def recipeText : Core.Obj → Lean.Json
+  | .a s => .str s
+  | .n k => Lean.toJson k
+  | .q xs => .arr (xs.map recipeText).toArray
+
+/-- A question to the app that is served, read by what its compile left: the query it is, or what is said to it. -/
+def replyTo (served question : String) : IO Lean.Json := do
+  let none_ := fun (why : String) => Lean.Json.mkObj [("none", why)]
+  let some a ← accountOf (served ++ ".said") ["loose"] | return none_ "the app has no compile that a question is read by"
+  let some state ← stateBefore served (← digestOf (← IO.appPath)) a
+    | return none_ "the app was compiled by another build: compile it, and ask again"
+  let some d := state.asked | return none_ "the app was compiled by another build: compile it, and ask again"
+  let text := question.trimAscii.toString
+  let raw := (body ((text.dropEndWhile (· == '?')).toString)).2
+  return match (d.asking ((a.facts "loose").toOption.getD [])).reply raw with
+    | .ask q whether => .mkObj [("query", recipeText q.obj), ("whether", whether)]
+    | .say vs => .mkObj [("values", Lean.toJson vs)]
+    | .none why => none_ why
 
 /-- The design's rows as the store's unmet obligations are answered, each with a row for each fact type. -/
 def designV (rows : List (String × List String)) : Core.Obj :=
@@ -3086,6 +3464,18 @@ private def changeFrom (account : Option Census.Earlier) (read : Except IO.Error
 /-- What waits to be told: where a compile stops while some of it still runs beside it, that is waited for first, for
 what it says comes before what stopped the compile. -/
 initialize pending : IO.Ref (IO Unit) ← IO.mkRef (pure ())
+
+/-- What a compile says last of all, where whoever asked for it sees the end of what it says: the sentences that hold
+less than they say. -/
+initialize saidLast : IO.Ref (Array String) ← IO.mkRef #[]
+
+/-- The sentences that hold less than they say, those listed and then their number: at once, or last of all. -/
+def tellShort (unheld own : Array (String × String)) (last : Bool) : IO Unit := do
+  let kinds := ["is not read", "holds nothing", "derives nothing", "holds in part"].map fun k =>
+    (k, (unheld.filter (·.1 == k)).size)
+  let lines := (own.map fun (k, s) => s!"  {k}: {s}").push
+    s!"sentences that hold less than they say: {unheld.size}, {own.size} listed: {kinds}"
+  if last then saidLast.set lines else for l in lines do IO.println l
 
 /-- An action with what it prints as a text, for it to run beside others. What it printed before it stopped is kept. -/
 def apart {α : Type} (x : IO α) : IO (String × Except IO.Error α) :=
@@ -3341,9 +3731,12 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if dump == some (shape ts (m != "")) || dump == some "all" then dumped := dumped.push s
   for (s, m, os) in first.read ++ last.read do
     if dump == some "words" then dumped := dumped.push s!"{s}\t{os.map fun o => Core.Join.sentenceText (verbalize o)}"
+    -- a fact type that the sentence brings along is derived whatever the mark says of its own
+    let brought := Core.declared os
     for o in os do
       ok := bump ok (kind o) s; said := said.push (s, o)
       unless objs.contains o do objs := objs.push o
+      if (consequentOf o).any brought.contains then continue
       if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
       if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
   mark "sentences read in other words"
@@ -3371,27 +3764,16 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let fs := (full.filterMap (primaryOf ds0 as0)).toList.filter (!sp.contains ·)
   objs := objs.map (fullyDerived (.ofList fs)) ++ twins ++
     (ss.flatMap fun d => [Obj.factType d false, Obj.factType d true]).toArray
-  -- a compound reference scheme is read as the sentences it abbreviates, those the corpus does not say added after
-  -- every other
-  let nSaid := objs.size
   let nSchemes := (objs.toList.filter fun o => match o with
     | .entityType _ m => !(Core.refParts m).isEmpty
     | _ => false).length
   mark "marks"
   if dump == some "compound" then dumped := dumped ++ compoundLines objs.toList
   refuseUnsettled objs.toList
-  objs := (Core.withCompounds objs.toList).toArray
-  -- and so is an objectification, as the links between a fact that is a thing and the players of its roles
-  -- (Core.Nested), each said by the objectification's sentence
-  for (s, o) in said do
-    if let .objectifies n r := o then
-      let links := Core.Nested.linkObjs [(r, n)] objs.toList
-      said := said ++ links.toArray.map (s, ·)
-      objs := objs ++ links.toArray
-  let nImplied := objs.size - nSaid
-  -- which are said by their canonical reading, so that a violation of one is answered with a sentence (Definition 5)
-  said := said ++ (objs.extract nSaid objs.size).map fun o =>
-    (((Core.Join.sentenceText (Verbalization.verbalize o)).dropEnd 1).toString, o)
+  let whole := SaidWhole.of said objs
+  said := whole.said
+  objs := whole.objs
+  let nImplied := whole.implied
   -- a clause that says a declared reading's bound adjectives bare reads that reading (Binding.clauses)
   let binding := Binding.of (Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2))
     (Core.subtypePairs objs.toList)
@@ -3722,10 +4104,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let given := given.get
     unheld := unheld ++ falling.get
     let own := unheld.filter fun (_, s) => dump == some "nothing" || (appSentences.contains s && !coreSentences.contains s)
-    IO.println (s!"sentences that hold less than they say: {unheld.size}, {own.size} listed: " ++
-      s!"{["is not read", "holds nothing", "derives nothing", "holds in part"].map fun k =>
-        (k, (unheld.filter (·.1 == k)).size)}")
-    for (k, s) in own do IO.println s!"  {k}: {s}"
+    tellShort unheld own installs
     mark "what each sentence gives"
     if dump == some "impossible" then
       for (s, o) in said do
@@ -4138,7 +4517,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         references := refsOf.map (" ".intercalate ·),
         fts := fts.map fun x => (x.1, x.2.map fun n => " ".intercalate n), says := says, sealed := sealedNs,
         passed := passed, enters := enters }
-    let A := { A with signed := Core.Actor.rolesOf said0, calls := Core.Calls.activations rowsOf A }
+    let updates ← IO.ofExcept ((updatesOf sch warning).mapError IO.userError)
+    let A := { A with signed := Core.Actor.rolesOf said0, calls := Core.Calls.activations rowsOf A, updates }
     let A := if boot.isSome then A else
       A.withRoles (Core.Serve.filing ik fts ((ik.getD "", 2) :: held.map (·, 0)) sublinks valueTypes independent)
     let saidRead := saidOnce.get
@@ -4346,7 +4726,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     let rows := Task.spawn fun _ => Core.Serve.Commands.probes mapping fts (some A) A.names aliases
     let worded := wordedBy boot rows A.names (taken.map (·.reading))
       ((raws.toList.map (·.1)).filter fun s => declaring.contains s && saysAlternates s)
-    let stated ← savedBeside path made footing nowSide loose said00 structural (worded.map (·.2.2))
+    let stated ← savedBeside path made footing nowSide loose said00 structural (worded.map (·.2.2)) (.mk fun _ => .of S wordings.others objs)
     let source := Core.Change.sourceOf A sourceRules
     let first : Core.Publication.Definitions := Core.Publication.stores whole stored A ix (served.map (·.1))
     let items := formedOf "change" Core.Change.Item.definitions source.items ++ parts.get
@@ -4419,6 +4799,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
           let _ ← writeDefs defs 0 h.putStr
           h.flush
   if early then printOut ended.get else ending
+  for l in ← saidLast.get do IO.println l
   return 0
 
 /-- Service documents go to stdout. Keep all compiler diagnostics separate. -/
@@ -4428,6 +4809,9 @@ def main (args : List String) : IO UInt32 := do
       throw (IO.userError "expected an application package for --service-readings")
     let out ← IO.getStdout
     return ← IO.withStdout (← IO.getStderr) (censusMain [pkg] (some out))
+  if let ["--ask", served] := args then
+    IO.println (← Census.replyTo served (← (← IO.getStdin).readToEnd)).compress
+    return 0
   try censusMain args
   catch e =>
     (← pending.get)

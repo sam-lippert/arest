@@ -1,6 +1,7 @@
 import LambdaHost.Core.Change
 import LambdaHost.Core.Reach
 import LambdaHost.Core.Share
+import LambdaHost.Core.Until
 
 /-! # Following a change, as a program
 
@@ -303,6 +304,8 @@ joins whose rows do not, and how its violations are told from the facts of those
 structure Check where
   name : String
   rules : List Join.JRule
+  /-- whether it is asked of a change alone, its first leg of what the change takes away (Until) -/
+  update : Bool := false
   only : Option Form := none
   covered : List Join.JRule := []
   tell : Form := .prim "id"
@@ -356,15 +359,16 @@ def Owed.toldF (plays : String) (name k : String) (j : Nat) : Form :=
     (Core.listF [uniq (each (.sel 2) (.sel 1)), .comp (.sel 1) (.sel 2), .comp (.sel 2) (.sel 2)])
 
 /-- The constraints of a schema, in the order a schema lists them, but for the mandatory ones, each under a word and what
-it is. -/
-def checksOf (word : String) (arity : Std.HashMap String Nat) (S : CSchema) (ns : List String) : List (String × Check) :=
+it is. Those of its tests that are among updates are asked of a change alone. -/
+def checksOf (word : String) (arity : Std.HashMap String Nat) (S : CSchema) (ns : List String)
+    (updates : List Join.JRule := []) : List (String × Check) :=
   let n := fun k => arity.getD k 0
   let headed := fun (h : String) => Form.alpha (.comp (.prim "apndl") (.pair (.const (.a h)) (.prim "tl")))
   let cs := (S.ucs.map fun (k, span) =>
       { name := "", rules := if (List.range (n k)).all span.contains then [] else [Reach.alikeRule k k (n k) span],
         only := some (apartF (n k)), tell := tellPairs (n k) : Check }) ++
     (S.mcs.map fun _ => { name := "", rules := [] }) ++
-    (S.tests.map fun q => { name := "", rules := [q], tell := headed q.head }) ++
+    (S.tests.map fun q => { name := "", rules := [q], tell := headed q.head, update := updates.contains q }) ++
     (S.xucs.map fun x => { name := "", rules := [twiceRule x], only := some (apartF x.out.length), tell := tellPairs x.out.length }) ++
     S.subs.map fun s => { name := "", rules := [s.1], covered := [s.2], tell := headed s.1.head }
   namedByWhat word ((cs.zip (ns ++ List.replicate cs.length "")).filterMap fun (c, name) =>
@@ -386,12 +390,13 @@ def owedOf (word : String) (S : CSchema) (ns : List String) : List Owed := Id.ru
   return out.toList
 
 /-- Over ⟨facts of a constraint's rows, ⟨state before, state after⟩⟩: the constraint with the violations the change
-adds, where it adds one. -/
+adds, where it adds one. Each row of a constraint that is asked of a change is one the change makes. -/
 def Check.toldF (E : Setting) (h : String) (c : Check) : Form :=
   let held := fun (rs : List Join.JRule) => Core.catF (rs.map fun r => joinF E (heldR { r with head := h }))
   let broken := if c.covered.isEmpty then held c.rules else minus (held c.rules) (held c.covered)
   let at' := fun i => Form.comp broken (.pair (.sel 1) (.comp (.sel i) (.sel 2)))
-  .comp (ifAny (.prim "id") (Core.listF [.pair (.const (.a c.name)) c.tell])) (uniq (minus (at' 2) (at' 1)))
+  .comp (ifAny (.prim "id") (Core.listF [.pair (.const (.a c.name)) c.tell]))
+    (if c.update then uniq (.sel 1) else uniq (minus (at' 2) (at' 1)))
 
 /-! ## The definitions of a schema -/
 
@@ -477,9 +482,14 @@ def Source.staged (D : Source) : List (Nat × Join.JRule × Option Form) :=
   let lv := D.levels
   (D.S.rules.map fun r => (2 * levelIn lv r.head + 1, r, none)) ++
     (D.folds.map fun (a, i) => (2 * levelIn lv a.head, groupRule a i, none)) ++
-    [(0, D.refuse), (2, D.warn)].flatMap fun (stage, cs) => cs.flatMap fun (h, c) =>
+    [(0, D.refuse), (2, D.warn)].flatMap fun (stage, cs) => (cs.filter (!·.2.update)).flatMap fun (h, c) =>
       c.rules.map (fun r => (stage, { r with head := h }, c.only)) ++
         c.covered.map fun r => (stage + 1, { r with head := h }, none)
+
+/-- Every rule that a change is asked by itself, with its stage: from the leg that what the change takes away answers. -/
+def Source.updates (D : Source) : List (Nat × Join.Leg × Join.JRule) :=
+  [(0, D.refuse), (2, D.warn)].flatMap fun (stage, cs) => (cs.filter (·.2.update)).flatMap fun (h, c) =>
+    c.rules.filterMap fun r => (Until.asked { r with head := h }).map (stage, ·)
 
 /-- The role at which a fact type's own facts are looked up. -/
 def heldAt (E : Setting) (k : String) : Nat :=
@@ -493,7 +503,7 @@ def Source.asks (D : Source) : List (String × Option Nat) :=
   let folded := D.folds.flatMap fun (a, i) => let g := groupRule a i
     [seedR a.jr ⟨g.head, g.out, false⟩, seedR a.jr ⟨a.head, (Reach.grouped a).out, false⟩]
   let owed := (D.owed ++ D.owing).flatMap fun o => o.players ++ o.roles.map fun (_, _, k, j) => (k, j)
-  let all := (woken ++ folded).flatMap (joinAsks E) ++ D.types.map (fun k => (k, some (heldAt E k + 1))) ++
+  let all := (woken ++ folded ++ D.updates.map (·.2.2)).flatMap (joinAsks E) ++ D.types.map (fun k => (k, some (heldAt E k + 1))) ++
     owed.map fun (k, j) => (k, some (j + 1))
   (Std.HashSet.ofList all).toList
 
@@ -664,6 +674,8 @@ def Source.items (D : Source) : List Item := Id.run do
     for (l, q) in (negLegs r).zip (fromDenied r) do
       unless E.lits.contains l.ft do
         for c in cellsOf ix l do denied := push denied c (n, .joins q only)
+  for (n, l, q) in D.updates do
+    for c in cellsOf ix l do denied := push denied c (n, .joins q none)
   let cells := D.types.flatMap fun k => match ix[k]? with
     | some vs => vs.map fun v => (k, k ++ " " ++ v)
     | none => [(k, k)]

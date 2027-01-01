@@ -477,6 +477,8 @@ structure App where
   calls : List (String × Nat × String) := []
   /-- The fact types that are for a call alone (metamodel/federation.md): what a write or get answers leaves them out. -/
   briefs : List String := []
+  /-- The tests that are asked of a change and of no state: what may become of a value (Until). -/
+  updates : List Join.JRule := []
 
 /-- The calls that are to be made and those that were made (instances.md). -/
 def owed := "PredicateIsOwedForObjectTypeInstance"

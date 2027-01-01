@@ -180,7 +180,6 @@ del: Dept 'Computer Science' is headed by Professor '430'.
 end
 = rejected: Each Dept is headed by exactly one Professor. (Dept 'Computer Science')
 = rejected: If some Dept is headed by some Professor then that Professor works for that Dept. (Dept 'Chemistry', Professor '430')
-waits for: questions over several fact types, asked in the words of the readings
 # The query of page 14: the empNr, the name and how many subjects each academic teaches who has a room in the Chemistry building and
 # teaches more than two. The buildings are those of Table 3, and for the query two of Table 2 have moved to Chemistry.
 begin
@@ -227,12 +226,13 @@ what Room is in Building '68'?
 Room '69.507' has what RoomNr?
 = 507
 add: Room '68.100' is in Building '69'.
-= rejected: Room is identified by Building and RoomNr
+= rejected: Each Room is in exactly one Building. (Room '68.100')
 begin
 del: Academic '503' occupies Room '68.102'.
 add: Academic '503' occupies Room '70.102'.
 end
 = rejected: Each Building has exactly one BldgName. (Building '70')
+! what identifies a thing by two parts does not say the parts
 # The values of a type are what its reading says, and a question in other words gets the reading there is.
 Rank values?
 = P, SL, L

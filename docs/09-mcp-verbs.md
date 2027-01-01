@@ -66,7 +66,7 @@ You don't need to know the names beforehand. `cells` and `describe` answer links
 | --- | --- | --- |
 | `get` | `[id]` | The facts in which it plays a role, grouped by fact type. |
 | `ask` | `[[[1, factType]]]` | A fact type with its rows. |
-| `query` | `[recipe]` | The rows of one recipe (see below). |
+| `query` | `[recipe]` or `[question]` | The rows of one recipe, or the answer to a question in the words of the readings (see below). |
 | `resource` | `[[]]`, `[[], app]` or `[path]` | The root, a collection or an entity, with its links, facts and available transitions. |
 | `actions` | `[id]` | The transitions the entity may take now, each with its link. |
 | `say` | `[factType, row]` | The fact in each of its readings. |
@@ -75,6 +75,20 @@ You don't need to know the names beforehand. `cells` and `describe` answer links
 | `facts` | none | The facts written since the store was built. |
 
 `navigate` and `panes` serve clients that draw the resource in panes. See the [platform section](../tools/java-runner/README.md) of the host.
+
+### Questions
+
+`query` also takes a question in the words of the readings. It ends in a question mark:
+
+```json
+["what Academic occupies some Room that is in Building '69' and teaches at most 1 Subject?"]
+```
+
+Each `what` is a column of the answer, in the order you ask for them. A clause that leaves its subject out is about the first thing you ask for. Say `that` before a noun you have named already, `some` before one you haven't, and `it is not true that` before a clause to deny it. A count is asked as in a rule: `what Academic teaches some Subject and what Quantity is the count of Subject where that Academic teaches Subject?`
+
+A question without a `what` answers `"yes"` or `"no"`: `Academic '715' teaches Subject 'CS100'?` The question `Rank values?` answers the values that a Rank may have.
+
+Where the words fit no fact type, the answer names the clause, or the reading that says something of the same things: `the reading is: Academic has Rank`. The router reads questions, by what the app's last compile left, so an app that another host serves alone takes recipes only.
 
 ### Recipes
 

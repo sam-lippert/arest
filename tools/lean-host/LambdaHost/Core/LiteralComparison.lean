@@ -23,9 +23,12 @@ open Verbalization (Words Tok Kw Term Atom Segmenter ws words? wordsOf atomToks 
 /-- The verbs that say a comparison. -/
 def cmpVerbs : List Words :=
   [["<"], ["is", "less", "than"], ["is", "before"], ["is", "earlier", "than"],
+    ["is", "fewer", "than"],
     ["<="], ["is", "at", "most"], ["is", "less", "than", "or", "equal", "to"], ["is", "no", "later", "than"],
+    ["is", "no", "more", "than"],
     [">"], ["is", "greater", "than"], ["is", "more", "than"], ["exceeds"], ["is", "after"], ["is", "later", "than"],
     [">="], ["is", "at", "least"], ["is", "greater", "than", "or", "equal", "to"], ["is", "no", "earlier", "than"],
+    ["is", "no", "less", "than"],
     ["="], ["is", "equal", "to"], ["<>"], ["is", "not", "equal", "to"], ["is", "the", "same", "as"],
     ["is", "different", "from"]]
 

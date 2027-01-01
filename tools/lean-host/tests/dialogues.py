@@ -6,8 +6,11 @@ Each folder of examples that has a dialogue is an app: its readings, and a conve
   add: S.   del: S.      a fact is added or taken back, one step each; T 'x' exists says an object alone
   begin ... end          one step of several
   Person 'Ann' has what Child Count?
-                         a question about one fact type: the values that fill each what
+                         a question in the words of the readings: the values that fill each what, a line for each row of
+                         more than one, or yes or no where it says no what
   next T 'x'             the transitions that the object may take: each with what it states and the Status it leads to
+  links T 'x'            what the one who speaks may do from the object: its transitions, what else may be done with it, and
+                         the objects and collections that its page leads to
   do t T 'x' U 'y'       the object takes the transition t, with y for the role that another object fills
   as User 'u'            who speaks from there on, and as no one ends it
   = ...                  the answer: accepted, rejected with each sentence that is broken, a warning, or the values
@@ -19,6 +22,7 @@ Each folder of examples that has a dialogue is an app: its readings, and a conve
 """
 
 from contextlib import closing
+import json
 import os
 from pathlib import Path
 import re
@@ -87,33 +91,35 @@ class Dialogues(unittest.TestCase):
         """The answer to one step: the facts that come and those that go, judged together."""
         return self.call("assert", *([fact(s) for add, s in lines if add == come] for come in (True, False)))
 
-    def recipe(self, question):
-        """What query takes for a question about one fact type, and the value at each role, none where it asks what."""
-        parts, roles = "", []
-        for part in re.findall(r"what (?:[A-Z][\w]*(?: (?=[A-Z]))?)+|'[^']*'|[^' ]+", quoted(question).rstrip("?")):
-            if part.startswith("'"):
-                roles.append(part[1:-1])
-            elif part.startswith("what "):
-                roles.append(None)
-                parts += part[5:].replace(" ", "")
-            else:
-                parts += part[0].upper() + part[1:]
-        recipe = NAMED.get(parts, parts)
-        for at, value in enumerate(roles, 1):
-            if value is not None:
-                recipe = ["sel", recipe, at, value]
-        return recipe, roles
-
-    def values(self, question):
-        """The values that fill each what of a question."""
-        recipe, roles = self.recipe(question)
-        rows = self.call("query", recipe)
-        return sorted({", ".join(v for v, r in zip(row, roles) if r is None) for row in rows})
+    def asked(self, question):
+        """What a question is answered: the rows, or what is said to it."""
+        read = subprocess.run([effects.CENSUS, "--ask", Path(self.store) / "app.lam"], input=question, capture_output=True,
+                              encoding="utf-8", timeout=60)
+        self.assertEqual(read.returncode, 0, read.stderr)
+        reply = json.loads(read.stdout)
+        if "none" in reply:
+            return reply["none"]
+        if "values" in reply:
+            return [[value] for value in reply["values"]]
+        rows = self.call("query", reply["query"])
+        if rows[:1] == ["refused"]:
+            return "refused"
+        return [["yes" if rows else "no"]] if reply["whether"] else rows
 
     def offered(self, item):
         """The transitions that an object may take, each as it is said: its name, its fact type and where it leads."""
         moves = map(dict, self.call("actions", item))
         return sorted((m["transition"], m["fact type"], m["to"]) for m in moves if "transition" in m)
+
+    def links(self, line):
+        """What an object's page offers the one who speaks."""
+        kind, item = re.fullmatch(r"links (.*) '([^']*)'", line).groups()
+        page = dict(self.call("resource", [kind, item]))
+        if page["status"] != "200":
+            return []
+        return sorted([dict(a)["transition"] for a in page["actions"] if "transition" in dict(a)]
+                      + [dict(c)["operation"] for c in page["commands"]]
+                      + [f"{path[0]} '{path[1]}'" if path[1:] else f"every {path[0]}" for _, path in page["references"]])
 
     def act(self, line):
         """Whether an object took a transition."""
@@ -149,6 +155,15 @@ class Dialogues(unittest.TestCase):
                 said.append(f"{name}(" + ", ".join(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", w) for w in words) + ")")
         return said
 
+    def again(self):
+        """Whether each sentence of the readings and of the metamodel, said as the program says it, is read as it was."""
+        said = type(self).root / "again.md"
+        said.write_text(self.readings, encoding="utf-8")
+        read = subprocess.run([effects.CENSUS, "--audit-readings", *sorted((effects.ROOT / "metamodel").glob("*.md")), said],
+                              env=type(self).env, capture_output=True, encoding="utf-8", timeout=60)
+        return "every sentence is read as it was" if " 0 refused, 0 outside the round trip, " in read.stdout else (
+            read.stdout[-500:] + read.stderr[-500:])
+
     def speak(self, name):
         self.stop_host()
         self.env.pop("AREST_LOGIN", None)
@@ -177,19 +192,24 @@ class Dialogues(unittest.TestCase):
             return [] if answers == ["none"] else sorted(
                 (a.split(":")[0], fact(re.split(r"[:.] ", a)[1])[0], a.rstrip(".").rsplit(" To ")[1]) for a in answers
             ), self.offered(line.split("'")[1])
+        if first == "links":
+            return [] if answers == ["none"] else sorted(answers), self.links(line)
         if first == "do":
             return answers[0].split(":")[0], self.act(line)
         if first == "tables":
             return answers, self.tables(a.split("(")[0] for a in answers)
-        if refused:
-            return "refused", self.call("query", self.recipe(line)[0])[0]
-        if not re.search(r"\bwhat [A-Z]", line):
-            return answers, ["yes" if fact(line.rstrip("?")) in self.held(line) else "no"]
-        return [] if answers[0].startswith("No ") else sorted(answers[0].split(", ")), self.values(line)
-
-    def held(self, question):
-        name, *values = fact(question.rstrip("?"))
-        return [[name, *row] for row in self.call("query", ["sel", name, 1, values[0]])]
+        if line == "read back":
+            return answers[0], self.again()
+        got = self.asked(line)
+        if isinstance(got, str):
+            # a refusal that quotes nothing of the question says that there is no such fact type, in whatever words
+            quotes = "“" in answers[0] or not refused
+            return answers[0].removeprefix("rejected: ") if quotes else got, got
+        if answers[0].startswith("No "):
+            return [], got
+        # a question that asks for one thing is answered on one line, and any other with a line for each row
+        several = line.count("what ") > 1
+        return sorted(answers if several else answers[0].split(", ")), sorted(", ".join(row) for row in got)
 
     def converse(self, name):
         """Each line of a dialogue that says or asks something, with whether the program answers it as it should, that

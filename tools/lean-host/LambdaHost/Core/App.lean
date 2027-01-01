@@ -555,7 +555,7 @@ of each type but a value type (Join.valueIn), so that a clause over a value type
 Before it compiles, each clause is read in full: one in a declared reading is as it is said (InFull.raise_said); one
 said of a subtype where the readings declare it of a supertype is said of an instance of that supertype, which another
 clause says the subtype's instance is (InFull.raisedNouns_spec, InFull.raiseAtom_spec), a subtype playing every role of
-its supertypes; one that says an entity type's reference mode, `Customer has Email Address`, says what identifies the
+its supertypes, and every instance those of Object Type Instance, `Order is currently in Status 'Placed'`; one that says an entity type's reference mode, `Customer has Email Address`, says what identifies the
 instance; and one that says an instance of one type is one of a sibling type says both are one instance of a type above
 the two. A subtype's definition says who its instances are, `* Each Case is a Message that is a first mail` by the rule
 `Message is Case if that Message is a first mail` (InFull.definedRule_eq): Halpin's derived subtype; and said with "+",
@@ -919,7 +919,7 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       (ns : List Verbalization.Words), InFull.raisedNouns sp res r = some ns →
     res r = none ∧ (res (InFull.withNouns r ns)).isSome = true ∧ ns.length = (Join.nounsOf r).length ∧
       ∀ (j : Nat) (n m : Verbalization.Words), (Join.nounsOf r)[j]? = some n → ns[j]? = some m →
-        Join.isSubOf sp sp.length n m = true) ∧
+        Join.isSubOf sp sp.length n m = true ∨ m = Join.instanceNoun) ∧
   (∀ (sp refs : List (Verbalization.Words × Verbalization.Words))
       (res : Verbalization.BReading → Option (String × Option (List Nat × List Nat))) (others : List Verbalization.Atom)
       (k : Nat) (na : Bool × Verbalization.Atom),
@@ -1030,12 +1030,13 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ∃ h n, a.r = ⟨h, [(["is", "identified", "by"], [], n)], []⟩ ∧ p = (h, h)) ∧
   (∀ (v : List String) (op : Join.Op), Join.cmpVerb v = some op ↔ (v, op) ∈ [
       (["<"], .lt), (["is", "less", "than"], .lt), (["is", "before"], .lt), (["is", "earlier", "than"], .lt),
+      (["is", "fewer", "than"], .lt),
       (["<="], .le), (["is", "at", "most"], .le), (["is", "less", "than", "or", "equal", "to"], .le),
-      (["is", "no", "later", "than"], .le),
+      (["is", "no", "later", "than"], .le), (["is", "no", "more", "than"], .le),
       ([">"], .gt), (["is", "greater", "than"], .gt), (["is", "more", "than"], .gt), (["exceeds"], .gt),
       (["is", "after"], .gt), (["is", "later", "than"], .gt),
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
-      (["is", "no", "earlier", "than"], .ge),
+      (["is", "no", "earlier", "than"], .ge), (["is", "no", "less", "than"], .ge),
       (["="], .eq), (["is", "equal", "to"], .eq), (["<>"], .ne), (["is", "not", "equal", "to"], .ne),
       (["is", "the", "same", "as"], .same), (["is", "different", "from"], .other)]) ∧
   (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (op : Join.Op),

@@ -1,7 +1,6 @@
 # Every kind of constraint, each with what it accepts and what it refuses.
 app: constraints.md
 = accepted
-! ten sentences are not read, each named by the compile
 # Values. 9 is between 1 and 10, 0 and 11 are not, and 10 is more than 9 although it reads before it.
 add: Person 'Ann' has Fitness Rating '9'.
 = accepted
@@ -43,7 +42,6 @@ add: Person 'Ann' has Height '270'.
 = accepted
 add: Person 'Ann' has Height '271'.
 = rejected: The possible values of Person.height(cm) are [20..270]. (Person 'Ann', Height '271')
-! a type said by its dot and its unit is not checked yet
 add: Person 'Ann' got Score '10' in Movie 'Vertigo'.
 = accepted
 add: Person 'Ann' got Score '4.5' in Movie 'Psycho'.
@@ -53,7 +51,6 @@ add: Person 'Ann' got Score '5' in Movie 'Psycho'.
 add: Person 'Ann' has Weight '300'.
 = accepted
 = warning: It is obligatory that the possible values of Person.weight are at least 1 to at most 200. (Person 'Ann', Weight '300')
-! a type said by its dot is not checked yet
 begin
 add: Room '69.301' has Building '69'.
 add: Room '69.301' has Room Nr '301'.
@@ -66,7 +63,6 @@ add: Room '69.42' has Room Nr '42'.
 add: Room '69.42' has Seat Count '20'.
 end
 = rejected: The possible values of Room Nr are at least 100. (Room Nr '42')
-! at least, without at most, is not read yet
 # Uniqueness, said from the other side, over a combination, in a population, and in a context.
 add: Person 'Ann' was born in Country 'AU'.
 = accepted
@@ -209,7 +205,6 @@ add: Set 'S' includes Set 'T'.
 = accepted
 add: Set 'T' includes Set 'S'.
 = rejected: If Set1 includes Set2 and Set1 is not Set2 then it is impossible that Set2 includes Set1. (Set 'T', Set 'S')
-! it is impossible that, after then, is not checked yet
 begin
 add: Person 'Ann' is a mother of Person 'Bob'.
 add: Person 'Bob' is a mother of Person 'Cas'.
@@ -238,7 +233,6 @@ add: Person 'Ann' equals Person 'Ann'.
 = accepted
 add: Person 'Ann' equals Person 'Bob'.
 = rejected: Person equals Person is purely reflexive. (Person 'Ann', Person 'Bob')
-! not checked yet
 begin
 add: Part '1' directly contains Part '2'.
 add: Part '2' directly contains Part '3'.
@@ -247,7 +241,6 @@ end
 = accepted
 add: Part '1' directly contains Part '4'.
 = rejected: Part directly contains Part is strongly intransitive. (Part '1', Part '4', Part '2')
-! not checked yet
 # Subset, equality and exclusion.
 add: Person 'Ann' drives Vehicle 'V1'.
 = rejected: If some Person drives some Vehicle then that Person has some Licence Nr. (Person 'Ann', Vehicle 'V1')
@@ -269,7 +262,6 @@ add: Patient '1' has Pulse '60'.
 = accepted
 add: Patient '1' has systolic Pressure '120'.
 = rejected: For each Patient, all or none of the following hold: that Patient has some systolic Pressure; that Patient has some diastolic Pressure. (Patient '1', Pressure '120')
-! not checked yet where a hyphen binds a word
 begin
 add: Patient '1' has systolic Pressure '120'.
 add: Patient '1' has diastolic Pressure '80'.
@@ -296,7 +288,6 @@ add: Student 'Bob' enrolled in Year '1'.
 = accepted
 add: Student 'Ann' enrolled in Year '1'.
 = rejected: Tutor, Student are mutually exclusive subtypes of Person. (Tutor 'Ann')
-! not checked yet
 # A comparison of values.
 begin
 add: Project 'P' has Start Date '2001-03-01'.
@@ -308,7 +299,6 @@ add: Project 'Q' has Start Date '2001-05-01'.
 add: Project 'Q' has End Date '2001-04-01'.
 end
 = rejected: For each Project, existing endDate >= startDate. (Project 'Q', End Date '2001-04-01', Start Date '2001-05-01')
-! not checked yet
 # What ought not to be is taken in, with a warning.
 add: Person 'Bob' smokes.
 = accepted
@@ -318,7 +308,6 @@ add: Person 'Ann' is married to Person 'Bob'.
 add: Person 'Ann' is married to Person 'Cas'.
 = accepted
 = warning: It is obligatory that each Person is married to at most one Person. (Person 'Ann', Person 'Cas', Person 'Bob')
-waits for: what may become of a value when it changes
 # What changes: a salary does not go down, and a child becomes an adult but not the other way round.
 add: Employee '1' has Salary '900'.
 = accepted
@@ -362,9 +351,11 @@ add: Citizen '1' has Marital Status 'divorced'.
 end
 = accepted
 read back
-= 52 of 52 sentences read back as they were
+= every sentence is read as it was
 # A number said in a condition is part of the condition.
-read: Person is a cosmopolitan. * Person is a cosmopolitan iff that Person is a citizen of at least 2 instances of Country. *
+read: Person is a cosmopolitan. *
+= accepted
+read: * Person is a cosmopolitan iff that Person is a citizen of at least 2 instances of Country.
 = accepted
 what Person is a cosmopolitan?
 = Ann
@@ -377,7 +368,9 @@ read: If some Person is a cosmopolitan then that Person drives at most one Vehic
 add: Person 'Ann' drives Vehicle 'V2'.
 = rejected: If some Person is a cosmopolitan then that Person drives at most one Vehicle. (Person 'Ann')
 # The greatest of 9 and 10 is 10.
-read: Person has best- Fitness Rating. * Person has best Fitness Rating1 iff Fitness Rating1 is the greatest of Fitness Rating2 where that Person has Fitness Rating2.
+read: Person has best- Fitness Rating. *
+= accepted
+read: * Person has best Fitness Rating1 iff Fitness Rating1 is the greatest of Fitness Rating2 where that Person has Fitness Rating2.
 = accepted
 Person 'Ann' has what best Fitness Rating?
 = 10

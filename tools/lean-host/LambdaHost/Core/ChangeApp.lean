@@ -25,8 +25,8 @@ def sourceOf (A : Serve.App) (wording : List (Join.JRule × String) := []) : Sou
     if A.rolesOk then { C with mcs := C.mcs.map (A.filing.narrow A.ik A.roles.opened) } else C
   let source : Source := {
     S
-    refuse := checksOf must arity A.S A.ns
-    warn := checksOf ought arity D A.says.dns
+    refuse := checksOf must arity A.S A.ns A.updates
+    warn := checksOf ought arity D A.says.dns A.updates
     owed := owedOf must (narrowed A.S) A.ns
     owing := owedOf ought (narrowed D) A.says.dns
     apart := A.apart.map fun k => (k, kinds)

@@ -383,6 +383,20 @@ public class Router {
         return false;
     }
 
+    /** What a question in the words of an app's readings comes to, read by what its compile left (readings-census --ask):
+     *  a query and whether it asks if there is anything, the values that a type may have, or why it is no question. */
+    static Map<?, ?> question(String lam, String text) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder(Compile.censusPath(), "--ask", lam);
+        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        Process p = pb.start();
+        try (java.io.OutputStream to = p.getOutputStream()) { to.write(text.getBytes(StandardCharsets.UTF_8)); }
+        java.io.ByteArrayOutputStream said = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        try (java.io.InputStream from = p.getInputStream()) { for (int n; (n = from.read(b)) > 0; ) said.write(b, 0, n); }
+        if (p.waitFor() != 0) return Host.obj("none", "the question could not be read");
+        return (Map<?, ?>) Gui.Json.parse(new String(said.toByteArray(), StandardCharsets.UTF_8));
+    }
+
     /** The rows of one fact type as the app answers them to `who`: none where it has no such fact type or answers an error. */
     static Object[] held(App x, String who, String factType) {
         try {
@@ -777,9 +791,26 @@ public class Router {
             String unkept = introduce(x, caller);
             if (signed && !authenticated(x, caller))
                 return text(id, "the facts of " + app + " hold no authenticated User for this caller, so it answers none of its verbs", true);
+            // a question in the words of the readings is asked as the query that they make of it
+            boolean whether = false;
+            if ("query".equals(name) && a.get("args") instanceof Object[] && ((Object[]) a.get("args")).length == 1
+                    && String.valueOf(((Object[]) a.get("args"))[0]).trim().endsWith("?")) {
+                Map<?, ?> read = question(new File(x.dir, "app.lam").getPath(), String.valueOf(((Object[]) a.get("args"))[0]));
+                // what the readings have beside it is told at the server's own connection alone
+                if (read.get("query") == null) return read.get("values") != null && who == null
+                    ? text(id, Gui.Json.write(read.get("values")), false)
+                    : text(id, who == null ? String.valueOf(read.get("none")) : "no fact type reads this question", true);
+                a.put("args", new Object[] { read.get("query") });
+                whether = Boolean.TRUE.equals(read.get("whether"));
+            }
             Map<?, ?> r = x.request("tools/call", Host.obj("name", name, "arguments", a));
             if (r.get("error") != null) return text(id, String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true);
             Map<?, ?> result = (Map<?, ?>) r.get("result");
+            if (whether && !Boolean.TRUE.equals(result.get("isError"))) {
+                Object rows = Gui.Json.parse(String.valueOf(((Map<?, ?>) ((Object[]) result.get("content"))[0]).get("text")));
+                if (rows instanceof Object[] && (((Object[]) rows).length == 0 || ((Object[]) rows)[0] instanceof Object[]))
+                    return text(id, ((Object[]) rows).length == 0 ? "\"no\"" : "\"yes\"", false);
+            }
             int size = 0;
             if (result.get("content") instanceof Object[]) for (Object c : (Object[]) result.get("content")) size += String.valueOf(((Map<?, ?>) c).get("text")).length();
             if (size > MAX_ANSWER) {

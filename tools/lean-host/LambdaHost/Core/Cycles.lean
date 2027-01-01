@@ -1,5 +1,6 @@
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Close
+import LambdaHost.Core.Wording
 /-!
 A RING WITHOUT CYCLES. No join over a fact type tests that it has no cycle, whose path can have any length. So an
 acyclic ring constraint is read as what it says: `Domain is contained in Domain is acyclic` declares the derived fact
@@ -173,5 +174,37 @@ theorem acyclic_traversed {P : List Fact} {k c : String} (hP : ∀ vs, (c, vs) �
     (∀ f, ¬ ringViol (closeSpec (traversalRules k c) P) c .irreflexive f) ↔ ringHolds P k .acyclic := by
   rw [ringHolds_iff]
   exact forall_congr' fun x => not_congr (mem_traversed hP x x)
+
+/-! ### No way around
+
+Halpin's strongly intransitive constraint: where x bears the relation to y, no longer way leads from x to y. A way of two
+or more facts is a traversal and then a fact, so the closure above tests it. -/
+
+/-- That no fact in the reading r has a longer way between its two objects. -/
+def noWayAround (duty : Bool) (r : BReading) : Verbalization.Obj :=
+  let some_ := fun (i : Nat) => ({ q := .some, sub := some i } : Term)
+  let that := fun (i : Nat) => ({ q := .that, sub := some i } : Term)
+  .impossible duty [⟨r, [some_ 1, some_ 2]⟩, ⟨traversal r, [that 1, some_ 3]⟩, ⟨r, [that 3, that 2]⟩]
+
+/-- Whether words end as a strongly intransitive constraint does, which the end of a fact type's reading is not. -/
+def endsStrongly (is : List Wording.Item) : Bool := is.drop (is.length - 3) == [.w "is", .w "strongly", .w "intransitive"]
+
+/-- `Part directly contains Part is strongly intransitive`, or an obligation of it, as the sentences that test it, given
+the fact type that words say. -/
+def strongly (said : List Wording.Item → Option BReading) (is : List Wording.Item) : Option (List Verbalization.Obj) := do
+  let duty := Wording.after Wording.obligatory is
+  let is := duty.getD is
+  if !endsStrongly is then none else
+  let r ← said (is.take (is.length - 3))
+  match r.mids with
+  | [m] => if m.2.2 == r.head then some (traversalObjs r ++ [noWayAround duty.isSome r]) else none
+  | _ => none
+
+/-- Where the closure of the facts stands beside them, the test finds two objects that a fact leads between and a way of
+two or more facts too, and it finds all of those. -/
+theorem strongly_traversed {P : List Fact} {k c : String} (hP : ∀ vs, (c, vs) ∉ P) (x y : String) :
+    (ringRel P k x y ∧ ∃ z, (c, [x, z]) ∈ closeSpec (traversalRules k c) P ∧ ringRel P k z y) ↔
+      ringRel P k x y ∧ ∃ z, Relation.TransGen (ringRel P k) x z ∧ ringRel P k z y :=
+  and_congr_right fun _ => exists_congr fun z => and_congr_left fun _ => mem_traversed hP x z
 
 end Core.Cycles

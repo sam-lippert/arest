@@ -49,10 +49,11 @@ def gives (S : CSchema) : Bool :=
   !(S.ucs.isEmpty && S.mcs.isEmpty && S.rules.isEmpty && S.tests.isEmpty && S.lits.isEmpty && S.xucs.isEmpty &&
     S.subs.isEmpty && S.aggs.isEmpty)
 
-/-- The sentences that say a constraint or a rule: every one but a declaration, a fact and a possibility. -/
+/-- The sentences that say a constraint or a rule: every one but a declaration, a fact and a possibility. What a sentence
+about exclusive subtypes says beside the subtypes it declares is a choice of its own (Wording.exclusion). -/
 def claims : Sentence → Bool
   | .entityType .. | .valueType .. | .subtype .. | .fact .. | .factType .. | .readings .. | .dataType .. | .possible ..
-  | .objectifies .. => false
+  | .objectifies .. | .exclusiveSubtypes .. => false
   | _ => true
 
 /-- A constraint or a rule from which the schema takes nothing. -/

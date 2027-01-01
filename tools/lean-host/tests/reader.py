@@ -632,6 +632,22 @@ class Refused(unittest.TestCase):
         self.assertNotEqual(code, 0, said[-600:])
         self.assertIn("REFUSED\t" + sentences[-1].rstrip("."), said)
 
+    def test_what_an_answer_fills(self):
+        """A rule may deny what a Function's answer fills, though no sentence says a rule for it. What nothing fills is
+        no ground for a denial: the rule is left out, and named."""
+        rule = "* Parcel is open iff that Parcel is known and it is not true that that Parcel is paid."
+        said = ["Parcel(.nr) is an entity type.", "Parcel is known.", "Parcel is paid. *", "Parcel is open. *", rule]
+        source = BUILD / f"reader-{uuid4().hex}.md"
+        self.addCleanup(source.unlink, missing_ok=True)
+        for more, left in ((), 1), (("Function 'readParcel' yields Role 'ParcelIsPaid.1' from JSON Path '$.nr'.",), 0), (
+                ("Function 'readParcel' yields Fact Type 'Parcel is paid' with Role 'ParcelIsPaid.1' from JSON Path '$.nr'.",),
+                0):
+            with self.subTest(more=more):
+                source.write_text("\n".join([*said, *more]), encoding="utf-8")
+                told = census(METAMODEL, source).stdout
+                self.assertIn(f" kept, {left} left out for denying", told)
+                self.assertEqual(left, told.count("  derives nothing: " + rule.rstrip(".")), told[-800:])
+
     def test_no_declaration(self):
         """A sentence written as no fact type is says none: it is named, not read as a fact type of its words."""
         for bad in ("Person smokes (as far as is known).", "Person smokes: always.", "Person is “old” in Country."):

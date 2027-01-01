@@ -126,8 +126,8 @@ Person was paid in Year.
 Person worked in Year.
 For each Person and Year, that Person worked in that Year if and only if that Person was paid in that Year.
 Patient(.Nr) is an entity type.
-Patient has systolic Pressure.
-Patient has diastolic Pressure.
+Patient has systolic- Pressure.
+Patient has diastolic- Pressure.
 Pressure is a value type.
 Patient has Pulse.
 Pulse is a value type.

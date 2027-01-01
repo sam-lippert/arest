@@ -85,6 +85,20 @@ The third sentence is how NORMA says a frequency. It holds of those who occur, s
 
 Where it takes several facts to be enough, enter them in one write. The compiler counts in a derived fact type that it declares beside yours, here `Expert occurs in expert reviews lecture Occurrence Count times`. You can ask for it like any other.
 
+## What may become of a value
+
+A constraint holds of every state. Some rules hold of a change instead: a salary never goes down, and an adult never becomes a child again. Such a sentence names the old value and the new one (Balsters and Halpin 2008):
+
+```forml2
+For each Employee, new salary >= old salary.
+For each Citizen, in case old ageStatus = 'child': new ageStatus = 'adult' end cases.
+It is obligatory that for each Project, new budget <= old budget.
+```
+
+A write that takes a value away and gives another in its place is judged by them. The first value breaks nothing, and neither does taking a value away. The cases are all the changes there may be, so a value that no case names can't change. Here nobody stops being an adult.
+
+There is an old value only where a role holds one value at a time. So declare the uniqueness too, such as `Each Employee has at most one Salary.` Without it the compiler refuses the sentence. `validate` doesn't ask these rules, because a state doesn't say how it came about.
+
 ## Order
 
 What stands in an order has a position in it. That each position is taken once is a uniqueness, and that the positions follow one another from the first is said of their values (Halpin 2001, section 9.7):
@@ -110,6 +124,7 @@ For each Person, at most one of the following holds: that Person is active; that
 For each Person, exactly one of the following holds: that Person is active; that Person is suspended.
 For each Person and Paper, at most one of the following holds: that Person reviews that Paper; that Person writes that Paper.
 It is impossible that some Order is shipped and that Order is returned.
+{Tutor, Student} are mutually exclusive subtypes of Person.
 ```
 
 ## Subset and equality
@@ -134,7 +149,12 @@ These are for a fact type that relates a type to itself. `Employee reports to Em
 | symmetric | `If Region1 borders Region2 then Region2 borders Region1.` |
 | transitive | `If Region1 contains Region2 and Region2 contains Region3 then Region1 contains Region3.` |
 | intransitive | `If Employee1 reports to Employee2 and Employee2 reports to Employee3 then it is impossible that Employee1 reports to Employee3.` |
+| antisymmetric | `If Set1 includes Set2 and Set1 is not Set2 then it is impossible that Set2 includes Set1.` |
+| purely reflexive | `Person equals Person is purely reflexive.` |
+| strongly intransitive | `Person is a parent of Person is strongly intransitive.` |
 | acyclic | `No Employee may cycle back to itself via one or more traversals through Employee reports to Employee.` |
+
+Strongly intransitive says that there is no way around: where one leads to another directly, no longer path leads there too.
 
 A cycle can have any length. So an acyclic constraint declares a derived fact type beside it, here `Employee reports to Employee via traversals`, with a row for each pair of which one leads to the other. A write that closes a cycle is refused, and the violation names who leads back to themselves.
 
@@ -161,14 +181,16 @@ Where the compared roles have the same value type, tell the values apart by a su
 If some Failure occurred right after some Violation then that Violation occurred at some Timestamp1 and that Failure occurred at some Timestamp2 where that Timestamp1 is before that Timestamp2.
 ```
 
+Halpin's short form, `For each Project, existing endDate >= startDate.`, says the first of these two with `or equal`.
+
 A row that lacks one of the two values breaks nothing.
 
 | Comparison | Words |
 | --- | --- |
-| less than | `is less than`, `is before`, `is earlier than`, `<` |
-| less than or equal | `is less than or equal to`, `is at most`, `is no later than`, `<=` |
+| less than | `is less than`, `is fewer than`, `is before`, `is earlier than`, `<` |
+| less than or equal | `is less than or equal to`, `is at most`, `is no more than`, `is no later than`, `<=` |
 | greater than | `is greater than`, `is more than`, `exceeds`, `is after`, `is later than`, `>` |
-| greater than or equal | `is greater than or equal to`, `is at least`, `is no earlier than`, `>=` |
+| greater than or equal | `is greater than or equal to`, `is at least`, `is no less than`, `is no earlier than`, `>=` |
 | equal | `is equal to`, `=` |
 | not equal | `is not equal to`, `<>` |
 

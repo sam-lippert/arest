@@ -37,6 +37,8 @@ import LambdaHost.Core.Dedup
 import LambdaHost.Core.DedupRuns
 import LambdaHost.Core.Rewrite
 import LambdaHost.Core.Theta
+import LambdaHost.Core.Lookups
+import LambdaHost.Core.SquareRoot
 import LambdaHost.Core.Keyed
 import LambdaHost.Core.KeyedRuns
 import LambdaHost.Core.Root
@@ -50,5 +52,6 @@ import LambdaHost.Core.Moves
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Judge
 import LambdaHost.Core.App
+import LambdaHost.Core.Question
 import LambdaHost.Core.CsdpTests
 import LambdaHost.Core.DeadlineTests

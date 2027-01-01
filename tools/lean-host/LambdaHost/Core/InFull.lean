@@ -22,10 +22,10 @@ open Verbalization (BReading Words Atom Term)
 open Join
 
 /-- The combinations of each noun, or one of its ancestors through the subtype pairs sp, at its role: each noun itself
-first, then its ancestors nearest first. -/
+first, then its ancestors nearest first, and last Object Type Instance, which every instance is. -/
 def raisings (sp : List (Words × Words)) : List Words → List (List Words)
   | [] => [[]]
-  | n :: ns => (n :: (ancestorsIn sp sp.length [n]).eraseDups).flatMap fun a => (raisings sp ns).map (a :: ·)
+  | n :: ns => (n :: (ancestorsIn sp sp.length [n] ++ [instanceNoun]).eraseDups).flatMap fun a => (raisings sp ns).map (a :: ·)
 
 /-- A reading with the nouns ns at its roles. -/
 def withNouns (r : BReading) (ns : List Words) : BReading :=
@@ -40,7 +40,7 @@ def raisedNouns (sp : List (Words × Words)) (res : BReading → Option (String 
 theorem mem_raisings {sp : List (Words × Words)} :
     ∀ {ns ms : List Words}, ms ∈ raisings sp ns →
       ms.length = ns.length ∧ ∀ (j : Nat) (n m : Words), ns[j]? = some n → ms[j]? = some m →
-        isSubOf sp sp.length n m = true
+        isSubOf sp sp.length n m = true ∨ m = instanceNoun
   | [], ms, h => by
     rw [raisings, List.mem_singleton] at h
     subst h
@@ -56,20 +56,23 @@ theorem mem_raisings {sp : List (Words × Words)} :
       simp only [List.getElem?_cons_zero, Option.some.injEq] at hn hm'
       subst hn hm'
       rcases List.mem_cons.mp ha with rfl | ha
-      · exact isSubOf_refl _ _ _
-      · obtain ⟨b, hb, hab⟩ := mem_ancestorsIn (List.mem_eraseDups.mp ha)
-        rw [List.mem_singleton] at hb
-        exact hb ▸ hab
+      · exact Or.inl (isSubOf_refl _ _ _)
+      · rcases List.mem_append.mp (List.mem_eraseDups.mp ha) with ha | ha
+        · obtain ⟨b, hb, hab⟩ := mem_ancestorsIn ha
+          rw [List.mem_singleton] at hb
+          exact Or.inl (hb ▸ hab)
+        · exact Or.inr (List.mem_singleton.mp ha)
     | succ j =>
       simp only [List.getElem?_cons_succ] at hn hm'
       exact hs j n' m' hn hm'
 
-/-- A reading that names no fact type is raised only to one that does, each noun the reading's own at that role or a
-supertype of it. -/
+/-- A reading that names no fact type is raised only to one that does, each noun the reading's own at that role, a
+supertype of it or the object type that every instance is one of. -/
 theorem raisedNouns_spec {sp : List (Words × Words)} {res : BReading → Option (String × Option (List Nat × List Nat))}
     {r : BReading} {ns : List Words} (h : raisedNouns sp res r = some ns) :
     res r = none ∧ (res (withNouns r ns)).isSome = true ∧ ns.length = (nounsOf r).length ∧
-      ∀ (j : Nat) (n m : Words), (nounsOf r)[j]? = some n → ns[j]? = some m → isSubOf sp sp.length n m = true := by
+      ∀ (j : Nat) (n m : Words), (nounsOf r)[j]? = some n → ns[j]? = some m →
+        isSubOf sp sp.length n m = true ∨ m = instanceNoun := by
   unfold raisedNouns at h
   split at h
   · cases h

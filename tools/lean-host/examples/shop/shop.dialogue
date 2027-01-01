@@ -1,18 +1,17 @@
 # Links per caller: a control is emitted exactly where the caller may take it, and taking another is refused.
-waits for: links and addresses asked by a caller who is signed in
 app: shop.md
 = accepted
 as User 'cleo'
 add: Order 'ord-1' was placed by Customer 'acme'.
 = accepted
 links Order 'ord-1'
-= place: POST /orders/ord-1/place
-= peer: GET /customers/acme
-= collection: GET /orders
-= update: PATCH /orders/ord-1
+= place
+= Customer 'acme'
+= every Order
+= update
 as User 'paco'
 links Order 'ord-1'
-= collection: GET /orders
+= every Order
 do place Order 'ord-1'
 = rejected: User 'paco' is not authorized to state: Order 'ord-1' is confirmed.
 as User 'eve'
@@ -20,43 +19,52 @@ links Order 'ord-1'
 = none
 add: Customer 'bolt' has Phone Nr '555'.
 = rejected: User 'eve' is not authorized to state: Customer 'bolt' has Phone Nr '555'.
+! assert, from who runs the program here, is judged by the constraints alone
 as User 'cleo'
 do place Order 'ord-1'
 = accepted
+# What a rule concludes from the status comes and goes with it.
+Order 'ord-1' is to be packed?
+= yes
 # Shipping has a grant of its own, and the clerk is not in it.
 links Order 'ord-1'
-= peer: GET /customers/acme
-= collection: GET /orders
-= update: PATCH /orders/ord-1
+= Customer 'acme'
+= every Order
+= every OrderIsConfirmed
+= every OrderIsToBePacked
+= update
 do ship Order 'ord-1'
 = rejected: User 'cleo' is not authorized to state: Order 'ord-1' is shipped.
 as User 'paco'
 links Order 'ord-1'
-= ship: POST /orders/ord-1/ship
-= collection: GET /orders
+= ship
+= every Order
+= every OrderIsConfirmed
+= every OrderIsToBePacked
 do ship Order 'ord-1'
 = accepted
+Order 'ord-1' is to be packed?
+= no
 links Order 'ord-1'
-= collection: GET /orders
+= every Order
+= every OrderIsConfirmed
+= every OrderIsShipped
 # An order of which nothing is said affords nothing.
 links Order 'ord-9'
 = none
 # A right that follows from a rule comes and goes with its facts.
 as no one
 links Customer 'acme'
-= child: GET /customers/acme/OrderWasPlacedByCustomer
-= collection: GET /customers
-= update: PATCH /customers/acme
-= delete: DELETE /customers/acme
+= none
 as User 'ann'
 links Customer 'acme'
 = none
 as no one
-add: Customer 'acme' is User 'ann'.
+add: Customer 'acme' signs in as User 'ann'.
 = accepted
 as User 'ann'
 links Customer 'acme'
-= collection: GET /customers
+= every Customer
 # What may be entered or derived: the entered value stands before the one that follows.
 as no one
 Order 'ord-1' has what Priority?

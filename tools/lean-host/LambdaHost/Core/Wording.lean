@@ -92,13 +92,20 @@ def same : Item → Item → Bool
   | .w s, .w t => s.toLower == t.toLower || (["a", "an"].contains s.toLower && ["a", "an"].contains t.toLower)
   | i, j => i == j
 
-/-- What a part stands for, once it does. -/
+/-- An object type's name with a number after it. -/
+def numbered (k : String) (is : List Item) : List Item :=
+  match is.reverse with
+  | .w s :: before => (.w (s ++ k) :: before).reverse
+  | _ => is
+
+/-- What a part stands for, once it does. A letter with a number of its own, where only the letter without it stands for
+something, is that object type with the number: one of two instances, which the sentence did not name apart. -/
 def meant (θ : Meant) : Part → List Item
   | .said i => [i]
   | .noun a k =>
     match θ.lookup (a ++ k) with
     | some is => is
-    | none => (θ.lookup a).getD [.w (a ++ k)]
+    | none => ((θ.lookup a).map (numbered k)).getD [.w (a ++ k)]
   | .text r => (θ.lookup r).getD [.w r]
   | .any p => (θ.lookup p).getD [.w p]
 
@@ -384,6 +391,12 @@ def kinds : Verbalization.Obj → Option Verbalization.Obj
     if as.all (·.r.head == x) && 2 ≤ as.length && as.any (·.ts.length == 2) then
       (as.mapM saidOf).map (.choice .atLeastOne x ·)
     else none
+  | _ => none
+
+/-- What a sentence about mutually exclusive subtypes says of each instance of their supertype: that it is at most one
+of them. -/
+def exclusion : Verbalization.Obj → Option Verbalization.Obj
+  | .exclusiveSubtypes subs sup => some (.choice .atMostOne sup (subs.map fun s => "is" :: "a" :: s))
   | _ => none
 
 /-- A sentence's object as the constraint it is: a uniqueness said of the same objects (once), and a choice of subtypes

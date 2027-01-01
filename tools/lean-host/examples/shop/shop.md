@@ -25,6 +25,8 @@ Transition 'ship' is defined in State Machine Definition 'Order'.
 Transition 'ship' is from Status 'Placed'.
 Transition 'ship' is to Status 'Shipped'.
 Transition 'ship' is triggered by Event Type 'Order is shipped'.
+Order is to be packed. *
+* Order is to be packed iff that Order is currently in Status 'Placed'.
 
 Access Role 'clerk' is authorized for Permission 'create' on Function 'Order'.
 Access Role 'clerk' is authorized for Permission 'read' on Function 'Order'.
@@ -36,8 +38,12 @@ Access Role 'packer' is authorized for Permission 'create' on Function 'OrderIsS
 Object Type 'Status' has Permission 'read'.
 User 'cleo' has Access Role 'clerk'.
 User 'paco' has Access Role 'packer'.
+User 'cleo' is authenticated.
+User 'paco' is authenticated.
+User 'eve' is authenticated.
+User 'ann' is authenticated.
 
 # A customer reads the orders that they placed, and no one else's customer page.
-Customer is User.
-  Each Customer is at most one User.
-+ User is authorized for Permission 'read' on Function 'Customer' if some Customer is that User.
+Customer signs in as User.
+  Each Customer signs in as at most one User.
++ User is authorized for Permission 'read' on Function 'Customer' if some Customer signs in as that User.

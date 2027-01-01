@@ -1813,6 +1813,41 @@ Verbalization Pattern 'ring-reflexive' has Pattern Form 'If A1 R some A2 then A1
 Verbalization Pattern 'ring-reflexive' is read as Pattern Form 'If some A1 R some A2 then that A1 R that A1.'.
 Verbalization Pattern 'ring-reflexive' has Pattern Example 'If Node1 knows some Node2 then Node1 knows itself.'.
 
+Verbalization Pattern 'ring-antisymmetric' is in Pattern Family 'ring'.
+Verbalization Pattern 'ring-antisymmetric' has Pattern Form 'If A1 R A2 and A1 is not A2 then it is impossible that A2 R A1.'.
+Verbalization Pattern 'ring-antisymmetric' is read as Pattern Form 'It is impossible that some A1 R some A2 and that A2 R that A1 and that A1 is different from that A2.'.
+Verbalization Pattern 'ring-antisymmetric' has Pattern Example 'If Set1 includes Set2 and Set1 is not Set2 then it is impossible that Set2 includes Set1.'.
+
+Verbalization Pattern 'ring-purely-reflexive' is in Pattern Family 'ring'.
+Verbalization Pattern 'ring-purely-reflexive' has Pattern Form 'A R A is purely reflexive.'.
+Verbalization Pattern 'ring-purely-reflexive' is read as Pattern Form 'It is impossible that some A1 R some A2 and that A1 is different from that A2.'.
+Verbalization Pattern 'ring-purely-reflexive' has Pattern Example 'Person equals Person is purely reflexive.'.
+
+Verbalization Pattern 'exclusion-of-listed-subtypes' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'exclusion-of-listed-subtypes' has Pattern Form 'V are mutually exclusive subtypes of A.'.
+Verbalization Pattern 'exclusion-of-listed-subtypes' is read as Pattern Form '{V} are mutually exclusive subtypes of A.'.
+Verbalization Pattern 'exclusion-of-listed-subtypes' has Pattern Example 'Tutor, Student are mutually exclusive subtypes of Person.'.
+
+Verbalization Pattern 'aggregate-greatest' is in Pattern Family 'derivation'.
+Verbalization Pattern 'aggregate-greatest' has Pattern Form 'V is the greatest of W.'.
+Verbalization Pattern 'aggregate-greatest' is read as Pattern Form 'V is the max of W.'.
+Verbalization Pattern 'aggregate-greatest' has Pattern Example 'Person has best Fitness Rating1 iff Fitness Rating1 is the greatest of Fitness Rating2 where that Person has Fitness Rating2.'.
+
+Verbalization Pattern 'aggregate-least' is in Pattern Family 'derivation'.
+Verbalization Pattern 'aggregate-least' has Pattern Form 'V is the least of W.'.
+Verbalization Pattern 'aggregate-least' is read as Pattern Form 'V is the min of W.'.
+Verbalization Pattern 'aggregate-least' has Pattern Example 'Person has first Year iff Year is the least of Year1 where that Person worked in Year1.'.
+
+Verbalization Pattern 'ring-return' is in Pattern Family 'ring'.
+Verbalization Pattern 'ring-return' has Pattern Form 'No A1 R some A2 that S A1.'.
+Verbalization Pattern 'ring-return' is read as Pattern Form 'It is impossible that some A1 R some A2 and that A2 S that A1.'.
+Verbalization Pattern 'ring-return' has Pattern Example 'No Person1 is a parent of some Person2 that is a parent of Person1.'.
+
+Verbalization Pattern 'ring-return-that' is in Pattern Family 'ring'.
+Verbalization Pattern 'ring-return-that' has Pattern Form 'No A1 R some A2 that S that A1.'.
+Verbalization Pattern 'ring-return-that' is read as Pattern Form 'It is impossible that some A1 R some A2 and that A2 S that A1.'.
+Verbalization Pattern 'ring-return-that' has Pattern Example 'No Person1 is a parent of some Person2 that is a parent of that Person1.'.
+
 Verbalization Pattern 'ring-reflexive-some' is in Pattern Family 'ring'.
 Verbalization Pattern 'ring-reflexive-some' has Pattern Form 'If some A1 R some A2 then A1 R itself.'.
 Verbalization Pattern 'ring-reflexive-some' is read as Pattern Form 'If some A1 R some A2 then that A1 R that A1.'.
@@ -1822,6 +1857,18 @@ Verbalization Pattern 'ring-kinds' is in Pattern Family 'ring'.
 Verbalization Pattern 'ring-kinds' has Pattern Form 'A R A is V, W.'.
 Verbalization Pattern 'ring-kinds' is read as Pattern Form 'A R A is V. A R A is W.'.
 Verbalization Pattern 'ring-kinds' has Pattern Example 'Task precedes Task is asymmetric, transitive.'.
+
+## What may become of a value
+
+Verbalization Pattern 'change-comparison' is in Pattern Family 'value'.
+Verbalization Pattern 'change-comparison' has Pattern Form 'For each A, new B >= old B.'.
+Verbalization Pattern 'change-comparison' has Pattern Example 'For each Employee, new salary >= old salary.'.
+Verbalization Pattern 'change-comparison' has Pattern Note 'it is asked of a write that puts one value in the place of another, and of no state; the role holds one value at a time by a uniqueness constraint'.
+
+Verbalization Pattern 'change-cases' is in Pattern Family 'value'.
+Verbalization Pattern 'change-cases' has Pattern Form 'For each A, in case old B = v1: new B = v2 end cases.'.
+Verbalization Pattern 'change-cases' has Pattern Example 'For each Citizen, in case old ageStatus = child: new ageStatus = adult end cases.'.
+Verbalization Pattern 'change-cases' has Pattern Note 'the cases are all the changes there may be, so a value that no case names does not change'.
 
 ## Populations
 
