@@ -189,6 +189,4 @@ target-diag2/
 *.db-shm
 .lake/
 
-# what the hosts build
-hosts/*/out/
 __pycache__/
