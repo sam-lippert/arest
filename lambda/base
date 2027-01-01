@@ -1337,9 +1337,15 @@ DEF("value:over",
 DOC("<x, s> to x rounded to s decimals, half away from zero (dec:round).");
 DEF("value:rounded",
     S(A("COND"), A("value:numbers"), S(A("COMP"), A("value:text"), A("dec:round"), S(A("CONS"), S(A("COMP"), A("dec:of"), N(1)), S(A("COMP"), N(2), A("dec:of"), N(2)))), K(PHI())));
+DOC("<a, b>, two sequences, to whether a starts with b.");
+DEF("text:heads",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(2)))), N(2)))));
 DOC("<s, t> to whether s starts with t.");
 DEF("text:starts",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(2)))), N(2)))), S(A("ALPHA"), A("chars"))));
+    S(A("COMP"), A("text:heads"), S(A("ALPHA"), A("chars"))));
+DOC("<s, t> to whether s ends with t: whether its characters from the last to the first start with those of t.");
+DEF("text:ends",
+    S(A("COMP"), A("text:heads"), S(A("ALPHA"), S(A("COMP"), A("reverse"), A("chars")))));
 DOC("<s, t> to the text s and then t.");
 DEF("text:join",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), A("id"))));

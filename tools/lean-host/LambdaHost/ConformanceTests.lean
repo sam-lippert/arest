@@ -283,6 +283,13 @@ def requested : List Case := List.flatten [
       | .error _ => none).flatMap fun a => answers.flatMap fun x => ["text/html", "application/json"].map fun h =>
     ⟨"http:answered", t "http:answered", q [t "db", t "ann", t h, a, x]⟩]
 
+/-- The tests of two texts that a rule asks (text:starts, text:ends, text:contains): of texts that begin or end alike, of
+ones that hold the other in the middle, of the empty text, and of what are no two texts. -/
+def compared : List Case :=
+  let few := ["", "a", "ab", "ba", "aba", "abab", "b", "bab", "é", "aé", "éa", "😀", "a😀", "😀a", "\uFFFD"].map t
+  ["text:starts", "text:ends", "text:contains"].flatMap fun f =>
+    (cross few few ++ pairs).map fun x => ⟨f, t f, x⟩
+
 /-- A program's answer over the store, by what it does: a table made anew, then the steps asked. -/
 def over (f : String) (args : V) : V :=
   q [t "COMP", t f, q [t "CONS", i 1, q [t "CONST", args]]]
@@ -419,7 +426,7 @@ def main : IO Unit := do
   for (n, b) in defs do lam := lam ++ Text.line n b
   let mut rows : Array String := #[]
   let mut asked : List (String × V × String × Option V) := []
-  for c in cases ++ registered ++ requested do
+  for c in cases ++ registered ++ requested ++ compared do
     asked := (c.rule, q [t "COMP", t "apply", q [t "CONST", q [c.f, c.x]]], s!"{showV c.f} : {showV c.x}",
       ← answer c) :: asked
   for (rule, body, out) in engine do asked := (rule, body, showV body, out) :: asked

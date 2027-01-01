@@ -1,24 +1,27 @@
-# Lesson M5: EXPLAIN WHAT HAPPENED
+# Lesson M5: Ask why
 
-**Goal:** Read the derivation chain and audit trail for an entity.
-**Prereqs:** Lesson M4
+**Goal:** Find out what a fact follows from, and what would follow from one.
+**Before:** M4
 
-Every value in the API is derived from facts. `explain` is how you see the derivation: the facts that fed a rule, the rule that fired, the order in which rules fired, and the result. It also returns the audit log for the entity, covering every `apply` that touched it, with its operation, outcome, sequence, and sender.
-
-Use it when the engine does something you didn't expect. Use it to audit a transition post-mortem. Use it as the transparency layer for anything regulatory.
+`explain` works back from what you observe to the events that it can follow from. `consequences` goes the other way: it says what the rules would conclude from facts that you only suppose. Neither stores anything, so you can ask before you act.
 
 ## Do it
 
 ~~~ explain
-{ "noun": "Order", "id": "m1-demo" }
+[[["OrderIsConfirmed", "globex-1"]]]
+~~~
+
+~~~ consequences
+["OrderIsShipped", [["globex-1"]]]
 ~~~
 
 ## Check
 
+Nothing has been shipped by asking:
+
 ~~~ expect
-get Order m1-demo equals {"id": "m1-demo"}
+Order 'globex-1' is shipped?
+= no
 ~~~
 
-**NOTE:** `audit_trail` is filtered to entries whose `entity` matches the id. If the list is empty, the entity was likely created outside the audited pipeline; federation fetches, for example, do not write audit entries.
-
-**Next:** [Lesson M6: Apply a collection of ops, atomically](./06-apply-bulk.md)
+**Next:** [M6: Several facts in one step](06-one-step.md)

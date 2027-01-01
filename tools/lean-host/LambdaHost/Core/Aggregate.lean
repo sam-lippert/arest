@@ -34,11 +34,12 @@ the rows whose key it is (distl, a filter). aggF_correct: where the fold answers
 namespace Core.Agg
 open Join JoinForm
 
-/-- What an aggregate folds its group's values to: their number, their sum, the greatest or the least of them; or what a
-function a predicate carries answers for the values of one row (Core.Fn), named by its text. -/
+/-- What an aggregate folds its group's values to: their number, their sum, their average, the greatest or the least of
+them; or what a function a predicate carries answers for the values of one row (Core.Fn), named by its text. -/
 inductive AggOp where
   | count
   | sum
+  | avg
   | max
   | min
   | calc (f : String)
@@ -66,10 +67,22 @@ def countF : Form := .comp (.prim "ntoa") (.prim "length")
 /-- A sum: the values folded by lambda's addition, each step's answer a text, and the last read as one. -/
 def sumF : Form := .comp (.prim "value:text") (.insert (.prim "value:text_add"))
 
+/-- An average: the sum over the number of the values, as a quotient of two values is (value:over). -/
+def avgF : Form := .comp (.prim "value:over") (.pair sumF countF)
+
+/-- What an average answers is what its values' sum over their number does. -/
+theorem evF_avgF (x : Obj) : evF avgF x = (evF sumF x).bind fun s => (evF countF x).bind fun n =>
+    prim "value:over" (.q [s, n]) := by
+  rw [avgF, evF_comp, evF_pair]
+  cases evF sumF x with
+  | none => simp only [Option.bind_none]
+  | some s => cases evF countF x <;> simp only [Option.bind_none, Option.bind_some, evF_prim]
+
 /-- The fold of an aggregate's operation. -/
 def AggOp.fold : AggOp → Form
   | .count => countF
   | .sum => sumF
+  | .avg => avgF
   | .max => Compare.maxF
   | .min => Compare.minF
   | .calc f => Fn.formOf f

@@ -44,8 +44,8 @@ def Col.obj (c : Col) : Obj := if c.text then .a (toString (c.i + 1)) else .n (c
 /-- A row's value at a column. -/
 def Col.of (c : Col) (r : Row) : Option Obj := r[c.i]?
 
-/-- The least and the greatest, and the sum. -/
-inductive Fold | sum | min | max
+/-- The least and the greatest, the sum and the average. -/
+inductive Fold | sum | avg | min | max
 
 /-- A query: a fact type's name, or a form over queries. -/
 inductive Query
@@ -70,6 +70,7 @@ def colsO (cs : List Col) : Obj := .q (cs.map Col.obj)
 
 def Fold.name : Fold → String
   | .sum => "sum"
+  | .avg => "avg"
   | .min => "min"
   | .max => "max"
 
@@ -162,6 +163,7 @@ def group (c : Col) (rs : List Row) (v : Obj) : List Row := rs.filter fun r => d
 
 def Fold.form : Fold → Form
   | .sum => Agg.sumF
+  | .avg => Agg.avgF
   | .min => Compare.minF
   | .max => Compare.maxF
 

@@ -3951,6 +3951,7 @@ theorem rulesOf_strat (B : List (String × Nat)) (U F : List String) (C : List J
 def foldOp : Verbalization.Fold → Agg.AggOp
   | .count => .count
   | .sum => .sum
+  | .avg => .avg
   | .max => .max
   | .min => .min
 
@@ -3995,7 +3996,7 @@ folded twice does not change. -/
 def aggExtra (f : Verbalization.Fold) (r : Join.JRule) (xa : Join.Arg) (grp : List Join.Arg) : List Join.Arg :=
   match f with
   | .count | .max | .min => []
-  | .sum => ((saidArgs r).filter fun a => !(xa :: grp).contains a && a matches .var _).eraseDups
+  | .sum | .avg => ((saidArgs r).filter fun a => !(xa :: grp).contains a && a matches .var _).eraseDups
 
 /-- An aggregate sentence's aggregate, from the join r its consequent and antecedents compile to as a bound rule's
 (Join.jruleOfIn), its subtype links al and its variables ks: the fold's answer stands at the consequent's role V names,

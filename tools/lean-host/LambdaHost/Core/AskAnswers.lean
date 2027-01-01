@@ -29,7 +29,7 @@ def ops : List (String × Form) :=
     ("join", projAtF 4 (.comp (.prim "dedup") (.comp joinF (.pair src1 src2)))),
     ("joinon", projAtF 5 (.comp (.prim "dedup") (.comp joinonF (.pair (argF 4) (.pair src1 src2))))),
     ("minus", .comp minusF (.pair src1 src2)), ("union", .comp unionF (.pair src1 src2)), ("count", .comp countF oneArg),
-    ("sum", .comp (foldF Agg.sumF) twoArgs), ("min", .comp (foldF Compare.minF) twoArgs),
+    ("sum", .comp (foldF Agg.sumF) twoArgs), ("avg", .comp (foldF Agg.avgF) twoArgs), ("min", .comp (foldF Compare.minF) twoArgs),
     ("max", .comp (foldF Compare.maxF) twoArgs)]
 
 theorem opF_eq : opF = choose ops := rfl

@@ -1,17 +1,16 @@
 # Product Catalog
 
-Exercises: entity types, value types, reference schemes, binary fact types,
+<!-- Exercises: entity types, value types, reference schemes, binary fact types,
 uniqueness constraints, mandatory constraints, value constraints, subtypes,
-objectification, CRUDL, field ordering.
+objectification, CRUDL, field ordering. -->
 
 ## Entity Types
 
 Product(.SKU) is an entity type.
 Category(.Category Code) is an entity type.
-Brand(.Brand Name) is an entity type.
+Brand(.Brand Code) is an entity type.
 Review(.id) is an entity type.
-User(.id) is an entity type.
-ProductVariant(.id) is an entity type.
+Shopper(.Email) is an entity type.
 
 ## Subtypes
 
@@ -22,6 +21,7 @@ PhysicalProduct is a subtype of Product.
 
 SKU is a value type.
 Category Code is a value type.
+Brand Code is a value type.
 Brand Name is a value type.
 Category Name is a value type.
 Logo URL is a value type.
@@ -35,11 +35,11 @@ Size is a value type.
   The possible values of Size are 'XS', 'S', 'M', 'L', 'XL', 'XXL'.
 Color is a value type.
 Rating is a value type.
+  The possible values of Rating are 1 to 5.
 Review Text is a value type.
 Download URL is a value type.
 Dimensions is a value type.
 Stock Count is a value type.
-Is Active is a value type.
 Tag is a value type.
 
 ## Readings
@@ -82,6 +82,9 @@ Category has parent Category.
 
 ### Brand
 
+Brand has Brand Name.
+  Each Brand has exactly one Brand Name.
+
 Brand has Description.
   Each Brand has at most one Description.
 
@@ -99,8 +102,9 @@ Review has Rating.
 Review has Review Text.
   Each Review has at most one Review Text.
 
-Review is by User.
-  Each Review is by exactly one User.
+Review is by Shopper.
+  Each Review is by exactly one Shopper.
+  For each Product and Shopper, at most one Review is for that Product and is by that Shopper.
 
 ### Physical Product
 
@@ -118,9 +122,13 @@ PhysicalProduct has Stock Count.
 DigitalProduct has Download URL.
   Each DigitalProduct has exactly one Download URL.
 
-### Product Variant (objectification of "Product has Size and Color")
+### Product Variant
 
-This association with Product, Size, Color provides the preferred identification scheme for ProductVariant.
+<!-- An objectification: a product in a size and a color is a thing of its own, with a price and a stock. -->
+
+Product comes in Size and Color.
+
+ProductVariant objectifies "Product comes in Size and Color".
 
 ProductVariant has Price.
   Each ProductVariant has at most one Price.
@@ -130,21 +138,19 @@ ProductVariant has Stock Count.
 
 ## Constraints
 
-Each Category has at most one parent Category.
+### Ring constraints on the category hierarchy
 
-### Ring constraints on "Category has parent Category" are declared as tagged
-### constraints on the binary fact type, not as long prose. Each tagged
-### constraint maps to one elementary assertion about the role pair.
 Category has parent Category is irreflexive.
 Category has parent Category is acyclic.
 
-It is obligatory that each Product has exactly one Price.
-It is forbidden that a Review has Rating less than 1.
-It is forbidden that a Review has Rating greater than 5.
+### An obligation warns and refuses nothing
 
-For each Product, exactly one of the following holds:
-  that Product is a DigitalProduct;
-  that Product is a PhysicalProduct.
+It is obligatory that each Product has some Description.
+It is forbidden that some Product is active and that Product has some Price that is less than 1.
+
+### Every product is one of the two kinds, and none is both
+
+For each Product, exactly one of the following holds: that Product is a DigitalProduct; that Product is a PhysicalProduct.
 
 ## Instance Facts
 
@@ -158,5 +164,3 @@ Category 'laptops' has parent Category 'electronics'.
 
 Brand 'acme' has Brand Name 'Acme Corp'.
 Brand 'globex' has Brand Name 'Globex Industries'.
-
-Domain 'catalog' has Visibility 'public'.

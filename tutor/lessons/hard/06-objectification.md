@@ -1,28 +1,36 @@
-# Lesson H6: OBJECTIFICATION
+# Lesson H6: A fact as a thing
 
-**Goal:** Promote a fact type into an entity type (legally, with a spanning UC) and attach facts to the relationship itself.
-**Prereqs:** Lesson H5
+**Goal:** Say something about a fact.
+**Before:** H5
 
-Objectification turns a fact into a thing. `CurrentMarriage` isn't just "Person married Person"; it's an entity with its own facts (date, location, officiant). You objectify a fact type when you want to say things ABOUT the relationship, not just that it holds.
+A product contains a material. How much of it is a fact about that fact: not about the product, and not about the material. So give the fact a name of its own. The sentence says which fact type it is, and from then on you can speak of its instances.
 
-The rule is simple: you may only objectify a fact type if it has a UC spanning all its roles. Without a spanning UC, the objectified entity has no coherent identity, so there is no way to know which instance the reference names. If your fact type does not have a spanning UC, either add one or flatten the fact into binaries.
+Do this only where nothing smaller than the whole fact is unique. Had each product one material, the share would be the product's.
 
 ## Do it
 
-~~~ compile
-Person is married to Person.
-  Each Person, Person combination occurs at most once in the population of Person is married to Person.
+~~~ readings
+Material(.Material Name) is an entity type.
+Material Name is a value type.
+Share is a value type.
+Product contains Material.
+  In each population of Product contains Material, each Product, Material combination occurs at most once.
+Ingredient objectifies "Product contains Material".
+Ingredient has Share.
+  Each Ingredient has at most one Share.
+~~~
 
-Marriage is Person is married to Person.
-Marriage has Date. Each Marriage has exactly one Date.
+The fact is entered under its name, and its identifier is its values joined by a dot:
+
+~~~ assert
+[[["Ingredient", "w-1", "steel"], ["IngredientHasShare", "w-1.steel", "80"]]]
 ~~~
 
 ## Check
 
 ~~~ expect
-list Noun contains {"id": "Marriage"}
+Ingredient 'w-1.steel' has what Share?
+= 80
 ~~~
 
-**NOTE:** A better pattern is often an independent reference scheme: `Marriage(.CertificateNumber)`. That avoids the sub-conceptual choice of "which person identifies this marriage." Use the spanning-UC scheme when no natural external id exists.
-
-**Next:** [Lesson H7: A declared state machine](./07-declared-sm.md)
+**Next:** [H7: A state machine](07-state-machine.md)

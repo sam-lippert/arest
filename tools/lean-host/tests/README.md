@@ -65,10 +65,13 @@ literature and the paper ([examples](../examples)) against the answers they
 print. Its header says how a dialogue is written. A line `! ...` in one says what
 the program does not do yet, and `waits for: ...` why its test is skipped.
 
+[lessons.py](lessons.py) takes the [tutor](../../../tutor/README.md)'s lessons in
+their order, as one learner would, and compiles its larger apps.
+
 [hosts.py](hosts.py) puts the same calls to the Java, JavaScript, C#, Rust,
 WebAssembly and Python hosts, each over its own copy of one store, and compares every
 reply and the database afterwards. It also runs the HTTP and stream cases on
-the JavaScript host, and compares the Rust and C# hosts' HTTP with Java's. Its
+the JavaScript host, and compares each other host's HTTP with Java's. Its
 header says how to build the hosts.
 
 `AREST_TEST_HOST=js`, `cs`, `rust`, `wasm`, `py` or `durable` runs the cases of

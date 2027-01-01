@@ -1,24 +1,23 @@
-# Lesson M3: DISCOVER WHAT YOU CAN DO
+# Lesson M3: See what you can do
 
-**Goal:** Ask the engine which transitions are currently legal for an entity, without knowing the schema.
-**Prereqs:** Lesson M2
+**Goal:** Ask the app which steps an order may take now.
+**Before:** M2
 
-REST without the "hypermedia as the engine of application state" part is just RPC. `actions` is the HATEOAS projection: given an entity and its current status, it returns the transitions that apply (event names, target statuses, HTTP method, and href), computed directly from fact-type cells.
-
-This is how a UI stays in sync with the schema without any hardcoded state chart: the UI asks the engine, then renders the buttons the engine returns.
+An answer carries the links that lead on from it. `actions` gives those that would change something: the transitions that leave the order's status, each with the call that takes it and the fields that are still to be filled in. A client shows them as buttons and needs no copy of the state machine, so it can't offer a step that the app would refuse.
 
 ## Do it
 
 ~~~ actions
-{ "noun": "Order", "id": "m1-demo" }
+["globex-1"]
 ~~~
 
 ## Check
 
 ~~~ expect
-get Order m1-demo equals {"id": "m1-demo"}
+next Order 'globex-1'
+= place: Order is confirmed. To Placed.
+next Order 'acme-1'
+= ship: Order is shipped. To Shipped.
 ~~~
 
-**NOTE:** The response includes both `transitions` (SM moves) and `navigation` (parent/children/peers projected from UCs). Both are views of the same population, and there is no separate navigation table.
-
-**Next:** [Lesson M4: Fire a transition](./04-apply-transition.md)
+**Next:** [M4: Take a step](04-submit.md)

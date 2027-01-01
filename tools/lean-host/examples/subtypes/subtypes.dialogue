@@ -1,0 +1,88 @@
+# A constraint may be said of a subtype about a fact of its supertype: it holds for the instances of that subtype, and no
+# other instance is asked. The answers are worked out by hand.
+app: subtypes.md
+# A Person without an Age.
+add: Person 'Ann' lives in City 'Perth'.
+= accepted
+add: Person 'Ann' lives in City 'Cairns'.
+= accepted
+add: Person 'Ann' knows Person 'Ann'.
+= accepted
+# A Tutor must have one.
+add: Tutor 'Bob' teaches Subject 'CS1'.
+= rejected: Each Tutor has some Age.
+begin
+add: Tutor 'Bob' teaches Subject 'CS1'.
+add: Person 'Bob' has Age '40'.
+end
+= accepted
+add: Person 'Bob' lives in City 'Perth'.
+= accepted
+add: Person 'Bob' lives in City 'Cairns'.
+= rejected: Each Tutor lives in at most one City.
+add: Person 'Bob' knows Person 'Bob'.
+= rejected: No Tutor knows itself.
+add: Person 'Bob' knows Person 'Ann'.
+= accepted
+# One Tutor to a City, and any number of others.
+begin
+add: Tutor 'Cy' teaches Subject 'CS2'.
+add: Person 'Cy' has Age '50'.
+add: Person 'Cy' lives in City 'Perth'.
+end
+= rejected: For each City, at most one Tutor lives in that City.
+add: Person 'Dee' lives in City 'Perth'.
+= accepted
+# Who becomes a Tutor is asked for all of it.
+begin
+add: Tutor 'Ann' teaches Subject 'CS2'.
+add: Person 'Ann' has Age '30'.
+end
+= rejected: Each Tutor lives in at most one City.
+= rejected: For each City, at most one Tutor lives in that City.
+= rejected: No Tutor knows itself.
+del: Person 'Bob' has Age '40'.
+= rejected: Each Tutor has some Age.
+# A wording of a plain prohibition.
+add: Person 'Dee' is an owner.
+= accepted
+add: Visitor 'Dee' signed in.
+= rejected: No Visitor is an owner.
+add: Visitor 'Eve' signed in.
+= accepted
+# The list of exclusive subtypes declares them. A fact of Animal that is said of a Cat says too that it is one.
+add: Cat 'Tom' is tame.
+= accepted
+what Object Type Instance is instance of Object Type 'Cat'?
+= Tom
+add: Dog 'Tom' exists.
+= rejected: {Cat, Dog} are mutually exclusive subtypes of Animal.
+add: Dog 'Tom' fetches Thing 'ball'.
+= rejected: {Cat, Dog} are mutually exclusive subtypes of Animal.
+add: City 'Perth' is home of Dog 'Rex'.
+= accepted
+add: Cat 'Rex' is kept in City 'Cairns'.
+= rejected: {Cat, Dog} are mutually exclusive subtypes of Animal.
+add: Animal 'Rex' is kept in City 'Cairns'.
+= accepted
+# A rule says who each Old Animal is. Nobody is entered as one, and who plays its role has to be one.
+what Animal is some Old Animal?
+= Tom
+add: Old Animal 'Rex' is kept in City 'Hobart'.
+= rejected: a rule says who each Old Animal is, and nobody is entered as one: say Animal 'Rex'
+add: Old Animal 'Rex' guards City 'Perth'.
+= rejected: Each Old Animal is an Animal that is tame.
+add: Old Animal 'Tom' guards City 'Perth'.
+= accepted
+del: Animal 'Tom' is tame.
+= rejected: Each Old Animal is an Animal that is tame.
+# What is taken back of a Cat leaves it one.
+begin
+del: Old Animal 'Tom' guards City 'Perth'.
+del: Cat 'Tom' is tame.
+end
+= accepted
+what Animal is some Old Animal?
+= No Animal
+what Object Type Instance is instance of Object Type 'Cat'?
+= Tom

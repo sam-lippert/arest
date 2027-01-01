@@ -182,10 +182,12 @@ inductive Deon where
   | forbidden
 deriving DecidableEq, Repr
 
-/-- An aggregate's fold: the number of the values it folds, their sum, or the greatest or the least of them. -/
+/-- An aggregate's fold: the number of the values it folds, their sum, their average, or the greatest or the least of
+them. -/
 inductive Fold where
   | count
   | sum
+  | avg
   | max
   | min
 deriving DecidableEq, Repr

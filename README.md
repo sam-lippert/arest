@@ -183,10 +183,11 @@ The Lean proofs in [tools/lean-host](tools/lean-host/LambdaHost) prove this of t
 ## Documentation
 
 - [Developer docs](docs/README.md): writing readings, what they compile to, and how to serve an app.
+- [Tutor](tutor/README.md): lessons that build an app a sentence at a time, and larger apps to read.
 - [Smart contracts](contracts/README.md): Solidity generated from the state machines, with a Foundry project to test and deploy it.
 - [Paper](AREST.pdf).
 
-The npm package `arest-hateoas` and the lessons in [tutor](tutor/) belong to an earlier engine that is no longer in this repository.
+The npm package `arest-hateoas` belongs to an earlier engine that is no longer in this repository.
 
 ## License
 

@@ -387,7 +387,8 @@ public class Router {
 
     /** What words of an app's readings come to, read by what its compile left. A question (readings-census --ask) is a
      *  query and whether it asks if there is anything, the values that a type may have, or why it is no question.
-     *  Sentences that say facts (--say) are those facts, or why one of them says none. */
+     *  Sentences that say facts (--say) are those facts, each with who it says its players are, or why one of them says
+     *  none. */
     static Map<?, ?> read(String how, String lam, String text) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(Compile.censusPath(), how, lam);
         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
@@ -413,7 +414,8 @@ public class Router {
         return out;
     }
     /** The arguments of a write with each sentence as the fact it says, or null where there is no sentence; `why` takes
-     *  what is wrong with one. What is taken back in words is the second argument of an assert. */
+     *  what is wrong with one. What is taken back in words is the second argument of an assert. A sentence that comes and
+     *  names a player by a type below that of its role, `Cat 'Tom' is tame`, says too that it is one of them. */
     static Object[] stated(String name, Object[] args, String lam, String[] why) throws Exception {
         boolean back = "retract".equals(name);
         List<Object> said = new ArrayList<Object>();
@@ -423,13 +425,19 @@ public class Router {
         Map<?, ?> read = read("--say", lam, Gui.Json.write(said.toArray()));
         if (!(read.get("facts") instanceof Object[])) { why[0] = String.valueOf(read.get("none")); return null; }
         java.util.Iterator<Object> facts = java.util.Arrays.asList((Object[]) read.get("facts")).iterator();
+        java.util.Iterator<Object> who = java.util.Arrays.asList((Object[]) read.get("who")).iterator();
         if (back) return new Object[] { new Object[0], read.get("facts") };
         Object[] out = new Object[args.length];
         for (int i = 0; i < args.length; i++) {
             if (sentences(args[i]).isEmpty()) { out[i] = args[i]; continue; }
-            Object[] a = args[i] instanceof String ? new Object[] { args[i] } : ((Object[]) args[i]).clone();
-            for (int k = 0; k < a.length; k++) if (a[k] instanceof String) a[k] = facts.next();
-            out[i] = a;
+            List<Object> a = new ArrayList<Object>();
+            for (Object f : args[i] instanceof String ? new Object[] { args[i] } : (Object[]) args[i])
+                if (f instanceof String) {
+                    a.add(facts.next());
+                    Object[] also = (Object[]) who.next();
+                    if (i == 0) a.addAll(java.util.Arrays.asList(also));
+                } else a.add(f);
+            out[i] = a.toArray();
         }
         return out;
     }

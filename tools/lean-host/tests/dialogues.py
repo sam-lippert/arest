@@ -83,8 +83,9 @@ class Dialogues(unittest.TestCase):
         reply = self.read_as("--say", json.dumps([said for _, said in lines]))
         if "none" in reply:
             return ["refused", [[reply["none"], []]]]
-        facts = list(zip(lines, reply["facts"]))
-        return self.call("assert", *([fact for (add, _), fact in facts if add == come] for come in (True, False)))
+        facts = list(zip(lines, reply["facts"], reply["who"]))
+        come = [f for (add, _), fact, who in facts if add for f in [fact, *who]]
+        return self.call("assert", come, [fact for (add, _), fact, _ in facts if not add])
 
     def asked(self, question):
         """What a question is answered: the rows, or what is said to it."""

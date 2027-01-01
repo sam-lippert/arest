@@ -862,6 +862,7 @@ theorem rows_over (base : String → Option Query) (t : String → Option (List 
 def folded (q : Query) : Agg.AggOp → Option Query
   | .count => some (.count q (col 0))
   | .sum => some (.fold .sum q (col 0) (col 1))
+  | .avg => some (.fold .avg q (col 0) (col 1))
   | .min => some (.fold .min q (col 0) (col 1))
   | .max => some (.fold .max q (col 0) (col 1))
   | .calc _ => none
@@ -1051,6 +1052,14 @@ theorem agg_answers {P : List Fact} {a : Agg.ARule} {q : Query} {out : List Row}
         simp [Agg.countF, evF, prim_length, num]
       · cases h2'
     | sum =>
+      rw [ho] at ht
+      obtain rfl := Option.some.inj ht
+      simp only [Query.rows, Option.bind_eq_bind, Option.bind_eq_some_iff] at h2'
+      obtain ⟨rs, hrs, h2'⟩ := h2'
+      split at h2'
+      · exact fold_ rs (run rs hrs) _ (fun s hs => by simp [Agg.ARule.fold, ho, Agg.AggOp.fold, Ask.Fold.form]) o2 h2'
+      · cases h2'
+    | avg =>
       rw [ho] at ht
       obtain rfl := Option.some.inj ht
       simp only [Query.rows, Option.bind_eq_bind, Option.bind_eq_some_iff] at h2'

@@ -34,6 +34,7 @@ Value is Value rounded to Scale decimals. *
 Value is Value followed by Value. *
   For each Value and Value, at most one Value is that Value followed by that Value.
 Value starts with Value. *
+Value ends with Value. *
 Value contains Value. *
 
 ### How a message is written: tests of a text that a rule about its style reads
@@ -77,6 +78,7 @@ Function 'ValueIsValueDividedByValue' has Implementation 'value:over'.
 Function 'ValueIsValueRoundedToScaleDecimals' has Implementation 'value:rounded'.
 Function 'ValueIsValueFollowedByValue' has Implementation 'text:join'.
 Function 'ValueStartsWithValue' has Implementation 'text:starts'.
+Function 'ValueEndsWithValue' has Implementation 'text:ends'.
 Function 'ValueContainsValue' has Implementation 'text:contains'.
 Function 'ValueIsDashed' has Implementation 'S(A("COMP"), A("text:dashed"), N(1))'.
 Function 'ValueIsMarkedUp' has Implementation 'S(A("COMP"), A("text:marked"), N(1))'.

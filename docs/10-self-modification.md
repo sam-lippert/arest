@@ -20,10 +20,29 @@ Where the new readings only extend or adjust the old ones, the store is changed 
 - **A new constraint** is asked of all the facts there are. If the facts you entered break it, the compile answers with its sentence and replaces nothing. Correct the facts or the constraint.
 - **A changed rule** derives its facts again.
 - **A status** is stored, so it stays. No past event is applied again.
-- **A fact type or an object type you remove** goes with what the readings said of it. While the store holds a fact or an instance of it that somebody entered, the compile names it and replaces nothing, so withdraw such facts first. A rename is an addition and a removal: declare the new fact type, enter the facts under it, withdraw the old ones, and then remove the old.
+- **A fact type or an object type you remove** goes with what the readings said of it. While the store holds a fact or an instance of it that somebody entered, the compile names it and replaces nothing, so withdraw such facts first. To give the facts a new place, see [Moving facts](#moving-facts-to-other-fact-types).
 - **A rule you remove** goes with what was entered about it, such as a judge's verdicts on it. The compile names each such rule. A rule under a new name is a new rule, and is judged afresh. An obligation written as a sentence has a number for a name, so where its wording changes, or a sentence before it goes, it is a new rule too.
 
 To go back, put the files kept as `.prev` in place of the current ones. Facts entered since the compile are then lost.
+
+## Moving facts to other fact types
+
+Another wording alone needs none of this: write it after a slash, as a [second reading](02-writing-readings.md#fact-types) of the same fact type.
+
+A fact type that is to go, or to become two, is derived from what takes its place. The rule says how, and a `Migration` says that what was entered moves:
+
+```forml2
+Customer bought Order.
+Order was sold to Customer. *
+* Order was sold to Customer iff that Customer bought that Order.
+Migration 'bought' has Fact Type 'Order was sold to Customer' as source.
+Migration 'bought' produces Fact Type 'Customer bought Order' as target.
+Migration 'bought' has Timestamp '2027-01-01T00:00:00Z'.
+```
+
+The compile makes of each entered fact the facts that the rule's clauses say of it, and judges them as any write. So what was entered still holds: it follows now, and whoever reads the old fact type still finds it. At a later compile you can take the old fact type away, with its rule and its Migration.
+
+One fact can become several, as where `Parcel was dropped at Depot by Carrier` follows from one fact about the Depot and one about the Carrier. Name each as a target. The rule is a single one, with `iff`, and its clauses name each role of the old fact type and nothing else, so no value is lost and none is made up. Where a Migration can't be carried out, the compile says why, and refuses as without one.
 
 ## Why this is safe
 

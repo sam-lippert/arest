@@ -1,53 +1,38 @@
-# arest-tutor: the interactive tour
+# Lessons
 
-The tutor is a hands-on walk through AREST, organized into three tracks and built in the vimtutor spirit: **teach by doing**. You read one lesson, run the embedded blocks, and the tutor flips a ✗ to ✓ when the check passes. Then you move on to the next.
+Three tracks teach AREST by doing. You read a lesson, run its blocks, and ask the questions of its check. The lessons build one app from nothing, so take them in order.
 
-Every lesson is a single markdown file. You can read them directly, but the intended experience runs through the `tutor` MCP tool, which executes the blocks and grades the checks for you.
+Ask an agent that has the `arest` MCP server to go through them with you: "Take me through the lessons in tutor/lessons, one at a time." It makes a package for the app, adds the sentences of each lesson, compiles, and runs the calls. [_format.md](_format.md) says what each block means.
 
-## Tracks
+## Easy
 
-**[Easy](./easy/)** takes you from zero to a running app in about five minutes. You describe what you want in plain English and watch the app materialize. The lessons use `propose`, `ask`, `synthesize`, and conversational `apply`. There are four lessons in this track.
+You say what you want, and look at what becomes of it.
 
-**[Medium](./medium/)** asks you to drive the engine yourself. The lessons cover tool-call literacy with explicit `apply`, `get`, `query`, `actions`, and `explain`, including applying a COLLECTION of ops atomically in one call. There are six lessons. The prerequisite is the Easy track, or a working mental model of entities and fact types.
+- [E1: Describe your app](easy/01-describe.md)
+- [E2: Ask a question](easy/02-ask.md)
+- [E3: Get a summary](easy/03-synthesize.md)
+- [E4: Move an order along](easy/04-move-along.md)
 
-**[Hard](./hard/)** has you author the schema directly. You write FORML2 readings by hand, add constraints, derivation rules, and a state machine, and you finish with self-modification at runtime. There are eight lessons. The prerequisite is the Medium track.
+## Medium
 
-## Start
+You make the calls yourself.
 
-```
-~~~ tutor
-{ "command": "start", "track": "easy" }
-~~~
-```
+- [M1: Create an entity](medium/01-create.md)
+- [M2: Read it back](medium/02-read.md)
+- [M3: See what you can do](medium/03-actions.md)
+- [M4: Take a step](medium/04-submit.md)
+- [M5: Ask why](medium/05-explain.md)
+- [M6: Several facts in one step](medium/06-one-step.md)
 
-The tutor loads the first lesson, renders it, and waits. You run the fences, the tutor grades the check, and it hands you a `next` pointer.
+## Hard
 
-## For contributors
+You write the sentences.
 
-See [_format.md](./_format.md) for the lesson file format and the fence grammar.
-
-## Lesson index
-
-### Easy
-- [Lesson E1: Describe your app](./easy/01-propose.md)
-- [Lesson E2: Ask a question](./easy/02-ask.md)
-- [Lesson E3: Get a summary](./easy/03-synthesize.md)
-- [Lesson E4: Move an order along](./easy/04-transition-conversationally.md)
-
-### Medium
-- [Lesson M1: Create an entity](./medium/01-apply-create.md)
-- [Lesson M2: Read it back](./medium/02-get-list-query.md)
-- [Lesson M3: Discover what you can do](./medium/03-actions.md)
-- [Lesson M4: Fire a transition](./medium/04-apply-transition.md)
-- [Lesson M5: Explain what happened](./medium/05-explain.md)
-- [Lesson M6: Apply a collection of ops, atomically](./medium/06-apply-bulk.md)
-
-### Hard
-- [Lesson H1: Declare a noun](./hard/01-noun.md)
-- [Lesson H2: A binary fact with a UC](./hard/02-binary-fact-uc.md)
-- [Lesson H3: A ternary with a spanning UC](./hard/03-ternary-spanning-uc.md)
-- [Lesson H4: A derivation rule](./hard/04-derivation-rule.md)
-- [Lesson H5: A deontic constraint](./hard/05-deontic-constraint.md)
-- [Lesson H6: Objectification](./hard/06-objectification.md)
-- [Lesson H7: A declared state machine](./hard/07-declared-sm.md)
-- [Lesson H8: Self-modification at runtime](./hard/08-self-modification.md)
+- [H1: Declare an entity type](hard/01-entity-type.md)
+- [H2: How many](hard/02-uniqueness.md)
+- [H3: A fact about three things](hard/03-ternary.md)
+- [H4: A rule](hard/04-rule.md)
+- [H5: An obligation](hard/05-obligation.md)
+- [H6: A fact as a thing](hard/06-objectification.md)
+- [H7: A state machine](hard/07-state-machine.md)
+- [H8: Change a running app](hard/08-change-a-running-app.md)

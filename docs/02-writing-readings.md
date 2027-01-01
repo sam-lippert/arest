@@ -131,6 +131,15 @@ For each Party, at most one of the following holds: that Party is an Individual;
 For each Party, exactly one of the following holds: that Party is an Individual; that Party is an Organization.
 ```
 
+A constraint can be said of a subtype alone, about what its supertype does. Of any other person this asks nothing:
+
+```forml2
+Each Manager has some Phone Number.
+Each Employee works in at most one Office.
+```
+
+Here the phone number and the office are facts of Person.
+
 A rule can say who belongs to a subtype. See [derived subtypes](05-derivation-rules.md#subtypes).
 
 A subtype's columns stand in its supertype's table. That suits an app that asks about both together. Where the instances are mostly dealt with as their supertype, give the subtype a table of its own:

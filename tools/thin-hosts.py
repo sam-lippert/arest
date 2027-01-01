@@ -7,9 +7,16 @@
 # (OVERRIDES), and only for an Operation that the metamodel calls overridable (metamodel/resolution.md).
 #
 # What a protocol layer applies is the program the census writes for an app: app:, route: and verb: names, one for each
-# thing a protocol asks. They are counted and allowed.
+# thing a protocol asks; and of lambda/base what an HTTP call asks and is answered (http:) and how a call is held (host:).
+# They are counted and allowed.
 #
-#   python -I tools/thin-hosts.py            exit 1 where a host names a definition in another place
+# The functions that are a host's own are one list, in the metamodel: a Function or a Fetcher with Definition Origin
+# 'registered'. Every host gives each of them and no other. Three kinds may be missing: a widget, which only a host with
+# a screen gives; a Fetcher, without which a read answers its request for the driver; and an Operation that is
+# registrable and not registered, which awaits a driver.
+#
+#   python -I tools/thin-hosts.py            exit 1 where a host names a definition in another place, or its functions
+#                                            are not those declared
 import os
 import re
 import sys
@@ -27,7 +34,15 @@ HOSTS = {
 }
 FORMS = {"CONS", "CONST"}
 OVERRIDES = "tools/java-runner/Overrides.java"
-CORE = ("app:", "route:", "verb:")
+CORE = ("app:", "route:", "verb:", "http:", "host:")
+# Where each host lists its functions, those of its evaluator and those of its platform, and how it says one.
+GIVES = {
+    "java": (("Arest.java", "Registrations.java"), r'(?:PRIMS\.put|Arest\.register)\("([^"]+)"'),
+    "js": (("arest.js", "registrations.js"), r'(?:PRIMS\.set|\bworld|\breg)\("([^"]+)"'),
+    "cs": (("Mu.cs", "Registrations.cs"), r'(?:PRIMS\[|Arest\.Register\()"([^"]+)"'),
+    "rust": (("lib.rs", "platform.rs"), r'(?:^ {8}|\breg\(|\bregister\()"([^"]+)"(?!\)? => Form::)(?: =>|,)'),
+    "py": (("arest.py", "registrations.py"), r'"([^"]+)": (?=lambda|[a-z_.]+[,(])'),
+}
 SKIP = re.compile(r"(/registry/|/node_modules/|/target|/bin/|/obj/)")
 QUOTED = re.compile(r'"([A-Za-z_][\w]*:[\w:+*\-]+)"')
 
@@ -35,6 +50,16 @@ QUOTED = re.compile(r'"([A-Za-z_][\w]*:[\w:+*\-]+)"')
 def read(path):
     with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as f:
         return f.read()
+
+
+def declared():
+    """The functions that the metamodel calls a host's own, and those of them that a host need not give."""
+    text = "\n".join(read("metamodel/" + f) for f in sorted(os.listdir(os.path.join(ROOT, "metamodel"))) if f.endswith(".md"))
+    said = {kind: set(re.findall(r"^%s '([^']+)' has Definition Origin 'registered'\." % kind, text, re.M))
+            for kind in ("Function", "Fetcher")}
+    may = {kind: set(re.findall(r"^Operation '([^']+)' is %s\." % kind, text, re.M)) for kind in ("registrable", "registered")}
+    every = said["Function"] | said["Fetcher"]
+    return every, {n for n in every if n.startswith("render:")} | said["Fetcher"] | may["registrable"] - may["registered"]
 
 
 def main():
@@ -60,15 +85,23 @@ def main():
                             found.setdefault(n, []).append("%s:%d, not overridable" % (path, i))
                         continue
                     for n in QUOTED.findall(line):
-                        if n in names:
-                            found.setdefault(n, []).append("%s:%d" % (path, i))
-                        elif n.startswith(CORE):
+                        if n.startswith(CORE):
                             core.add(n)
+                        elif n in names:
+                            found.setdefault(n, []).append("%s:%d" % (path, i))
         bad += len(found)
         print("%-7s %s; %d of the core's entries%s" % (host, "%d name(s) of lambda's" % len(found) if found else "thin",
               len(core), "; answers itself: " + ", ".join(sorted(shadowed)) if shadowed else ""))
         for n in sorted(found):
             print("   %-28s %s" % (n, ", ".join(found[n][:3]) + (" ..." if len(found[n]) > 3 else "")))
+    every, free = declared()
+    for host, (files, says) in GIVES.items():
+        given = {n for f in files for n in re.findall(says, read(HOSTS[host][0] + "/" + f), re.M)}
+        unknown, missing = given - every, every - given - free
+        bad += len(unknown) + len(missing)
+        print("%-7s gives %d functions of the %d declared%s%s" % (host, len(given & every), len(every),
+              "; not declared: " + ", ".join(sorted(unknown)) if unknown else "",
+              "; missing: " + ", ".join(sorted(missing)) if missing else ""))
     sys.exit(1 if bad else 0)
 
 

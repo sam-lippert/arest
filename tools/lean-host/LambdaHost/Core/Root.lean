@@ -139,6 +139,7 @@ def aggJoinFacts (i : Nat) (x : Join.JRule) : List Fact := joinFacts aggOver agg
 def aggTag : Agg.AggOp → String
   | .count => "count"
   | .sum => "sum"
+  | .avg => "avg"
   | .max => "max"
   | .min => "min"
   | .calc f => String.ofList ('=' :: f.toList)
@@ -146,7 +147,7 @@ def aggTag : Agg.AggOp → String
 def aggOpOf (s : String) : Agg.AggOp :=
   match s.toList with
   | '=' :: f => .calc (String.ofList f)
-  | _ => if s = "sum" then .sum else if s = "max" then .max else if s = "min" then .min else .count
+  | _ => if s = "sum" then .sum else if s = "avg" then .avg else if s = "max" then .max else if s = "min" then .min else .count
 
 theorem aggOpOf_tag (o : Agg.AggOp) : aggOpOf (aggTag o) = o := by
   cases o with

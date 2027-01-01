@@ -75,9 +75,9 @@ Order has Order Total. *
 * Order has Order Total iff Order Total is the sum of Line Total where Order has some Order Line and that Order Line has that Line Total.
 ```
 
-`the max of` and `the min of`, or `the greatest of` and `the least of`, give the greatest and the least of a group. A count, a greatest and a least take each value of the group once. A sum takes one for each way the clauses hold, so two lines of the same amount both count. The greatest and the least go by the order that [comparisons](03-constraints.md#values) use, with a number before any other text.
+`the average of` gives the sum over the number of values, to fourteen digits. `the max of` and `the min of`, or `the greatest of` and `the least of`, give the greatest and the least of a group. A count, a greatest and a least take each value of the group once. A sum and an average take one for each way the clauses hold, so two lines of the same amount both count. The greatest and the least go by the order that [comparisons](03-constraints.md#values) use, with a number before any other text.
 
-A count of nothing is 0: an Order without an Order Line has Line Count 0. Every instance of the object type that the count is for has a number, and every combination of instances where it is for several things. The instances of a value type are the values that occur in some fact. A sum, a greatest and a least of nothing have no value, so the rule derives none.
+A count of nothing is 0: an Order without an Order Line has Line Count 0. Every instance of the object type that the count is for has a number, and every combination of instances where it is for several things. The instances of a value type are the values that occur in some fact. A sum, an average, a greatest and a least of nothing have no value, so the rule derives none.
 
 Put a condition before the count to say whose count it is. Here an Order that isn't placed has no Line Count at all, and one that is placed has a number, 0 too.
 
@@ -108,7 +108,7 @@ A rule calculates by reading a fact type that carries a function. [metamodel/fun
 | `Value is Value plus Value.`, and `minus`, `times`, `divided by` | arithmetic, exact to fourteen significant digits |
 | `Value is Value rounded to Scale decimals.` | the number rounded, a half away from zero |
 | `Value is Value followed by Value.` | two texts joined |
-| `Value starts with Value.` | a test of two texts |
+| `Value starts with Value.`, and `ends with`, `contains` | a test of two texts |
 | `Value is Value days after Value.`, and `hours`, `minutes`, `seconds` | a date or an instant shifted |
 | `Value is Value days before Value.` | a date or an instant shifted back |
 
@@ -147,7 +147,7 @@ Large Order is a subtype of Order.
 * Each Large Order is an Order that has some Order Total that exceeds 1000.
 ```
 
-`*` derives every instance, so nobody enters an order as large. A fact that says something of a large order needs it to be one, so a write that would leave such a fact about an order of 900 is refused. `+` derives some of them, and others may be entered:
+`*` derives every instance, so nobody enters an order as large. A fact that says something of a large order needs it to be one, so a write that would leave such a fact about an order of 900 is refused. What is declared of every order is said of the order, `Order '7' has Customer 'Ann'`, and not of the large order. `+` derives some of them, and others may be entered:
 
 ```forml2
 + Each Case is a Message that is a first mail.

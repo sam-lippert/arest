@@ -240,9 +240,8 @@ Federation speaks REST Dialect.
 <!-- THE HTTP READ IS A REGISTERED FUNCTION. A Connector that declares no Fetcher reads by
      HTTP, and fed:ot_rd1 answers 'fetch' as the Fetcher of every REST-dialect read. It is
      outside D -- the network -- so its origin is registered (Def 9), and a population it
-     fetches enters under the open world (§355). No host need register a
-     body named 'fetch' (tools/js-runner/registrations.js has none); the row states what the
-     name is, not that a host performs it. -->
+     fetches enters under the open world (§355). The row states what the name is, not that a
+     host performs it: where none does, a read answers the request that it would send. -->
 Fetcher 'fetch' has Definition Origin 'registered'.
 
 <!-- A MAILBOX IS READ BY A REGISTERED FUNCTION TOO, which takes and answers what 'fetch' does. The connection's Secret

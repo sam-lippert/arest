@@ -163,6 +163,9 @@ import LambdaHost.Core.Pieces
 import LambdaHost.Core.Spoken
 import Lean.Data.Json
 import Lean.CompactedRegion
+import LambdaHost.Core.Subjects
+import LambdaHost.Core.FoldClauses
+import LambdaHost.Core.Migration
 open Verbalization
 
 
@@ -309,6 +312,7 @@ def phrases : List (List String × Kw) :=
     (["for", "each"], .forEach),
     (["if", "and", "only", "if"], .iff), (["iff"], .iff),
     (["is", "the", "count", "of"], .aggOf .count), (["is", "the", "sum", "of"], .aggOf .sum),
+    (["is", "the", "average", "of"], .aggOf .avg),
     (["is", "the", "max", "of"], .aggOf .max), (["is", "the", "min", "of"], .aggOf .min),
     (["then", "that"], .thenThat),
     (["at", "most", "one"], .quant .atMostOne), (["exactly", "one"], .quant .exactlyOne),
@@ -669,6 +673,8 @@ def kind : Obj → String
   | .agg false _ _ .count .. => "aggregate count (if)"
   | .agg true _ _ .sum .. => "aggregate sum (iff)"
   | .agg false _ _ .sum .. => "aggregate sum (if)"
+  | .agg true _ _ .avg .. => "aggregate average (iff)"
+  | .agg false _ _ .avg .. => "aggregate average (if)"
   | .agg true _ _ .max .. => "aggregate max (iff)"
   | .agg false _ _ .max .. => "aggregate max (if)"
   | .agg true _ _ .min .. => "aggregate min (iff)"
@@ -724,6 +730,11 @@ def nouns (ts : List Tok) : List Words :=
     let a := before .isASubtypeOf
     [a, ws.drop a.length]
   else if ts.contains (.kw .objectifies) then [before .objectifies]
+  else if ts.contains (.kw .mutuallyExclusiveSubtypesOf) then
+    -- a list of exclusive subtypes declares them
+    let listed := ts.takeWhile (· != .kw .mutuallyExclusiveSubtypesOf)
+    let (a, as) := Verbalization.splitTok (.kw .comma) listed
+    (a :: as).map fun c => c.filterMap fun | .word w => some w | _ => none
   else []
 
 /-- Whether a sentence is marked derived: fully (`*`, `**`) or in part (`+`, `++`). -/
@@ -1248,6 +1259,7 @@ def Phrasing.reads (p : Phrasing) (ts : List Tok) : Option Obj :=
   (Core.Apart.relatively (Core.withLiterals p.S) ts).filter p.b.says |>.orElse fun _ =>
   (Core.restrictedIn p.S (Core.Denied.resolved p.res) ts).filter p.b.says |>.orElse fun _ =>
   (Core.Apart.relatively (Verbalization.relative p.S) ts).filter p.b.says |>.orElse fun _ =>
+  (Core.Apart.relatively (Core.foldRelative p.S) ts).filter p.b.says |>.orElse fun _ =>
   (Core.DesignReadings.qualifiedRule p.S (fun r => (p.res r).isSome) ts).filter p.b.says |>.orElse fun _ =>
   (disjunctiveIn p.S p.res ts).filter p.b.says
 
@@ -1482,7 +1494,8 @@ def Compiling.with (c : Compiling) : Verbalization.Obj → Option Compiling
     c.by h.r (← Core.Question.aggQuery a)
   | _ => some c
 
-/-- The rules by which clauses say an atom, beside other fact types that only the question has. -/
+/-- The rules by which clauses say an atom, beside other fact types that only the question has. A clause may compare a
+value with one that it says, `has some Amount that is at least 200`, as a rule's may (Core.withLiterals). -/
 def Phrasing.saying (p : Phrasing) (head : Verbalization.Atom) (others : List Verbalization.BReading)
     (clauses : List (List Tok)) : Option (List Verbalization.Obj) := do
   let ts := Verbalization.atomToks head ++ .kw .iff :: [Tok.kw .andKw].intercalate clauses
@@ -1495,7 +1508,8 @@ def Phrasing.saying (p : Phrasing) (head : Verbalization.Atom) (others : List Ve
     match Core.Counts.rule Core.Counts.saysMany o with
     | some os => some os
     | none => if Core.Counts.uncounted o == o then some [o] else none
-  (read (Verbalization.parseRaw p.S)).orElse fun _ => read (Core.Apart.relatively (Verbalization.relRule p.S))
+  ((read (Verbalization.parseRaw p.S)).orElse fun _ => read (Core.Apart.relatively (Verbalization.relRule p.S))).orElse
+    fun _ => read (Core.Apart.relatively (Core.withLiterals p.S))
 
 /-- The rules of a count that a question asks: it is 0 for whoever there is nothing to count of (Core.Zeros). Who there is,
 is every instance of an entity type, and for values those of which the question's other clauses hold. -/
@@ -1540,7 +1554,9 @@ def Phrasing.rules (p : Phrasing) (seen : Words → Option Verbalization.BReadin
       | some (n, x, c) => (n, ({ sub := some 99 } : Verbalization.Term), ({ val := some x } : Verbalization.Term), c)
       | none => (n, t, { t with q := .that }, c)
     let h : Verbalization.Atom := ⟨⟨n, [(["stands", "with"], [], v)], ["in", s!"count{i}"]⟩, [t, { sub := vk }]⟩
-    let o ← Verbalization.parseRaw p.S (Verbalization.atomToks h ++ .kw .iff :: c)
+    let said := Verbalization.atomToks h ++ .kw .iff :: c
+    let o ← (Verbalization.parseRaw p.S said).orElse fun _ => Core.Apart.relatively (Core.foldRelative p.S)
+      (said.map fun t => if t == .word "and" then .kw .andKw else t)
     let .agg j h v f x as := p.b.clauses o | none
     some (asked, h, Verbalization.Obj.agg j h v f x as)
   let said := counts.map fun (x, h, _) =>
@@ -1563,7 +1579,9 @@ def Phrasing.question (p : Phrasing) (value : Words → Bool) (seen : Words → 
     some (← c.base.lookup (← c.made.lookup h.r), a.whether, known)
 
 /-- What questions are read by: the declarations as sentences are read by them, the value types, the values that are
-possible, how what there is of a type is said (Core.Zeros.seenBy), and the fact types of which the store may lack facts, with those among them that say a count. -/
+possible, how what there is of a type is said (Core.Zeros.seenBy), and the fact types of which the store may lack facts,
+with those among them that say a count; the types whose instances are filed, which those of a value type are where it is
+independent alone; and the subtypes whose every instance a rule says (Core.Bootstrap.definedOf), which nobody enters. -/
 structure Asking where
   p : Phrasing
   stated : Core.Reader
@@ -1572,11 +1590,17 @@ structure Asking where
   seen : Words → Option Verbalization.BReading
   opened : List String
   least : List String
+  filed : Words → Bool
+  derived : List Words
 
-def Asking.of (p : Phrasing) (objs : List Verbalization.Obj) (opened least : List String) : Asking where
+def Asking.of (p : Phrasing) (objs : List Verbalization.Obj) (opened least : List String)
+    (independent derived : List Words) : Asking where
   p
   opened
   least
+  derived
+  filed := fun n => independent.contains n ||
+    !Core.Join.valueIn (Core.Join.subPairs objs) (Core.valueNouns objs).contains n
   stated := .of (Core.namedOf objs) (Core.altsOf objs) (Core.subtypePairs objs)
   value := Core.valueNouns objs
   seen := Core.Zeros.seenBy (Core.valueNouns objs).contains objs
@@ -1619,24 +1643,87 @@ where
     | .kw .notTrue => some "it is not true that"
     | _ => none
 
+/-- The facts that an instance is of a type, each named as it is said of it. -/
+def instanceFacts (said : List (String × Words)) (key : String := "ObjectTypeInstanceIsInstanceOfObjectType") :
+    List Core.Fact := said.map fun (v, n) => (key, [v, " ".intercalate n])
+
+/-- Who the facts of the readings say their players are, beyond what the roles of their fact types say. An inherited role
+alone files its declared player, so the speaker's more specific type is kept too, with the same permutation as its value
+(Core.Subjects.members); its supertypes follow from it. The filing governs which positions name entities, and a type of
+plain values files none. Who is of a subtype whose every instance a rule says is the rule's to say, so nobody is filed
+as one: how many facts name one so is said. -/
+def specificFacts (objs : List Obj) (fl : Core.Serve.Filing) (players : Std.HashMap String (List Words))
+    (plain : List Words) (key : String) (said : List (Core.Fact × List Words)) : List Core.Fact × String :=
+  let ruled := Std.HashSet.ofList ((Core.Bootstrap.definedOf objs).map (·.1))
+  let named := fun (ok : List Nat → Nat → Words → Bool) => said.flatMap fun (f, ns) =>
+    let declared := players.getD f.1 []
+    if ns == declared then [] else
+      Core.Subjects.members (ok (((fl.lookup f.1).getD []).map (·.1 - 1))) declared ns f.2
+  let claims := named fun _ _ n => ruled.contains n
+  (instanceFacts (named fun roles i n => roles.contains i && !ruled.contains n && !plain.contains n) key,
+    match claims.head? with
+    | none => ""
+    | some (_, n) => s!"facts said of a subtype whose instances a rule says: {claims.length}, such as of {" ".intercalate n}")
+
+/-- The facts said, each with the players the speaker named. A reference to a Fact Type, or to a subtype of it, may be
+said in any of its readings (event): only those typed roles are resolved, and literal text in all others stays. -/
+def referring (typed : String → Bool) (event : String → Option String) (said : List (Core.Fact × List Words)) :
+    List (Core.Fact × List Words) :=
+  said.map fun (f, ns) => ((f.1, f.2.mapIdx fun i v =>
+    if (ns[i]?.map fun n => typed (" ".intercalate n)).getD false then (event v).getD v else v), ns)
+
+/-- What is said of the aggregates: how many of so many sentences the schema keeps, of which kinds, and how the rules are
+closed with them. -/
+def aggregateReport (sentences : Nat) (sch : Core.CSchema) : String :=
+  let heads := sch.aggs.map (·.head)
+  let denied := sch.rules.countP fun r => r.legs.any fun l => l.neg && heads.contains l.ft
+  let folds := sch.aggs.filter (!·.op.single)
+  let of := fun (op : Core.Agg.AggOp) => sch.aggs.countP (·.op == op)
+  s!"values a rule calculates by a function its predicate carries: {sch.aggs.length - folds.length}\n" ++
+    s!"aggregates: {folds.length} of {sentences} aggregate sentences, {of .count} counts and {of .sum} sums, " ++
+    s!"{of .avg} averages, {of .max} greatest and {of .min} least, {folds.countP (·.nkey == 1)} grouped by one value; " ++
+    s!"the rules and aggregates closed in {(Core.strata sch.lv).length} strata; {denied} rules deny an aggregate's fact type"
+
+/-- The name of each fact type's table, by the fact type's own. -/
+def pascalNames (nm : Core.Named) (ds : List Verbalization.BReading) : Std.HashMap String String := Id.run do
+  let mut m : Std.HashMap String String := {}
+  let mut seen : Std.HashSet Verbalization.BReading := {}
+  let mut i := 0
+  for r in ds do
+    if !seen.contains r then
+      seen := seen.insert r
+      m := m.insert (Core.nameAt nm r i) (Core.pascalOf r)
+    i := i + 1
+  return m
+
 /-- The fact that a sentence says, as a compile reads it (Core.instanceOfIn_eq): the name of its fact type, and its
-values in the order of its roles. A number is a value with or without quotes, and `Person 'ann' exists` says that there
-is one. -/
-def Asking.fact (a : Asking) (raw : List Raw) : Except String Core.Fact :=
+values in the order of its roles; and who it says they are, where it names one by a type below that of its role
+(Core.Subjects.members). A number is a value with or without quotes, and `Person 'ann' exists` says that there is one. -/
+def Asking.fact (a : Asking) (raw : List Raw) : Except String (Core.Fact × List Core.Fact) :=
   let raw : List Raw := raw.map fun
     | .w s => if isNumeral s then .lit s else .w s
     | r => r
   match raw.reverse with
   | .w "exists" :: .lit v :: type =>
     let n := type.reverse.filterMap fun | .w s => some s | _ => none
-    if n.length == type.length && a.p.S.nounOK n then
-      .ok ("ObjectTypeInstanceIsInstanceOfObjectType", [v, " ".intercalate n])
+    if a.derived.contains n then .error (enteredNot n v)
+    else if n.length == type.length && a.p.S.nounOK n then
+      .ok (("ObjectTypeInstanceIsInstanceOfObjectType", [v, " ".intercalate n]), [])
     else .error s!"no object type is named {" ".intercalate n}"
   | _ =>
     let said := (parseSentence a.p.S (tokens raw)).toList.map a.p.b.clauses ++ (a.p.fact raw).getD []
     match said.findSome? (Core.instanceOfIn a.stated) with
-    | some (f, _) => .ok f
+    | some (f, ns) =>
+      let declared := ((a.stated.ds.list.find? (·.2 == f.1)).map fun x => Core.Join.nounsOf x.1).getD ns
+      let who := Core.Subjects.members (fun _ => a.filed) declared ns f.2
+      match who.find? (a.derived.contains ·.2) with
+      | some (v, n) => .error (enteredNot n v)
+      | none => .ok (f, instanceFacts who)
     | none => .error (a.unread (tokens raw))
+where
+  enteredNot (n : Words) (v : String) : String :=
+    s!"a rule says who each {" ".intercalate n} is, and nobody is entered as one: say {
+      " ".intercalate ((a.p.b.sp.lookup n).getD n)} '{v}'"
 
 /-- A question answered from the readings: its query, a type's possible values, the readings that it may mean, or the
 clause that no fact type reads. -/
@@ -1725,7 +1812,7 @@ structure Definitions where
 
 /-- Who the instances of each defined subtype are: the rule its definition says of its supertype's
 (Core.InFull.definedRule), whose fact type and what else fills it are declared with it (Core.InFull.memberObjs), over
-the sentences read and the objects they give. -/
+the sentences read and the objects they give; and the subtypes that a list alone declares (Core.Subjects.listed). -/
 def definitionsOf (S : Segmenter) (sents : List (String × String × List Tok)) (objs : List Obj) : Definitions := Id.run do
   let mut out : Definitions := {}
   let mut members : Array Core.InFull.Said := #[]
@@ -1738,9 +1825,11 @@ def definitionsOf (S : Segmenter) (sents : List (String × String × List Tok)) 
       | some o => out := { out with rules := out.rules.push (s, o), objs := out.objs.push o }
       | none => out := { out with refused := out.refused.push (s, "", r) }
   return { out with
-    objs := out.objs ++ (Core.InFull.memberObjs (Core.Join.subPairs (objs ++ out.objs.toList)) members.toList).toArray }
+    objs := out.objs ++ (Core.InFull.memberObjs (Core.Join.subPairs (objs ++ out.objs.toList)) members.toList).toArray ++
+      (Core.Subjects.listed objs).toArray }
 
-/-- The sentences as they are tested: an acyclic ring constraint is one over the pairs its facts lead between, a derived
+/-- The sentences as they are tested: a constraint said of a subtype about what its supertype does is a test of its own
+(Core.Subjects.restated), an acyclic ring constraint is one over the pairs its facts lead between, a derived
 fact type beside its own, at most one of several facts is that no two of them hold (Core.Cycles.restated), and how often
 an object plays a role is a bound on a count, a derived fact type too (Core.Counts.restated). A count is beside that a
 rule that gives 0 to whoever there is nothing to count of (Core.Zeros). -/
@@ -1753,9 +1842,16 @@ def Restated.of (b : Binding) (said : Array (String × Obj)) (objs : Array Obj) 
   let res := Core.resolveIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
   let known := fun r => (res r).isSome
   let given := (Core.Cycles.traversals res objs.toList ++ Core.Counts.allGiven known objs.toList).filter (!objs.contains ·)
-  let restated := fun (o : Obj) => ((Core.Cycles.restated res o).flatMap (Core.Counts.restated known)).toArray
+  let sp := Core.Join.subPairs objs.toList
+  let refs := Core.InFull.refsOf objs.toList
+  let filled := Std.HashSet.ofList (objs.toList.filterMap fun
+    | .factType r true | .readings r _ true => some r
+    | _ => none)
+  let inFull := Core.Subjects.clauses sp res filled.contains
+  let restated := fun (o : Obj) => (((Core.Subjects.restated sp refs res (inFull o)).flatMap (Core.Cycles.restated res)).flatMap
+    (Core.Counts.restated known)).toArray
   let values := Core.valueNouns objs.toList
-  let seen := Core.Zeros.seenBy (Core.Join.valueIn (Core.Join.subPairs objs.toList) values.contains) objs.toList
+  let seen := Core.Zeros.seenBy (Core.Join.valueIn sp values.contains) objs.toList
   let zeros := fun (o : Obj) => ((Core.Zeros.tallyOf o).map (·.zero known seen)).getD []
   -- a count's own fact types are declared with it, and the rule that gives 0 is the sentence's
   let zero := fun (o : Obj) => (zeros o).getLast?.toArray
@@ -3153,13 +3249,16 @@ structure Declared where
   objs : List Obj
   opened : List String
   least : List String
+  independent : List Words
+  derived : List Words
 
 /-- The declarations among the sentences read, a fact type's in its primary reading. -/
 def Declared.of (S : Segmenter) (others : List Core.Wording.Reads) (objs : Array Obj) : Declared :=
   let res := Core.resolveIn (Core.namedOf objs.toList) (Core.altsOf objs.toList)
   let key := fun r => (res r).map (·.1)
   let opened := Core.Zeros.openFacts key (Core.Unknown.openSaid objs.toList) objs.toList
-  { S, others, opened := opened.toList
+  { S, others, opened := opened.toList, independent := Verbalization.independentOf objs.toList
+    derived := (Core.Bootstrap.definedOf objs.toList).map (·.1)
     least := (objs.toList.filterMap fun o => (Core.Zeros.tallyOf o).bind (key ·.head.r)).filter opened.contains
     objs := objs.toList.filterMap fun
       | .readings r _ d => some (.factType r d)
@@ -3181,7 +3280,9 @@ def Declared.asking (d : Declared) (loose : List Core.Fact) : Asking :=
         some (Obj.readings r [a] false)
     | _ => none
   let objs := d.objs ++ alts
-  .of (Phrasing.of d.S d.others objs) d.objs d.opened d.least
+  -- a fact may be said of a subtype in an alternate reading too
+  { Asking.of (Phrasing.of d.S d.others objs) d.objs d.opened d.least d.independent d.derived with
+    stated := .of named (Core.altsOf objs) (Core.subtypePairs d.objs) }
 
 /-- What a compile hands the next as it holds it (app.lam.state): what it said of its store with these loose facts, the
 parts of its schema for a store that was given others since, the facts its readings said but the loose ones, and the
@@ -3481,12 +3582,15 @@ def replyTo (served question : String) : IO Lean.Json := do
       | .say vs => .mkObj [("values", Lean.toJson vs)]
       | .none why => none_ why
 
-/-- The facts that sentences said to the app that is served say, or why one of them says none. -/
+/-- The facts that sentences said to the app that is served say, each with what it says of who its players are, or why one
+of them says none. -/
 def factsIn (served : String) (said : List String) : IO Lean.Json := do
   let read := (← askingOf served).bind fun a =>
     said.mapM fun s => a.fact (body ((s.trimAscii.toString.dropEndWhile (· == '.')).toString)).2
   return match read with
-    | .ok fs => .mkObj [("facts", Lean.toJson (fs.map fun f => f.1 :: f.2))]
+    | .ok fs =>
+      let row := fun (f : Core.Fact) => f.1 :: f.2
+      .mkObj [("facts", Lean.toJson (fs.map (row ·.1))), ("who", Lean.toJson (fs.map (·.2.map row)))]
     | .error why => .mkObj [("none", why)]
 
 /-- The design's rows as the store's unmet obligations are answered, each with a row for each fact type. -/
@@ -3633,6 +3737,23 @@ def waitFor {α β γ : Type} (checked : Unit → Except String α) (reported : 
     IO.print (String.fromUTF8! (← later.get).data)
   pending.set join
   return join
+
+/-- What the readings' Migrations make of the facts that were entered before (Core.Migration), and what is said of them:
+of each that is carried out its source with its targets, and of each other what stands in its way. -/
+def migrationsOf (A : Core.Serve.App) (nameOf : String → Option String) (rowsOf : String → List (List String)) :
+    List Core.Migration.Move × List String :=
+  let named := fun k => (rowsOf k).filterMap fun
+    | [m, f] => some (m, (nameOf f).getD f)
+    | _ => none
+  let into := named "MigrationProducesFactTypeAsTarget"
+  let pairs := (named "MigrationHasFactTypeAsSource").flatMap fun (m, s) => (into.filter (·.1 == m)).map fun x => (s, x.2)
+  let (moves, short) := Core.Migration.plan ((A.places.map (·.1)).contains) (fun k => A.S.rules.filter (·.head == k)) pairs
+  (moves, moves.map (fun m => s!"what was entered of {m.source} becomes facts of {", ".intercalate (m.becomes.map (·.1))}") ++
+    short.map ("not carried out: " ++ ·))
+
+/-- app:carry: what a compile carries from the store before, each fact as the Migrations say it now. -/
+def carryOf (A : Core.Serve.App) (moves : List Core.Migration.Move) : V :=
+  (if moves.isEmpty then Core.Serve.carryF A else .comp (Core.Serve.carryF A) (Core.Migration.beforeF moves)).toV
 
 /-- The page verb of an app: its resources as the App starts with them, and its diagram. -/
 def resourceOf (A : Core.Serve.App) (mapping : Core.Bootstrap.Mapping) (fts : Core.Serve.NavPolicy.Types)
@@ -4364,16 +4485,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if !strat then refuseCircular nm as dk sp vals' po jr cr B said (Core.withAggs whole.1 whole.2)
     IO.println s!"strata the rules are closed in: {(Core.strata sch.rules).length}"
     mark "strata"
-    let aggSents := objs.toList.filter fun o => match o with | .agg .. => true | _ => false
-    let aggHeads := sch.aggs.map (·.head)
-    let denyAgg := sch.rules.filter fun r => r.legs.any fun l => l.neg && aggHeads.contains l.ft
-    let folds := sch.aggs.filter (!·.op.single)
-    IO.println s!"values a rule calculates by a function its predicate carries: {sch.aggs.length - folds.length}"
-    IO.println (s!"aggregates: {folds.length} of {aggSents.length} aggregate sentences, " ++
-      s!"{(sch.aggs.filter (·.op == .count)).length} counts and {(sch.aggs.filter (·.op == .sum)).length} sums, " ++
-      s!"{(sch.aggs.filter (·.op == .max)).length} greatest and {(sch.aggs.filter (·.op == .min)).length} least, " ++
-      s!"{(folds.filter (·.nkey == 1)).length} grouped by one value; the rules and aggregates closed in " ++
-      s!"{(Core.strata sch.lv).length} strata; {denyAgg.length} rules deny an aggregate's fact type")
+    IO.println (aggregateReport (objs.toList.countP fun o => match o with | .agg .. => true | _ => false) sch)
     mark "aggregates"
     if dump == some "aggs" then
       for (t, o) in said do
@@ -4450,16 +4562,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if service.isNone then IO.FS.writeFile (path ++ ".places") ("".intercalate (P.map fun p => s!"{p.1}\t{p.2}\n"))
     -- the store's statements (Core.Sql): the create statement of each of the map's tables, one a line, and each fact
     -- type's read, put and drop statements in a table keyed by its name, which the store's forms look it up in
-    let pascal : Std.HashMap String String := if let some b := boot then b.model.pascal else Id.run do
-      let mut m : Std.HashMap String String := {}
-      let mut seen : Std.HashSet Verbalization.BReading := {}
-      let mut i := 0
-      for r in ds do
-        if !seen.contains r then
-          seen := seen.insert r
-          m := m.insert (Core.nameAt nm r i) (Core.pascalOf r)
-        i := i + 1
-      return m
+    let pascal := if let some b := boot then b.model.pascal else pascalNames nm ds
     -- what is entered of a derived fact type is stored under a name of its own, which no caller sees (Core.Entering)
     let enters := Core.entersOf sch P [ik.getD "", cur, passed]
     let stored := Core.keptTypes enters fts
@@ -4515,31 +4618,13 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
     if timed then stamp "the filing" fl.length
     -- the facts said, each value of the .env masked replaced by its text (unmaskEnv), but a value of an object type
     -- stored through a Function: that one stays masked, and the store takes it sealed (env:seal)
-    -- A reference to a Fact Type, or to a subtype of it, may be said in any of its readings. Resolve only those typed
-    -- roles, leaving literal text in all other roles intact.
-    let factNouns := factTypeNouns sublinks
     let aliases := if let some b := boot then b.model.aliases
       else nm.list.flatMap fun (r, k) => (Core.Bootstrap.referredBy r.words).map (·, k)
     let ftIds := fts.map Prod.fst
-    let refer (f : Core.Fact) (ns : List Words) : Core.Fact :=
-      (f.1, f.2.mapIdx fun i v =>
-        if (ns[i]?.map fun n => factNouns.contains (" ".intercalate n)).getD false then
-          (Core.Serve.resolveEvent ftIds aliases v).getD v
-        else v)
-    let resolved := (readings.filterMap Prod.snd).map fun (f, ns) => (refer f ns, ns)
-    -- An inherited role alone only files its declared player. Preserve the
-    -- speaker's more specific type too, with the same permutation as its value.
-    -- Its supertypes follow from it. The ordinary filing table still governs
-    -- which positions name entities.
-    let specific := resolved.flatMap fun (f, ns) =>
-      if ns == ftm.getD f.1 [] then [] else
-        ((fl.lookup f.1).getD []).flatMap fun (i, implied) =>
-          match ns[i-1]?, f.2[i-1]? with
-          | some n, some v =>
-            let t := " ".intercalate n
-            if (valueTypes.contains n && !independent.contains n) || implied.contains t then [] else
-              [(ik.getD "", [v, t])]
-          | _, _ => []
+    let resolved := referring (factTypeNouns sublinks).contains (Core.Serve.resolveEvent ftIds aliases)
+      (readings.filterMap Prod.snd)
+    let (specific, claims) := specificFacts objs.toList fl ftm (valueTypes.filter (!independent.contains ·)) (ik.getD "") resolved
+    unless claims.isEmpty do IO.println claims
     -- a fact that the readings say and the schema carries too, as whose a state machine is, stands once
     let said00 := resolved.map Prod.fst ++ specific ++ Core.Serve.Install.fresh (fun f => f.1 ++ "	" ++ f.2.headD "") (resolved.map Prod.fst) reflRead
     let sealedNs : List String := said00.filterMap fun f =>
@@ -4722,6 +4807,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       s!"{s.src}: {y.1}, which takes no input"
     let specs := specs.map fun s => { s with yields := s.yields.filter fun y => placed.contains (y.1, y.2.length) }
     let calls := Core.Calls.plans callModel rowsOf A
+    let migrated := migrationsOf A callModel.name rowsOf
+    for line in migrated.2 do IO.println s!"migration: {line}"
     let views := Core.Rest.compile rowsOf fts callModel connOf
     let modes := (boot.map (·.model.modes)).getD []
     let refreshing := Core.Fed.refreshes A modes
@@ -4851,7 +4938,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
         ("app:said", fun _ => (Core.Form.comp (Core.Serve.saidF A)
           (sayBy envAt (fun _ => .comp (.prim "concat") (.pair (.prim "app:plain") (.prim Core.Loose.name))) saidRead)).toV),
         ("app:sealed", fun _ => (sayBy (fun o n => .const (.a s!"⟦env:{o}:{n}⟧")) constant sealedFs).toV),
-        ("app:carry", fun _ => (Core.Serve.carryF A).toV),
+        ("app:carry", fun _ => carryOf A migrated.1),
         ("app:prompts", fun _ => (Core.Form.const (Core.Serve.promptsOf saidRead)).toV),
         ("app:skills", fun _ => (Core.Form.const (Core.Serve.skillsOf saidRead)).toV),
         ("app:init", fun _ => (Core.Serve.initF A (.prim "app:said")).toV),

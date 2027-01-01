@@ -1,15 +1,13 @@
 # CSDP Authorship
 
-Exercises: schema authorship as a workflow, HATEOAS-guided modeling,
-Domain Change preparation, and readings-first self-modification.
+<!-- Exercises: schema authorship as a workflow, HATEOAS-guided modeling,
+Domain Change preparation, and readings-first self-modification. -->
 
 ## Entity Types
 
 Authoring Session(.Authoring Session Id) is an entity type.
 Authoring Step(.Authoring Step Name) is an entity type.
 Authoring Tool(.Authoring Tool Name) is an entity type.
-Domain Change(.id) is an entity type.
-Status(.Name) is an entity type.
 
 ## Value Types
 
@@ -40,64 +38,68 @@ Authoring Step recommends Authoring Tool.
 
 Authoring Step uses Status.
   Each Authoring Step uses exactly one Status.
-  Each Status is used by at most one Authoring Step.
+  For each Status, at most one Authoring Step uses that Status.
 
-### Domain Change Authorship
+### Authoring Session
 
-Domain Change is authored through Authoring Session.
-  Each Domain Change is authored through at most one Authoring Session.
+Authoring Session is about Domain.
+  Each Authoring Session is about at most one Domain.
+
+Authoring Session knows the existing model.
+Authoring Session has example facts.
+Authoring Session has its object types.
+Authoring Session has its fact types.
+Authoring Session has its constraints.
+Authoring Session has its rules.
+Authoring Session is validated.
+
+<!-- The step that a session stands at, and the verbs that help with it, follow from its status. -->
+
+Authoring Session is at Authoring Step. *
+* Authoring Session is at Authoring Step iff that Authoring Session is currently in some Status and that Authoring Step uses that Status.
 
 ## Instance Facts
 
 ### CSDP Authoring State Machine
 
-State Machine Definition 'CSDP Authoring' is for Noun 'Authoring Session'.
-Status 'Inspect Existing Model' is defined in State Machine Definition 'CSDP Authoring'.
-Status 'Elicit Example Facts' is defined in State Machine Definition 'CSDP Authoring'.
-Status 'Declare Object and Value Types' is defined in State Machine Definition 'CSDP Authoring'.
-Status 'Add Elementary Fact Type' is defined in State Machine Definition 'CSDP Authoring'.
-Status 'Add Constraints' is defined in State Machine Definition 'CSDP Authoring'.
-Status 'Add Derivations and Workflows' is defined in State Machine Definition 'CSDP Authoring'.
-Status 'Verbalize and Validate' is defined in State Machine Definition 'CSDP Authoring'.
-Status 'Stage or Compile' is defined in State Machine Definition 'CSDP Authoring'.
+State Machine Definition 'CSDP Authoring' is for Object Type 'Authoring Session'.
 Status 'Inspect Existing Model' is initial in State Machine Definition 'CSDP Authoring'.
 Status 'Stage or Compile' is terminal in State Machine Definition 'CSDP Authoring'.
 
 Transition 'elicit-example-facts' is defined in State Machine Definition 'CSDP Authoring'.
 Transition 'elicit-example-facts' is from Status 'Inspect Existing Model'.
 Transition 'elicit-example-facts' is to Status 'Elicit Example Facts'.
-Transition 'elicit-example-facts' is triggered by Event Type 'elicit-example-facts'.
+Transition 'elicit-example-facts' is triggered by Event Type 'Authoring Session knows the existing model'.
 
 Transition 'declare-object-and-value-types' is defined in State Machine Definition 'CSDP Authoring'.
 Transition 'declare-object-and-value-types' is from Status 'Elicit Example Facts'.
 Transition 'declare-object-and-value-types' is to Status 'Declare Object and Value Types'.
-Transition 'declare-object-and-value-types' is triggered by Event Type 'declare-object-and-value-types'.
+Transition 'declare-object-and-value-types' is triggered by Event Type 'Authoring Session has example facts'.
 
 Transition 'add-elementary-fact-type' is defined in State Machine Definition 'CSDP Authoring'.
 Transition 'add-elementary-fact-type' is from Status 'Declare Object and Value Types'.
 Transition 'add-elementary-fact-type' is to Status 'Add Elementary Fact Type'.
-Transition 'add-elementary-fact-type' is triggered by Event Type 'add-elementary-fact-type'.
+Transition 'add-elementary-fact-type' is triggered by Event Type 'Authoring Session has its object types'.
 
 Transition 'add-constraints' is defined in State Machine Definition 'CSDP Authoring'.
 Transition 'add-constraints' is from Status 'Add Elementary Fact Type'.
 Transition 'add-constraints' is to Status 'Add Constraints'.
-Transition 'add-constraints' is triggered by Event Type 'add-constraints'.
+Transition 'add-constraints' is triggered by Event Type 'Authoring Session has its fact types'.
 
 Transition 'add-derivations-and-workflows' is defined in State Machine Definition 'CSDP Authoring'.
 Transition 'add-derivations-and-workflows' is from Status 'Add Constraints'.
 Transition 'add-derivations-and-workflows' is to Status 'Add Derivations and Workflows'.
-Transition 'add-derivations-and-workflows' is triggered by Event Type 'add-derivations-and-workflows'.
+Transition 'add-derivations-and-workflows' is triggered by Event Type 'Authoring Session has its constraints'.
 
 Transition 'verbalize-and-validate' is defined in State Machine Definition 'CSDP Authoring'.
 Transition 'verbalize-and-validate' is from Status 'Add Derivations and Workflows'.
 Transition 'verbalize-and-validate' is to Status 'Verbalize and Validate'.
-Transition 'verbalize-and-validate' is triggered by Event Type 'verbalize-and-validate'.
+Transition 'verbalize-and-validate' is triggered by Event Type 'Authoring Session has its rules'.
 
 Transition 'stage-or-compile' is defined in State Machine Definition 'CSDP Authoring'.
 Transition 'stage-or-compile' is from Status 'Verbalize and Validate'.
 Transition 'stage-or-compile' is to Status 'Stage or Compile'.
-Transition 'stage-or-compile' is triggered by Event Type 'stage-or-compile'.
-
+Transition 'stage-or-compile' is triggered by Event Type 'Authoring Session is validated'.
 ### CSDP Authoring Steps
 
 Authoring Step 'inspect-existing-model' has Authoring Step Order '1'.
@@ -119,7 +121,7 @@ Authoring Step 'declare-object-and-value-types' applies in Authoring Situation '
 Authoring Step 'declare-object-and-value-types' has Authoring Guidance 'Choose entity types for referenced things and value types for printed or compared values, then add reference schemes before dependent facts need identity'.
 Authoring Step 'declare-object-and-value-types' recommends Authoring Tool 'tutor'.
 Authoring Step 'declare-object-and-value-types' recommends Authoring Tool 'propose'.
-Authoring Step 'declare-object-and-value-types' recommends Authoring Tool 'compile'.
+Authoring Step 'declare-object-and-value-types' recommends Authoring Tool 'apps_compile'.
 Authoring Step 'declare-object-and-value-types' uses Status 'Declare Object and Value Types'.
 
 Authoring Step 'add-elementary-fact-type' has Authoring Step Order '4'.
@@ -127,7 +129,7 @@ Authoring Step 'add-elementary-fact-type' applies in Authoring Situation 'When a
 Authoring Step 'add-elementary-fact-type' has Authoring Guidance 'Write the natural FORML2 reading in the domain expert phrasing and preserve natural arity instead of forcing binary fields'.
 Authoring Step 'add-elementary-fact-type' recommends Authoring Tool 'tutor'.
 Authoring Step 'add-elementary-fact-type' recommends Authoring Tool 'propose'.
-Authoring Step 'add-elementary-fact-type' recommends Authoring Tool 'compile'.
+Authoring Step 'add-elementary-fact-type' recommends Authoring Tool 'apps_compile'.
 Authoring Step 'add-elementary-fact-type' uses Status 'Add Elementary Fact Type'.
 
 Authoring Step 'add-constraints' has Authoring Step Order '5'.
@@ -135,7 +137,7 @@ Authoring Step 'add-constraints' applies in Authoring Situation 'After the fact 
 Authoring Step 'add-constraints' has Authoring Guidance 'Add uniqueness, mandatory, value, subset, exclusion, ring, subtype, and deontic or alethic constraints required by the examples'.
 Authoring Step 'add-constraints' recommends Authoring Tool 'tutor'.
 Authoring Step 'add-constraints' recommends Authoring Tool 'propose'.
-Authoring Step 'add-constraints' recommends Authoring Tool 'compile'.
+Authoring Step 'add-constraints' recommends Authoring Tool 'apps_compile'.
 Authoring Step 'add-constraints' uses Status 'Add Constraints'.
 
 Authoring Step 'add-derivations-and-workflows' has Authoring Step Order '6'.
@@ -144,22 +146,20 @@ Authoring Step 'add-derivations-and-workflows' has Authoring Guidance 'Prefer de
 Authoring Step 'add-derivations-and-workflows' recommends Authoring Tool 'tutor'.
 Authoring Step 'add-derivations-and-workflows' recommends Authoring Tool 'actions'.
 Authoring Step 'add-derivations-and-workflows' recommends Authoring Tool 'propose'.
-Authoring Step 'add-derivations-and-workflows' recommends Authoring Tool 'compile'.
+Authoring Step 'add-derivations-and-workflows' recommends Authoring Tool 'apps_compile'.
 Authoring Step 'add-derivations-and-workflows' uses Status 'Add Derivations and Workflows'.
 
 Authoring Step 'verbalize-and-validate' has Authoring Step Order '7'.
 Authoring Step 'verbalize-and-validate' applies in Authoring Situation 'Before mutating the active app schema'.
 Authoring Step 'verbalize-and-validate' has Authoring Guidance 'Check that the candidate readings still read naturally, parse cleanly, and preserve constraints against examples'.
 Authoring Step 'verbalize-and-validate' recommends Authoring Tool 'tutor'.
-Authoring Step 'verbalize-and-validate' recommends Authoring Tool 'tutor.compile'.
+Authoring Step 'verbalize-and-validate' recommends Authoring Tool 'validate'.
 Authoring Step 'verbalize-and-validate' recommends Authoring Tool 'propose'.
 Authoring Step 'verbalize-and-validate' uses Status 'Verbalize and Validate'.
 
 Authoring Step 'stage-or-compile' has Authoring Step Order '8'.
 Authoring Step 'stage-or-compile' applies in Authoring Situation 'Only after the CSDP step is explicit and validated'.
-Authoring Step 'stage-or-compile' has Authoring Guidance 'Governed schema evolution goes through propose and immediate self-modification goes through compile'.
+Authoring Step 'stage-or-compile' has Authoring Guidance 'A change that others should see first goes through propose, and one of your own readings through a compile'.
 Authoring Step 'stage-or-compile' recommends Authoring Tool 'propose'.
-Authoring Step 'stage-or-compile' recommends Authoring Tool 'compile'.
+Authoring Step 'stage-or-compile' recommends Authoring Tool 'apps_compile'.
 Authoring Step 'stage-or-compile' uses Status 'Stage or Compile'.
-
-Domain 'authoring' has Visibility 'public'.

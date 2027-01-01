@@ -45,7 +45,7 @@ def holdsText : Holds → String
   | .atLeastOne => "at least one of the following holds:"
 
 def foldText : Fold → String
-  | .count => "is the count of" | .sum => "is the sum of" | .max => "is the max of" | .min => "is the min of"
+  | .count => "is the count of" | .sum => "is the sum of" | .avg => "is the average of" | .max => "is the max of" | .min => "is the min of"
 
 /-- A keyword as it is written, each of them, so that no sentence told loses a word. -/
 def kwText : Kw → String

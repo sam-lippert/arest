@@ -62,7 +62,7 @@ def foldData (a : Agg.ARule) : Except String V := do
   let op ← match a.op with
     | .sum => pure "sum"
     | .count => pure "count"
-    | .max | .min => throw s!"{a.head} takes a group's greatest or least, and the recipe compiler folds counts and sums alone"
+    | .max | .min | .avg => throw s!"{a.head} takes a group's greatest, least or average, and the recipe compiler folds counts and sums alone"
     | .calc _ => throw s!"{a.head}'s value is calculated, and the recipe compiler folds counts and sums alone"
   return .q #[.s op, .n a.nkey, .n a.pos]
 

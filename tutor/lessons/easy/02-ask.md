@@ -1,26 +1,32 @@
-# Lesson E2: ASK A QUESTION
+# Lesson E2: Ask a question
 
-**Goal:** Answer an English question from the live population without writing a query.
-**Prereqs:** Lesson E1
+**Goal:** Enter two orders and ask about them in the words of the readings.
+**Before:** E1
 
-Once an app is running, you can interrogate it the same way you described it: in English. `ask` translates the question into a projection over the facts in D, executes it, and returns the matching rows. If your MCP client supports sampling, the round trip is seamless; if not, the tutor hands you the prompt to run manually and accepts the answer via `llm_response`.
-
-This is the "Sherlock" moment the paper points at: the engine evaluates the logical chain; you read the conclusion.
+A question uses the same words as the sentences that describe the app. Each `what` is a column of the answer. Nobody guesses what you mean: where the words fit no fact type, the answer says which clause it is and what the nearest reading is.
 
 ## Do it
 
-~~~ apply
-{ "operation": "create", "noun": "Order", "id": "acme-1", "fields": { "Customer": "acme", "Amount": "250" } }
+~~~ create
+[{"Order": "acme-1", "OrderWasPlacedByCustomer": "acme", "OrderHasAmount": "250"}]
 ~~~
 
-~~~ ask
-{ "question": "How many orders does acme have?" }
+~~~ create
+[{"Order": "acme-2", "OrderWasPlacedByCustomer": "acme", "OrderHasAmount": "40"}]
+~~~
+
+~~~ query
+["what Order was placed by Customer 'acme' and has what Amount?"]
 ~~~
 
 ## Check
 
 ~~~ expect
-query Order_was_placed_by_Customer count >= 1
+what Order was placed by Customer 'acme' and has what Amount?
+= acme-1, 250
+= acme-2, 40
+Order 'acme-1' was placed by Customer 'acme'?
+= yes
 ~~~
 
-**Next:** [Lesson E3: Get a summary](./03-synthesize.md)
+**Next:** [E3: Get a summary](03-synthesize.md)

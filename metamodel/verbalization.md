@@ -1848,6 +1848,11 @@ Verbalization Pattern 'ring-return' has Pattern Form 'No A1 R some A2 that S A1.
 Verbalization Pattern 'ring-return' is read as Pattern Form 'It is impossible that some A1 R some A2 and that A2 S that A1.'.
 Verbalization Pattern 'ring-return' has Pattern Example 'No Person1 is a parent of some Person2 that is a parent of Person1.'.
 
+Verbalization Pattern 'uniqueness-more-than-once' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'uniqueness-more-than-once' has Pattern Form 'It is impossible that the same A R the same B more than once.'.
+Verbalization Pattern 'uniqueness-more-than-once' is read as Pattern Form 'Each A, B combination occurs at most once in the population of A R B.'.
+Verbalization Pattern 'uniqueness-more-than-once' has Pattern Example 'It is impossible that the same Student takes the same Course more than once.'.
+
 Verbalization Pattern 'ring-return-that' is in Pattern Family 'ring'.
 Verbalization Pattern 'ring-return-that' has Pattern Form 'No A1 R some A2 that S that A1.'.
 Verbalization Pattern 'ring-return-that' is read as Pattern Form 'It is impossible that some A1 R some A2 and that A2 S that A1.'.
@@ -1874,6 +1879,11 @@ Verbalization Pattern 'change-cases' is in Pattern Family 'value'.
 Verbalization Pattern 'change-cases' has Pattern Form 'For each A, in case old B = v1: new B = v2 end cases.'.
 Verbalization Pattern 'change-cases' has Pattern Example 'For each Citizen, in case old ageStatus = child: new ageStatus = adult end cases.'.
 Verbalization Pattern 'change-cases' has Pattern Note 'the cases are all the changes there may be, so a value that no case names does not change'.
+
+Verbalization Pattern 'prohibition-none' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'prohibition-none' has Pattern Form 'No A X.'.
+Verbalization Pattern 'prohibition-none' is read as Pattern Form 'It is impossible that some A X.'.
+Verbalization Pattern 'prohibition-none' has Pattern Example 'No Visitor is an owner.'.
 
 ## Populations
 

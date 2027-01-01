@@ -1,0 +1,62 @@
+# The average of a population is its sum over its count, and of an empty one there is none (Halpin 2001, section 11.10).
+# The answers are worked out by hand.
+app: averages.md
+add: Student 'Ann' exists.
+= rejected: Each Student is in some Group or scored some Score in some Subject or weighs some Weight.
+begin
+add: Student 'Ann' scored Score '4' in Subject 'CS1'.
+add: Student 'Bob' scored Score '7' in Subject 'CS1'.
+add: Student 'Cy' scored Score '4' in Subject 'CS1'.
+add: Student 'Ann' scored Score '7' in Subject 'CS2'.
+end
+= accepted
+# 15 over 3: the two 4s are two.
+what Subject has what Mean?
+= CS1, 5
+= CS2, 7
+# 11 over 2.
+what Student averages what Mean?
+= Ann, 5.5
+= Bob, 7
+= Cy, 4
+what Student is ahead in what Subject?
+= Bob, CS1
+add: Student 'Dee' scored Score '6' in Subject 'CS2'.
+= accepted
+what Subject has what Mean?
+= CS1, 5
+= CS2, 6.5
+# A quotient without an end is rounded to fourteen digits: 17 over 3.
+add: Student 'Eve' scored Score '4' in Subject 'CS2'.
+= accepted
+what Subject has what Mean?
+= CS1, 5
+= CS2, 5.6666666666667
+# Decimals.
+begin
+add: Student 'Ann' is in Group '1'.
+add: Student 'Bob' is in Group '1'.
+add: Student 'Cy' is in Group '2'.
+add: Student 'Ann' weighs Weight '60.5'.
+add: Student 'Bob' weighs Weight '70.25'.
+end
+= accepted
+# Nobody in Group 2 has a Weight, and the average of nothing is no number.
+what Group weighs what Mean?
+= 1, 65.375
+# A question averages as a rule does.
+what Mean is the average of Score where some Student scored that Score in Subject 'CS2'?
+= 5.6666666666667
+# The last Score goes, and the average with it.
+begin
+del: Student 'Ann' scored Score '4' in Subject 'CS1'.
+del: Student 'Bob' scored Score '7' in Subject 'CS1'.
+end
+= accepted
+what Subject has what Mean?
+= CS1, 4
+= CS2, 5.6666666666667
+del: Student 'Cy' scored Score '4' in Subject 'CS1'.
+= accepted
+what Subject has what Mean?
+= CS2, 5.6666666666667

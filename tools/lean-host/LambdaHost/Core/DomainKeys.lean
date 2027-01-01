@@ -196,6 +196,11 @@ def agentKeys : List Entry :=
    ("VerbalizationPatternHasPatternNote", ["Verbalization Pattern", "Pattern Note"],
     "Verbalization Pattern has Pattern Note")]
 
+/-- Which fact type's entered facts a compile carries to which other (Census.migrationsOf, Core.Migration). -/
+def migrationKeys : List Entry :=
+  [("MigrationHasFactTypeAsSource", ["Migration", "Fact Type"], "Migration has Fact Type as source"),
+   ("MigrationProducesFactTypeAsTarget", ["Migration", "Fact Type"], "Migration produces Fact Type as target")]
+
 /-- Calls.plan, the permission check in CallEffects and the source
 compiler in Census. The position of JSON Path is specific to each reading. -/
 def callKeys : List Entry :=
@@ -295,13 +300,13 @@ def publicationKeys : List Entry :=
 
 def entries : List Entry :=
   structureKeys ++ implicationKeys ++ pathKeys ++ processKeys ++ accessKeys ++
-  fieldKeys ++ agentKeys ++ callKeys ++ federationKeys ++ publicationKeys
+  fieldKeys ++ agentKeys ++ migrationKeys ++ callKeys ++ federationKeys ++ publicationKeys
 
 def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 163
+#guard required.length == 165
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

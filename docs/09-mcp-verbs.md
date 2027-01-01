@@ -93,7 +93,7 @@ You don't need to know the names beforehand. `cells` and `describe` answer links
 ["what Academic occupies some Room that is in Building '69' and teaches at most 1 Subject?"]
 ```
 
-Each `what` is a column of the answer, in the order you ask for them. A clause that leaves its subject out is about the first thing you ask for. Say `that` before a noun you have named already, `some` before one you haven't, and `it is not true that` before a clause to deny it. A count is asked as in a rule: `what Academic teaches some Subject and what Quantity is the count of Subject where that Academic teaches Subject?` The other clauses say who has a number, and it is 0 for those with nothing to count.
+Each `what` is a column of the answer, in the order you ask for them. A clause that leaves its subject out is about the first thing you ask for. Say `that` before a noun you have named already, `some` before one you haven't, and `it is not true that` before a clause to deny it. A value is compared as a rule compares it: `what Order has some Amount that is at least 200?`, or `exceeds`, `is greater than`, `is less than`, `is at most` and `is different from`. What a text starts with or contains is asked by a [recipe](#recipes). A count is asked as in a rule: `what Academic teaches some Subject and what Quantity is the count of Subject where that Academic teaches Subject?` The other clauses say who has a number, and it is 0 for those with nothing to count.
 
 A question without a `what` answers `"yes"` or `"no"`: `Academic '715' teaches Subject 'CS100'?` The question `Rank values?` answers the values that a Rank may have.
 
@@ -116,6 +116,7 @@ A recipe for `query` is a list whose first element names its form. A source is a
 | `["union", L, R]` | those of L and those of R, each once |
 | `["count", src, col]` | each value of the column with its number of rows |
 | `["sum", src, col, over]` | each value of the column with the sum of another |
+| `["avg", src, col, over]` | each value of the column with the average of another |
 | `["min", src, col, over]`, `["max", src, col, over]` | each value of the column with the least, or the greatest, of another |
 | `["pairwith", src, value]`, `["flat", src]` | each row with a value appended, or with its first column spliced in |
 
@@ -146,6 +147,8 @@ Every write is one step. The rules derive what follows from it, the constraints 
 | `retract` | `[{"Collection": recipe}]` | Does so for every entity a recipe answers, by the first value of each row, in one step. |
 
 Through the router, a sentence in the words of the readings may stand in the place of a fact: `assert ["Academic '715' has Rank 'P'.", "..."]`, and `retract` with the same takes it back. It is read as a compile reads a fact of the readings, so any [reading](02-writing-readings.md#fact-types) of the fact type will do. Sentences and facts can go in one list, `assert [["Academic '715' has Rank 'P'.", ["AcademicHasName", "715", "Adams A"]]]`.
+
+A sentence may name a player by a subtype of what its role is declared for. `Cat 'Tom' is tame` says what `Animal is tame` declares, and that Tom is a cat, so both are entered. Taking the sentence back takes back that Tom is tame; he stays a cat. Where a rule says who every instance of the subtype is, nobody can be entered as one, and the sentence is refused.
 
 `create`, `replace` and `retract` take one row. Given more, they refuse the call and name `assert`, which takes any number of facts in one step.
 

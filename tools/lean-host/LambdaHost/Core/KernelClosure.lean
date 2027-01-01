@@ -493,6 +493,7 @@ theorem agg_closed (a : Agg.ARule) : closed (Agg.aggF a) := by
     cases a.op with
     | count => rfl
     | sum => rfl
+    | avg => rfl
     | max => rfl
     | min => rfl
     | «calc» s =>

@@ -236,6 +236,7 @@ def opF : Form :=
   .cond (isF "union") (.comp unionF (.pair src1 src2)) <|
   .cond (isF "count") (.comp countF oneArg) <|
   .cond (isF "sum") (.comp (foldF Agg.sumF) twoArgs) <|
+  .cond (isF "avg") (.comp (foldF Agg.avgF) twoArgs) <|
   .cond (isF "min") (.comp (foldF Compare.minF) twoArgs) <|
   .cond (isF "max") (.comp (foldF Compare.maxF) twoArgs) (.sel 0)
 

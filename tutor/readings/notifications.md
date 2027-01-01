@@ -1,22 +1,22 @@
 # Notifications
 
-Exercises: event-driven fact creation, channels (an OR constraint requiring at least one),
+<!-- Exercises: event-driven fact creation, channels (an OR constraint requiring at least one),
 delivery-tracking state machine, user preferences, deontic permissions,
-and the open-world assumption.
+and the open-world assumption. -->
 
 ## Entity Types
 
 Notification(.Notification Id) is an entity type.
-Channel(.Channel Name) is an entity type.
+Channel(.Channel Code) is an entity type.
 Preference(.id) is an entity type.
 
 ## Value Types
 
 Notification Id is a value type.
+Channel Code is a value type.
 Channel Name is a value type.
 Subject is a value type.
 Description is a value type.
-Urgency threshold is a value type.
 Message Body is a value type.
 Recipient Email is a value type.
 Sent At is a value type.
@@ -50,7 +50,22 @@ Notification is delivered via Channel.
   Each Notification is delivered via at least one Channel.
   In each population of Notification is delivered via Channel, each Notification, Channel combination occurs at most once.
 
+Notification is being sent.
+Notification is accepted for delivery.
+Notification is delivered.
+Notification is read.
+Notification could not be sent.
+
+<!-- A process does not loop: what is sent again is a notification of its own. -->
+
+Notification retries Notification.
+  Each Notification retries at most one Notification.
+  Notification retries Notification is acyclic.
+
 ### Channel
+
+Channel has Channel Name.
+  Each Channel has exactly one Channel Name.
 
 Channel has Description.
   Each Channel has at most one Description.
@@ -63,16 +78,19 @@ Preference is for Recipient Email.
 Preference enables Channel.
   Each Preference enables at least one Channel.
 
-Preference has Urgency threshold.
-  Each Preference has at most one Urgency threshold.
+Preference has least Urgency.
+  Each Preference has at most one least Urgency.
 
 ## Constraints
 
-Each Notification is delivered via some Channel.
+It is possible that some Notification is delivered via more than one Channel.
 
-It is possible that the same Notification is delivered via more than one Channel.
+<!-- Nobody is written to who has not said how: an obligation, so such a Notification is accepted with a warning. -->
 
-It is forbidden that a Notification is sent to a Recipient Email that has no Preference.
+It is obligatory that if some Notification has some Recipient Email then some Preference is for that Recipient Email.
+
+<!-- What is not said is not known: a Notification without Read At may have been read. Only what a rule
+derives, or a constraint demands, is concluded from what is there. -->
 
 ## Instance Facts
 
@@ -90,43 +108,32 @@ Channel 'webhook' has Description 'HTTP webhook callback'.
 
 ### Notification State Machine
 
-State Machine Definition 'Notification' is for Noun 'Notification'.
-Status 'Queued' is defined in State Machine Definition 'Notification'.
-Status 'Sending' is defined in State Machine Definition 'Notification'.
-Status 'Sent' is defined in State Machine Definition 'Notification'.
-Status 'Delivered' is defined in State Machine Definition 'Notification'.
-Status 'Read' is defined in State Machine Definition 'Notification'.
-Status 'Failed' is defined in State Machine Definition 'Notification'.
+State Machine Definition 'Notification' is for Object Type 'Notification'.
 Status 'Queued' is initial in State Machine Definition 'Notification'.
+Status 'Read' is terminal in State Machine Definition 'Notification'.
+Status 'Failed' is terminal in State Machine Definition 'Notification'.
 
 Transition 'send' is defined in State Machine Definition 'Notification'.
 Transition 'send' is from Status 'Queued'.
 Transition 'send' is to Status 'Sending'.
-Transition 'send' is triggered by Event Type 'send'.
+Transition 'send' is triggered by Event Type 'Notification is being sent'.
 
 Transition 'confirm-sent' is defined in State Machine Definition 'Notification'.
 Transition 'confirm-sent' is from Status 'Sending'.
 Transition 'confirm-sent' is to Status 'Sent'.
-Transition 'confirm-sent' is triggered by Event Type 'confirm-sent'.
+Transition 'confirm-sent' is triggered by Event Type 'Notification is accepted for delivery'.
 
 Transition 'confirm-delivery' is defined in State Machine Definition 'Notification'.
 Transition 'confirm-delivery' is from Status 'Sent'.
 Transition 'confirm-delivery' is to Status 'Delivered'.
-Transition 'confirm-delivery' is triggered by Event Type 'confirm-delivery'.
+Transition 'confirm-delivery' is triggered by Event Type 'Notification is delivered'.
 
 Transition 'mark-read' is defined in State Machine Definition 'Notification'.
 Transition 'mark-read' is from Status 'Delivered'.
 Transition 'mark-read' is to Status 'Read'.
-Transition 'mark-read' is triggered by Event Type 'mark-read'.
+Transition 'mark-read' is triggered by Event Type 'Notification is read'.
 
 Transition 'fail-sending' is defined in State Machine Definition 'Notification'.
 Transition 'fail-sending' is from Status 'Sending'.
 Transition 'fail-sending' is to Status 'Failed'.
-Transition 'fail-sending' is triggered by Event Type 'fail'.
-
-Transition 'retry' is defined in State Machine Definition 'Notification'.
-Transition 'retry' is from Status 'Failed'.
-Transition 'retry' is to Status 'Queued'.
-Transition 'retry' is triggered by Event Type 'retry'.
-
-Domain 'notifications' has Visibility 'public'.
+Transition 'fail-sending' is triggered by Event Type 'Notification could not be sent'.

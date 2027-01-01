@@ -46,7 +46,7 @@ DEFS_OF("../../../../lambda/base", "ntoa", "system:numtext", "dec:add", "dec:of1
 DEFS_OF("../../../../lambda/base", "value:plus", "value:numbers", "value:minus", "dec:sub", "value:times", "dec:mul",
   "dec:mul_sign", "dec:mul_top", "dec:mul_top2", "dec:mul_limbs", "dec:mul_halves", "dec:mul_parts", "value:over",
   "dec:div", "dec:div_sign", "dec:div_round", "dec:div_loop", "dec:div_start", "dec:fdigits", "dec:align",
-  "value:rounded", "dec:round", "dec:round_q", "text:starts", "text:join", "time:shift", "time:is", "time:date_digits",
+  "value:rounded", "dec:round", "dec:round_q", "text:heads", "text:starts", "text:ends", "text:join", "time:shift", "time:is", "time:date_digits",
   "time:clock_digits", "time:plus", "time:plus_at", "tpl:iso_fmt", "tpl:pad2", "tpl:civil", "tpl:cv5", "tpl:cv4",
   "tpl:cv3", "tpl:cv2", "tpl:cv1", "tpl:imod", "time:secs", "time:days", "time:parts", "cn:atoi");
 
@@ -157,7 +157,8 @@ def coreTable : Defs :=
     |>.insert "dec:div_round" L.«dec:div_round» |>.insert "dec:div_loop" L.«dec:div_loop»
     |>.insert "dec:div_start" L.«dec:div_start» |>.insert "dec:fdigits" L.«dec:fdigits»
     |>.insert "dec:align" L.«dec:align» |>.insert "value:rounded" L.«value:rounded» |>.insert "dec:round" L.«dec:round»
-    |>.insert "dec:round_q" L.«dec:round_q» |>.insert "text:starts" L.«text:starts» |>.insert "text:join" L.«text:join»
+    |>.insert "dec:round_q" L.«dec:round_q» |>.insert "text:starts" L.«text:starts»
+    |>.insert "text:heads" L.«text:heads» |>.insert "text:ends" L.«text:ends» |>.insert "text:join" L.«text:join»
     |>.insert "time:shift" L.«time:shift» |>.insert "time:is" L.«time:is»
     |>.insert "time:date_digits" L.«time:date_digits» |>.insert "time:clock_digits" L.«time:clock_digits»
     |>.insert "time:plus" L.«time:plus» |>.insert "time:plus_at" L.«time:plus_at»
@@ -182,7 +183,7 @@ def coreTable : Defs :=
 /-- The definitions the core leaves to the mu. -/
 def givenNames : List String :=
   ["ntoa", "value:text", "value:text_add", "value:plus", "value:minus", "value:times", "value:over", "value:rounded",
-    "text:starts", "text:join", "time:shift", "text:contains", "text:dashed", "text:marked", "text:greeted",
+    "text:starts", "text:ends", "text:join", "time:shift", "text:contains", "text:dashed", "text:marked", "text:greeted",
     "text:signed", "text:titled", "net:in_block"]
 
 /-- A definition the core leaves to the mu, as the mu's value: the lambda name, or for value:text_add the composition

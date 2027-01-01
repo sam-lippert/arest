@@ -439,6 +439,55 @@ Tier 'high' covers Depot 'far'.
         self.assertNotIn("ParcelIsInsured", self.facts("p3"))
         self.assertNotIn("ParcelIsBulky", self.facts("p3"))
 
+    def test_a_migration(self):
+        """What was entered of a fact type that follows from others now becomes facts of those."""
+        handed, dropped = "ParcelWasHandedToCarrier", "ParcelWasDroppedAtDepotByCarrier"
+        received, left = "CarrierReceivedParcel", "ParcelWasLeftAtDepot"
+        before = defaults.MODEL + """
+Parcel was handed to Carrier.
+Parcel was dropped at Depot by Carrier.
+  In each population of Parcel was dropped at Depot by Carrier, each Parcel, Depot, Carrier combination occurs at most once.
+"""
+        new = "\nCarrier received Parcel.\nParcel was left at Depot.\n"
+        now = defaults.MODEL + new + """
+Parcel was handed to Carrier. *
+* Parcel was handed to Carrier iff that Carrier received that Parcel.
+Parcel was dropped at Depot by Carrier. *
+* Parcel was dropped at Depot by Carrier iff that Parcel was left at that Depot and that Carrier received that Parcel.
+"""
+        moves = """
+Migration 'handed' has Fact Type 'Parcel was handed to Carrier' as source.
+Migration 'handed' produces Fact Type 'Carrier received Parcel' as target.
+Migration 'handed' has Timestamp '2027-01-01T00:00:00Z'.
+Migration 'dropped' has Fact Type 'Parcel was dropped at Depot by Carrier' as source.
+Migration 'dropped' produces Fact Type 'Carrier received Parcel' as target.
+Migration 'dropped' produces Fact Type 'Parcel was left at Depot' as target.
+Migration 'dropped' has Timestamp '2027-01-01T00:00:01Z'.
+"""
+        self.install(before)
+        self.write("assert", [handed, "p1", "red"], [dropped, "p2", "north", "green"])
+        self.stop_host()
+        # A compile that says nothing of them replaces nothing.
+        said, compiled = self.compile(now)
+        self.assertFalse(compiled, said[-1500:])
+        self.assertIn(handed, said)
+        said, compiled = self.compile(now + moves)
+        self.assertTrue(compiled, said[-1500:])
+        self.assertIn(f"migration: what was entered of {handed} becomes facts of {received}", said)
+        # What was entered still holds: it follows from what it became.
+        self.assertEqual(self.facts("p1")[received], [["red", "p1"]])
+        self.assertEqual(self.facts("p1")[handed], [["p1", "red"]])
+        self.assertEqual(self.facts("p2")[left], [["p2", "north"]])
+        self.assertEqual(self.facts("p2")[dropped], [["p2", "north", "green"]])
+        self.assertEqual(self.facts("p3")[BY], [["p3", "red"]])
+        self.assertNotIn(handed, str(self.call("facts")))
+        self.stop_host()
+        # Nothing was entered of them any more, so the old fact types can go.
+        self.install(defaults.MODEL + new)
+        self.assertEqual(self.facts("p2")[left], [["p2", "north"]])
+        self.assertEqual(self.facts("p1")[received], [["red", "p1"]])
+        self.assertNotIn(handed, self.facts("p1"))
+
     def test_an_object_type_that_goes(self):
         docks = """
 Dock(.Name) is an entity type.

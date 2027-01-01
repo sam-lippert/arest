@@ -68,6 +68,7 @@ def pathFacts (id : String) (n : Nat) (kind : String) (r : Join.JRule) (agg : Op
     rows := rows.push (match a.op with
       | .count => (foldOp, [id, "count"])
       | .sum => (foldOp, [id, "sum"])
+      | .avg => (foldOp, [id, "avg"])
       | .max => (foldOp, [id, "max"])
       | .min => (foldOp, [id, "min"])
       | .calc f => (calculates, [id, f]))
@@ -142,6 +143,7 @@ def readFold (ix : Index) (id : String) (jr : Join.JRule) : Except String Agg.AR
     else match ← one ix foldOp id with
       | "count" => pure .count
       | "sum" => pure .sum
+      | "avg" => pure .avg
       | "max" => pure .max
       | "min" => pure .min
       | _ => throw s!"invalid fold of {id}"

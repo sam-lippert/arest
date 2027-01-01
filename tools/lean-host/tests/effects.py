@@ -3370,8 +3370,8 @@ Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Pie
             "App has Store Directory.\n  Each App has exactly one Store Directory.\n\n"
             "App 'mill' has Package Directory 'package'.\nApp 'mill' has Store Directory 'store'.\n", encoding="utf-8")
         (self.root / "package/mill.md").write_text(
-            "Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nSack is filled.\n",
-            encoding="utf-8")
+            "Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nSack is filled.\n"
+            "Flour Sack is a subtype of Sack.\n", encoding="utf-8")
         keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
         env = {k: os.environ[k] for k in keys if k in os.environ}
         env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
@@ -3406,6 +3406,13 @@ Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Pie
         self.assertIn('"committed"', ask("retract", "Sack 's4' is filled.", "Sack 's5' is filled.", "Sack 's6' is filled.", cell="south")[1])
         self.assertEqual(sacks(cell="south"), ["s2"])
         self.assertEqual(ask("assert", "Sack 's4' is empty."), (True, "no fact type reads “Sack 's4' is empty”"))
+        # one that names its player by a subtype says too that it is one of them, and it stays one when that is taken back
+        self.assertIn('"committed"', ask("assert", "Flour Sack 's7' is filled.", cell="south")[1])
+        self.assertEqual(sacks(cell="south"), ["s2", "s7"])
+        self.assertEqual(ask("query", "what Flour Sack is filled?", cell="south"), (False, '[["s7"]]'))
+        self.assertIn('"committed"', ask("retract", "Flour Sack 's7' is filled.", cell="south")[1])
+        self.assertEqual(sacks(cell="south"), ["s2"])
+        self.assertIn(["s7", "Flour Sack"], json.loads(ask("query", "ObjectTypeInstanceIsInstanceOfObjectType", cell="south")[1]))
         self.assertTrue(ask("query", "SackIsFilled", cell="south/Lyon")[0])
         self.assertTrue(ask("query", "SackIsFilled", cell="../north")[0])
         # a cell has the program of its app, so the app alone is compiled, and each cell is changed with it
