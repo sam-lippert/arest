@@ -1,5 +1,6 @@
 import LambdaHost.Core.Derive
 import LambdaHost.Finiteness
+import LambdaHost.Core.DataTypes
 /-
 A RULE'S "AND" IS A JOIN LEG. A FORML 2 rule says its consequent if, or iff, its antecedents: read as a constraint, what
 the antecedents' legs reach together, projected onto the consequent's roles, is among the consequent's facts (if: a
@@ -46,9 +47,10 @@ structure Leg where
 deriving DecidableEq, Repr
 
 /-- A comparison's operator. The first six compare values. An entity is what its reference says, letter by letter, so
-two entities are the same or they are not: '1' and '1.0' are one number and may be two rooms. -/
+two entities are the same or they are not: '1' and '1.0' are one number and may be two rooms. The last two compare a value
+with the name of a data type: that it is one of its constants, or is none. -/
 inductive Op where
-  | lt | le | gt | ge | eq | ne | same | other
+  | lt | le | gt | ge | eq | ne | same | other | typed | untyped
 deriving DecidableEq, Repr
 
 /-- A comparison between two arguments: "Timestamp1 < Timestamp2", "Span Size is at most 3". -/
@@ -150,6 +152,8 @@ def holds (op : Op) (x y : String) : Bool :=
   match op, compareVal x y with
   | .same, _ => x == y
   | .other, _ => x != y
+  | .typed, _ => DataTypes.ofType y x
+  | .untyped, _ => !DataTypes.ofType y x
   | .lt, .lt | .le, .lt | .le, .eq | .gt, .gt | .ge, .gt | .ge, .eq | .eq, .eq | .ne, .lt | .ne, .gt => true
   | _, _ => false
 

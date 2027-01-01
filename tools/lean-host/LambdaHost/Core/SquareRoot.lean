@@ -8,7 +8,6 @@ dec:sqrt_fin adds one where more than p is left, which is the whole number neare
 
 The bound is the integers of the hosts: a root of at most sixteen digits, and dec:sqrt asks for fourteen.
 -/
-DEFS_OF("../../../../lambda/base", "dec:sqrt_digit", "dec:sqrt_put", "dec:sqrt_step", "dec:sqrt_loop", "dec:sqrt_fin");
 namespace Core
 namespace Theta
 open Mu Algebra

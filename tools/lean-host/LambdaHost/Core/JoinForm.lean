@@ -1537,11 +1537,30 @@ theorem out_none (B : List Nat) (r : List String) : ∀ (out : List Arg), out.ma
 
 /-! ### Comparisons -/
 
+/-- A comparison of what two forms answer, the second of them an argument's: of a data type that is said, its own form
+alone. -/
+def askF (op : Op) (b : Arg) (fa fb : Form) : Form := match op, b with
+  | .typed, .val t => .comp (DataTypes.typeF t) fa
+  | .untyped, .val t => .comp (.comp (.prim "not") (DataTypes.typeF t)) fa
+  | _, _ => .comp (Compare.holdsF op) (.pair fa fb)
+
+theorem evF_askF {op : Op} {b : Arg} {fa fb : Form} {x y : String} {X : Obj} (ha : evF fa X = some (.a x))
+    (hb : evF fb X = some (.a y)) (hv : ∀ t, b = .val t → t = y) : evF (askF op b fa fb) X = some (tv (Join.holds op x y)) := by
+  unfold askF
+  split
+  · rw [evF_comp, ha, Option.bind_some, DataTypes.evF_typeF, hv _ rfl]; rfl
+  · rename_i t
+    rw [evF_comp, ha, Option.bind_some, evF_comp, DataTypes.evF_typeF, hv _ rfl, Option.bind_some]
+    show evF (.prim "not") (tv (DataTypes.ofType y x)) = some (tv (!DataTypes.ofType y x))
+    cases DataTypes.ofType y x <;> rfl
+  · simp only [evF_comp, evF_pair, ha, hb, Option.bind_some]
+    exact Compare.evF_holdsF op x y
+
 /-- A comparison as a test on a row: the operator's relation between its two arguments, each a value or a column;
 false where an argument is a variable no leg binds. -/
 def cmpF (B : List Nat) (c : Comp) : Form :=
   match outF B c.a, outF B c.b with
-  | some fa, some fb => .comp (Compare.holdsF c.op) (.pair fa fb)
+  | some fa, some fb => askF c.op c.b fa fb
   | _, _ => .const F
 
 /-- Whether a row passes every comparison. -/
@@ -1565,8 +1584,10 @@ theorem evF_cmpF (B : List Nat) (r : List String) (hr : r.length = B.length) (c 
     | none => simp [hx, outF_none B r c.b hb, evF_const, tv]
     | some fb =>
       obtain ⟨y, hy, hfy⟩ := outF_val B r hr c.b fb hb
-      simp only [hx, hy, evF_comp, evF_pair, hfx, hfy, Option.bind_some]
-      exact Compare.evF_holdsF c.op x y
+      simp only [hx, hy]
+      refine evF_askF hfx hfy fun t ht => ?_
+      rw [ht] at hy
+      exact Option.some.inj hy
 
 theorem evF_cmpsF (B : List Nat) (r : List String) (hr : r.length = B.length) :
     ∀ cs : List Comp, evF (cmpsF B cs) (row r) = some (tv (cmpsRow B r cs))

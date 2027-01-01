@@ -84,6 +84,14 @@ theorem possible_tests {P : List Fact} {k : String} {n j : Nat} (har : ∀ v, (k
     rw [(has_outside _ vs).mp ⟨o, ho, hx⟩ w hw] at hp
     cases hp
 
+/-- **A data type is the possible values of whatever has it**: the tests find nothing exactly where every value at the role
+is one of its constants. -/
+theorem typed_tests {P : List Fact} {k : String} {n j : Nat} (har : ∀ v, (k, v) ∈ P → v.length = n) (hj : j < n) (t : String) :
+    (∀ o ∈ outside [[(.typed, t)]], ∀ f, f ∉ Join.derive P (boundTest k n j o)) ↔
+      ∀ v, (k, v) ∈ P → DataTypes.ofType t (v.getD j "") = true := by
+  rw [possible_tests har hj]
+  simp [Values.has, Join.holds]
+
 /-! ### As NORMA says them -/
 
 /-- How a comparison is said. -/
@@ -96,6 +104,8 @@ def says : Join.Op → Words
   | .ne => ["is", "not", "equal", "to"]
   | .same => ["is", "the", "same", "as"]
   | .other => ["is", "different", "from"]
+  | .typed => ["is", "of", "data", "type"]
+  | .untyped => ["is", "not", "of", "data", "type"]
 
 theorem cmpVerb_says (op : Join.Op) : Join.cmpVerb (says op) = some op := by cases op <;> rfl
 
@@ -104,6 +114,10 @@ def tests (duty : Bool) (vs : List Values) : BReading × Nat → List Verbalizat
   | (r, j) => (outside vs).map fun o => .impossible duty
     (⟨r, (Counts.rolesOf r).map fun i => { q := .some, sub := some (i + 1) }⟩ :: o.map fun (op, v) =>
       ⟨⟨Join.nounAt r j, [(says op, [], Join.nounAt r j)], []⟩, [Counts.that j, { val := some v }]⟩)
+
+/-- That the values at a role are constants of a data type, as the sentences that test it: none where every text is one. -/
+def typed (t : String) (role : BReading × Nat) : List Verbalization.Obj :=
+  if (DataTypes.shapeOf t).isSome then tests false [[(.typed, t)]] role else []
 
 /-- A value as it is said: quoted, or a number or a date. -/
 def value : Item → Option String

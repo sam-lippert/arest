@@ -169,6 +169,24 @@ The possible values of Height in Person has Height are at least 20 to at most 27
 
 A range includes its ends, except where `above` or `below` leaves one out. The last sentence is about one role: the Height of anything else can be any. The values that identify an entity type are named by its reference mode, as in NORMA: `Gender_code` for `Gender(.code)` and `CelsiusValue` for `Temperature(Celsius:)`.
 
+A data type is a constraint too. Where a value type is said to be a number, a date or a time, a fact with any other value is refused:
+
+```forml2
+The data type of Amount is decimal.
+The data type of Order Id is integer.
+```
+
+| Data type | Its values |
+| --- | --- |
+| `integer`, `smallInteger`, `largeInteger`, `autoCounter` | digits, a minus sign before them or none |
+| `unsigned`, `unsignedTiny`, `unsignedSmall`, `unsignedLarge` | digits |
+| `decimal`, `money`, `singleFloat`, `doubleFloat` | a number, with a fraction or none, or a power of ten, as `1.5e3` |
+| `date` | `2026-11-01`, a day that its month can have |
+| `time` | `09:30`, `09:30:15.25`, or with a zone after it, as `Z` or `+05:30` |
+| `dateTime`, `autoTimestamp` | a date alone, or with a time after a `T` or a space |
+
+Any other data type takes every text. Where the value type identifies an entity type, as `Order Id` does in `Order(.Order Id) is an entity type.`, its data type and its possible values are those of the identifier.
+
 A comparison is a constraint between two roles. The clauses before `then` join them, and the last clause says how their values compare:
 
 ```forml2
@@ -210,6 +228,15 @@ A value is compared with a literal by naming the literal. In a rule these say th
 * Order is large iff that Order has some Item Count where that Item Count is at least 5.
 * Order is large iff that Order has some Item Count that is at least 5.
 ```
+
+A condition can also apply one of the [functions](05-derivation-rules.md#calculated-values) that a rule calculates with:
+
+```forml2
+It is impossible that some Parcel bears some Label and that Label is dashed.
+If some Parcel has some Tracking Code then that Tracking Code starts with Value 'TR-'.
+```
+
+The compiler declares a derived fact type for what such a constraint finds, and the constraint says that there is none.
 
 ## In other words
 

@@ -28,6 +28,10 @@ Value is Value divided by Value. *
   For each Value and Value, at most one Value is that Value divided by that Value.
 Value is Value rounded to Scale decimals. *
   For each Value and Scale, at most one Value is that Value rounded to that Scale decimals.
+Value is Value to the power of Value. *
+  For each Value and Value, at most one Value is that Value to the power of that Value.
+Value is the square root of Value. *
+  For each Value, at most one Value is the square root of that Value.
 
 ### Text
 
@@ -77,6 +81,8 @@ Function 'ValueIsValueMinusValue' has Implementation 'value:minus'.
 Function 'ValueIsValueTimesValue' has Implementation 'value:times'.
 Function 'ValueIsValueDividedByValue' has Implementation 'value:over'.
 Function 'ValueIsValueRoundedToScaleDecimals' has Implementation 'value:rounded'.
+Function 'ValueIsValueToThePowerOfValue' has Implementation 'value:power'.
+Function 'ValueIsTheSquareRootOfValue' has Implementation 'S(A("COMP"), A("value:root"), N(1))'.
 Function 'ValueIsValueFollowedByValue' has Implementation 'text:join'.
 Function 'ValueStartsWithValue' has Implementation 'text:starts'.
 Function 'ValueEndsWithValue' has Implementation 'text:ends'.

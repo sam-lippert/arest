@@ -142,6 +142,7 @@ import LambdaHost.Core.Until
 import LambdaHost.Core.Adjective
 import LambdaHost.Core.Sequences
 import LambdaHost.Core.Zeros
+import LambdaHost.Core.Tested
 import LambdaHost.Core.Denied
 import LambdaHost.Core.Wording
 import LambdaHost.Core.Assumption
@@ -1296,6 +1297,11 @@ def Phrasing.plays (p : Phrasing) (n : Words) : List (Verbalization.BReading × 
   p.facts.flatMap fun r => (Core.Counts.rolesOf r).filterMap fun j =>
     if Core.Join.isSubOf p.b.sp p.b.sp.length (Core.Join.nounAt r j) n then some (r, j) else none
 
+/-- The roles that the values of an object type stand at: those it plays, and those of each entity type that it
+identifies. -/
+def Phrasing.holds (p : Phrasing) (n : Words) : List (Verbalization.BReading × Nat) :=
+  (p.plays n ++ (Core.InFull.identifies p.refs n).flatMap p.plays).eraseDups
+
 /-- The role that an object type's name and its other player's in one word say, a dot between them, with its unit or
 none, as Halpin writes it: `Person.height(cm)`, `Person.weight`. -/
 def Phrasing.dotted (p : Phrasing) (raw : List Raw) : Option (Verbalization.BReading × Nat) := do
@@ -1355,7 +1361,7 @@ a value (Core.Until.said) or how two stand to each other (Core.Until.existing), 
 def Phrasing.direct (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
   ((p.passes raw).map ([·])).orElse fun _ => (p.conditioned raw).orElse fun _ => (p.counted raw).orElse fun _ =>
   (Core.Counts.said p.entities.contains p.atom raw).orElse fun _ =>
-  (Core.Bounds.said p.type p.plays p.role raw).orElse fun _ => (Core.Until.said p.type p.plays raw).orElse fun _ =>
+  (Core.Bounds.said p.type p.holds p.role raw).orElse fun _ => (Core.Until.said p.type p.plays raw).orElse fun _ =>
   (Core.Until.existing p.type p.plays raw).orElse fun _ => (Core.Sequences.said p.facts raw).orElse fun _ =>
   Core.Cycles.strongly (fun r => (p.atom r).map (·.r)) raw
 
@@ -1828,11 +1834,40 @@ def definitionsOf (S : Segmenter) (sents : List (String × String × List Tok)) 
     objs := out.objs ++ (Core.InFull.memberObjs (Core.Join.subPairs (objs ++ out.objs.toList)) members.toList).toArray ++
       (Core.Subjects.listed objs).toArray }
 
+/-- The roles of the declared readings by the object type that plays each. -/
+def playing (ds : List Verbalization.BReading) : Std.HashMap Words (List (Verbalization.BReading × Nat)) :=
+  Core.byKey (fun p : Words × Verbalization.BReading × Nat => p.1)
+    (ds.flatMap fun r => (Core.Counts.rolesOf r).map fun j => (Core.Join.nounAt r j, r, j)) |>.map fun _ ps => ps.map (·.2)
+
+/-- What a data type, or the possible values, of a value type say beside the sentence: that each value at a role that it
+or a subtype plays is a constant of the data type (Core.Bounds.typed), and that whoever it identifies is one of its
+values. -/
+def valued (sp refs : List (Words × Words)) (at_ : Std.HashMap Words (List (Verbalization.BReading × Nat)))
+    (told : List Words) : Obj → List Obj
+  | .dataType n t =>
+    if (Core.DataTypes.shapeOf t).isNone then [] else
+    let tops := n :: Core.InFull.identifies refs n
+    (at_.toList.filter fun (m, _) => tops.any (Core.Join.isSubOf sp sp.length m)).mergeSort (fun a b => a.1 ≤ b.1)
+      |>.flatMap fun (_, rs) => rs.flatMap (Core.Bounds.typed t)
+  | .values n vs => (Core.InFull.identifies refs n).filterMap fun e => if told.contains e then none else some (.values e vs)
+  | _ => []
+
+/-- What the clauses of the sentences say: facts, or a function that the readings give a fact type. -/
+def testedBy (sp : List (Words × Words)) (objs : List Obj) : Core.Tested.Known :=
+  let nm := Core.namedOf objs
+  let as := Core.altsOf objs
+  let dk := Core.declsIn nm objs
+  let cs := Core.calcSaidD nm (objs.flatMap (Core.ucOfD nm as)) objs
+  let res := Core.resolveIn nm as
+  { sp, res, applied := fun c => (Core.callIn sp res cs.vals.contains cs.fns c).map (·.result)
+    derived := Core.derivedOnlyD nm as dk }
+
 /-- The sentences as they are tested: a constraint said of a subtype about what its supertype does is a test of its own
 (Core.Subjects.restated), an acyclic ring constraint is one over the pairs its facts lead between, a derived
 fact type beside its own, at most one of several facts is that no two of them hold (Core.Cycles.restated), and how often
-an object plays a role is a bound on a count, a derived fact type too (Core.Counts.restated). A count is beside that a
-rule that gives 0 to whoever there is nothing to count of (Core.Zeros). -/
+an object plays a role is a bound on a count, a derived fact type too (Core.Counts.restated). A constraint that applies a
+function is that nothing is found where its clauses hold at once (Core.Tested), and a value type's data type is a test of
+each role (valued). A count is beside that a rule that gives 0 to whoever there is nothing to count of (Core.Zeros). -/
 structure Restated where
   said : Array (String × Obj)
   objs : Array Obj
@@ -1848,13 +1883,19 @@ def Restated.of (b : Binding) (said : Array (String × Obj)) (objs : Array Obj) 
     | .factType r true | .readings r _ true => some r
     | _ => none)
   let inFull := Core.Subjects.clauses sp res filled.contains
-  let restated := fun (o : Obj) => (((Core.Subjects.restated sp refs res (inFull o)).flatMap (Core.Cycles.restated res)).flatMap
-    (Core.Counts.restated known)).toArray
+  let clauses := fun (o : Obj) => ((Core.Subjects.restated sp refs res (inFull o)).flatMap (Core.Cycles.restated res)).flatMap
+    (Core.Counts.restated known)
   let values := Core.valueNouns objs.toList
+  let tested := testedBy sp objs.toList
+  let typed := valued sp refs (playing ((Core.declared objs.toList).filter fun r => (tested.applied (false, ⟨r, []⟩)).isNone))
+    (objs.toList.filterMap fun | .values n _ => some n | _ => none)
+  let restated := fun (o : Obj) => ((clauses o).flatMap fun o => (Core.Tested.restated tested o).1 ++ typed o).toArray
+  let found := fun (o : Obj) => (clauses o).flatMap fun o => (Core.Tested.restated tested o).2
+  let given := given ++ ((objs.toList.flatMap found).filter Core.Tested.declares).filter (!objs.contains ·)
   let seen := Core.Zeros.seenBy (Core.Join.valueIn sp values.contains) objs.toList
   let zeros := fun (o : Obj) => ((Core.Zeros.tallyOf o).map (·.zero known seen)).getD []
-  -- a count's own fact types are declared with it, and the rule that gives 0 is the sentence's
-  let zero := fun (o : Obj) => (zeros o).getLast?.toArray
+  -- the fact types of a count and of what is found are declared with them, and their rules are the sentence's
+  let zero := fun (o : Obj) => (zeros o).getLast?.toArray ++ ((found o).filter (!Core.Tested.declares ·)).toArray
   let given := given ++ ((objs.toList.flatMap fun o => (zeros o).dropLast) ++
     Core.Zeros.populations (fun r => (res r).map (·.1)) seen (objs.toList.filterMap Core.Zeros.tallyOf) objs.toList).filter
       (!objs.contains ·)
@@ -1862,16 +1903,22 @@ def Restated.of (b : Binding) (said : Array (String × Obj)) (objs : Array Obj) 
     objs := objs.flatMap (fun o => restated o ++ zero o) ++ given.toArray
     ds := b.ds ++ Core.declared given }
 
+/-- Whether a sentence applies a function and nothing calculates with it: a join finds no facts of it. A uniqueness of
+the function's own fact type says which of its roles it answers. -/
+def uncalculated (applies : Bool × Verbalization.Atom → Bool) (o : Obj) (g : Core.CSchema) : Bool :=
+  g.aggs.isEmpty && g.ucs.isEmpty && (Core.sentenceAtoms o).any fun a => applies (false, a)
+
 /-- The constraints and rules that hold less than they say, each under what it comes to: one that gives the schema
-nothing and asks nothing of the instances of a type either, a rule the schema S leaves out, and one that says more than it
-gives. D is the schema of the obligations. -/
+nothing and asks nothing of the instances of a type either, one that applies a function which nothing calculates
+(applies), a rule the schema S leaves out, and one that says more than it gives. D is the schema of the obligations. -/
 def heldShort (objs : List Obj) (sh : List String) (S D : Core.CSchema) (over : Core.Bootstrap.Participation)
+    (applies : Bool × Verbalization.Atom → Bool)
     (claimed : List ((String × Obj) × Core.CSchema)) : Array (String × String) :=
   let rules := Core.byKey Core.Join.JRule.head S.rules
   let filed := Core.Bootstrap.withFiled objs (D, sh) over (claimed.map fun ((_, o), _) =>
     (match o with | .deontic _ o => o | o => o, { ucs := [], mcs := [], rules := [] }))
   ((claimed.zip filed).filterMap fun (((s, o), g), f) =>
-    if !(Core.Contribution.gives g || Core.Contribution.gives f) then some ("holds nothing", s)
+    if !(Core.Contribution.gives g || Core.Contribution.gives f) || uncalculated applies o g then some ("holds nothing", s)
     else if Core.Contribution.leftOut (fun r => (rules.getD r.head []).contains r) S.aggs.contains g then some ("derives nothing", s)
     else if Core.Contribution.partly o then some ("holds in part", s)
     else none).toArray
@@ -4210,7 +4257,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let mustPlay := let objs := objs.toList; Task.spawn fun _ => Core.Bootstrap.participationOf objs parsed
   let oughtPlay := let objs := objs.toList; Task.spawn fun _ => Core.Bootstrap.participationOf objs dsch
   let falling := let objs := objs.toList
-    Task.spawn fun _ => heldShort objs sh parsed dsch oughtPlay.get (claimed.zip given.get)
+    Task.spawn fun _ => heldShort objs sh parsed dsch oughtPlay.get
+      (fun c => (Core.callIn sp res vals' cs.fns c).isSome) (claimed.zip given.get)
   let oneOb := fun (o : Verbalization.Obj) => Core.deonticOfIn nm as sh pl pa jr [.deontic .obligatory o]
   -- what each obligation gives of the constraints that warn, with its tests over typed instances
   let owed := said.toList.flatMap fun (s, o) => (Core.obliged o).map (s, ·)

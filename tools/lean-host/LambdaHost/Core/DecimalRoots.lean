@@ -2,7 +2,6 @@ import LambdaHost.Core.DecimalQuotients
 import LambdaHost.Core.SquareRoot
 /- THE SQUARE ROOT OF A DECIMAL. The value m / 10^s keeps f digits after the point (rootDigits), and its root is the whole
 root of m * 10^(2f - s) in units of 10^-f, to the nearest. -/
-DEFS_OF("../../../../lambda/base", "dec:sqrt", "dec:sqrt_of", "dec:sqrt_start", "dec:sqrt_f", "dec:sqrt_f0", "dec:sqrt_pairs");
 namespace Core.Decimals
 open Mu Algebra
 open Theta (pairsN stateV RootDefs Den_root_loop root_near)

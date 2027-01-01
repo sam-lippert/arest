@@ -107,6 +107,8 @@ A rule calculates by reading a fact type that carries a function. [metamodel/fun
 | --- | --- |
 | `Value is Value plus Value.`, and `minus`, `times`, `divided by` | arithmetic, exact to fourteen significant digits |
 | `Value is Value rounded to Scale decimals.` | the number rounded, a half away from zero |
+| `Value is Value to the power of Value.` | a power by a whole number, one over the power where that is below zero, and nothing where it has more than 400 digits after the point |
+| `Value is the square root of Value.` | the square root |
 | `Value is Value followed by Value.` | two texts joined |
 | `Value starts with Value.`, and `ends with`, `contains` | a test of two texts |
 | `Value is Value days after Value.`, and `hours`, `minutes`, `seconds` | a date or an instant shifted |
@@ -129,7 +131,7 @@ The other clauses of the rule bind the values that the function reads. Several c
 
 - Mark the fact type `*`, so nobody enters what is calculated.
 - A calculation reads values. To sum or count over several facts, give the total a rule of its own, as above.
-- Where the function has no value, as with a division by zero, the rule derives nothing.
+- Where the function has no value, as with a division by zero or the square root of a number below zero, the rule derives nothing.
 - `Object Type 'Line Total' has Scale '2'.` rounds what is calculated to two decimals.
 
 You can give a predicate a function of your own. Name the function by its fact type's key, as here, or by its reading. The implementation is a form in Backus's algebra over the definitions of `lambda/base`, applied to the values of the other roles in their order. The uniqueness constraint says which role the function answers. Without one, the function is a test.

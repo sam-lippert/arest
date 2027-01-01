@@ -220,6 +220,39 @@ Crate is express. *
 * Crate is express iff that Crate has some Fee Code and that Fee Code starts with Value 'EX-'.
 Crate is plain. *
 * Crate is plain iff that Crate has some Fee Code and it is not true that that Fee Code starts with Value 'EX-'.
+Floor Area is a value type.
+  The data type of Floor Area is decimal.
+Crate has Floor Area.
+  Each Crate has at most one Floor Area.
+Side Length is a value type.
+  The data type of Side Length is decimal.
+Crate has Side Length. *
+  Each Crate has at most one Side Length.
+* Crate has Side Length iff that Crate has some Floor Area and that Side Length is the square root of that Floor Area.
+Volume is a value type.
+  The data type of Volume is decimal.
+Crate has Volume. *
+  Each Crate has at most one Volume.
+* Crate has Volume iff that Crate has some Side Length and that Volume is that Side Length to the power of Value '3'.
+
+<!-- What a value can be: a constant of its data type, also where it identifies, and what a function says of it. -->
+Voucher(.Voucher Number) is an entity type.
+Voucher Number is a value type.
+  The data type of Voucher Number is integer.
+Crate has Voucher.
+Hazard(.Hazard Code) is an entity type.
+Hazard Code is a value type.
+  The possible values of Hazard Code are 'A', 'B'.
+Crate has Hazard.
+Pickup Time is a value type.
+  The data type of Pickup Time is dateTime.
+Crate has Pickup Time.
+Seal Code is a value type.
+  The data type of Seal Code is text.
+Crate has Seal Code.
+It is impossible that some Crate has some Seal Code and that Seal Code is dashed.
+If some Crate has some Seal Code then that Seal Code starts with Value 'S'.
+It is obligatory that if some Crate has some Seal Code then that Seal Code ends with Value '9'.
 Letter(.id) is an entity type.
 Letter Body is a value type.
   The data type of Letter Body is text.
@@ -538,6 +571,43 @@ class Defaults(unittest.TestCase):
         self.assertEqual(self.calculated("c1"), {"FinalDate": ["2027-01-20"]})
         # A calculated fact is no one's to enter.
         self.assertNotEqual(self.call("assert", [["CrateHasNetFee", "c1", "1"]])[0], "committed")
+
+    def test_roots_and_powers(self):
+        made = lambda crate: [row[-1] for k in ("CrateHasSideLength", "CrateHasVolume") for row in self.facts(crate).get(k, [])]
+        self.write("assert", ["CrateHasFloorArea", "c1", "6.25"], ["CrateHasFloorArea", "c2", "2"],
+                   ["CrateHasFloorArea", "c3", "-4"], ["CrateHasFloorArea", "c4", "0"])
+        self.assertEqual(made("c1"), ["2.5", "15.625"])
+        self.assertEqual(made("c2"), ["1.4142135623731", "2.8284271247462"])
+        # A number below zero has no root, so the rule says nothing of it.
+        self.assertEqual(made("c3"), [])
+        self.assertEqual(made("c4"), ["0", "0"])
+
+    def test_values_of_their_data_type(self):
+        for fact, said, values, others in (
+                ("CrateHasFee", "The data type of Fee is decimal.", ("12", "-1.5e3"), ("dear", "1.", "1,5")),
+                ("CrateHasFeeDate", "The data type of Fee Date is date.", ("2028-02-29",), ("2027-02-30", "2027-2-3", "soon")),
+                ("CrateHasPickupTime", "The data type of Pickup Time is dateTime.",
+                 ("2027-01-31", "2027-01-31T09:30", "2027-01-31T09:30:15.25+05:30"), ("2027-01-31T25:00", "09:30")),
+                # A value type that identifies an entity type says what its identifiers can be.
+                ("CrateHasVoucher", "The data type of Voucher Number is integer.", ("7", "-12"), ("7a", "7.5")),
+                ("CrateHasHazard", "The possible values of Hazard Code are 'A', 'B'.", ("A",), ("C",))):
+            with self.subTest(fact=fact):
+                for value in others:
+                    self.assertEqual(self.refused([fact, "c1", value]), [said], value)
+                for i, value in enumerate(values):
+                    self.write("assert", [fact, f"c{i}", value])
+
+    def test_values_a_constraint_tests(self):
+        """A constraint may ask a function of a value, as a rule may."""
+        sealed = lambda code: self.call("assert", [["CrateHasSealCode", "c1", code]])
+        for code, said in (("S-7 \u2014 9", "It is impossible that some Crate has some Seal Code and that Seal Code is dashed."),
+                           ("X-79", "If some Crate has some Seal Code then that Seal Code starts with Value 'S'.")):
+            self.assertEqual(self.refused(["CrateHasSealCode", "c1", code]), [said])
+        owed = sealed("S-78")
+        self.assertEqual((owed[0], owed[4][0]), ("committed", "warnings"), owed)
+        self.assertEqual(owed[4][1][0][0],
+                         "It is obligatory that if some Crate has some Seal Code then that Seal Code ends with Value '9'.")
+        self.assertEqual(sealed("S-79")[0], "committed")
 
     def test_values_a_function_tests(self):
         self.write("assert", ["CrateHasFeeCode", "c1", "EX-7"], ["CrateHasFeeCode", "c2", "7-EX-"])

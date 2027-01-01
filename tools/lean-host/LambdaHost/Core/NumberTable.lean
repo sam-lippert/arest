@@ -1,10 +1,10 @@
 import LambdaHost.Core.NumberValues
-import LambdaHost.Core.DecimalRoots
+import LambdaHost.Core.NumberPowers
 import LambdaHost.Core.Aggregate
 /-
 WHAT THE PROOFS ABOUT NUMBERS ASSUME, LAMBDA/BASE HAS. Each of them names the definitions that it rests on; here they are looked
-up in lambda/base as it is written: those that the core's table holds (OnBase.decDefs, .mulDefs, .divDefs, .floorDefs, .numDefs), and with
-them the others (numberTable_sqrt). And so a rule's sum is what its numbers add up to (sum_exact), and its average the
+up in lambda/base as it is written: those that the core's table holds (OnBase.decDefs, .mulDefs, .divDefs, .floorDefs, .numDefs,
+.sqrtDefs, .powerDefs), and with them the others (numberTable_read). And so a rule's sum is what its numbers add up to (sum_exact), and its average the
 nearest to theirs (average_near).
 -/
 namespace Core
@@ -126,22 +126,24 @@ theorem OnBase.numDefs : Numerals.NumDefs defs :=
     vminus := ext_some h held4.2.2.2.2.2.1, vtimes := ext_some h held4.2.2.2.2.2.2.1, vover := ext_some h held4.2.2.2.2.2.2.2.1,
     vrounded := ext_some h held4.2.2.2.2.2.2.2.2 }
 
+set_option maxRecDepth 8000 in
+theorem OnBase.sqrtDefs : Decimals.SqrtDefs defs :=
+  { toFloorDefs := h.floorDefs, digit := ext_some h (by core_get), put := ext_some h (by core_get),
+    step := ext_some h (by core_get), loop := ext_some h (by core_get), sqrt := ext_some h (by core_get),
+    sqrt_of := ext_some h (by core_get), sqrt_start := ext_some h (by core_get), sqrt_f := ext_some h (by core_get),
+    sqrt_f0 := ext_some h (by core_get), sqrt_pairs := ext_some h (by core_get), sqrt_fin := ext_some h (by core_get) }
+
+set_option maxRecDepth 8000 in
+theorem OnBase.powerDefs : Numerals.PowerDefs defs :=
+  { toNumDefs := h.numDefs, root := ext_some h (by core_get), power := ext_some h (by core_get),
+    powered := ext_some h (by core_get), dpower := ext_some h (by core_get), by_ := ext_some h (by core_get),
+    sq := ext_some h (by core_get) }
+
 end base
 
 /-- The definitions that the proofs about numbers name and the core's table doesn't hold. -/
 def numberNamed : List (String × V) :=
-  [("dec:sqrt_digit", L.«dec:sqrt_digit»),
-   ("dec:sqrt_put", L.«dec:sqrt_put»),
-   ("dec:sqrt_step", L.«dec:sqrt_step»),
-   ("dec:sqrt_loop", L.«dec:sqrt_loop»),
-   ("dec:sqrt", L.«dec:sqrt»),
-   ("dec:sqrt_of", L.«dec:sqrt_of»),
-   ("dec:sqrt_start", L.«dec:sqrt_start»),
-   ("dec:sqrt_f", L.«dec:sqrt_f»),
-   ("dec:sqrt_f0", L.«dec:sqrt_f0»),
-   ("dec:sqrt_pairs", L.«dec:sqrt_pairs»),
-   ("dec:sqrt_fin", L.«dec:sqrt_fin»),
-   ("theta:aton", Numerals.L.«theta:aton»), ("json:scalar", Numerals.L.«json:scalar»)]
+  [("theta:aton", Numerals.L.«theta:aton»), ("json:scalar", Numerals.L.«json:scalar»)]
 
 /-- The core's table and those. -/
 def numberTable : Defs := numberNamed.foldr (fun p t => t.insert p.1 p.2) coreTable
@@ -149,7 +151,7 @@ def numberTable : Defs := numberNamed.foldr (fun p t => t.insert p.1 p.2) coreTa
 set_option maxRecDepth 8000 in
 theorem numberNamed_fresh : ∀ p ∈ numberNamed, coreTable[p.1]? = none ∧ Unresolved (fun _ => none) p.1 := by
   simp only [numberNamed, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨?_, ?_⟩ <;>
     exact ⟨by core_get, by decide, by decide, fun _ => rfl, rfl⟩
 
 theorem numberTable_on : OnBase numberTable := by
@@ -163,10 +165,7 @@ theorem number_at {k : String} {v : V} (h : numberNamed.lookup k = some v) : num
   rw [numberTable, get_named, h]; rfl
 
 /-- lambda/base's definitions are what the proofs about a decimal's whole part, its order and its root assume. -/
-theorem numberTable_sqrt : Decimals.SqrtDefs numberTable :=
-  { toFloorDefs := numberTable_on.floorDefs, digit := number_at rfl, put := number_at rfl,
-    step := number_at rfl, loop := number_at rfl, sqrt := number_at rfl, sqrt_of := number_at rfl, sqrt_start := number_at rfl,
-    sqrt_f := number_at rfl, sqrt_f0 := number_at rfl, sqrt_pairs := number_at rfl, sqrt_fin := number_at rfl }
+theorem numberTable_sqrt : Decimals.SqrtDefs numberTable := numberTable_on.sqrtDefs
 
 theorem numberTable_read : numberTable["theta:aton"]? = some Numerals.L.«theta:aton» ∧ numberTable["json:scalar"]? = some Numerals.L.«json:scalar» :=
   ⟨number_at rfl, number_at rfl⟩

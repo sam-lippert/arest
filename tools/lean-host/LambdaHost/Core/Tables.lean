@@ -65,6 +65,10 @@ DEFS_OF("../../../../lambda/base", "strdown", "text:ascii", "net:labels", "net:i
   "net:undone", "net:said", "net:block", "theta:keep_named", "theta:find_desc", "quote_str", "quote_str:esc",
   "quote_str:ctl", "quote_str:ctls");
 
+DEFS_OF("../../../../lambda/base", "dec:sqrt_digit", "dec:sqrt_put", "dec:sqrt_step", "dec:sqrt_loop", "dec:sqrt_fin", "dec:sqrt",
+  "dec:sqrt_of", "dec:sqrt_start", "dec:sqrt_f", "dec:sqrt_f0", "dec:sqrt_pairs", "value:root", "value:power", "value:powered",
+  "dec:power", "dec:power_by", "dec:power_sq");
+
 namespace Core
 open Mu Algebra
 
@@ -205,10 +209,20 @@ def coreTable : Defs :=
     |>.insert "theta:find_desc" L.«theta:find_desc» |>.insert "quote_str" L.«quote_str»
     |>.insert "quote_str:esc" L.«quote_str:esc» |>.insert "quote_str:ctl" L.«quote_str:ctl»
     |>.insert "quote_str:ctls" L.«quote_str:ctls»
+    |>.insert "dec:sqrt_digit" L.«dec:sqrt_digit» |>.insert "dec:sqrt_put" L.«dec:sqrt_put»
+    |>.insert "dec:sqrt_step" L.«dec:sqrt_step» |>.insert "dec:sqrt_loop" L.«dec:sqrt_loop»
+    |>.insert "dec:sqrt_fin" L.«dec:sqrt_fin» |>.insert "dec:sqrt" L.«dec:sqrt»
+    |>.insert "dec:sqrt_of" L.«dec:sqrt_of» |>.insert "dec:sqrt_start" L.«dec:sqrt_start»
+    |>.insert "dec:sqrt_f" L.«dec:sqrt_f» |>.insert "dec:sqrt_f0" L.«dec:sqrt_f0»
+    |>.insert "dec:sqrt_pairs" L.«dec:sqrt_pairs» |>.insert "value:root" L.«value:root»
+    |>.insert "value:power" L.«value:power» |>.insert "value:powered" L.«value:powered»
+    |>.insert "dec:power" L.«dec:power» |>.insert "dec:power_by" L.«dec:power_by»
+    |>.insert "dec:power_sq" L.«dec:power_sq»
 
 /-- The definitions the core leaves to the mu. -/
 def givenNames : List String :=
   ["ntoa", "value:text", "value:text_add", "value:plus", "value:minus", "value:times", "value:over", "value:rounded",
+    "value:root", "value:power",
     "text:starts", "text:ends", "text:join", "time:shift", "text:contains", "text:dashed", "text:marked", "text:greeted",
     "text:signed", "text:titled", "net:in_block"]
 

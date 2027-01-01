@@ -1038,7 +1038,8 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
       (["is", "no", "earlier", "than"], .ge), (["is", "no", "less", "than"], .ge),
       (["="], .eq), (["is", "equal", "to"], .eq), (["<>"], .ne), (["is", "not", "equal", "to"], .ne),
-      (["is", "the", "same", "as"], .same), (["is", "different", "from"], .other)]) ∧
+      (["is", "the", "same", "as"], .same), (["is", "different", "from"], .other),
+      (["is", "of", "data", "type"], .typed), (["is", "not", "of", "data", "type"], .untyped)]) ∧
   (∀ (objs : List Verbalization.Obj) (a : Verbalization.Atom) (op : Join.Op),
     Join.cmpAtom objs a = some op ↔ ∃ h v n, a.r = ⟨h, [(v, [], n)], []⟩ ∧ (Join.resolve objs a.r).isNone ∧
       (Join.subAtom objs a).isNone ∧ a.ts.length = 2 ∧ Join.cmpVerb v = some op) ∧

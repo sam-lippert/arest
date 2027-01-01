@@ -115,6 +115,10 @@ def refsOf (objs : List Verbalization.Obj) : List (Words × Words) :=
       if (refParts m).isEmpty && v.any (!·.isEmpty) then some (n, v) else none
     | _ => none
 
+/-- The entity types that a value type identifies: whose reference mode it is. -/
+def identifies (refs : List (Words × Words)) (v : Words) : List Words :=
+  refs.filterMap fun (e, w) => if w == v then some e else none
+
 /-- That an instance is what its reference mode says, `Customer has Email Address`, where no fact type is declared in
 that reading: that it is identified by that value, its own mode's or that of one of its supertypes. -/
 def identifiedBy (sp refs : List (Words × Words)) (a : Atom) : Option Atom :=

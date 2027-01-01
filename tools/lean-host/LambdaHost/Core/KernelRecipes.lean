@@ -31,7 +31,8 @@ private def comparisons (c : Comp) : Except String (List V) :=
   | .gt => .ok [said "gt"]
   | .ge => .ok [said "ge"]
   | .eq => .ok [said "le", said "ge"]
-  | .ne | .same | .other => .error "a recipe holds no comparison that says not equal, and none of two things"
+  | .ne | .same | .other | .typed | .untyped =>
+    .error "a recipe holds no comparison that says not equal, none of two things, and none with a data type"
 
 /-- Encode the recovered rule without choosing any joins, tests or output
 positions. The same compiler handles an ordinary head and a count. -/

@@ -317,10 +317,11 @@ def reckoned : List Case := List.flatten [
     (cross decimals decimals ++ cross (decimals.take 3) [i 2, t "2", q []]).map fun x => ⟨f, t f, x⟩,
   decimals.flatMap fun d => [⟨"dec:sqrt", t "dec:sqrt", q [d]⟩, ⟨"dec:text", t "dec:text", d⟩],
   decimals.flatMap fun d => ([0, 2, 14, 20] : List Int).map fun k => ⟨"dec:round", t "dec:round", q [d, i k]⟩,
+  decimals.flatMap fun d => ([0, 1, 2, 3, 7, 360] : List Int).map fun k => ⟨"dec:power", t "dec:power", q [d, i k]⟩,
   ["theta:aton", "json:scalar", "cn:atoi", "dec:parse", "read:kind_isint", "read:kind_isdec", "value:is_declex", "value:is_explex",
-      "value:as_dec", "value:text", "value:isint", "dec:abs"].flatMap fun f =>
+      "value:as_dec", "value:text", "value:isint", "value:root", "dec:abs"].flatMap fun f =>
     (numerals ++ numbers ++ [q [], q [t "1"]]).map fun x => ⟨f, t f, x⟩,
-  ["value:plus", "value:minus", "value:times", "value:over", "value:rounded"].flatMap fun f =>
+  ["value:plus", "value:minus", "value:times", "value:over", "value:rounded", "value:power"].flatMap fun f =>
     (cross operands operands).map fun x => ⟨f, t f, x⟩,
   ["read:firstn", "read:dropn"].flatMap fun f =>
     (cross (([0, 1, 2, 3, 4, 99] : List Int).map i) [q [], q [t "a"], q [t "a", i 1, q []]]).map fun x => ⟨f, t f, x⟩]

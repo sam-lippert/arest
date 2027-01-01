@@ -294,12 +294,39 @@ private theorem outs_ok (B : List Nat) : ∀ (out : List Join.Arg) (fs : List Fo
     obtain ⟨f, hf, gs, hgs, rfl⟩ := h
     exact List.forall_mem_cons.mpr ⟨out_ok _ _ _ hf, outs_ok B out gs hgs⟩
 
+private theorem shape_ok : ∀ s : DataTypes.Shape, accepts basis s.form
+  | .digits n => by
+    unfold DataTypes.Shape.form
+    split
+    · decide
+    · simp only [DataTypes.digitsF, DataTypes.isOne, DataTypes.oneOf, Compare.eqF, accepts]; decide
+  | .among _ => by simp only [DataTypes.Shape.form, DataTypes.oneOf, accepts]; decide
+  | .signed _ s => by simp only [DataTypes.Shape.form, DataTypes.isOne, DataTypes.oneOf, accepts, shape_ok s]; decide
+  | .cut _ a b => by
+    simp only [DataTypes.Shape.form, DataTypes.isOne, DataTypes.oneOf, DataTypes.cutF, DataTypes.cutStep, DataTypes.uncutF,
+      listF, accepts, shape_ok a, shape_ok b]; decide
+  | .maybe _ a b => by
+    simp only [DataTypes.Shape.form, DataTypes.isOne, DataTypes.oneOf, DataTypes.cutF, DataTypes.cutStep, DataTypes.uncutF,
+      listF, accepts, shape_ok a, shape_ok b]; decide
+  | .either a b => by simp only [DataTypes.Shape.form, accepts, shape_ok a, shape_ok b]; decide
+
+private theorem type_ok (t : String) : accepts basis (DataTypes.typeF t) := by
+  unfold DataTypes.typeF
+  split
+  · simp only [accepts, shape_ok]; decide
+  · rfl
+
 private theorem cmp_ok (B : List Nat) (c : Join.Comp) : accepts basis (cmpF B c) := by
   have holds (op : Join.Op) : accepts basis (Compare.holdsF op) := by cases op <;> decide
   unfold cmpF
   split
   · rename_i fa fb ha hb
-    simp [accepts, holds, out_ok B _ _ ha, out_ok B _ _ hb]
+    have no : accepts basis (.prim "not") := by decide
+    unfold askF
+    split
+    · simp only [accepts, type_ok, out_ok B _ _ ha, Bool.and_true]
+    · simp only [accepts, type_ok, out_ok B _ _ ha, Bool.and_true]; exact no
+    · simp [accepts, holds, out_ok B _ _ ha, out_ok B _ _ hb]
   · rfl
 
 private theorem cmps_ok (B : List Nat) : ∀ cs : List Join.Comp, accepts basis (cmpsF B cs)

@@ -46,6 +46,7 @@ import LambdaHost.Core.DecimalRoots
 import LambdaHost.Core.Numerals
 import LambdaHost.Core.NumberValues
 import LambdaHost.Core.NumberTable
+import LambdaHost.Core.Tested
 import LambdaHost.Core.Calendar
 import LambdaHost.Core.Instants
 import LambdaHost.Core.Naturals

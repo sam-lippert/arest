@@ -81,9 +81,10 @@ def compared (n : Nat) (q : Query) (op : Join.Op) (i j : Nat) : Query :=
   | .ne => .minus q (.minus (.minus q less) more)
   | .same => tie n q i j
   | .other => .minus q (tie n q i j)
+  | .typed | .untyped => q
 
-/-- The rows of a part that a comparison holds of. -/
-def Part.such (p : Part) (c : Comp) : Option Part := do
+/-- The rows of a part that a comparison holds of. A query has no form that asks a value's data type. -/
+def Part.such (p : Part) (c : Comp) : Option Part := if c.op = .typed ∨ c.op = .untyped then none else do
   let p := (p.having c.a).having c.b
   return { p with q := compared p.cols.length p.q c.op (← p.place c.a) (← p.place c.b) }
 
@@ -595,6 +596,7 @@ def Asks (op : Join.Op) (i j : Nat) (x : Row) : Prop :=
   | .ne => less ∨ more
   | .same => (col i).val x = (col j).val x
   | .other => (col i).val x ≠ (col j).val x
+  | .typed | .untyped => True
 
 theorem keeps_compared {t : String → Option (List Row)} {n : Nat} {q : Query} (op : Join.Op) (i j : Nat)
     (wide : ∀ rs, q.rows t = some rs → ∀ r ∈ rs, r.length = n) :
@@ -618,18 +620,23 @@ theorem keeps_compared {t : String → Option (List Row)} {n : Nat} {q : Query} 
     cases a <;> cases b <;> simp
   | same => exact tied
   | other => exact to_ (keeps_minus keeps_self tied) fun x => by simp [Asks]
+  | typed | untyped => exact keeps_self
 
-theorem asks_rowOf {cols : List Arg} {σ : Nat → String} (op : Join.Op) {i j : Nat} (hi : i < cols.length)
-    (hj : j < cols.length) : Asks op i j (rowOf cols σ) ↔ Join.holds op (Join.ev σ cols[i]) (Join.ev σ cols[j]) = true := by
+theorem asks_rowOf {cols : List Arg} {σ : Nat → String} (op : Join.Op) (hop : ¬ (op = .typed ∨ op = .untyped)) {i j : Nat}
+    (hi : i < cols.length) (hj : j < cols.length) : Asks op i j (rowOf cols σ) ↔ Join.holds op (Join.ev σ cols[i]) (Join.ev σ cols[j]) = true := by
   unfold Asks
   simp only [str_rowOf hi, str_rowOf hj, val_rowOf hi, val_rowOf hj]
   generalize Join.ev σ cols[i] = x
   generalize Join.ev σ cols[j] = y
   have swap := compareVal_swap x y
-  cases op <;> simp only [Join.holds, swap] <;> cases Join.compareVal x y <;> simp
+  cases op
+  case typed => exact absurd (.inl rfl) hop
+  case untyped => exact absurd (.inr rfl) hop
+  all_goals simp only [Join.holds, swap] <;> cases Join.compareVal x y <;> simp
 
 /-- **What a comparison keeps**: the rows whose two values stand so. -/
 theorem compared_means {P : List Fact} {p : Part} {φ : (Nat → String) → Prop} (hp : Means P p φ) (op : Join.Op)
+    (hop : ¬ (op = .typed ∨ op = .untyped))
     {i j : Nat} (hi : i < p.cols.length) (hj : j < p.cols.length) :
     Means P { p with q := compared p.cols.length p.q op i j }
       fun σ => φ σ ∧ Join.holds op (Join.ev σ p.cols[i]) (Join.ev σ p.cols[j]) = true where
@@ -641,9 +648,9 @@ theorem compared_means {P : List Fact} {p : Part} {φ : (Nat → String) → Pro
     rw [hx, hp.rows _ hr]
     constructor
     · rintro ⟨⟨σ, hs, rfl⟩, ht⟩
-      exact ⟨σ, ⟨hs, (asks_rowOf op hi hj).mp ht⟩, rfl⟩
+      exact ⟨σ, ⟨hs, (asks_rowOf op hop hi hj).mp ht⟩, rfl⟩
     · rintro ⟨σ, ⟨hs, ht⟩, rfl⟩
-      exact ⟨⟨σ, hs, rfl⟩, (asks_rowOf op hi hj).mpr ht⟩
+      exact ⟨⟨σ, hs, rfl⟩, (asks_rowOf op hop hi hj).mpr ht⟩
   local_ := by
     intro σ τ h ⟨hs, ht⟩
     have same : ∀ k (hk : k < p.cols.length), Join.ev σ p.cols[k] = Join.ev τ p.cols[k] := by
@@ -705,12 +712,16 @@ theorem legs_means {P : List Fact} : ∀ (ls : List Leg) {p : Part} {φ : (Nat �
 theorem such_means {P : List Fact} {p p' : Part} {φ : (Nat → String) → Prop} {c : Comp} (hp : Means P p φ)
     (h : p.such c = some p') : Means P p' (fun σ => φ σ ∧ Join.holds c.op (Join.ev σ c.a) (Join.ev σ c.b) = true) ∧
       ∀ v, .var v ∈ p'.cols ↔ .var v ∈ p.cols := by
-  simp only [Part.such, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+  unfold Part.such at h
+  split at h
+  · cases h
+  rename_i hop
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
   obtain ⟨i, hi, j, hj, rfl⟩ := h
   obtain ⟨hi, ea⟩ := place_some hi
   obtain ⟨hj, eb⟩ := place_some hj
   refine ⟨?_, fun v => having_vars.trans having_vars⟩
-  have := compared_means (having_means (having_means hp c.a) c.b) c.op hi hj
+  have := compared_means (having_means (having_means hp c.a) c.b) c.op hop hi hj
   rwa [ea, eb] at this
 
 theorem cmps_means {P : List Fact} : ∀ (cs : List Comp) {p p' : Part} {φ : (Nat → String) → Prop}, Means P p φ →

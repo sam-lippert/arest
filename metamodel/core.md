@@ -411,7 +411,7 @@ Constraint Match Keyword is a value type.
   The data type of Constraint Match Keyword is text.
 
 Value Comparison Operator is a value type.
-  The possible values of Value Comparison Operator are 'LessThan', 'LessThanOrEqual', 'GreaterThan', 'GreaterThanOrEqual', 'Equal', 'NotEqual', 'Same', 'Different'.
+  The possible values of Value Comparison Operator are 'LessThan', 'LessThanOrEqual', 'GreaterThan', 'GreaterThanOrEqual', 'Equal', 'NotEqual', 'Same', 'Different', 'OfDataType', 'NotOfDataType'.
   The data type of Value Comparison Operator is text.
 
 ## Fact Types

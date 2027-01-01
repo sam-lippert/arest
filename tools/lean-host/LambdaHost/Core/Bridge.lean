@@ -1009,11 +1009,32 @@ theorem holdsF_noDedup (op : Join.Op) : (Compare.holdsF op).usesDedup = false :=
 theorem outF_noDedup1 (B : List Nat) (a : Join.Arg) (f : Form) (h : outF B a = some f) : f.usesDedup = false :=
   outF_noDedup B [a] [f] (by simp [h]) f (by simp)
 
+/-- What a shape says is read of a text: no dedup. -/
+theorem shape_noDedup : ∀ s : DataTypes.Shape, s.form.usesDedup = false
+  | .digits n => by unfold DataTypes.Shape.form; split <;> rfl
+  | .among _ => rfl
+  | .signed _ s => by simp [DataTypes.Shape.form, Form.usesDedup, shape_noDedup s, DataTypes.isOne, DataTypes.oneOf]
+  | .cut _ a b => by
+    simp [DataTypes.Shape.form, Form.usesDedup, shape_noDedup a, shape_noDedup b, DataTypes.isOne, DataTypes.oneOf,
+      DataTypes.cutF, DataTypes.cutStep, DataTypes.uncutF, listF]
+  | .maybe _ a b => by
+    simp [DataTypes.Shape.form, Form.usesDedup, shape_noDedup a, shape_noDedup b, DataTypes.isOne, DataTypes.oneOf,
+      DataTypes.cutF, DataTypes.cutStep, DataTypes.uncutF, listF]
+  | .either a b => by simp [DataTypes.Shape.form, Form.usesDedup, shape_noDedup a, shape_noDedup b]
+
+/-- A data type's form reads a value: no dedup. -/
+theorem type_noDedup (t : String) : (DataTypes.typeF t).usesDedup = false := by
+  unfold DataTypes.typeF
+  split
+  · simp [Form.usesDedup, shape_noDedup]
+  · rfl
+
 theorem cmpF_noDedup (B : List Nat) (c : Join.Comp) : (cmpF B c).usesDedup = false := by
   unfold cmpF
   split
   · rename_i fa fb ha hb
-    simp [Form.usesDedup, holdsF_noDedup, outF_noDedup1 B _ _ ha, outF_noDedup1 B _ _ hb]
+    unfold askF
+    split <;> simp [Form.usesDedup, holdsF_noDedup, type_noDedup, outF_noDedup1 B _ _ ha, outF_noDedup1 B _ _ hb]
   · rfl
 
 theorem cmpsF_noDedup (B : List Nat) : ∀ cs : List Join.Comp, (cmpsF B cs).usesDedup = false

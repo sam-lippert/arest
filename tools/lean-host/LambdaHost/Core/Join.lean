@@ -619,6 +619,8 @@ def cmpVerb : List String → Option Op
   | ["<>"] | ["is", "not", "equal", "to"] => some .ne
   | ["is", "the", "same", "as"] => some .same
   | ["is", "different", "from"] => some .other
+  | ["is", "of", "data", "type"] => some .typed
+  | ["is", "not", "of", "data", "type"] => some .untyped
   | _ => none
 
 /-- The verbs that say a comparison, each with the comparison it says, and no others. -/
@@ -633,21 +635,24 @@ theorem cmpVerb_some {v : List String} {op : Op} :
       ([">="], .ge), (["is", "at", "least"], .ge), (["is", "greater", "than", "or", "equal", "to"], .ge),
       (["is", "no", "earlier", "than"], .ge), (["is", "no", "less", "than"], .ge),
       (["="], .eq), (["is", "equal", "to"], .eq), (["<>"], .ne), (["is", "not", "equal", "to"], .ne),
-      (["is", "the", "same", "as"], .same), (["is", "different", "from"], .other)] := by
+      (["is", "the", "same", "as"], .same), (["is", "different", "from"], .other),
+      (["is", "of", "data", "type"], .typed), (["is", "not", "of", "data", "type"], .untyped)] := by
   constructor
   · intro h
     unfold cmpVerb at h
-    split at h <;> simp_all
+    split at h <;> first | cases h; decide | cases h
   · intro h
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
 
 /-- The comparison that holds exactly where an operator's does not. -/
 def Op.not : Op → Op
   | .lt => .ge | .le => .gt | .gt => .le | .ge => .lt | .eq => .ne | .ne => .eq | .same => .other | .other => .same
+  | .typed => .untyped | .untyped => .typed
 
 /-- An equality of values is asked by what they count, and one of things by which thing each is. -/
 def Op.over (values : Bool) : Op → Op
@@ -707,6 +712,8 @@ theorem holds_not (op : Op) (x y : String) : holds op.not x y = !holds op x y :=
   cases op
   case same => simp [Op.not, holds, bne]
   case other => simp [Op.not, holds, bne]
+  case typed => rfl
+  case untyped => simp [Op.not, holds]
   all_goals cases h : compareVal x y <;> simp [Op.not, holds, h]
 
 /-! ### A subtype in its supertype's role

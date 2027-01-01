@@ -25,6 +25,7 @@ def restrict (q : V) (cols : List Arg) (cmps : List Comp) : Except String V := d
     let b ← operand cols c.b
     let byValue (x y : V) (tag : String) := V.q #[.s "cmp",src,x,y,.s tag]
     let equal := V.q #[.s "cmp",byValue a b "value-le",b,a,.s "value-le"]
+    if c.op == .typed || c.op == .untyped then throw "no restriction of rows asks a value's data type"
     src := match c.op with
       | .lt => byValue a b "value"
       | .gt => byValue b a "value"
@@ -32,6 +33,7 @@ def restrict (q : V) (cols : List Arg) (cmps : List Comp) : Except String V := d
       | .ge => byValue b a "value-le"
       | .eq | .same => equal
       | .ne | .other => .q #[.s "minus",src,equal]
+      | .typed | .untyped => src
   return src
 
 end Core.KernelPredicate

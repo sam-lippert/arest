@@ -100,10 +100,13 @@ def opTag : Join.Op → String
   | .ne => "<>"
   | .same => "same"
   | .other => "other"
+  | .typed => "typed"
+  | .untyped => "untyped"
 
 def opOf (s : String) : Join.Op :=
   if s = "<=" then .le else if s = ">" then .gt else if s = ">=" then .ge else if s = "=" then .eq else
-    if s = "<>" then .ne else if s = "same" then .same else if s = "other" then .other else .lt
+    if s = "<>" then .ne else if s = "same" then .same else if s = "other" then .other else
+    if s = "typed" then .typed else if s = "untyped" then .untyped else .lt
 
 theorem readOp_tag (o : Join.Op) : opOf (opTag o) = o := by cases o <;> decide
 

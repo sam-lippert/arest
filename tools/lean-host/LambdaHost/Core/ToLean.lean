@@ -186,12 +186,14 @@ private def Ctx.atom (x : Ctx) (vs : List (Nat × String × String)) (k : String
 
 private def opText : Op → String
   | .lt => "<" | .le => "≤" | .gt => ">" | .ge => "≥" | .eq | .same => "=" | .ne | .other => "≠"
+  | .typed | .untyped => "∈"
 
 private def playerOf (vs : List (Nat × String × String)) : Arg → Option String
   | .var i => (vs.lookup i).map (·.2)
   | .val _ => none
 
 private def Ctx.comp (x : Ctx) (vs : List (Nat × String × String)) (k : Comp) : Except String String := do
+  if k.op == .typed || k.op == .untyped then throw "it asks a value's data type, which is its Lean type"
   let some n := playerOf vs k.a <|> playerOf vs k.b | throw "it compares two values that are written out"
   let m := (playerOf vs k.b).getD n
   let n := (playerOf vs k.a).getD n
