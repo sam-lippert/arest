@@ -47,22 +47,9 @@ Hypothesis Candidate targets Fact Type.
 Hypothesis Candidate has Recipe Text.
   Each Hypothesis Candidate has exactly one Recipe Text.
 For each Fact Type and Recipe Text, at most one Hypothesis Candidate targets that Fact Type and has that Recipe Text.
-  <!-- extensional identity as EXTERNAL UNIQUENESS (
-       identity through external uniqueness constraints is
-       explicitly supported in NORMA — use the canonical mechanism, do
-       not hold identity as prose): a candidate IS its target-recipe
-       pair (Prop 3; no minting, surrogates are the boundary's
-       business). The external UC holds that extensional identity as a
-       real constraint; the PREFERRED scheme remains Function(.id) per
-       the one-reference-scheme rule (Halpin 6.7 — subtypes inherit
-       the root's identification), so the id space stores while the
-       external UC guarantees no two candidates share content. The
-       lambda's induce:facts emits both identity facts (the recipe rides
-       extensionally; Recipe Text's serialization is the registration
-       boundary's business, like every surrogate). Def 4's fact
-       identity (fact type, tuple) is the same doctrine at instance
-       level, held by the lambda — a variable-arity tuple is beyond a
-       fixed role pair. -->
+  <!-- A candidate is its target and its recipe (AREST, Proposition 3), and the external uniqueness says so. The preferred
+       identifier stays Function(.id), since a subtype has the reference scheme of its root (Halpin 6.7), so the two
+       together give each candidate one id and no two candidates one content. -->
 
 Scoring Rule applies to Hypothesis Candidate.
   Each Scoring Rule, Hypothesis Candidate combination occurs at most once in the population of Scoring Rule applies to Hypothesis Candidate.

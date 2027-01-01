@@ -39,19 +39,14 @@ Constraint Span 'objectification-needs-spanning-uniqueness.FactTypeHasRole.1' ha
 Constraint 'objectification-needs-spanning-uniqueness' is decided by Predicate 'Core.Audit.unspanned'.
 Predicate 'Core.Audit.unspanned' has Module Path 'Core.Audit'.
 Predicate 'Core.Audit.unspanned' has Symbol Name 'unspanned'.
-<!-- Halpin, "Objectification and Atomicity" (2020-04-28,
-     infosci/ObjectificationAndAtomicity.pdf): objectification is
-     restricted to fact types with a SPANNING uniqueness constraint —
-     the ORM 1 relaxation admitting 1:1s and the ORM 2 relaxation
-     admitting any fact type are both retracted. Flattened, an
-     objectified fact type without a spanning UC violates the n-1 rule
-     (Arity Decomposition above), so facts populated against the
-     objectified type are non-atomic conjunctions. Unaries pass without
-     exemption: a unary's single role is a spanning UC, asserted or
-     implied. NORMA as shipped still implements the ORM 2 relaxation,
-     so the oracle checks this rule itself at objectification time.
-     First enforcement: the former Object Type Instance Role objectification
-     (instances.md) was retired under this rule. -->
+<!-- Halpin, "Objectification and Atomicity" (2020): only a fact type
+     with a SPANNING uniqueness constraint is objectified. That ORM 1
+     admitted 1:1s, and ORM 2 any fact type, are both retracted there.
+     Flattened, an objectified fact type without a spanning uniqueness
+     violates the n-1 rule (Arity Decomposition above), so its facts are
+     non-atomic conjunctions. Unaries pass without exemption: a unary's
+     single role is a spanning uniqueness, asserted or implied. NORMA as
+     shipped still admits any fact type, so this is checked here. -->
 
 
 
@@ -108,17 +103,9 @@ Constraint Span 'same-type-binary-has-ring.FactTypeHasRole.1' has Position 1.
 Constraint 'same-type-binary-has-ring' is decided by Predicate 'Core.Audit.ringless'.
 Predicate 'Core.Audit.ringless' has Module Path 'Core.Audit'.
 Predicate 'Core.Audit.ringless' has Symbol Name 'ringless'.
-  <!-- ring adjudication (derived): scoped to ASSERTED fact
-       types. The obligation operationalizes Halpin's ring question, whose
-       point is restricting INPUT; on a fully derived fact type the
-       population is a theorem of its rules (Codd 1970 1.5), so the ring
-       answer is carried by the derivation — depends-on is the witness:
-       every listed ring type is falsified by a population the doctrine
-       licenses (self-recursion kills IR/AS/AC, mutual recursion kills
-       AS/AT/SY, diamond dependencies kill IT, and TR is false because
-       depends-on is deliberately the closure's base). A truthful ring on
-       a derived fact type (TR on reaches) may still be declared as
-       documentation. -->
+  <!-- This is asked of asserted fact types only. Halpin's question about rings is there to restrict what is entered. The facts
+       of a fully derived fact type follow from its rules, and so do their properties: depends-on, for one, has none of the
+       ring types listed. One that holds may still be declared, as transitive is of reaches. -->
 
 ### Ring Constraint Validity
 
@@ -139,43 +126,12 @@ Constraint 'value-comparison-same-data-type' is decided by Predicate 'Core.mixed
 Predicate 'Core.mixedComparisons' has Module Path 'Core'.
 Predicate 'Core.mixedComparisons' has Symbol Name 'mixedComparisons'.
 
-<!-- Recorded because the implementations disagree exactly where
-     this model was silent, which is the signature of a missing fact rather
-     than a bug. `⟦lt⟧(Int, Str)` — comparing a number against a string atom —
-     has THREE live readings across the fleet:
-         engine/csharp, engine/java, engine/rust   coerce, answer T
-         engine/python                             refuses, answers ⊥
-         tools/java-runner (cmpAtoms)              throws
-     Each is a defensible reading of an unstated rule, and each host filled
-     the silence on its own. The core now states it: two numerals compare by
-     what they count, and any other two values as texts (Join.compareVal), so
-     no host decides.
+<!-- Halpin: a value comparison holds between roles of compatible types. Two numerals compare by what they count, and any
+     other two values as texts, the same on every host. So a number against a text has an answer, but a comparison is well
+     formed only within a Data Type Group.
 
-     The asymmetry that names the gap: RING constraints carry an explicit
-     compatibility obligation ("both Roles are played by the same Object
-     Type", Layer 2 above) while Value Comparison carried none, though
-     `Constraint Type 'VC' has Name 'ValueComparison'` has been declared all
-     along. Halpin's requirement — a value comparison holds between roles of
-     compatible type — was assumed by every implementer and written down by
-     none.
-
-     WHY DEONTIC RATHER THAN ALETHIC. An object type can be declared before
-     its data type is, and a comparison over it is a constraint all the same,
-     so an alethic reading would refuse readings that are only unfinished.
-     Deontic records the obligation without demanding its referents up
-     front.
-
-     WHAT IT DOES NOT DECIDE. It says comparison is well formed only within a
-     Data Type Group. A number against a text still has an answer, the one
-     the core states above, and it is the same on every host.
-
-     Derived, and NOT covered by this: ⟦cmp⟧(Str, Str) is ORDINAL. system:max2's
-     sole caller is system:mint_next, which composes "+" after the fold, and +
-     demands numbers on every station — so max2's operands are numeric on the
-     only reachable path, and value-typed role fillers are already coerced at
-     the reading boundary ('40' as Budget Hours becomes 40; '42' as a Task id
-     stays a string). The boundary decides the type; the base must not decide
-     again. -->
+     It is an obligation and no alethic constraint, since an object type may be declared before its data type is, and a
+     comparison over it is a constraint all the same. The alethic form would refuse readings that are only unfinished. -->
 
 ### Singular Naming
 
@@ -336,14 +292,8 @@ Constraint Span 'constraint-invertibility.ConstraintHasText.1' has Position 1.
 
 ### Derivation Rule Range Restriction
 
-<!-- There is no deontic "It is obligatory that each
-     variable in a Derivation Rule consequent appears in at least one
-     antecedent of that Derivation Rule": the compiler already reports it.
-     A rule whose derived fact type names a role no antecedent binds gets no recipe, so the
-     compile reports its derived fact type UNDELIVERED ("no form says this condition") and
-     AREST_STRICT=1 refuses it. Measured with
-     `* Person likes Country iff Person speaks Language.`: undelivered. The
-     same rule with the derived fact type `Person knows Language` builds. -->
+<!-- There is no obligation that each variable of a rule's conclusion appears in its conditions, since the compile already
+     says it: the rule derives nothing and is named with the variable that nothing binds. -->
 
 ## Constraint Violation Templates
 

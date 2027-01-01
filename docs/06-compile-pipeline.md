@@ -88,7 +88,9 @@ What one step works out is handed to the next, within a compile and from one com
 
 Most of a compile's time goes into the readings. For an app of 26,000 sentences and 4,900 fact types with a rule changed the census takes 11 to 20 seconds and the change of the store 2 to 4 more, by how warm the laptop is that it was measured on. The first compile by a new compiler forms every definition again and takes longer. A compile takes about 3 seconds where only such facts or the words of fact types have changed, and a little over one where nothing has. The census then reads only the sentences that changed. `CENSUS_TIME=1` prints where the census spends its time.
 
-If the census fails, or the new readings refuse the facts entered before, nothing is replaced. The previous program and store are kept as `app.lam.prev` and `store.db.prev`.
+A store that [holds others](09-mcp-verbs.md#an-app-within-an-app) is changed with them: the same steps are taken in every cell that has the app's program.
+
+If the census fails, or the new readings refuse the facts entered before, in the app's store or in one of these cells, nothing is replaced. The previous program and store are kept as `app.lam.prev` and `store.db.prev`.
 
 Stop the host before you compile, since a store is served by one process at a time. The router does this for its apps.
 

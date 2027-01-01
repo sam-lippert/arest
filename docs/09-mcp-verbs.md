@@ -21,6 +21,15 @@ The answers below come from the example app in [tools/lean-host/examples/desk](.
 
 On Unix, separate the classpath with colons. Every verb then takes `app`, the name of the app to ask, beside its own `args`. An app may also be served by another server: the registry then gives its URL in place of a package and a store, and the router passes each call on with the caller's credential ([An app of another server](../tools/java-runner/README.md#an-app-of-another-server)). To serve a single compiled app without the router, run `Host <store directory>` in its place, or one of the hosts in JavaScript, C# or Rust. A verb then takes only `args`.
 
+### An app within an app
+
+A cell of a store may hold another entire store, with cells of its own. To give an app such a cell, state it: `assert [["DomainIsContainedInDomain", "north", "orders"]]`, where `orders` is the Domain of the app. From then on a call that names the cell beside its app is asked of that store: `{ "name": "query", "arguments": { "app": "orders", "cell": "north", "args": [...] } }`, and `north/lyon` names a cell of that one. It starts with the app's readings and none of its facts.
+
+- **Each store holds its own facts.** No call to one store names what is in another beside it or above it. A store reaches the cells it holds, and nothing else, so no filter keeps two customers apart.
+- **Who may ask** is decided in the store that is asked. The cell is there for those who may read `Domain is contained in Domain` in the store it is in.
+- **The app's readings reach each cell.** A compile changes the app's store and every cell that has its readings by the same change, or none of them.
+- **A cell may have readings of its own.** Compile its package into its directory, `cells/north` in the app's store directory, and it has a program of its own from then on: `java Compile <package directory> <store directory>/cells/north`. Its facts are carried over, and later compiles of the app leave it as it is.
+
 The caller is the login of the host, or the one `AREST_LOGIN` names. A call cannot name another. With a credential in `AREST_LOGIN`, the caller is the User that the identity provider at `AREST_LOGIN_URL` names for it. Where the app reads its User from that provider ([An object type that lives elsewhere](08-federation.md#an-object-type-that-lives-elsewhere)), it takes what the provider answers of the caller as that User's document, so a role that the provider holds is granted here without a list of users. While it names none, each call is asked as an anonymous caller, and beside its answer stands a second text: what the readings say of `Function 'login'`, the address asked and what it answered.
 
 The router adds four tools of its own:
@@ -88,7 +97,7 @@ Each `what` is a column of the answer, in the order you ask for them. A clause t
 
 A question without a `what` answers `"yes"` or `"no"`: `Academic '715' teaches Subject 'CS100'?` The question `Rank values?` answers the values that a Rank may have.
 
-Where the words fit no fact type, the answer names the clause, or the reading that says something of the same things: `the reading is: Academic has Rank`. The router reads questions, by what the app's last compile left, so an app that another host serves alone takes recipes only.
+Where the words fit no fact type, the answer names the clause, or the reading that says something of the same things: `the reading is: Academic has Rank`. The router reads questions, and the [facts that are said in words](#writing), by what the app's last compile left, so a store that a host serves without a router takes recipes and facts only.
 
 ### Recipes
 
@@ -128,12 +137,14 @@ Every write is one step. The rules derive what follows from it, the constraints 
 | --- | --- | --- |
 | `submit` | a link's arguments, then `[[position, value], ...]` | Takes a transition that `actions` or `resource` offered. |
 | `create` | `[{"Collection": id, "FactType": value, ...}]` | Adds one entity with its facts. |
-| `assert` | `[[fact, ...]]` | Adds a list of facts. |
+| `assert` | `[[fact, ...]]` or `[sentence, ...]` | Adds a list of facts. |
 | `assert` | `[[fact, ...], [fact, ...]]` | Adds the facts of the first list and takes back those of the second. The constraints judge what is left after both. |
 | `replace` | `[{"Collection": id, "FactType": value}]` | Gives one fact a new value. |
-| `retract` | `[{"Collection": id, "FactType": value}]` | Takes back one fact. |
+| `retract` | `[{"Collection": id, "FactType": value}]` or `[sentence, ...]` | Takes back one fact, or those that the sentences say. |
 | `retract` | `[{"Collection": id}]` | Takes back an entity whole, with what others say of it. Refused where another entity would lack a fact it must have. |
 | `retract` | `[{"Collection": recipe}]` | Does so for every entity a recipe answers, by the first value of each row, in one step. |
+
+Through the router, a sentence in the words of the readings may stand in the place of a fact: `assert ["Academic '715' has Rank 'P'.", "..."]`, and `retract` with the same takes it back. It is read as a compile reads a fact of the readings, so any [reading](02-writing-readings.md#fact-types) of the fact type will do. Sentences and facts can go in one list, `assert [["Academic '715' has Rank 'P'.", ["AcademicHasName", "715", "Adams A"]]]`.
 
 `create`, `replace` and `retract` take one row. Given more, they refuse the call and name `assert`, which takes any number of facts in one step.
 

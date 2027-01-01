@@ -153,6 +153,7 @@ The compiler and the program it writes are the subject of the proofs. A host onl
 | [JavaScript](tools/js-runner/README.md) | MCP and HTTP with event streams, in Bun or Node. |
 | [Rust](tools/rust-host/README.md) | MCP and HTTP in one program, and the evaluator as WebAssembly. |
 | [C#](tools/cs-runner/README.md) | MCP and HTTP. A [WPF client](tools/wpf-runner/README.md) draws an app's screens. |
+| [Python](tools/py-runner/README.md) | MCP, in the shortest host. |
 | [Cloudflare Worker](tools/workers-host/README.md) | HTTP and MCP over a store in a Durable Object. |
 | [UEFI](engine/os/README.md) | HTTP from an image that boots without an operating system. |
 

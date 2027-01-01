@@ -30,13 +30,8 @@ Source is a subtype of Function.
 Connector is an entity type.
 Connector is a subtype of Object Type Instance.
 
-<!-- A Fetcher is a definition name resolved by rho (the note above), which is
-     to say a Function: a fetcher is dispatched by its name, and each fetcher
-     has properties of its own (an implementation, proxy-based, isolated). Declared
-     a value type, it would meet an app's Fetcher entity as a KIND CONFLICT the
-     oracle settles by keeping this file's kind and refusing the app's scheme; the
-     real object is an entity, and a model that says value is wrong.
-     Translator stays a value type: a translator has no properties of its own. -->
+<!-- A Fetcher is found by its name as a definition is, so it is a Function, and each has properties of its own. A
+     Translator has none, so it is a value type. -->
 Fetcher is an entity type.
 Fetcher is a subtype of Object Type Instance.
 
@@ -171,17 +166,10 @@ Fact Type is for a call alone.
 
 ### What came off the line
 
-<!-- A RESPONSE IS RECORDED AS AN INSTANCE, so a response coming off the line can be debugged. The
-     recorder is a log provider, registered and resolved, and there is no separate log db: events
-     are object instances. Each answer a
-     read or a performed call receives is a Response, recorded in the store through the write path by
-     the log provider the host registers (log:write, lambda`s store:write). It is not declared a
-     subtype of Event: recording an entity is recording a fact, and so an event, its id unboxed to
-     its id column, which it gets from the fact inheritance. ITS BODY IS NOT KEPT: it powers the
-     facts its Function yields and is gone;
-     a log provider may keep bodies elsewhere -- logs.requests in ClickHouse, say -- and the
-     store holds none, since a body can carry what the read never declared to take: an auth service
-     may answer an admin's read with every user's live API key. -->
+<!-- Each answer that a read or a call receives is a Response, so that what came in can be looked into. Recording one is
+     recording a fact, and so an Event: it is not declared a subtype of Event. Its body is not kept. The facts that its
+     Function yields are taken from it, and the rest is gone, since a body can hold what the read never declared to take:
+     an authentication service may answer with the live API key of every user. -->
 Response is an entity type.
 Response is a subtype of Object Type Instance.
 
@@ -263,19 +251,10 @@ Fetcher 'fetch' has Definition Origin 'registered'.
      the Java host does. -->
 Fetcher 'mbox' has Definition Origin 'registered'.
 
-<!-- THE REFLECTION IS A FEDERATION POINTED AT LAMBDA: its schema arms are fetched from lambda
-     when the schema changes, and its instance arms are derivations over the store. The schema arms -- the roles, readings,
-     primary readings, players and uses, the five constraint arms, the local names, the Domains
-     of declaration and the ring texts -- read only the carrier and schema cells, so they are a
-     population fetched from lambda: the Connector 'reflection' fetches with the Fetcher
-     'reflect:schema', a DEF the compile registers, whose origin is compiled. It is synced in
-     the step that changes DEFS (a compile, or the boot of a composed store) and never in a
-     write, and what it answers is never compile input (compile:ip_excluded leaves the
-     reflected names out of the runtime's facts). The Federation has no URL, and it is
-     compiled, so what it backs is closed-world (core.md, `Federation is compiled`). It backs
-     the two Object Types whose instances only the reflection introduces: Role, introduced by
-     Fact Type has Role, and Reading, by Fact Type has Reading. The instance arms are not
-     here: they are derivations over the store. -->
+<!-- The declarations of the readings are facts too: the roles, the readings, the players, the constraints and the Domains
+     that they belong to. They come from the compile and not from a write, so they are said to come from a Federation that
+     is the program itself. It has no URL, and it is compiled, so what it backs is closed-world (core.md, `Federation is
+     compiled`). It backs Role, introduced by Fact Type has Role, and Reading, by Fact Type has Reading. -->
 Federation 'lambda' has Kind 'lambda'.
 Connector 'reflection' is backed by Federation 'lambda'.
 Connector 'reflection' fetches with Fetcher 'reflect:schema'.

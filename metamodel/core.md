@@ -104,19 +104,8 @@ Object Type is a subtype of Function.
   Event Type is a subtype of Function.
   Fact Type is a subtype of Event Type.
   Subtype Fact is a subtype of Fact Type.
-  <!-- ORMCore (NORMA's own metamodel, canonical
-       here): SubtypeFact derives from FactType (ORMCore.dsl:712),
-       its two roles a SubtypeMetaRole and a SupertypeMetaRole
-       (ORMCore.dsl:2437, :2443), its reading `{0} is a subtype of {1}`
-       and its name `{0}IsASubtypeOf{1}` (ORMModel.resx). The oracle
-       reflects every subtype fact on its own reading-shaped surface
-       (system:subtypefacts), so its roles, players and reading follow at
-       boot like any fact type's, and lists it as an instance of Subtype
-       Fact (Object Type Instance is instance of Object Type). The meta
-       roles are the reading's positions 1 and 2, which is also how NORMA
-       finds them when the role class is absent (SubtypeFact.cs:100-136);
-       they are not declared as Role subtypes here because nothing attaches
-       to them. The links themselves are Halpin's fact type below, `Object
+  <!-- As in NORMA (ORMCore.dsl), where a SubtypeFact is a FactType of two roles, that of the subtype first. Its reading is
+       `{0} is a subtype of {1}`, and its name {0}IsASubtypeOf{1}. The links themselves are the fact type below, `Object
        Type is subtype of Object Type`. -->
 
   For each Function, at most one of the following holds:
@@ -474,7 +463,7 @@ Entity Type is identified by Value Type / Value Type identifies Entity Type.
   <!-- The value type a reference mode of one part names, where the readings declare that value type. The
        identifying fact type is no fact type of the map: Rmap erases it before mapping and unpacks its value into
        the entity's key (Halpin's steps 0 and 4), and a rule reads it as the identity an instance has with its
-       reference value. The oracle writes this from the model it built. -->
+       reference value. -->
 Reference Mode is of Reference Mode Type.
   Each Reference Mode is of at most one Reference Mode Type.
   <!-- NORMA's ReferenceModeType: a popular mode (.id, .Code, .Nr) names a
@@ -491,11 +480,7 @@ Reference Mode is of Reference Mode Type.
        directly, the entity subtype does. The population is
        the reflection: each entity type with the reference mode it declares. -->
 <!-- Halpin 13.8 (p.705): "you can capture subtype links by adding the fact
-     type ObjectType is a subtype of ObjectType" -- this is that fact type.
-     Its population is the direct links, one row per NORMA SubtypeFact
-     (ORMCore.dsl:712), written by the oracle from the model it built; the
-     fact type of each link, with its two roles and its reading `{0} is a
-     subtype of {1}`, is reflected as a Subtype Fact (see Fact Type). An
+     type ObjectType is a subtype of ObjectType". These are the direct links. An
      indirect subtype is not a row: subtypehood is transitive (6.5), the rows
      are the graph's edges, so the rings below are irreflexive and asymmetric
      and not transitive. -->
@@ -518,43 +503,10 @@ Object Type is declared open-world.
        open-world, which opens a type no Federation backs, and the closed default for such a type holds only where it
        is not declared. A type a Federation backs takes its assumption from the Federation whatever a model declares:
        open where it is not compiled, closed where it is, since then its population is whole. -->
-  <!-- SEMI-DERIVED: the default world assumption is
-       closed unless the type comes from an external
-       system. The mandatory says every Object Type has exactly one;
-       with no default and no row asserted, the constraint would be
-       unsatisfiable by construction. The default is what
-       satisfies it.
-
-       `+` AND NOT `*`, which is the whole point of the marker: a default
-       that can be overridden is derived OR asserted. Fully derived would
-       say no author may ever state a world assumption, and an author must
-       be able to — the default is a default, not a law. The same marker
-       and the same reason as `State Machine is currently in Status`
-       (instances.md) and `Predicate is performed during Transition`
-       (state.md).
-
-       A DEFAULT IS NOT DATA either: one row per Object Type would put a
-       rule in 147 places and let them drift. The derivation is closed
-       unless the type is backed by a Federation, which is the
-       paper's own line — §355, "An object type backed by an external system
-       sits on this line: its population is fetched by a registered function,
-       and its facts enter under the open-world assumption", with §309
-       pairing an alethic constraint over a closed-world object type against a
-       deontic one over an open-world object type. The predicate it turns on is
-       declared above: `Object Type is backed by Federation`.
-
-       NOT AN iff RULE, and the two iff shapes show why. A literal in
-       the DERIVED FACT TYPE (`has World Assumption 'open' iff ...`) names no declared
-       fact type and the oracle refuses it outright; moving the value into
-       the condition (`iff World Assumption is 'open' and ...`) resolves the
-       derived fact type, reads badly, and lands among the 22 rules no arm accepts. The
-       shape this wants is a SEMIDERIVATION RULE for each case, `+ ... if ...`,
-       written with the World Assumption definition (open if the
-       function source is external, closed otherwise),
-       each a declarative statement about
-       populations rather than a recipe, written beside the definition
-       it derives. Each negation is said `it is not true that`, the
-       pattern library's form, so it denies a fact rather than a verb. -->
+  <!-- An object type is closed-world unless an external system holds it, as AREST says of an object type that is backed by
+       one (its population is fetched, and its facts enter under the open-world assumption). Each Object Type has exactly
+       one World Assumption, so the default is a rule for each case. They are marked `+`, since a default may be
+       overridden: where the readings state another, that one stands. -->
 + Object Type has World Assumption 'open' if that Object Type is backed by some Federation and it is not true that that Federation is compiled.
 + Object Type has World Assumption 'open' if that Object Type is declared open-world and it is not true that that Object Type is backed by some Federation.
 + Object Type has World Assumption 'closed' if it is not true that that Object Type is backed by some Federation and it is not true that that Object Type is declared open-world.
@@ -681,13 +633,10 @@ Fact Type is implicitly objectified.
        fact role makes it explicit. The mapping convention supplies no
        assertion about whether its instances must play other roles. -->
 Subtype Fact provides preferred identifier.
-<!-- ORMCore SubtypeFact.ProvidesPreferredIdentifier, shown as
-     IdentificationPath (ORMCore.dsl:731): the subtype link along which the
-     subtype takes its supertype's reference scheme, the identifying path of
-     "a subtype inherits the primary reference scheme of the root" (the note
-     at Entity Type has Reference Mode). The oracle writes it from the model
-     it built. NORMA's IsPrimary (ORMCore.dsl:726, not browsable) is a display
-     choice and is not reflected. -->
+<!-- NORMA's ProvidesPreferredIdentifier (ORMCore.dsl), shown as IdentificationPath: the subtype link along which the
+     subtype takes its supertype's reference scheme, the identifying path of "a subtype inherits the primary reference
+     scheme of the root" (the note at Entity Type has Reference Mode). NORMA's IsPrimary is a choice of how a link is
+     drawn, and is not kept. -->
 
 ### Role
 Constraint spans Role / Role is spanned by Constraint.
@@ -695,21 +644,10 @@ Constraint spans Role / Role is spanned by Constraint.
   It is possible that more than one Constraint spans the same Role.
   It is possible that some Constraint spans more than one Role.
   It is obligatory that each Constraint spans some Role.
-  <!-- An obligation, not a mandatory: a constraint has
-       multiple spans because of subsets, equality, other comparators, etc.
-       A constraint with unfilled roles carries a deontic warning, but it is
-       valid to keep the constraint and span it across
-       different roles after a delete. As the alethic "Each Constraint
-       spans some Role." it would make the retract of a Constraint's last span, or
-       of the Role that span named, take the Constraint with it
-       (main:rc_mand). Instead the Constraint stays, and while it spans no Role
-       it carries this violation, a warning. A Constraint that spans some
-       Role but leaves a role of its sequences unfilled is
-       'constraint-roles-filled' (Check-Readings Deontic Obligations, Layer
-       4). The objectification below renames this fact type, so the mark
-       this sentence compiles to must name the objectified fact type: a
-       mark naming the link fact type would check nothing, since no
-       population holds that type.
+  <!-- An obligation, not a mandatory. A constraint whose last Role is deleted stays, so that it can be spanned across others,
+       and it is named by a warning until then. As the alethic "Each Constraint spans some Role." it would go with that
+       Role. One that spans some Role but leaves a role of its sequences unfilled is 'constraint-roles-filled'
+       (Check-Readings Deontic Obligations, Layer 4).
 
        NORMA keeps a set comparison constraint whose role sequence lost its
        last role, and reports TooFewRoleSequencesError, but deletes a set
@@ -813,28 +751,12 @@ Function has callback- URI.
   Each Function has at most one callback URI.
 Function is called with HTTP Method.
   Each Function is called with at most one HTTP Method.
-  <!-- THE PATH WITHOUT THE METHOD IS HALF AN ADDRESS. `Function has callback
-       URI` says WHERE and this says
-       WITH WHAT, so a performer assembling the call never chooses the method in host
-       code, which is the one thing a host must never decide. Status has HTTP
-       Method already (state.md) for the route a lifecycle step answers on;
-       this is the same value type on the other side of the boundary, for the
-       call the store MAKES rather than the one it serves. At most one, because
-       a Function with two methods is two Functions.
+  <!-- A callback URI says where a Function is called, and this says with what method, so that no host chooses one. Status
+       has HTTP Method (state.md) for the address that a step answers on. This is for the call that the store makes. A
+       Function with two methods is two Functions.
 
-       AND IT IS `is called with`, NOT `has`, BECAUSE `has` STOLE. Written the
-       obvious way -- `Function has HTTP Method` -- this fact type captured
-       `Status 'deleted' has HTTP Method 'DELETE'` outright: Status is a subtype
-       of Function here, so the instance sentence matches both readings and the
-       newer one wins. StatusHasHTTPMethod went from its one row to EMPTY and
-       the oracle reported no errors; only reading the population showed it.
-       A different predicate cannot capture it, and it is the truer sentence
-       besides: a Status HAS the method it answers on, a Function IS CALLED WITH
-       the one that invokes it.
-
-       A mail-sending Function with a callback URI and a Federation at an
-       HTTPS URL shows it: the method is the only piece of the line the model
-       cannot otherwise supply. -->
+       It reads `is called with` and not `has`, since a Status is a Function: a sentence that says the method a Status has
+       would be read as one of this fact type too. -->
 Function is idempotent. +
   <!-- APPLIED TWICE, IT DOES WHAT IT DOES APPLIED ONCE. A call that fails can then be made again: where no answer came
        back nobody can say whether it arrived, and it makes no difference. HTTP says it of its methods (RFC 9110,
@@ -958,24 +880,9 @@ Function yields Type Expression.
 Function is inverted by Function.
   Each Function is inverted by at most one Function.
   Function is inverted by Function is symmetric.
-  <!-- THE PAIR IS A FACT ABOUT THE FUNCTIONS, NOT A CONVENTION OVER THEIR
-       TYPE EXPRESSIONS. An encrypt/decrypt
-       function is a pair, and `Object Type is stored through Function`
-       below names only one end of it, so the other end has to be findable.
-       Matching type expressions would make the inverse of an encryption
-       the Function whose accepts-type is what it yields. MEASURED, that
-       resolves to nothing. crypt:encrypt yields `ciphertext`, crypt:decrypt
-       accepts `key-and-ciphertext`, and NO Function in the model accepts
-       `ciphertext`; `key-and-` occurs on 2 of the 112 accepts/yields rows,
-       which is two functions agreeing, not a convention. Matching them
-       would mean lambda taking a prefix off an identifier to discover a
-       fact -- grepping a name for something the model should say.
-
-       NO RING CONSTRAINT, and both are deliberate. Irreflexive would be
-       false: an involution is its own inverse. Symmetric would be true and
-       the oracle reads no symmetric ring (Irreflexive, Asymmetric and
-       Transitive are the three it knows), so the honest substitute is to
-       assert both rows and let the at-most-one keep each end single. -->
+  <!-- What one Function makes another may take back, as encrypting and decrypting do. `Object Type is stored through Function`
+       below names one of the two, so the readings say which the other is. Nothing is concluded from the names of their
+       types. A Function may be its own inverse, so the ring is not irreflexive, and both directions are stated. -->
 
 Implementation is a value type.
   The data type of Implementation is text.
@@ -1119,15 +1026,15 @@ Constraint Type has Constraint Type Label.
   Each Constraint Type has exactly one Constraint Type Label.
 Constraint Type has Constraint Type Family.
   Each Constraint Type has at most one Constraint Type Family.
-  <!-- THE FAMILIES ARE HALPIN'S. A set comparison is a subset, an equality
+  <!-- The families are Halpin's. A set comparison is a subset, an equality
      or an exclusion (Halpin ch. 6; NORMA SetComparisonConstraint), so SS, EQ
      and XC are 'set-comparison'; an inclusive-or is a disjunctive mandatory
      (NORMA MandatoryConstraint over several roles), so OR is 'mandatory' with
      MC. An exclusive-or is an exclusion and a disjunctive mandatory over the
      same roles (NORMA ExclusiveOrConstraintCoupler): its family follows from
      those two, so XO has none of its own, and a Constraint Type has at most
-     one. A violation reads the template of its own Constraint Type
-     (main:vz_tpl), so types that share a family keep their own. -->
+     one. A violation reads the template of its own Constraint Type, so types
+     that share a family keep their own. -->
 
 ### Set Comparison Constraint (subtype of Constraint)
 Set Comparison Constraint has Argument Length.
@@ -1334,17 +1241,10 @@ Derivation Rule introduces values.
 Derivation Rule reaches Derivation Rule. *
   Each Derivation Rule, Derivation Rule combination occurs at most once in the population of Derivation Rule reaches Derivation Rule.
 If Derivation Rule1 reaches Derivation Rule2 and Derivation Rule2 reaches Derivation Rule3 then Derivation Rule1 reaches Derivation Rule3.
-  <!-- ring adjudication (derived): reaches is the transitive
-       closure of depends-on (base + step rules below), and the closure of
-       any relation is transitive — by induction on the base-side
-       derivation, the step rule closes every composite. The TR ring is
-       that theorem declared, Halpin's practice for derived ring fact
-       types (ancestorOf); it is the ONLY listed ring property that holds:
-       irreflexivity and acyclicity are correctly absent, because the
-       closure must be able to hold cycles for Cor 1 to refuse the
-       value-introducing ones. test:rules witnesses the theorem by
-       execution: the chain of the derived closure minus the closure is
-       empty. -->
+  <!-- reaches is the transitive closure of depends-on (the two rules below), so it is transitive, and that is declared, as
+       Halpin does for a derived ring fact type (ancestorOf). It is the only ring property that holds. It is neither
+       irreflexive nor acyclic: it has to be able to hold a cycle, for a rule that introduces values in one to be refused
+       (AREST, Corollary 1). -->
 
 Derivation Rule is circular. *
 * Derivation Rule is circular iff that Derivation Rule reaches that Derivation Rule.
@@ -1352,17 +1252,8 @@ For each Derivation Rule, at most one of the following holds: that Derivation Ru
   <!-- Lem 1's hypothesis as an alethic constraint, refused like any other
        (Cor 1: "refused like any alethic violation"; the rebuild SPEC called
        it G7 and ran it on every DEFS change). -->
-  <!-- reclassified: the second clause is a SELF-JOIN
-       ("reaches THAT Derivation Rule" — the diagonal), and the
-       single-column exclusion NORMA was holding silently overstated it
-       ("introduces values and reaches ANYTHING") — masked only by empty
-       populations. The content is the stratification theorem: it
-       EXECUTES as test:finiteness (Cor 6 — a value-introducing rule
-       reaching its own target is refused) and as derive:layers at every
-       derivation; per Codd 1970 1.5, an
-       executing law needs no restating constraint. The oracle defers
-       self-join impossibility clauses to this note class rather than
-       misbuild them. -->
+  <!-- A Derivation Rule that introduces values never reaches itself. This is checked where the program is made and not as a
+       constraint: one whose rules have no finite stratification is refused. -->
 
 ### Federation
 Federation has URL.
@@ -1386,23 +1277,8 @@ Federation has Header with Header Value.
        restate it in two. -->
 Federation authenticates with Header.
   Each Federation authenticates with at most one Header.
-  <!-- A SYSTEM HAS MORE THAN ONE HEADER AND THEY CARRY VALUES, which a binary
-       with `at most one` and no Header Value type cannot say. A connector
-       writes what it needs anyway --
-       `Federation 'mail' has Header 'Authorization' with Header Value
-       'Bearer'` plus a User-Agent and an `authenticates via` line -- and
-       without these fact types ALL THREE fall through silently:
-       FederationHasHeader holds 0 rows, and neither
-       FederationHasHeaderWithHeaderValue nor
-       FederationAuthenticatesViaHeader exists as a fact type at all, while the
-       oracle reports no errors. This is the same shape as the unquoted
-       rotation limit and `Resource (.Name)` with a space: well-formed English
-       the model cannot hold.
-
-       The authenticating header is named separately because WHICH header
-       carries the credential is not something a caller should infer from the
-       name. `with`, not `via`, because `Customer authenticates via Cookie Name`
-       already exists and a shared predicate steals. -->
+  <!-- A system has several headers, each with a value, and which of them carries the credential is said of its own: nobody has
+       to conclude it from a name. It reads `with` and not `via`, since `Customer authenticates via Cookie Name` exists. -->
 Federation has Credential Encoding.
   Each Federation has at most one Credential Encoding.
   <!-- THE CREDENTIAL AS ITS SCHEME WANTS IT. ClickHouse's HTTP
@@ -1430,23 +1306,10 @@ Federation is compiled. *
 * Federation is compiled iff some Connector is backed by that Federation and that Connector fetches with some Fetcher and that Fetcher has Definition Origin 'compiled'.
 Function reaches its subject through Fact Type.
   Each Function reaches its subject through at most one Fact Type.
-  <!-- THE FACTS A CALL SENDS AND RECORDS ARE OFTEN NOT ABOUT THE ENTITY THAT
-       FIRED IT. main:performed answers <predicate, entity, may-create> where the
-       entity is the one whose STATUS MOVED -- a Response, say -- while the body it
-       sends and the receipt it records are facts of that response's EMAIL MESSAGE.
-       One declared functional step apart, and with nothing to
-       say which step, perform:body_val could read the entity or the function
-       and neither of those is the subject.
-
-       A NARROW SPECIAL CASE OF A ROLE PATH, LIMITED TO ONE STEP ON PURPOSE. A
-       multi-step subject is a role path, which a derivation rule states and the
-       rule reader reads. One functional step covers every caller that exists,
-       and is decided by the uniqueness constraint on the named fact type
-       rather than by a search.
-
-       ABSENT MEANS THE ENTITY ITSELF, which is what every Function without a
-       federated subject wants, and is why this is optional rather than one more
-       mandatory that nothing can satisfy. -->
+  <!-- The facts that a call sends and records may be about another entity than the one whose Status moved. A Response is sent,
+       say, and what is sent and received belongs to its Email Message. The fact type that is named here leads from the one
+       to the other. It is functional, so it leads to one. A longer way is a role path, which a derivation rule states.
+       Where nothing is named, the facts are about the entity itself. -->
 JSON Path is a value type.
 Function yields Role from JSON Path.
   Each Function, Role combination occurs at most once in the population of Function yields Role from JSON Path.
@@ -1657,8 +1520,7 @@ Derivation Rule depends on Derivation Rule. *
 
 ## Derivation Rules
 
-<!-- sub-tenancy closure: reachability over
-     domain containment, the acyclicity carrier for the tenant tree. -->
+<!-- What a Domain reaches: the Domains that are in it, and those in them. -->
 
 * Domain1 reaches Domain2 if Domain2 is contained in Domain1.
 
@@ -2376,40 +2238,12 @@ Function 'Signal Source' is superseded by Function 'Signal is raised by Object T
 
 ### Ciphers
 
-<!-- The one value type that is ciphertext at rest. A DomainConnectsToFederation
-     carries at most one Secret Reference; with this fact the
-     value it carries is encrypted.
+<!-- The one value type that is encrypted in the store. A DomainConnectsToFederation has at most one Secret Reference.
 
-     SECRETS NEVER GO IN A .md, ciphertext or not. Encrypting is not a
-     reason to move the connection facts into a readings file the oracle
-     reads and into git in place of a gitignored .env: that is the unsafe
-     thing,
-     and it is stated here so no reader does it.
-     .env contains compile-time plaintext
-     secrets, and they are never put in a .md. .env in arest contains
-     atomic fact instance readings itself. The fact types are in the .md
-     and specify whether the field is encrypted.
-
-     SO THE ORACLE READS .env: .env is read into the system to make it
-     all work in the live db. .env is compile-time, and a db must be
-     portable to
-     another environment.
-
-     Both sides of reading .env. An app's .env is FORML -- `Domain ...` and
-     `DomainConnectsToFederation ...` sentences, not shell assignments -- and
-     it sits in no readings directory, so unread, DomainConnectsToFederation
-     answers 0 ROWS while `Domain Connects To Federation has Send Mode`, which
-     rides that same objectification and lives in a .md, has its row. Then
-     perform:conn_of cannot build the 'domain/system' key, and a correctly
-     declared and correctly armed performer refuses every send with "this
-     connection declares no Send Mode". Read, the .env yields each connection,
-     its Secret Reference and its 'domain/system' key, with no NORMA model errors.
-
-     WHERE THE CIPHER APPLIES, since "stored through" names a moment and not a
-     file. Plaintext exists at COMPILE time -- in .env and in the carriers the
-     oracle writes, both gitignored, both on the machine that compiles. The
-     value that reaches the STORE is what hook:write made of it, so the db
-     carries ciphertext and travels while the key does not travel in it. -->
+     A secret is never written in a .md, encrypted or not, since a .md is in the repository. It is in the package's .env,
+     which is not. That file is FORML as well: it says instances, and the .md says their fact types and which of them are
+     encrypted. The compile reads it, and a host seals each value of this type on its way into the store, under a key that
+     is not in the store. So a store may be carried to another place without its secrets being readable there. -->
 Object Type 'Secret Reference' is stored through Function 'crypt:encrypt'.
 
 ### Constraint Types
@@ -2639,21 +2473,10 @@ Constraint Type 'FC' has Constraint Type Label 'Frequency'.
 Constraint Type 'FC' has Constraint Type Family 'frequency'.
 Constraint Type 'VC' has Constraint Type Label 'Value Comparison'.
 Constraint Type 'VC' has Constraint Type Family 'value-comparison'.
-<!-- ORMCore separates two things a single 'Value' label would conflate:
-     ValueComparisonConstraint is a SetConstraint over a role sequence
-     -- `that Order's ship Date is after that Order's order Date`, which the
-     oracle builds (Verifier.cs, "value comparison (Codd's inequality theta)")
-     -- while ValueConstraint : ORMNamedElement is the allowed values or ranges
-     of a value type or role, a different class that is not a constraint over
-     roles at all (ORMCore.dsl, ValueComparisonConstraint : SetConstraint;
-     ValueConstraint, ValueTypeValueConstraint, RoleValueConstraint). This row
-     is NAMED ValueComparison and LABELED 'Value Comparison', so the constraint-type
-     table gives one id one meaning and the comparison a name of its own.
-     ORMCore's ValueConstraint is not missing from AREST: it is carried as
-     facts of the object type it restricts -- `Object Type has Enum Values`,
-     `Object Type has Value Range` with its Bounds, `Object Type has Facet` --
-     which is where the oracle writes it (ApplyValueEnum), so it needs no
-     Constraint Type row and has none. -->
+<!-- As in NORMA (ORMCore.dsl), a value comparison is a constraint over roles: `that Order's ship Date is after that
+     Order's order Date`. The values that an object type or a role may have are something else, which is why the two have
+     names of their own. Those are facts of the object type they restrict: `Object Type has Enum Values`, `Object Type has
+     Value Range` with its Bounds, and `Object Type has Facet`. They have no Constraint Type. -->
 Constraint Type 'XO' has Constraint Type Label 'Exclusive Or'.
 Constraint Type 'XC' has Constraint Type Label 'Exclusion'.
 Constraint Type 'XC' has Constraint Type Family 'set-comparison'.

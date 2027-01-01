@@ -383,18 +383,53 @@ public class Router {
         return false;
     }
 
-    /** What a question in the words of an app's readings comes to, read by what its compile left (readings-census --ask):
-     *  a query and whether it asks if there is anything, the values that a type may have, or why it is no question. */
-    static Map<?, ?> question(String lam, String text) throws Exception {
-        ProcessBuilder pb = new ProcessBuilder(Compile.censusPath(), "--ask", lam);
+    /** What words of an app's readings come to, read by what its compile left. A question (readings-census --ask) is a
+     *  query and whether it asks if there is anything, the values that a type may have, or why it is no question.
+     *  Sentences that say facts (--say) are those facts, or why one of them says none. */
+    static Map<?, ?> read(String how, String lam, String text) throws Exception {
+        ProcessBuilder pb = new ProcessBuilder(Compile.censusPath(), how, lam);
         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         Process p = pb.start();
         try (java.io.OutputStream to = p.getOutputStream()) { to.write(text.getBytes(StandardCharsets.UTF_8)); }
         java.io.ByteArrayOutputStream said = new java.io.ByteArrayOutputStream();
         byte[] b = new byte[8192];
         try (java.io.InputStream from = p.getInputStream()) { for (int n; (n = from.read(b)) > 0; ) said.write(b, 0, n); }
-        if (p.waitFor() != 0) return Host.obj("none", "the question could not be read");
+        if (p.waitFor() != 0) return Host.obj("none", "the words could not be read");
         return (Map<?, ?>) Gui.Json.parse(new String(said.toByteArray(), StandardCharsets.UTF_8));
+    }
+
+    // the sentences among the facts of one argument: a string for a list of them, or each string in the place of a fact,
+    // where a list opens with a fact or a sentence. The name of a fact type has no space in it, and a sentence has.
+    static List<Object> sentences(Object facts) {
+        List<Object> out = new ArrayList<Object>();
+        if (facts instanceof String) out.add(facts);
+        else if (facts instanceof Object[] && ((Object[]) facts).length > 0) {
+            Object first = ((Object[]) facts)[0];
+            if (first instanceof Object[] || first instanceof String && ((String) first).trim().indexOf(' ') > 0)
+                for (Object f : (Object[]) facts) if (f instanceof String) out.add(f);
+        }
+        return out;
+    }
+    /** The arguments of a write with each sentence as the fact it says, or null where there is no sentence; `why` takes
+     *  what is wrong with one. What is taken back in words is the second argument of an assert. */
+    static Object[] stated(String name, Object[] args, String lam, String[] why) throws Exception {
+        boolean back = "retract".equals(name);
+        List<Object> said = new ArrayList<Object>();
+        if (back) { for (Object a : args) if (a instanceof String) said.add(a); else return null; }
+        else for (Object a : args) said.addAll(sentences(a));
+        if (said.isEmpty()) return null;
+        Map<?, ?> read = read("--say", lam, Gui.Json.write(said.toArray()));
+        if (!(read.get("facts") instanceof Object[])) { why[0] = String.valueOf(read.get("none")); return null; }
+        java.util.Iterator<Object> facts = java.util.Arrays.asList((Object[]) read.get("facts")).iterator();
+        if (back) return new Object[] { new Object[0], read.get("facts") };
+        Object[] out = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+            if (sentences(args[i]).isEmpty()) { out[i] = args[i]; continue; }
+            Object[] a = args[i] instanceof String ? new Object[] { args[i] } : ((Object[]) args[i]).clone();
+            for (int k = 0; k < a.length; k++) if (a[k] instanceof String) a[k] = facts.next();
+            out[i] = a;
+        }
+        return out;
     }
 
     /** The rows of one fact type as the app answers them to `who`: none where it has no such fact type or answers an error. */
@@ -611,6 +646,7 @@ public class Router {
             while (true) {
                 try { Thread.sleep(60000); } catch (InterruptedException e) { return; }
                 for (App a : APPS.values()) a.restIfIdle();
+                for (App a : CELLS.values()) a.restIfIdle();
             }
         });
         idle.setDaemon(true);
@@ -649,6 +685,7 @@ public class Router {
         closing = true;
         POOL.shutdown();
         POOL.awaitTermination(10, TimeUnit.MINUTES);
+        for (App a : CELLS.values()) a.stop();
         for (App a : APPS.values()) a.stop();
         System.exit(0);
     }
@@ -694,11 +731,38 @@ public class Router {
             changed = !gone.isEmpty() || !next.keySet().equals(APPS.keySet());
             APPS = next;
         }
-        for (App a : gone) a.stop();
+        for (App a : gone) {
+            for (App c : CELLS.values()) if (c.name.startsWith(a.name + "/")) { CELLS.remove(c.name); c.stop(); }
+            a.stop();
+        }
         if (changed && tell) {
             System.err.println("router: the registry changed; " + APPS.size() + " apps: " + String.join(", ", APPS.keySet()));
             synchronized (OUT) { OUT.println(Gui.Json.write(Host.obj("jsonrpc", "2.0", "method", "notifications/tools/list_changed"))); }
         }
+    }
+
+    // A CELL IS NAMED FROM ITS APP: app/north is the cell north of app's store, and app/north/lyon a cell of that one. A
+    // store says which cells it has (Domain is contained in Domain), and says so to those who may read it, so a place
+    // is one inside the store that is asked, and a name it does not have is the name of nothing.
+    static final ConcurrentHashMap<String, App> CELLS = new ConcurrentHashMap<String, App>();
+    static App find(String name, String who) throws Exception {
+        App x = APPS.get(name);
+        int i = name.lastIndexOf('/');
+        if (x != null || i < 0) return x;
+        App in = find(name.substring(0, i), who);
+        if (in == null) return null;
+        String cell = name.substring(i + 1);
+        // whether an app of another server has the cell is that server's to say
+        if (in instanceof Remote) return ((Remote) in).there.isEmpty() ? null :
+            CELLS.compute(name, (n, had) -> had != null && had.in == in ? had : new Remote(n, in.dir.replaceAll("/+$", "") + "%2F" + Host.segment(cell), in));
+        introduce(in, who);
+        Object[] held = held(in, who, "DomainIsContainedInDomain");
+        for (Object row : held)
+            // one that is in a cell is that cell's to say
+            if (cell.equals(String.valueOf(((Object[]) row)[0]))
+                    && java.util.Arrays.stream(held).noneMatch(h -> ((Object[]) h)[0].equals(((Object[]) row)[1])))
+                return CELLS.compute(name, (n, had) -> had != null && had.in == in ? had : new App(n, null, Host.cell(in.dir, cell), in));
+        return null;
     }
 
     // `who` is the caller of a message that came over HTTP (null on the client's own connection, whose caller is the
@@ -770,8 +834,10 @@ public class Router {
                 return text(id, Gui.Json.write(out.toArray()), false);
             }
             String app = a.get("app") == null ? "" : String.valueOf(a.remove("app"));
-            App x = APPS.get(app);
-            if (x == null) return text(id, say("route:no_app", app, names()), true);
+            String cell = a.get("cell") == null ? "" : String.valueOf(a.remove("cell"));
+            if (!cell.isEmpty()) app = app + "/" + cell;
+            App x = find(app, who == null ? login() : who);
+            if (x == null) return text(id, cell.isEmpty() ? say("route:no_app", app, names()) : say("route:no_cell", app), true);
             // a person is asked, and an app is compiled, only at the server's own connection
             if (who != null && java.util.Arrays.asList("request_fact", "apps_check", "apps_compile").contains(name))
                 return text(id, name + " is answered only at the server's own connection", true);
@@ -782,6 +848,7 @@ public class Router {
             if ("apps_check".equals(name) || "apps_compile".equals(name)) {
                 Object meta = p.get("_meta");
                 Object token = meta instanceof Map ? ((Map<?, ?>) meta).get("progressToken") : null;
+                if (x.in != null) return text(id, say("route:cell_compile", app), true);
                 Object[] r = x.run(token, name);
                 return text(id, (String) r[0], (Boolean) r[1]);
             }
@@ -791,17 +858,24 @@ public class Router {
             String unkept = introduce(x, caller);
             if (signed && !authenticated(x, caller))
                 return text(id, "the facts of " + app + " hold no authenticated User for this caller, so it answers none of its verbs", true);
-            // a question in the words of the readings is asked as the query that they make of it
-            boolean whether = false;
-            if ("query".equals(name) && a.get("args") instanceof Object[] && ((Object[]) a.get("args")).length == 1
+            // a question in the words of the readings is asked as the query that they make of it, where the app is served
+            boolean whether = false, here = !(x instanceof Remote);
+            if (here && "query".equals(name) && a.get("args") instanceof Object[] && ((Object[]) a.get("args")).length == 1
                     && String.valueOf(((Object[]) a.get("args"))[0]).trim().endsWith("?")) {
-                Map<?, ?> read = question(new File(x.dir, "app.lam").getPath(), String.valueOf(((Object[]) a.get("args"))[0]));
+                Map<?, ?> read = read("--ask", Host.program(x.dir), String.valueOf(((Object[]) a.get("args"))[0]));
                 // what the readings have beside it is told at the server's own connection alone
                 if (read.get("query") == null) return read.get("values") != null && who == null
                     ? text(id, Gui.Json.write(read.get("values")), false)
                     : text(id, who == null ? String.valueOf(read.get("none")) : "no fact type reads this question", true);
                 a.put("args", new Object[] { read.get("query") });
                 whether = Boolean.TRUE.equals(read.get("whether"));
+            }
+            // and a sentence that says a fact stands for the fact
+            if (here && ("assert".equals(name) || "retract".equals(name)) && a.get("args") instanceof Object[]) {
+                String[] why = new String[1];
+                Object[] args = stated(name, (Object[]) a.get("args"), Host.program(x.dir), why);
+                if (why[0] != null) return text(id, who == null ? why[0] : "no fact type reads this sentence", true);
+                if (args != null) { a.put("args", args); name = "assert"; }
             }
             Map<?, ?> r = x.request("tools/call", Host.obj("name", name, "arguments", a));
             if (r.get("error") != null) return text(id, String.valueOf(((Map<?, ?>) r.get("error")).get("message")), true);
@@ -841,6 +915,7 @@ public class Router {
             props.put("app", Host.obj("type", "string", "enum", apps, "description", say("route:app_param")));
             required.add("app");
         }
+        if (!own) props.put("cell", Host.obj("type", "string", "description", say("route:cell_param")));
         if (!own) props.put("args", Host.obj("type", "array", "description", say("route:args_param")));
         if (own && "request_fact".equals(name)) {
             props.put("fact", Host.obj("type", "array", "description", say("route:fact_param")));
@@ -899,7 +974,7 @@ public class Router {
             int i = rest.indexOf('/');
             String name = rest.isEmpty() ? "" : HttpTransport.segment(i < 0 ? rest : rest.substring(0, i));
             refresh(true);
-            App x = APPS.get(name);
+            App x = find(name, String.valueOf(params.get("caller")));
             if (x == null) return HttpTransport.json(HttpTransport.status(word("route:not_found")), word("route:no_app", name, names()));
             params.put("app", name);
             params.put("resource", i < 0 ? "" : rest.substring(i + 1));
@@ -933,6 +1008,8 @@ public class Router {
     // ONE APP'S SERVER: a Host process over the app's store directory, spoken to in JSON-RPC lines
     static class App {
         final String name, pkg, dir;
+        // the app or the cell whose store holds this one's, where this is a cell
+        final App in;
         Process proc;
         // set once the reader of the current process has read its output to the end, every answer in it delivered
         java.util.concurrent.CountDownLatch drained = new java.util.concurrent.CountDownLatch(1);
@@ -944,7 +1021,8 @@ public class Router {
         final ConcurrentHashMap<Long, CompletableFuture<Map<?, ?>>> pending = new ConcurrentHashMap<Long, CompletableFuture<Map<?, ?>>>();
         long code;
 
-        App(String name, String pkg, String dir) { this.name = name; this.pkg = pkg; this.dir = dir; }
+        App(String name, String pkg, String dir) { this(name, pkg, dir, null); }
+        App(String name, String pkg, String dir, App in) { this.name = name; this.pkg = pkg; this.dir = dir; this.in = in; }
 
         // apps_check runs the census over the app's package, which reads its readings and writes nothing, so the app goes
         // on serving; apps_compile runs Compile, which writes the app's DEFs and store, so the app's server is stopped
@@ -958,8 +1036,11 @@ public class Router {
             final Thread w;
             synchronized (this) {
                 if (busy != null) return new Object[] { say("route:busy", name, busy), true };
-                if (writes) stop();
                 busy = verb;
+                if (writes) {
+                    stop();
+                    for (App c : CELLS.values()) if (c.name.startsWith(name + "/")) c.stop();
+                }
                 note = "";
                 new File(dir).mkdirs();
                 File log = new File(dir, writes ? "install.log" : "check.log");
@@ -1013,23 +1094,25 @@ public class Router {
 
         synchronized Object status() {
             return word("route:status", busy == null ? "" : busy, error == null ? "" : error, proc != null && proc.isAlive() ? "T" : "F",
-                new File(dir, "app.lam").isFile() ? "T" : "F", dir, note);
+                new File(Host.program(dir)).isFile() ? "T" : "F", dir, note);
         }
 
         // THE CODE AN APP SERVES IS THE CODE AS IT STANDS: a server reads lambda/base and the app's DEFs once, when it
         // starts, so after either changes (a compile writes the DEFs) it is started over them before its next call, once
         // no call is waiting on it.
-        long codeStamp() { return Math.max(new File(base).lastModified(), new File(dir, "app.lam").lastModified()); }
+        long codeStamp() { return Math.max(new File(base).lastModified(), new File(Host.program(dir)).lastModified()); }
 
         synchronized void start() throws Exception {
             if (proc != null && proc.isAlive() && (code == codeStamp() || !pending.isEmpty())) return;
             // only a compile holds the store; a check reads the readings and the app goes on being served beside it
-            if ("apps_compile".equals(busy)) throw new RuntimeException(say("route:start_busy", name, busy));
+            for (App a = this; a != null; a = a.in)
+                if ("apps_compile".equals(a.busy)) throw new RuntimeException(say("route:start_busy", a.name, a.busy));
+            if (in != null) new File(dir).mkdirs();
             if (proc != null && proc.isAlive()) { System.err.println("router: " + name + "'s code changed; it starts over it"); stop(); }
             error = null;
             TOLD.keySet().removeIf(k -> k.startsWith(name + "\n"));
             REFUSED.keySet().removeIf(k -> k.startsWith(name + "\n"));
-            if (!new File(dir, "app.lam").isFile()) throw new RuntimeException(say("route:no_store", name, dir));
+            if (!new File(Host.program(dir)).isFile()) throw new RuntimeException(say("route:no_store", name, dir));
             ProcessBuilder pb = new ProcessBuilder(Compile.jvm(), "-Xmx" + Compile.heap(), "-Xss512m",
                 "-cp", System.getProperty("java.class.path"), "Host", dir, "--from-router");
             pb.environment().put("AREST_BASE", base);

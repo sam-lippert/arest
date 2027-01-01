@@ -10,27 +10,9 @@
 
 Status is an entity type.
 Status is a subtype of Object Type Instance.
-<!-- WAS `subtype of Object Type`, and that made every Status an OBJECT TYPE.
-     csdp.md states the established pattern while citing this very type as
-     precedent for itself - "the schema-entity-as-Object Type Instance pattern
-     (core.md: Event Type, Status, Constraint, Derivation Rule are Object Type
-     Instance subtypes)" - so Domain Change followed the pattern and the type it
-     was following did not.
-
-     It was invisible until a mandatory could be checked. state:otpops
-     materializes inclusion up the subtype chain, so every Status, and every
-     State Machine Definition through the subtype link below, landed in the
-     Object Type population: 24 of them, including `step5-mandatory` and
-     `step7-final-checks`, which are CSDP steps. `Each Object Type is of exactly
-     one Object Kind` (core.md) and `Each Object Type has exactly one World
-     Assumption` then reported 24 violations each - 48 of the 59 the first
-     mandatory run surfaced - all of them phantoms asking a workflow step which
-     kind of object type it is.
-
-     A Status is a value a machine can be in, not an object type of the modelled
-     domain. The metamodel already has clear differentiation between value
-     and entity types; reading a Status as an Object Type takes the
-     instance level for the type level. -->
+<!-- A Status is a value that a machine can be in, and no object type of what is modelled. So it is a subtype of Object Type
+     Instance and not of Object Type, as Event Type, Constraint and Derivation Rule are (csdp.md): what holds of each
+     Object Type, that it is of one Object Kind, say, is not asked of a Status. -->
 <!-- A State Machine Definition is NOT a subtype of Status. That subtype
      would make every machine a Status, so a top-level machine
      (CSDP, Domain Change, Rmap, every app's) would be a Status no
@@ -143,11 +125,9 @@ Status is effective initial in State Machine Definition. *
   Each Status, State Machine Definition combination occurs at most once in the population of Status is effective initial in State Machine Definition.
 Status is leaf initial in State Machine Definition. *
   Each Status, State Machine Definition combination occurs at most once in the population of Status is leaf initial in State Machine Definition.
-<!-- Where a machine starts an entity: its effective initial, or, where that Status is
-     composite, the leaf initial of its sub-machine, as Harel enters a composite state
-     (the idle status is the leaf, not the composite). An idle Request
-     stands at Received, the leaf of Open. lambda`s main:leaf_initial walks the
-     same descent. -->
+<!-- Where a machine starts an entity: its effective initial Status, or, where that one is composite, the leaf initial of its
+     sub-machine, as Harel enters a composite state. So a Request that nothing has happened to stands at Received, the leaf
+     of Open. -->
 <!-- The resolved seed status of a machine. The cardinality
      gate ("exactly one rooted ⇒ initial, else empty") is a non-monotonic
      predicate FORML 2 cannot express (count+`=1` does not compose as a same-rule

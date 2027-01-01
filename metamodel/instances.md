@@ -239,44 +239,10 @@ State Machine is instance of State Machine Definition. **
 State Machine is for Object Type Instance.
   Each State Machine is for exactly one Object Type Instance.
   For each Object Type Instance, at most one State Machine is for that Object Type Instance.
-<!-- AND IT HAS A DERIVER. Without one this cell holds 0 rows, so no
-     State Machine instance exists, so `State Machine is currently
-     in Status` is empty too and the store can answer no question about
-     what state anything is in — the three rules that stand on them (the
-     instance-of-definition rule, the seed rule and the Object Type Instance
-     projection below) are correct and starved: 0 machines and 0 statuses
-     beside thousands of registered Object Type Instances and every
-     State Machine Definition's effective-initial row.
-     An application whose purpose is a workflow then has
-     no worklist,
-     and only a human notices.
-
-     The deriver is lambda's, not a rule's, and it is an EVALUATOR-PHASE
-     OBLIGATION of exactly the standing `Status is effective initial in State
-     Machine Definition` already has (state.md): reflect:machines, in
-     reflect:cells, which the host materialises at load and again whenever the
-     store changes. For each Object Type Instance of an Object Type a State
-     Machine Definition is for, one machine, at the status main:status_pop
-     answers — the effective initial advanced by the fired-transition fold,
-     which is the same computation `actions` answers a menu from, so the
-     stored fact and the menu cannot disagree because they are one
-     computation. It needs no write path and cannot drift.
-
-     IT IS NOT MARKED `*` AND THAT IS DELIBERATE. A fully derived fact type
-     leaves the stored schema (Codd 1970 1.5) and so carries no descriptor;
-     derive:pop looks a source up BY descriptor, so marking it would make the
-     one query this whole change exists for — which requests are in a given
-     status — unanswerable by `query`. The marker would be honest about
-     provenance and dishonest about reach.
-
-     THE IDENTITY IS MINTED, because a State Machine is an entity and the
-     Object Type Instance it is for is another. `sm.<instance id>`, by
-     implode on a dot: the convention reflect:role_one already uses for role
-     ids and system:refmode_r1 for reference modes, and distinct from both
-     (a role id begins with a fact type name, a reading id with `r`). The
-     instance-level projection below is where an instance's own status is
-     read; a caller who wants requests rather than machines joins through
-     this cell, which is what that projection means. -->
+<!-- Each instance of an object type that a State Machine Definition is for has one machine, and the step that enters the
+     instance makes it. Its id is made from that of the instance. It stands at the effective initial Status, or where the
+     transitions that events have fired since have brought it. `actions` and the stored fact come from the same
+     computation, so they cannot disagree. -->
 <!-- No `State Machine is for Object Type Instance. *` here: a fully-derived
      marker with no rule (see the note below) would declare meaning the readings
      cannot deliver, while the real writers are the SM seed and the for-instance
@@ -347,20 +313,12 @@ Predicate is owed for Object Type Instance. +
      declaration order). -->
 State Machine is currently in Status. **
   Each State Machine is currently in exactly one Status.
-  <!-- DERIVED AND STORED: a Status follows from the Events and the Transitions, and storing it means that no stream of
-       them is read again. The seed rule below gives the leaf initial to a machine no Event caused a Transition in; a
-       machine an Event moved stands where the step put it, and the step writes the Event and its cause beside the
-       move.
+  <!-- Derived and stored: a Status follows from the Events and the Transitions, and it is stored so that no stream of them is
+       read again. A machine that no Event caused a Transition in stands at the leaf initial Status, by the rule below. One
+       that an Event moved stands where the step put it, and the step writes the Event and its cause beside the move.
 
-       THE SEED RULE READS THE LEAF. Joining `Status is effective initial in
-       State Machine Definition` directly would name a COMPOSITE status where
-       one is declared, while main:leaf_initial descends to the leaf; and
-       derive:closed applies the semi-derived fact type`s keyed merge only to its
-       OWN output, so a rule reading this cell INSIDE the fixpoint would see the
-       unmerged union: two rows for one machine, a composite and its leaf, against
-       an at-most-one uniqueness. So the seed rule reads `Status is
-       leaf initial in State Machine Definition` (state.md), the leaf a
-       composite initial descends to, and emits one row. -->
+       The rule reads the leaf initial and not the effective initial (state.md). Where that one is composite, a machine
+       would otherwise stand in two, and it stands in at most one. -->
 
 ### Forecast (what an instance may take next, and what it may come to)
 <!-- Read off where the instance stands. It may take each Transition that exits its Status in the machine of

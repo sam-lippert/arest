@@ -87,8 +87,8 @@ Schema Design retires Reading.
   It is possible that some Schema Design retires more than one Reading and that more than one Schema Design retires the same Reading.
   <!-- A design creates a fact type from a reading. The fact type may be retracted, but the reading
        persists: retiring a Reading retracts the Fact Type it created (its Roles and its stored rows)
-       once a User approves the design and the readings no longer declare that fact type; the Reading
-       stays, its Text spelled out in its players' names (compile:ip_migrate). -->
+       once a User approves the design and the readings no longer declare that fact type. The Reading
+       stays, with its Text spelled out in its players' names. -->
 
 Schema Design is evaluated.
   <!-- Asserted by the staged gate run: ingesting a design is itself a create judged by the one gate
@@ -146,11 +146,9 @@ Schema Design passes final checks.
 
 Each Schema Design proposes some Function.
 
-<!-- A DESIGN THAT TAKES SOMETHING AWAY IS SIGNED OFF. A design whose readings, constraints and
-     examples check alethic clean, every sentence reading back as written (compile:csdp_proven), may be
-     designed and applied by an agent alone. One that retires a Reading, whose runtime facts the check's
-     migration path carries or refuses, is applied only once some User approves it, and that User is
-     human: an Agent may be a User and propose such a change, never sign it off. -->
+<!-- A design whose readings, constraints and examples are checked without an alethic violation, each sentence read back
+     as it was written, may be designed and applied by an agent alone. One that retires a Reading is applied only once a
+     User approves it, and that User is human: an Agent may be a User and propose such a change, never sign it off. -->
 It is obligatory that if some Schema Design is applied taking something away then some User approves that Schema Design.
 It is obligatory that if some User approves some Schema Design then that User is human.
 
@@ -215,9 +213,8 @@ Transition 'advance-to-step7' is triggered by Event Type 'User approves Schema D
 Guard 'valid-schema-design' guards Transition 'advance-to-step7'.
 Guard 'valid-schema-design' references Fact Type 'SchemaDesignIsValid'.
 
-<!-- OR STEP 6 ENDS WITH ITS OWN CONSTRAINTS, for a valid design that takes nothing away: it goes to
-     step 7 on its own step-6 event, and step 7's final checks are its proof (compile:csdp_proven). A
-     design that retires a Reading goes only by the approval. -->
+<!-- A valid design that takes nothing away goes to step 7 by its own step-6 event, and the final checks of step 7 are its
+     proof. A design that retires a Reading goes there by the approval alone. -->
 Transition 'prove-design' is defined in State Machine Definition 'CSDP'.
 Transition 'prove-design' is from Status 'step6-value-subtype'.
 Transition 'prove-design' is to Status 'step7-final-checks'.
@@ -235,10 +232,8 @@ Transition 'complete-design' is from Status 'step7-final-checks'.
 Transition 'complete-design' is to Status 'designed'.
 Transition 'complete-design' is triggered by Event Type 'Schema Design passes final checks'.
 
-<!-- APPLYING IS ITS OWN STEP, since RMAP only creates the schema: a designed schema is mapped
-     (Rmap, below), and applying it re-maps the tables it touches, in the write that applies it: the
-     Predicate takes the store (perform:on_store) and answers it with the Relational Schema rows of the
-     touched tables re-mapped, and the emit runs the DDL their difference implies (schema:emit_ddl). -->
+<!-- Applying is a step of its own, since Rmap only makes the schema: the next compile reads the sentences of an applied
+     design with the package, maps the tables that it touches again and changes the store so. -->
 Transition 'apply-design' is defined in State Machine Definition 'CSDP'.
 Transition 'apply-design' is from Status 'designed'.
 Transition 'apply-design' is to Status 'applied'.

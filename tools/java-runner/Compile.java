@@ -3,6 +3,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 
 // AN APP COMPILED FROM ITS PACKAGE. The census (tools/lean-host, readings-census) reads the package's readings, those of
 // each package its package.json's dependencies reach, and the metamodel, and writes the core's DEFs for the app
@@ -26,6 +28,10 @@ import java.nio.file.StandardCopyOption;
 // the package: what a design says is read, checked and mapped as what the package says is. A design that has not
 // reached applied adds nothing, and a store with none has no such file. The compile names the designs it reads.
 //
+// A CELL OF THE STORE HOLDS A WHOLE STORE of its own (Host.program). Each that this program serves is changed as the
+// store is, by the same change, and all of them are replaced or none. One that is given readings of its own is compiled
+// into its own directory, from the program it had till then, and is no longer changed with the store it is in.
+//
 //   java Compile <package directory> <store directory>
 //
 // AREST_BASE names lambda/base and AREST_CENSUS the census, each by default where it stands beside these classes. The
@@ -46,19 +52,21 @@ public class Compile {
         replaceOwed(lam, db);
         for (String x : BESIDE) Files.deleteIfExists(Paths.get(blam + x));
         discard(bdb);
-        boolean served = new File(db).isFile(), ours = served && new File(lam).isFile();
+        // the program that serves the store: its own, or for a cell that has none that of the store it is in
+        String was = Host.program(dir);
+        boolean served = new File(db).isFile(), ours = served && new File(was).isFile();
+        List<Part> parts = new ArrayList<Part>();
+        parts.add(new Part(dir, ""));
+        if (ours) cells(dir, "", parts);
         Router.loginRaw = Reader.path("AREST_LOGIN", "");
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         // the census writes the DEFs beside those served; it is started on the designs applied at the compile before,
         // and again where the store holds others now
         java.nio.file.Path file = Paths.get(dir + "/designs.md");
         String before = ours && Files.exists(file) ? Files.readString(file) : null;
-        Process reads = census(pkg, before == null ? null : full(file.toString()), blam, ours ? lam : null, null);
-        // the store served is copied beside it, to be changed as the census says
-        java.sql.Connection since = ours ? Registrations.open(db, false) : null;
-        long version = ours ? Registrations.dataVersion(since) : 0;
-        java.util.concurrent.FutureTask<Object> copied = new java.util.concurrent.FutureTask<>(() -> { copy(db, bdb); return null; });
-        if (ours) new Thread(copied).start();
+        Process reads = census(pkg, before == null ? null : full(file.toString()), blam, ours ? was : null, null);
+        // each store served is copied beside it, to be changed as the census says
+        if (ours) for (Part p : parts) p.copied();
         // one that this compile stops waiting for ends with it
         Runtime.getRuntime().addShutdownHook(new Thread(reads::destroyForcibly));
         String base = basePath();
@@ -70,90 +78,135 @@ public class Compile {
         if (!java.util.Objects.equals(before, noted == null ? null : Files.readString(file))) {
             reads.destroyForcibly().waitFor();
             for (String x : BESIDE) Files.deleteIfExists(Paths.get(blam + x));
-            reads = census(pkg, noted, blam, lam, null);
+            reads = census(pkg, noted, blam, was, null);
         }
         int code = reads.waitFor();
         mark("compile: census");
-        if (ours) copied.get();
-        if (ours && (code != 0 || !new File(blam).isFile())) discard(bdb);
+        if (ours) for (Part p : parts) p.copied.get();
+        if (ours && (code != 0 || !new File(blam).isFile())) for (Part p : parts) discard(p.bdb);
         // nothing that is read changed: what is served is what this compile would write
         if (code == 3 && ours) return;
         if (code != 0 || !new File(blam).isFile()) System.exit(code == 0 ? 1 : code);
         // what the program served says, up to where this one differs from it, is read already
-        Reader.loadDefs(blam, lam);
-        boolean installed = false;
+        Reader.loadDefs(blam, was);
         if (new File(blam + ".install").isFile()) Reader.loadDefs(blam + ".install");
         boolean change = Arest.DEFS.containsKey("app:install");
         mark("compile: definitions loaded");
-        // the store served, changed as the census says: copied again where it was written to since
-        Object said = "";
-        if (ours && !change) discard(bdb);
-        if (change) {
-            for (long now; (now = Registrations.dataVersion(since)) != version; version = now) { discard(bdb); copy(db, bdb); }
-            mark("compile: store copied");
-            if (Arest.DEFS.containsKey("app:install_first")) withdraw(lam, blam + ".install", bdb).waitFor();
-            said = Arest.Ev("app:install", bdb);
-            Registrations.unwatch(bdb);
-            mark("compile: change installed");
-            installed = "T".equals(Arest.Ev("route:is_installed", said));
-            if (!installed) {
-                Host.OUT.println(Router.say("route:installed", said));
-                discard(bdb);
-            }
-        }
-        // the facts written to the store served since it was built, answered over the DEFs it was built from
-        Object carried = new Object[0];
-        if (ours && !installed) {
-            ProcessBuilder pb = host(dir, "--call", "facts", "{}");
-            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-            Process h = pb.start();
-            String out = new String(h.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-            if (h.waitFor() != 0) { Host.OUT.println(out); System.exit(1); }
-            carried = Host.core(Gui.Json.parse(out));
-        }
-        // the store the DEFs build, the facts carried judged into it as one write
-        // the readings' facts are its first write, answered with the constraints they violate
-        Object violated = new Object[0];
-        if (!installed) violated = ((Object[]) Arest.Ev("app:init", bdb))[1];
-        int n = ((Object[]) carried).length;
-        Object answer = "";
-        if (n > 0) {
-            answer = Arest.Ev("app:carry", new Object[] { bdb, Router.login(), new Object[] { carried } });
-            if (!"T".equals(Arest.Ev("route:committed", new Object[] { answer }))) {
-                Registrations.unwatch(bdb);
-                Host.OUT.println(Router.say("route:carry_refused", answer));
-                System.exit(1);
-            }
-            answer = ((Object[]) answer)[0];
-        }
-        Object broken = Arest.Ev("app:broken", new Object[] { bdb, violated });
-        if (!"T".equals(Arest.Ev("route:none", broken))) {
-            Registrations.unwatch(bdb);
-            Host.OUT.println(Router.say("route:broken", broken));
-            System.exit(1);
-        }
-        mark("compile: broken asked");
-        // a change of facts alone says which obligations it does not meet, as every write does; after any other change
-        // they are asked of the store
-        boolean told = installed && ((Object[]) said).length > 1;
-        Object unmet = told ? ((Object[]) said)[1] : Arest.Ev("app:unmet", new Object[] { bdb });
-        mark("compile: unmet asked");
-        Registrations.unwatch(bdb);
+        for (Part p : parts) p.built(ours, change, was, blam);
         // what was served is kept beside what replaces it
         if (served && !ours) {
             String kept = db + ".lambda";
             for (int i = 1; new File(kept).exists(); i++) kept = db + ".lambda." + i;
             moveAll(db, kept);
             Host.OUT.println(Router.say("route:not_carried", db, kept));
-        } else if (ours) {
+        } else if (ours) for (Part p : parts) p.unchanged();
+        replace(lam, db, parts);
+        mark("compile: replaced");
+        for (Part p : parts) p.say();
+    }
+
+    // The cells of a store that its program serves: each with a store, and none with a program of its own, which its own
+    // readings are compiled into.
+    static void cells(String dir, String in, List<Part> parts) {
+        File[] all = new File(dir, "cells").listFiles(f -> f.isDirectory() && !new File(f, "app.lam").isFile());
+        if (all == null) return;
+        java.util.Arrays.sort(all);
+        for (File f : all) {
+            String at = dir + "/cells/" + f.getName(), name = in + java.net.URLDecoder.decode(f.getName(), StandardCharsets.UTF_8);
+            if (new File(f, "store.db").isFile()) parts.add(new Part(at, name));
+            cells(at, name + "/", parts);
+        }
+    }
+
+    // A STORE THAT A COMPILE CHANGES: the app's, and each cell of it that the same program serves. One that the new
+    // program refuses what it holds ends the compile, so that either all of them are replaced or none.
+    static final class Part {
+        final String dir, cell, db, bdb;
+        java.sql.Connection since;
+        long version;
+        java.util.concurrent.FutureTask<Object> copied;
+        Object said = "", answer = "", unmet;
+        int carried;
+        boolean installed, told;
+
+        Part(String dir, String cell) { this.dir = dir; this.cell = cell; db = dir + "/store.db"; bdb = db + ".build"; }
+
+        void copied() throws Exception {
+            discard(bdb);
+            since = Registrations.open(db, false);
+            version = Registrations.dataVersion(since);
+            copied = new java.util.concurrent.FutureTask<>(() -> { copy(db, bdb); return null; });
+            new Thread(copied).start();
+        }
+
+        // what is said of it, after the name of the cell it is
+        void out(String line) { Host.OUT.println(cell.isEmpty() ? line : cell + ": " + line); }
+
+        void built(boolean ours, boolean change, String was, String blam) throws Exception {
+            // the store served, changed as the census says: copied again where it was written to since
+            if (ours && !change) discard(bdb);
+            if (change) {
+                for (long now; (now = Registrations.dataVersion(since)) != version; version = now) { discard(bdb); copy(db, bdb); }
+                mark("compile: store copied");
+                if (Arest.DEFS.containsKey("app:install_first")) withdraw(was, blam + ".install", bdb).waitFor();
+                said = Arest.Ev("app:install", bdb);
+                Registrations.unwatch(bdb);
+                mark("compile: change installed");
+                installed = "T".equals(Arest.Ev("route:is_installed", said));
+                if (!installed) {
+                    out(Router.say("route:installed", said));
+                    discard(bdb);
+                }
+            }
+            // the facts written to the store served since it was built, answered over the DEFs it was built from
+            Object facts = new Object[0];
+            if (ours && !installed) {
+                ProcessBuilder pb = host(dir, "--call", "facts", "{}");
+                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                Process h = pb.start();
+                String told = new String(h.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+                if (h.waitFor() != 0) { out(told); System.exit(1); }
+                facts = Host.core(Gui.Json.parse(told));
+            }
+            // the store the DEFs build, the facts carried judged into it as one write
+            // the readings' facts are its first write, answered with the constraints they violate
+            Object violated = new Object[0];
+            if (!installed) violated = ((Object[]) Arest.Ev("app:init", bdb))[1];
+            carried = ((Object[]) facts).length;
+            if (carried > 0) {
+                answer = Arest.Ev("app:carry", new Object[] { bdb, Router.login(), new Object[] { facts } });
+                if (!"T".equals(Arest.Ev("route:committed", new Object[] { answer }))) {
+                    Registrations.unwatch(bdb);
+                    out(Router.say("route:carry_refused", answer));
+                    System.exit(1);
+                }
+                answer = ((Object[]) answer)[0];
+            }
+            Object broken = Arest.Ev("app:broken", new Object[] { bdb, violated });
+            if (!"T".equals(Arest.Ev("route:none", broken))) {
+                Registrations.unwatch(bdb);
+                out(Router.say("route:broken", broken));
+                System.exit(1);
+            }
+            mark("compile: broken asked");
+            // a change of facts alone says which obligations it does not meet, as every write does; after any other change
+            // they are asked of the store
+            told = installed && ((Object[]) said).length > 1;
+            unmet = told ? ((Object[]) said)[1] : Arest.Ev("app:unmet", new Object[] { bdb });
+            mark("compile: unmet asked");
+            Registrations.unwatch(bdb);
+        }
+
+        void unchanged() throws Exception {
             boolean written = Registrations.dataVersion(since) != version;
             since.close();
             if (written) refuse(db + " was written to during the compile, so nothing is replaced");
         }
-        replace(lam, db);
-        mark("compile: replaced");
-        if (!"T".equals(Arest.Ev("route:none", unmet))) Host.OUT.println(Router.say(told ? "route:unmet_since" : "route:unmet", unmet));
-        Host.OUT.println(installed ? Router.say("route:installed", said) : Router.say("route:carried", String.valueOf(n), answer));
+
+        void say() {
+            if (!"T".equals(Arest.Ev("route:none", unmet))) out(Router.say(told ? "route:unmet_since" : "route:unmet", unmet));
+            out(installed ? Router.say("route:installed", said) : Router.say("route:carried", String.valueOf(carried), answer));
+        }
     }
 
     // what the census writes: the DEFs, the places and statements of the store, what the readings say, and the change
@@ -171,18 +224,23 @@ public class Compile {
     }
 
     // What was served is kept under a second name, and stays in its place until the file built replaces it in one step.
-    // store.db.owed names the files built, and stands from the first replaced to the last. The store goes first, so that
-    // a process which holds it open keeps every file as it was.
-    static void replace(String lam, String db) throws Exception {
-        discard(db + ".prev");
+    // store.db.owed names the files built, each by its place from the store directory, and stands from the first replaced
+    // to the last. The stores go first, the cells' before the app's own, so that a process which holds one open keeps
+    // every file as it was.
+    static void replace(String lam, String db, List<Part> parts) throws Exception {
+        String dir = db.substring(0, db.length() - "store.db".length());
+        List<String[]> all = new ArrayList<String[]>();
+        for (Part p : parts.subList(1, parts.size())) all.add(new String[] { p.bdb, p.db, p.db + ".prev" });
+        all.addAll(java.util.Arrays.asList(files(lam, db)));
         StringBuilder built = new StringBuilder();
-        for (String[] f : files(lam, db)) {
+        for (String[] f : all) {
             java.nio.file.Path served = Paths.get(f[1]), prev = Paths.get(f[2]);
+            if (f[1].endsWith("store.db")) discard(f[2]);
             Files.deleteIfExists(prev);
             if (Files.exists(served))
                 try { Files.createLink(prev, served); }
                 catch (UnsupportedOperationException | java.nio.file.FileSystemException e) { Files.copy(served, prev); }
-            if (new File(f[0]).exists()) built.append(new File(f[0]).getName()).append('\n');
+            if (new File(f[0]).exists()) built.append(f[0].substring(dir.length())).append('\n');
         }
         java.nio.file.Path owed = Paths.get(db + ".owed"), said = Paths.get(db + ".owed.build");
         Files.writeString(said, built);
@@ -190,8 +248,11 @@ public class Compile {
         try { replaceOwed(lam, db); }
         catch (java.nio.file.FileSystemException e) {
             if (!new File(db + ".build").exists()) throw e;
+            // no file of the app's own is replaced yet: each cell that is takes back what it was
+            for (Part p : parts.subList(1, parts.size()))
+                if (!new File(p.bdb).exists()) move(p.db + ".prev", p.db);
             Files.delete(owed);
-            refuse(db + " is held open by another process, so nothing is replaced");
+            refuse(e.getMessage() + " is held open by another process, so nothing is replaced");
         }
     }
 
@@ -199,7 +260,11 @@ public class Compile {
     static void replaceOwed(String lam, String db) throws Exception {
         java.nio.file.Path owed = Paths.get(db + ".owed");
         if (!Files.exists(owed)) return;
-        java.util.List<String> built = Files.readAllLines(owed);
+        List<String> built = Files.readAllLines(owed);
+        String dir = db.substring(0, db.length() - "store.db".length());
+        for (String b : built)
+            if (b.indexOf('/') >= 0 && new File(dir + b).exists())
+                Files.move(Paths.get(dir + b), Paths.get(dir + b.substring(0, b.length() - ".build".length())), StandardCopyOption.ATOMIC_MOVE);
         for (String[] f : files(lam, db)) {
             if (new File(f[0]).exists()) Files.move(Paths.get(f[0]), Paths.get(f[1]), StandardCopyOption.ATOMIC_MOVE);
             else if (!built.contains(new File(f[0]).getName())) Files.deleteIfExists(Paths.get(f[1]));
@@ -261,7 +326,7 @@ public class Compile {
     // What a store answers each query with, put to its program as a caller's messages are: its rows, and none where the
     // store's readings do not declare what is asked. The program stays read, for the one that takes its place.
     static java.util.List<Object[]> asked(String dir, String... queries) throws Exception {
-        Reader.loadDefs(dir + "/app.lam");
+        Reader.loadDefs(Host.program(dir));
         Host.db = dir + "/store.db";
         String call = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"query\",";
         java.util.List<Object[]> out = new java.util.ArrayList<Object[]>();

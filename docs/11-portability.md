@@ -10,6 +10,7 @@ A host is a program that serves a compiled app. It loads the definitions in `lam
 | [JavaScript](../tools/js-runner/README.md) | yes | yes | yes | yes | Bun, or Node from 22.16. |
 | [Rust](../tools/rust-host/README.md) | yes | no | yes | no | One program. Answers one HTTP request at a time. |
 | [C#](../tools/cs-runner/README.md) | yes | no | yes | no | Answers one HTTP request at a time. |
+| [Python](../tools/py-runner/README.md) | yes | no | no | no | The shortest host, from Python 3.12. |
 | [Cloudflare Worker](../tools/workers-host/README.md) | no | yes | yes | yes | The JavaScript host over a Durable Object's database. |
 | [UEFI image](../engine/os/README.md) | no | no | yes | no | The Rust host without an operating system. Makes no calls outside. |
 

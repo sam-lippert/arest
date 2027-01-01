@@ -33,6 +33,18 @@ public static class Host
         throw new Exception("host: AREST_BASE names no lambda/base, and none stands above " + AppContext.BaseDirectory);
     }
 
+    // The DEFs of the app in a store directory. A cell of a store holds a whole store, in cells/<name> of its directory,
+    // and has the program of the one it is in until one of its own is compiled into it.
+    static string Program(string dir)
+    {
+        for (var at = new DirectoryInfo(dir); at != null; at = at.Parent.Parent)
+        {
+            if (File.Exists(Path.Combine(at.FullName, "app.lam"))) return Slash(Path.Combine(at.FullName, "app.lam"));
+            if (at.Parent == null || at.Parent.Name != "cells") break;
+        }
+        return dir + "/app.lam";
+    }
+
     static void Boot(string dir)
     {
         if (Reader.Path("AREST_LOGIN_URL", "") != "") throw new Exception("host: a login by credential is the Java host's");
@@ -41,7 +53,7 @@ public static class Host
         var named = Reader.Path("AREST_BASE", "");
         var at = Slash(named != "" ? named : DefaultBase());
         Reader.Load(at);
-        Reader.Load(dir + "/app.lam");
+        Reader.Load(Program(dir));
         Registrations.Register(at);
     }
 

@@ -1501,11 +1501,13 @@ def Phrasing.question (p : Phrasing) (value : Words → Bool) (raw : List Raw) :
 possible. -/
 structure Asking where
   p : Phrasing
+  stated : Core.Reader
   value : List Words
   possible : List (Words × List String)
 
 def Asking.of (p : Phrasing) (objs : List Verbalization.Obj) : Asking where
   p
+  stated := .of (Core.namedOf objs) (Core.altsOf objs) (Core.subtypePairs objs)
   value := Core.valueNouns objs
   possible := objs.filterMap fun | .values n vs => some (n, vs) | _ => none
 
@@ -1532,6 +1534,39 @@ def Asking.meant (a : Asking) (c : List Tok) : List String :=
     (a.p.facts.filter fun r => (Core.Join.nounsOf r).length == ns.length && (Core.Join.nounsOf r).isPerm ns).map
       fun r => " ".intercalate r.words
 
+/-- Why tokens say nothing that is declared: the readings that they may mean, or that no fact type reads them. -/
+def Asking.unread (a : Asking) (c : List Tok) : String :=
+  match (a.meant c).eraseDups with
+  | [] => s!"no fact type reads “{" ".intercalate (c.filterMap sayTok)}”"
+  | rs => s!"the reading is: {"; ".intercalate rs}"
+where
+  sayTok : Tok → Option String
+    | .word w => some w
+    | .lit v => some s!"'{v}'"
+    | .sub n => if n > 50 then none else some (toString n)
+    | .kw .someKw => some "some"
+    | .kw .notTrue => some "it is not true that"
+    | _ => none
+
+/-- The fact that a sentence says, as a compile reads it (Core.instanceOfIn_eq): the name of its fact type, and its
+values in the order of its roles. A number is a value with or without quotes, and `Person 'ann' exists` says that there
+is one. -/
+def Asking.fact (a : Asking) (raw : List Raw) : Except String Core.Fact :=
+  let raw : List Raw := raw.map fun
+    | .w s => if isNumeral s then .lit s else .w s
+    | r => r
+  match raw.reverse with
+  | .w "exists" :: .lit v :: type =>
+    let n := type.reverse.filterMap fun | .w s => some s | _ => none
+    if n.length == type.length && a.p.S.nounOK n then
+      .ok ("ObjectTypeInstanceIsInstanceOfObjectType", [v, " ".intercalate n])
+    else .error s!"no object type is named {" ".intercalate n}"
+  | _ =>
+    let said := (parseSentence a.p.S (tokens raw)).toList.map a.p.b.clauses ++ (a.p.fact raw).getD []
+    match said.findSome? (Core.instanceOfIn a.stated) with
+    | some (f, _) => .ok f
+    | none => .error (a.unread (tokens raw))
+
 /-- A question answered from the readings: its query, a type's possible values, the readings that it may mean, or the
 clause that no fact type reads. -/
 def Asking.reply (a : Asking) (raw : List Raw) : Reply :=
@@ -1549,17 +1584,7 @@ def Asking.reply (a : Asking) (raw : List Raw) : Reply :=
       let things := ((askedOf a.p.S true raw).map (·.things)).getD []
       let bad := (clauses.find? fun c => (a.p.rules { clauses := [c], things, whether := false }).isNone).getD
         (clauses.headD [])
-      match a.meant bad with
-      | [] => .none s!"no fact type reads “{" ".intercalate (bad.filterMap sayTok)}”"
-      | rs => .none s!"the reading is: {"; ".intercalate rs}"
-where
-  sayTok : Tok → Option String
-    | .word w => some w
-    | .lit v => some s!"'{v}'"
-    | .sub n => if n > 50 then none else some (toString n)
-    | .kw .someKw => some "some"
-    | .kw .notTrue => some "it is not true that"
-    | _ => none
+      .none (a.unread bad)
 
 /-- How often what a sentence is read as is read as another in turn: as often as a list of clauses has clauses. -/
 def wordingDepth : Nat := 8
@@ -3347,19 +3372,32 @@ partial def recipeText : Core.Obj → Lean.Json
   | .n k => Lean.toJson k
   | .q xs => .arr (xs.map recipeText).toArray
 
-/-- A question to the app that is served, read by what its compile left: the query it is, or what is said to it. -/
+/-- What words said to the app that is served are read by, as its compile left it, or why there is none. -/
+def askingOf (served : String) : IO (Except String Asking) := do
+  let some a ← accountOf (served ++ ".said") ["loose"] | return .error "the app has no compile that words are read by"
+  let another := "the app was compiled by another build: compile it, and ask again"
+  let some state ← stateBefore served (← digestOf (← IO.appPath)) a | return .error another
+  return (state.asked.elim (.error another) fun d => .ok (d.asking ((a.facts "loose").toOption.getD [])))
+
+/-- A question to the app that is served: the query it is, or what is said to it. -/
 def replyTo (served question : String) : IO Lean.Json := do
   let none_ := fun (why : String) => Lean.Json.mkObj [("none", why)]
-  let some a ← accountOf (served ++ ".said") ["loose"] | return none_ "the app has no compile that a question is read by"
-  let some state ← stateBefore served (← digestOf (← IO.appPath)) a
-    | return none_ "the app was compiled by another build: compile it, and ask again"
-  let some d := state.asked | return none_ "the app was compiled by another build: compile it, and ask again"
   let text := question.trimAscii.toString
   let raw := (body ((text.dropEndWhile (· == '?')).toString)).2
-  return match (d.asking ((a.facts "loose").toOption.getD [])).reply raw with
-    | .ask q whether => .mkObj [("query", recipeText q.obj), ("whether", whether)]
-    | .say vs => .mkObj [("values", Lean.toJson vs)]
-    | .none why => none_ why
+  return match ← askingOf served with
+    | .error why => none_ why
+    | .ok a => match a.reply raw with
+      | .ask q whether => .mkObj [("query", recipeText q.obj), ("whether", whether)]
+      | .say vs => .mkObj [("values", Lean.toJson vs)]
+      | .none why => none_ why
+
+/-- The facts that sentences said to the app that is served say, or why one of them says none. -/
+def factsIn (served : String) (said : List String) : IO Lean.Json := do
+  let read := (← askingOf served).bind fun a =>
+    said.mapM fun s => a.fact (body ((s.trimAscii.toString.dropEndWhile (· == '.')).toString)).2
+  return match read with
+    | .ok fs => .mkObj [("facts", Lean.toJson (fs.map fun f => f.1 :: f.2))]
+    | .error why => .mkObj [("none", why)]
 
 /-- The design's rows as the store's unmet obligations are answered, each with a row for each fact type. -/
 def designV (rows : List (String × List String)) : Core.Obj :=
@@ -4811,6 +4849,10 @@ def main (args : List String) : IO UInt32 := do
     return ← IO.withStdout (← IO.getStderr) (censusMain [pkg] (some out))
   if let ["--ask", served] := args then
     IO.println (← Census.replyTo served (← (← IO.getStdin).readToEnd)).compress
+    return 0
+  if let ["--say", served] := args then
+    let said := (Lean.Json.parse (← (← IO.getStdin).readToEnd)).bind (Lean.fromJson? (α := List String))
+    IO.println (← Census.factsIn served (← IO.ofExcept said)).compress
     return 0
   try censusMain args
   catch e =>

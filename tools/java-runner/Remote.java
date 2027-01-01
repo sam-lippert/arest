@@ -33,8 +33,9 @@ final class Remote extends Router.App {
     final String root, server, there;
     final boolean sound;
 
-    Remote(String name, String address) {
-        super(name, "", address);
+    Remote(String name, String address) { this(name, address, null); }
+    Remote(String name, String address, Router.App in) {
+        super(name, "", address, in);
         root = address.replaceAll("/+$", "");
         int path = root.indexOf('/', root.indexOf("://") + 3), last = root.lastIndexOf('/');
         server = path < 0 ? root : root.substring(0, last);

@@ -1,4 +1,5 @@
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
@@ -37,6 +38,31 @@ public class Host {
     // the protocol's stream, kept before stdout is given to whatever a registration prints
     static final PrintStream OUT = new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
 
+    // A CELL OF A STORE MAY HOLD A WHOLE STORE, and that one cells of its own. The cell of a name is the directory
+    // cells/<name> of the store directory. Its store is served by a program of its own, where one was compiled into it,
+    // and else by the program of the store it is in: so the same readings serve each of them over its own facts, and no
+    // call over one of them names what another holds.
+    static String program(String dir) {
+        File own = new File(dir, "app.lam");
+        for (File d = new File(dir); !new File(d, "app.lam").isFile(); ) {
+            File cells = d.getParentFile();
+            d = cells == null || !"cells".equals(cells.getName()) ? null : cells.getParentFile();
+            if (d == null) return own.getPath().replace('\\', '/');
+            own = new File(d, "app.lam");
+        }
+        return own.getPath().replace('\\', '/');
+    }
+    // a cell's directory in the store directory: of its name, each byte but a small letter, a digit, "-" and "_" as its
+    // number, since a file system may take two names for one that differ in their capitals alone
+    static String cell(String dir, String name) { return dir + "/cells/" + segment(name); }
+    static String segment(String name) {
+        StringBuilder at = new StringBuilder();
+        for (byte b : name.getBytes(StandardCharsets.UTF_8))
+            if (b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '-' || b == '_') at.append((char) b);
+            else at.append(String.format("%%%02X", b & 255));
+        return at.toString();
+    }
+
     // the app a store directory holds, asked as this process's login: lambda/base, its DEFs, the registrations and
     // its database
     static void open(String dir) {
@@ -44,10 +70,14 @@ public class Host {
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
         String base = Compile.basePath();
         Reader.load(base);
-        Reader.loadDefs(dir + "/app.lam");
-        Registrations.register(base);
         db = dir + "/store.db";
-        if (!Files.exists(Paths.get(db))) {
+        boolean made = Files.exists(Paths.get(db));
+        // a process that makes the store orders whole populations, as a compile does
+        if (!made) Overrides.put();
+        Reader.loadDefs(program(dir));
+        Registrations.register(base);
+        if (!made) {
+            new File(dir).mkdirs();
             Arest.Ev("app:init", db);
             System.err.println("host: " + db + " created from the app's facts");
         }

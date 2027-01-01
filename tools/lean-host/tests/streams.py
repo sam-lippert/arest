@@ -387,6 +387,8 @@ Access Role 'keeper' is authorized for Permission 'list' on Function 'Coin'.
 Access Role 'keeper' is authorized for Permission 'create' on Function 'Coin'.
 Access Role 'keeper' is authorized for Permission 'create' on Function 'CoinIsCounted'.
 Access Role 'keeper' is authorized for Permission 'update' on Function 'CoinIsCounted'.
+Access Role 'keeper' is authorized for Permission 'read' on Function 'DomainIsContainedInDomain'.
+Access Role 'keeper' is authorized for Permission 'create' on Function 'DomainIsContainedInDomain'.
 User 'agent-1' has Access Role 'keeper'.
 User 'agent-1' is authenticated.
 User 'person-1' has Access Role 'keeper'.
@@ -503,6 +505,25 @@ class Elsewhere(unittest.TestCase):
         self.assertEqual((bad, json.loads(said)[0]), (False, "committed"), said)
         self.assertEqual(json.loads(self.call("query", args=["CoinIsCounted"])[0]), [["c1"]])
         self.assertIn("c1", json.dumps(self.visit("/vault/Coin", port=self.there, Authorization="users API-Key person")[1]))
+        # What is said in the words of its readings is read there.
+        said, bad = self.call("assert", args=["Coin 'c8' is counted."])
+        self.assertEqual((bad, json.loads(said)[0]), (False, "committed"), said)
+        self.assertEqual(json.loads(self.call("query", args=["what Coin is counted?"])[0]), [["c1"], ["c8"]])
+        said, bad = self.call("retract", args=["Coin 'c8' is counted."])
+        self.assertEqual((bad, json.loads(said)[0]), (False, "committed"), said)
+        self.assertEqual(json.loads(self.call("query", args=["Coin 'c8' is counted?"])[0]), "no")
+        # A cell of it is there too, and its pages lead to its own.
+        said, bad = self.call("assert", args=[[["DomainIsContainedInDomain", "coffer", "vault"]]])
+        self.assertEqual((bad, json.loads(said)[0]), (False, "committed"), said)
+        said, bad = self.call("assert", cell="coffer", args=[[["CoinIsCounted", "c9"]]])
+        self.assertEqual((bad, json.loads(said)[0]), (False, "committed"), said)
+        self.assertEqual([json.loads(self.call("query", args=["CoinIsCounted"], **at)[0]) for at in ({}, {"cell": "coffer"})],
+                         [[["c1"]], [["c9"]]])
+        self.assertTrue(self.call("query", cell="chest", args=["CoinIsCounted"])[1])
+        for port, name, key in (self.there, "vault", "person"), (self.port, "coins", "guest"):
+            place, signed = f"/{name}%2Fcoffer/", {"Authorization": "users API-Key " + key}
+            self.assertIn(f'name="arest-base" content="{place}"', self.visit(place + "Coin", port=port, Accept="text/html", **signed)[1])
+            self.assertEqual("c9" in json.dumps(self.visit(place + "Coin", port=port, **signed)[1]), key == "person")
         # It is compiled there, and nothing is sent to a server whose address others on the way could read.
         for tool in "apps_check", "apps_compile":
             said, bad = self.call(tool)

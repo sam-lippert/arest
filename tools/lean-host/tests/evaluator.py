@@ -23,7 +23,7 @@ from uuid import uuid4
 from effects import BUN, HOSTS, TOOLS, durable
 
 LEAN = TOOLS / "lean-host"
-NAMES = os.environ.get("AREST_TEST_HOSTS", "java,js,cs,rust,wasm").split(",")
+NAMES = os.environ.get("AREST_TEST_HOSTS", "java,js,cs,rust,wasm,py").split(",")
 
 
 def ask(store, name, verbs, *args):

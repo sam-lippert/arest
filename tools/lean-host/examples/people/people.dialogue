@@ -22,7 +22,7 @@ add: Person 'Terry' is a brother of Person 'Paul'.
 add: Person 'Paul' is a brother of Person 'Paul'.
 = rejected: No Person is a brother of itself. (Person 'Paul')
 add: Person 'Terry' plays Sport 'judo'.
-= rejected: fits no fact type
+= rejected: no fact type reads “Person 'Terry' plays Sport 'judo'”
 add: Person 'Terry' lives in City 'Brisbane'.
 = rejected: Each Person lives in at most one City. (Person 'Terry': City 'Seattle', 'Brisbane')
 del: Person 'Terry' lives in City 'Seattle'.
@@ -63,7 +63,7 @@ add: Person 'Paul' is a brother of Person 'Terry'.
 what Person is an uncle of Person 'Selena'?
 = Paul
 what Person is an aunt of Person 'Selena'?
-= rejected: fits no fact type
+= rejected: no fact type reads “Person is an aunt of Person 'Selena'”
 
 # The section goes on with an empty database and one more constraint: each person has a year of birth.
 app: people-born.md

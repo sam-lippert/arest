@@ -18,6 +18,8 @@ Each folder of examples that has a dialogue is an app: its readings, and a conve
   waits for: ...         what the program must do before the dialogue can go on: what stands below is not asked yet
   app: name.md           another app, empty
   read: S                sentences that the app gets too: a compile over the same store
+  cell n                 a cell of the store that is spoken to, for a whole store of its own; cells names those it has
+  in n: ...              a line said to the cell n, and in n/m: to the cell m of that one
   tables                 the tables of the app, with a star at what is in the key
 """
 
@@ -37,27 +39,9 @@ import toolbox
 
 
 EXAMPLES = effects.ROOT / "tools/lean-host/examples"
-# what a sentence that names its fact type in other words is a fact of
-NAMED = {"AcademicTeachesSubject": "Teaching", "OrderIsCurrentlyInStatus": "ObjectTypeInstanceIsCurrentlyInStatus",
-         "CustomerPlacesOrder": "OrderIsPlacedByCustomer"}
-
 
 # what a compile calls a sentence that it does not read in full
 SHORT = ("  is not read: ", "  holds nothing: ", "  derives nothing: ", "  holds in part: ")
-
-def quoted(said):
-    """A sentence with each number in quotes, as each other value is."""
-    return re.sub(r"(?<= )(-?\d+(?:\.\d+)?)(?=[ .?])", r"'\1'", said)
-
-
-def fact(said):
-    """The fact that a sentence says. An objectified fact type is named by the entity type that objectifies it."""
-    alone = re.fullmatch(r"(.*?) '([^']*)' exists\.?", said)
-    if alone:
-        return ["ObjectTypeInstanceIsInstanceOfObjectType", alone[2], alone[1]]
-    name, *values = toolbox.fact(quoted(said).replace("- ", " "))
-    return [NAMED.get(name, name), *values]
-
 
 def turns(text):
     """Each line that says something, with the answers under it and whether the program gives them."""
@@ -87,16 +71,24 @@ class Dialogues(unittest.TestCase):
     rpc, call, stop_host = effects.Effects.rpc, effects.Effects.call, effects.Effects.stop_host
     packaged, said = toolbox.Toolbox.packaged, toolbox.Toolbox.said
 
+    def read_as(self, how, words):
+        """What the program reads words as, by what its last compile left."""
+        program = next(at / "app.lam" for at in [Path(self.store), *Path(self.store).parents] if (at / "app.lam").exists())
+        read = subprocess.run([effects.CENSUS, how, program], input=words, capture_output=True, encoding="utf-8", timeout=60)
+        self.assertEqual(read.returncode, 0, read.stderr)
+        return json.loads(read.stdout)
+
     def step(self, lines):
         """The answer to one step: the facts that come and those that go, judged together."""
-        return self.call("assert", *([fact(s) for add, s in lines if add == come] for come in (True, False)))
+        reply = self.read_as("--say", json.dumps([said for _, said in lines]))
+        if "none" in reply:
+            return ["refused", [[reply["none"], []]]]
+        facts = list(zip(lines, reply["facts"]))
+        return self.call("assert", *([fact for (add, _), fact in facts if add == come] for come in (True, False)))
 
     def asked(self, question):
         """What a question is answered: the rows, or what is said to it."""
-        read = subprocess.run([effects.CENSUS, "--ask", Path(self.store) / "app.lam"], input=question, capture_output=True,
-                              encoding="utf-8", timeout=60)
-        self.assertEqual(read.returncode, 0, read.stderr)
-        reply = json.loads(read.stdout)
+        reply = self.read_as("--ask", question)
         if "none" in reply:
             return reply["none"]
         if "values" in reply:
@@ -107,9 +99,10 @@ class Dialogues(unittest.TestCase):
         return [["yes" if rows else "no"]] if reply["whether"] else rows
 
     def offered(self, item):
-        """The transitions that an object may take, each as it is said: its name, its fact type and where it leads."""
-        moves = map(dict, self.call("actions", item))
-        return sorted((m["transition"], m["fact type"], m["to"]) for m in moves if "transition" in m)
+        """The transitions that an object may take: of each its name, the readings of its fact type, and where it leads."""
+        moves = [m for m in map(dict, self.call("actions", item)) if "transition" in m]
+        return [(m["transition"], [said for _, said in dict(self.call("describe", m["fact type"]))["ReadingHasText"]], m["to"])
+                for m in moves]
 
     def links(self, line):
         """What an object's page offers the one who speaks."""
@@ -130,20 +123,44 @@ class Dialogues(unittest.TestCase):
         answer = dict(self.call("submit", kind, item, line.split()[1], [[role, given[t]] for role, t in fields if t in given]))
         return "accepted" if answer["status"] == "200" else "rejected"
 
+    def at(self, place):
+        """The store of the app, or that of a cell in it, is the one that is spoken to from here on; whether there is one."""
+        if place != self.place:
+            self.stop_host()
+            self.place, self.store = "", self.whole
+            for cell in filter(None, place.split("/")):
+                if cell not in self.cells():
+                    return False
+                self.stop_host()
+                self.place, self.store = f"{self.place}/{cell}".strip("/"), Path(self.store) / "cells" / cell
+        return True
+
+    def cells(self):
+        held = [row[:2] for row in self.call("query", "DomainIsContainedInDomain")]
+        return sorted(cell for cell, place in held if place not in dict(held))
+
     def read(self, readings):
         """Whether the store took the readings, and what a refusal or the list of sentences not read in full says."""
         if getattr(self, "host", None):
             self.stop_host()
         if getattr(self, "store", None) is None:
             self.packaged(readings)
+            self.whole, self.place, self.readings = self.store, "", {}
         (type(self).root / "package/toolbox.md").write_text(readings, encoding="utf-8")
         built = subprocess.run([*effects.JAVA, "Compile", type(self).root / "package", self.store], cwd=type(self).root,
                                env=type(self).env, timeout=240, capture_output=True, encoding="utf-8", errors="replace")
         short = [line for line in built.stdout.splitlines() if line.startswith(SHORT)]
         if built.returncode or short:
             return "rejected", built.stderr + built.stdout
-        self.readings = readings
-        return "accepted", ""
+        self.readings[self.place] = readings
+        return "accepted", built.stdout
+
+    def had(self):
+        """The readings of the store that is spoken to: its own, or those of the store that it is a cell of."""
+        place = self.place
+        while place not in self.readings:
+            place = place.rpartition("/")[0]
+        return self.readings[place]
 
     def tables(self, names):
         """The tables of these names, as the store has them."""
@@ -158,7 +175,7 @@ class Dialogues(unittest.TestCase):
     def again(self):
         """Whether each sentence of the readings and of the metamodel, said as the program says it, is read as it was."""
         said = type(self).root / "again.md"
-        said.write_text(self.readings, encoding="utf-8")
+        said.write_text(self.had(), encoding="utf-8")
         read = subprocess.run([effects.CENSUS, "--audit-readings", *sorted((effects.ROOT / "metamodel").glob("*.md")), said],
                               env=type(self).env, capture_output=True, encoding="utf-8", timeout=60)
         return "every sentence is read as it was" if " 0 refused, 0 outside the round trip, " in read.stdout else (
@@ -178,9 +195,9 @@ class Dialogues(unittest.TestCase):
             app = rest.removesuffix(".md")
             if first == "app:":
                 self.store = None
-            readings = (EXAMPLES / app / (app + ".md")).read_text(encoding="utf-8") if first == "app:" else self.readings + "\n" + rest
+            readings = (EXAMPLES / app / (app + ".md")).read_text(encoding="utf-8") if first == "app:" else self.had() + "\n" + rest
             taken, why = self.read(readings)
-            named = [s for s in broken(answers) if refused and s.rstrip(".") not in why]
+            named = [s for s in broken(answers) if s.rstrip(".") not in why]
             return ("rejected" if refused else "accepted", []), (taken, named)
         if first in ("add:", "del:", "end"):
             got = self.step(step)
@@ -189,22 +206,27 @@ class Dialogues(unittest.TestCase):
             return (("rejected" if refused else "accepted", broken(answers)),
                     ("rejected" if stopped else "accepted", sorted(set(said))))
         if first == "next":
-            return [] if answers == ["none"] else sorted(
-                (a.split(":")[0], fact(re.split(r"[:.] ", a)[1])[0], a.rstrip(".").rsplit(" To ")[1]) for a in answers
-            ), self.offered(line.split("'")[1])
+            due = [] if answers == ["none"] else sorted(tuple(re.split(r"(?:: |\. To )", a.rstrip("."))) for a in answers)
+            return due, sorted((name, next((said for _, said, _ in due if said in readings), readings[0]), to)
+                               for name, readings, to in self.offered(line.split("'")[1]))
         if first == "links":
             return [] if answers == ["none"] else sorted(answers), self.links(line)
         if first == "do":
             return answers[0].split(":")[0], self.act(line)
         if first == "tables":
             return answers, self.tables(a.split("(")[0] for a in answers)
+        if first == "cells":
+            return answers[0].split(", "), self.cells() or ["none"]
+        if first == "cell":
+            if rest in self.cells():
+                return answers[0], f"rejected: There is a cell '{rest}' already."
+            self.call("assert", [["DomainIsContainedInDomain", rest, self.place.rpartition("/")[2] or "toolbox"]])
+            return answers[0], "accepted" if rest in self.cells() else "rejected"
         if line == "read back":
             return answers[0], self.again()
         got = self.asked(line)
         if isinstance(got, str):
-            # a refusal that quotes nothing of the question says that there is no such fact type, in whatever words
-            quotes = "“" in answers[0] or not refused
-            return answers[0].removeprefix("rejected: ") if quotes else got, got
+            return answers[0].removeprefix("rejected: "), got
         if answers[0].startswith("No "):
             return [], got
         # a question that asks for one thing is answered on one line, and any other with a line for each row
@@ -216,8 +238,15 @@ class Dialogues(unittest.TestCase):
         answer and the one it gives."""
         lines = None
         for line, answers, open_ in turns((EXAMPLES / name / (name + ".dialogue")).read_text(encoding="utf-8")):
+            place = []
+            while line.startswith("in "):
+                cell, line = line.removeprefix("in ").split(": ", 1)
+                place.append(cell)
+            place = "/".join(place)
             first = line.split(" ", 1)[0]
-            if first == "as":
+            if not first == "app:" and not self.at(place):
+                yield line, open_, answers[0], f"rejected: There is no cell '{place}'."
+            elif first == "as":
                 self.speak(line.split("'")[1] if "'" in line else None)
             elif first == "begin":
                 lines = []

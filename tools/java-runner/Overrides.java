@@ -2,8 +2,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.function.Function;
 
-// The definitions of lambda/base that this host answers itself while it compiles, each as its DEF answers it. A compile
-// orders whole populations, and one read or write a few rows, so a host that serves has none of these.
+// The definitions of lambda/base that this host answers itself while it compiles or makes a store, each as its DEF answers
+// it. That orders whole populations, and one read or write a few rows, so a host that only serves has none of these.
 //
 // A registered definition that shadows a compiled one adds no boundary where the two are proved equal (AREST, Closure and
 // the Enumerable Boundary). What each DEF answers is proved: rmap:vtext a text no other value has (Core.DedupRuns:

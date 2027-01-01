@@ -50,7 +50,8 @@ default `~/.arest/residents`, a package that depends on
 directory (AREST_REGISTRY_STORE, by default `~/.arest/stores/registry`) as an
 app's package is, where it has not been. The core says from it which apps are
 served and where (`route:apps`): each App with a Package Directory and a Store
-Directory, less those suspended. Every verb takes `app`, and each app is a
+Directory, less those suspended. Every verb takes `app`, and `cell` for a store
+that the app's store holds (`north`, or `north/lyon`), and each is a
 `Host` process over its Store Directory, started at its first call and stopped
 after ten minutes without one. The tools listed are the router's own four,
 described in the registry's readings (`route:tools`): `apps` lists the apps and

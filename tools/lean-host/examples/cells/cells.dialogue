@@ -1,5 +1,4 @@
 # An app within an app: a cell holds a whole store, and a place is always one inside the store that is spoken to.
-waits for: the registry's apps spoken to as cells
 app: orders.md
 = accepted
 cells

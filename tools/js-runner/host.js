@@ -33,13 +33,24 @@ function serve(database, base, store, evaluator = A) {
   if (core.bridge) core.bridge();
 }
 
+// The DEFs of the app in a store directory. A cell of a store holds a whole store, in cells/<name> of its directory, and
+// has the program of the one it is in until one of its own is compiled into it.
+function program(dir) {
+  for (let at = dir; ; ) {
+    if (fs.existsSync(at + "/app.lam")) return at + "/app.lam";
+    const cells = nodePath.dirname(nodePath.resolve(at));
+    if (nodePath.basename(cells) !== "cells") return dir + "/app.lam";
+    at = nodePath.dirname(cells);
+  }
+}
+
 // The core's DEFs and the app's from files.
 function boot(dir, evaluator = A) {
   if (A.path("AREST_LOGIN_URL", "") !== "") throw new Error("host: a login by credential is the Java host's");
   const base = slash(A.path("AREST_BASE", nodePath.join(__dirname, "../../lambda/base")));
   if (!fs.existsSync(dir + "/store.db")) throw new Error("host: " + dir + " has no store.db; the Java host's Compile writes one");
   evaluator.loadDefs(base);
-  evaluator.loadDefs(dir + "/app.lam");
+  evaluator.loadDefs(program(dir));
   serve(dir + "/store.db", base, undefined, evaluator);
 }
 

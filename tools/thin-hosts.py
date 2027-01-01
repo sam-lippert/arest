@@ -21,6 +21,7 @@ HOSTS = {
     "cs": ("tools/cs-runner", (".cs",)),
     "rust": ("tools/rust-host/src", (".rs",)),
     "wasm": ("tools/rust-host", ("host.js",)),
+    "py": ("tools/py-runner", (".py",)),
     "workers": ("tools/workers-host", (".js",)),
     "uefi": ("engine/os/src", (".rs",)),
 }

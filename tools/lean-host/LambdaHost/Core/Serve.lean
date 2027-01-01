@@ -2148,6 +2148,8 @@ def routeDefs : List (String × Form) :=
       w "load the skill readings (resource skill://readings/SKILL.md) before a reading is written, changed or reviewed",
       w "the FORML 2 patterns a reading is written in, each with an example and a note"]),
     ("route:app_param", w "the resident app this call is for"),
+    ("route:cell_param", w ("the cell of the app's store that this call is for, and a cell of that one after a slash, " ++
+      "where the store has cells that hold a store of their own (Domain is contained in Domain)")),
     ("route:args_param", w "the verb's arguments, in order; a verb that takes the store takes none"),
     ("route:fact_param", w "the fact: its fact type, then a value for each of its roles"),
     ("route:why_param", w "why the fact is asked, in one short line the person reads"),
@@ -2164,6 +2166,9 @@ def routeDefs : List (String × Form) :=
     ("route:status", .cond (is 1 "apps_check") (w "checking") (.cond (is 1 "apps_compile") (w "compiling")
       (.cond (is 6 "") stands (listF [stands, .sel 6])))),
     ("route:no_app", listF [w "no app is named", .sel 1, w "the apps are", .sel 2]),
+    ("route:no_cell", listF [w "no cell is named", .sel 1]),
+    ("route:cell_compile", listF [.sel 1, w "is changed with the app it is in",
+      w "readings of its own are compiled into its directory by Compile"]),
     ("route:too_large", tooLong),
     -- of a write the outcome stands, so it is said, with how many facts it added and took back
     ("route:too_large_write", .cond (.comp (.prim "eq") (.pair (.comp (.sel 1) (.sel 5)) (w "committed")))

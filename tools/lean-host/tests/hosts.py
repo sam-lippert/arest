@@ -73,9 +73,14 @@ class Hosts(unittest.TestCase):
 
     @classmethod
     def run_host(cls, name):
-        """The replies to the calls, one host over its own copy of the store, and the database after them."""
-        store = cls.root / name
-        shutil.copytree(cls.root / "registry", store)
+        """The replies to the calls, one host over its own copy of the store, and the database after them. The hosts that
+        are held to Java's serve it as a cell of the app's store, which has the program of the app."""
+        store = app = cls.root / name
+        shutil.copytree(cls.root / "registry", app)
+        if name not in ("java", "durable"):
+            store = app / "cells/north"
+            store.mkdir(parents=True)
+            shutil.move(app / "store.db", store)
         lines = [{"jsonrpc": "2.0", "id": "first", "method": "initialize", "params": {}},
                  {"jsonrpc": "2.0", "method": "notifications/initialized"},
                  {"jsonrpc": "2.0", "id": 0, "method": "tools/list"},
@@ -122,6 +127,9 @@ class Hosts(unittest.TestCase):
 
     def test_wasm(self):
         self.alike("wasm")
+
+    def test_py(self):
+        self.alike("py")
 
     def test_durable(self):
         self.alike("durable")

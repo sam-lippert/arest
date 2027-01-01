@@ -22,6 +22,20 @@ fn slash(p: &str) -> Result<String, String> {
     Ok(full.to_string_lossy().trim_start_matches(r"\\?\").replace('\\', "/"))
 }
 
+// The DEFs of the app in a store directory. A cell of a store holds a whole store, in cells/<name> of its directory, and
+// has the program of the one it is in until one of its own is compiled into it.
+fn program(dir: &str) -> String {
+    let mut at = dir.to_string();
+    loop {
+        let own = format!("{}/app.lam", at);
+        if std::path::Path::new(&own).exists() { return own; }
+        match at.rsplit_once('/').and_then(|(cells, _)| cells.strip_suffix("/cells")) {
+            Some(up) => at = up.to_string(),
+            None => return format!("{}/app.lam", dir),
+        }
+    }
+}
+
 fn boot(dir: &str) -> Result<String, String> {
     if !var("AREST_LOGIN_URL").is_empty() { return Err("host: a login by credential is the Java host's".into()); }
     let db = format!("{}/store.db", dir);
@@ -29,7 +43,7 @@ fn boot(dir: &str) -> Result<String, String> {
     let named = var("AREST_BASE");
     let base = slash(if named.is_empty() { concat!(env!("CARGO_MANIFEST_DIR"), "/../../lambda/base") } else { &named })?;
     let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("lambda reader: cannot read {}: {}", p, e));
-    app::boot(&base, &read(&base)?, &read(&format!("{}/app.lam", dir))?)?;
+    app::boot(&base, &read(&base)?, &read(&program(dir))?)?;
     Ok(db)
 }
 

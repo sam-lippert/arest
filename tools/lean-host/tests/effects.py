@@ -2,8 +2,8 @@
 
 Run python tools/lean-host/tests/effects.py after building readings-census and
 the Java host. The package uses only this process's loopback HTTP server.
-AREST_TEST_HOST names another host to serve the app with (js, cs, rust, wasm or
-durable), built as hosts.py says. The app is compiled with the Java host.
+AREST_TEST_HOST names another host to serve the app with (js, cs, rust, wasm, py
+or durable), built as hosts.py says. The app is compiled with the Java host.
 """
 
 import datetime
@@ -15,6 +15,7 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -43,6 +44,7 @@ HOSTS = {
     "cs": ["dotnet", str(TOOLS / "cs-runner/host/bin/host/cs-host.dll")],
     "rust": [str(TOOLS / ("rust-host/target/release/arest-serve" + EXE))],
     "wasm": [BUN, str(TOOLS / "rust-host/host.js")],
+    "py": [sys.executable, str(TOOLS / "py-runner/host.py")],
     # over a database that answers, and refuses, as a Durable Object's does (js-runner/durable-emulator.js)
     "durable": [BUN, str(TOOLS / "js-runner/host.js")],
 }
@@ -3347,6 +3349,77 @@ Function 'list pieces' fills JSON Path 'lines.*.words' with Body Template '{#Pie
         page = self.call("sync", "sack list")[0][0][2]
         self.assertEqual(page[0], "committed", page)
         self.assertEqual(facts(), [[["s1", "Large"]], stands, [["s1"]]])
+
+    def test_a_cell_of_an_app(self):
+        """A cell of an app's store holds a store of its own, which a call names beside its app, and a cell of that one
+        after a slash. Each starts with the app's readings, and none names what another holds."""
+        self.root, self.host = CENSUS.parent.parent.resolve() / ("celled-" + os.urandom(12).hex()), None
+        self.addCleanup(shutil.rmtree, self.root)
+        for folder in "registry", "package":
+            (self.root / folder).mkdir(parents=True)
+            (self.root / folder / "package.json").write_text("{}", encoding="utf-8")
+        (self.root / "registry/apps.md").write_text(
+            "App(.id) is an entity type.\nPackage Directory is a value type.\nStore Directory is a value type.\n"
+            "App has Package Directory.\n  Each App has exactly one Package Directory.\n"
+            "App has Store Directory.\n  Each App has exactly one Store Directory.\n\n"
+            "App 'mill' has Package Directory 'package'.\nApp 'mill' has Store Directory 'store'.\n", encoding="utf-8")
+        (self.root / "package/mill.md").write_text(
+            "Domain 'mill' has Description 'What a mill has weighed.'.\n\nSack(.Name) is an entity type.\nSack is filled.\n",
+            encoding="utf-8")
+        keys = ("SYSTEMROOT", "PATH", "TMP", "TEMP", "WINDIR", "JAVA_HOME")
+        env = {k: os.environ[k] for k in keys if k in os.environ}
+        env.update(AREST_BASE=str(ROOT / "lambda/base"), CENSUS_METAMODEL=str(ROOT / "metamodel"),
+                   AREST_CENSUS=str(CENSUS.with_suffix(".exe") if os.name == "nt" else CENSUS),
+                   AREST_REGISTRY="registry", AREST_REGISTRY_STORE="apps", AREST_LOGIN="miller")
+        self.host = subprocess.Popen([*JAVA, "Router"], cwd=self.root, env=env, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+        self.timeout = threading.Timer(400, self.host.kill)
+        self.timeout.start()
+        self.addCleanup(self.stop_host)
+
+        def ask(tool, *args, **place):
+            result = self.rpc("tools/call", {"name": tool, "arguments": {"app": "mill", "args": args, **place}})
+            return result["isError"], result["content"][0]["text"]
+
+        def sacks(**place):
+            failed, rows = ask("query", "SackIsFilled", **place)
+            self.assertFalse(failed, rows)
+            return sorted(name for name, in json.loads(rows))
+        self.assertFalse(ask("apps_compile")[0])
+        self.assertEqual(ask("query", "SackIsFilled", cell="north"), (True, '["no cell is named","mill/north"]'))
+        for place, name, inside in ({}, "north", "mill"), ({}, "south", "mill"), ({"cell": "north"}, "Lyon", "north"):
+            self.assertIn('"committed"', ask("assert", [["DomainIsContainedInDomain", name, inside]], **place)[1])
+        for cell, sack in ("north", "s1"), ("south", "s2"), ("north/Lyon", "s3"):
+            self.assertIn('"committed"', ask("assert", [["SackIsFilled", sack]], cell=cell)[1])
+        self.assertEqual([sacks(), sacks(cell="north"), sacks(cell="south"), sacks(cell="north/Lyon")],
+                         [[], ["s1"], ["s2"], ["s3"]])
+        # a fact may be said in the words of the readings, beside others or alone, and taken back in them
+        for args in ["Sack 's4' is filled."], [["Sack 's5' is filled", ["SackIsFilled", "s6"]]]:
+            self.assertIn('"committed"', ask("assert", *args, cell="south")[1])
+        self.assertEqual(sacks(cell="south"), ["s2", "s4", "s5", "s6"])
+        self.assertIn('"committed"', ask("retract", "Sack 's4' is filled.", "Sack 's5' is filled.", "Sack 's6' is filled.", cell="south")[1])
+        self.assertEqual(sacks(cell="south"), ["s2"])
+        self.assertEqual(ask("assert", "Sack 's4' is empty."), (True, "no fact type reads “Sack 's4' is empty”"))
+        self.assertTrue(ask("query", "SackIsFilled", cell="south/Lyon")[0])
+        self.assertTrue(ask("query", "SackIsFilled", cell="../north")[0])
+        # a cell has the program of its app, so the app alone is compiled, and each cell is changed with it
+        self.assertEqual(ask("apps_compile", cell="north")[0], True)
+        with open(self.root / "package/mill.md", "a", encoding="utf-8") as readings:
+            readings.write("Sack is sold.\n")
+        self.assertFalse(ask("apps_compile")[0])
+        for place in {}, {"cell": "north"}, {"cell": "north/Lyon"}:
+            self.assertIn('"committed"', ask("assert", [["SackIsSold", "s9"]], **place)[1])
+        self.assertEqual(sacks(cell="north/Lyon"), ["s3"])
+        # one that refuses what it holds under the new readings keeps them from all
+        self.assertIn('"committed"', ask("assert", [["SackIsSold", "s1"]], cell="north")[1])
+        with open(self.root / "package/mill.md", "a", encoding="utf-8") as readings:
+            readings.write("Sack is weighed.\nIt is impossible that some Sack is filled and that Sack is sold.\n")
+        failed, why = ask("apps_compile")
+        self.assertTrue(failed)
+        self.assertIn("north: ", why)
+        for place in {}, {"cell": "north"}, {"cell": "south"}:
+            self.assertIn("fits no fact type", ask("assert", [["SackIsWeighed", "s1"]], **place)[1])
+        self.assertEqual([sacks(cell="north"), sacks(cell="south")], [["s1"], ["s2"]])
 
     def test_a_routed_app_opens_its_credential(self):
         # The router compiles the app and serves it, each in a process of its own, and only the app's package has the key.
