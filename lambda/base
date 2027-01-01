@@ -584,13 +584,13 @@ DEF("tpl:pad2",
     S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(10)))),
        S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("0")), A("system:numtext")))),
        A("system:numtext")));
+DOC("A year, 0 to 9999, in four digits.");
+DEF("tpl:pad4",
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(100)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("00")), A("tpl:pad2")))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(1000)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("0")), A("system:numtext")))), A("system:numtext"))));
 
+DOC("A day to its era of 400 years and its place there. Days are counted here from 1 March of the year -400, 865565 before 1970-01-01, so that what is divided is never below 0.");
 DEF("tpl:cv1",
-    S(A("COMP"),
-       S(A("CONS"),
-          S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(146097)))),
-          S(A("COMP"), A("tpl:imod"), S(A("CONS"), A("id"), K(N(146097))))),
-       S(A("COMP"), A("+"), S(A("CONS"), A("id"), K(N(719468))))));
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(146097)))), S(A("COMP"), A("tpl:imod"), S(A("CONS"), A("id"), K(N(146097))))), S(A("COMP"), A("+"), S(A("CONS"), A("id"), K(N(865565))))));
 
 DEF("tpl:cv2",
     S(A("CONS"), N(1), N(2),
@@ -625,50 +625,17 @@ DEF("tpl:cv4",
              K(N(153))))));
 
 DEF("tpl:cv5",
-    S(A("CONS"),
-       S(A("COMP"), A("+"),
-          S(A("CONS"),
-             S(A("COMP"), A("+"), S(A("CONS"), N(2), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(400)))))),
-             S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(4), K(N(10)))), K(N(0)), K(N(1))))),
-       S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(4), K(N(10)))),
-          S(A("COMP"), A("+"), S(A("CONS"), N(4), K(N(3)))),
-          S(A("COMP"), A("-"), S(A("CONS"), N(4), K(N(9))))),
-       S(A("COMP"), A("+"),
-          S(A("CONS"),
-             S(A("COMP"), A("-"),
-                S(A("CONS"), N(3),
-                   S(A("COMP"), A("/"),
-                      S(A("CONS"),
-                         S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(153)), N(4))), K(N(2)))),
-                         K(N(5)))))),
-             K(N(1))))));
+    S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(2), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(400)))))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(4), K(N(10)))), K(N(-400)), K(N(-399))))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(4), K(N(10)))), S(A("COMP"), A("+"), S(A("CONS"), N(4), K(N(3)))), S(A("COMP"), A("-"), S(A("CONS"), N(4), K(N(9))))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(3), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(153)), N(4))), K(N(2)))), K(N(5)))))), K(N(1))))));
 
 DEF("tpl:civil",
     S(A("COMP"), A("tpl:cv5"), A("tpl:cv4"), A("tpl:cv3"), A("tpl:cv2"), A("tpl:cv1")));
 
+DOC("The seconds from 1970-01-01T00:00:00Z to an instant, below 0 before it, to the instant as ISO 8601 writes it in UTC. They are counted here from 1 March of the year -400, so that what is divided is never below 0.");
 DEF("tpl:iso_fmt",
-    S(A("COMP"),
-       S(A("COMP"), A("implode"),
-          S(A("CONS"), K(A("")),
-             S(A("COMP"), A("cat"),
-                S(A("CONS"),
-                   S(A("CONS"),
-                      S(A("COMP"), A("system:numtext"), N(1), N(1)), K(A("-")),
-                      S(A("COMP"), A("tpl:pad2"), N(2), N(1)), K(A("-")),
-                      S(A("COMP"), A("tpl:pad2"), N(3), N(1)), K(A("T"))),
-                   S(A("CONS"),
-                      S(A("COMP"), A("tpl:pad2"), N(2)), K(A(":")),
-                      S(A("COMP"), A("tpl:pad2"), N(3)), K(A(":")),
-                      S(A("COMP"), A("tpl:pad2"), N(4)), K(A("Z"))))))),
-       S(A("COMP"),
-          S(A("CONS"),
-             S(A("COMP"), A("tpl:civil"), N(1)),
-             S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(3600)))),
-             S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("tpl:imod"), S(A("CONS"), N(2), K(N(3600)))), K(N(60)))),
-             S(A("COMP"), A("tpl:imod"), S(A("CONS"), N(2), K(N(60))))),
-          S(A("CONS"),
-             S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(86400)))),
-             S(A("COMP"), A("tpl:imod"), S(A("CONS"), A("id"), K(N(86400))))))));
+    S(A("COMP"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("cat"), S(A("CONS"), S(A("CONS"), S(A("COMP"), A("tpl:pad4"), N(1), N(1)), K(A("-")), S(A("COMP"), A("tpl:pad2"), N(2), N(1)), K(A("-")), S(A("COMP"), A("tpl:pad2"), N(3), N(1)), K(A("T"))), S(A("CONS"), S(A("COMP"), A("tpl:pad2"), N(2)), K(A(":")), S(A("COMP"), A("tpl:pad2"), N(3)), K(A(":")), S(A("COMP"), A("tpl:pad2"), N(4)), K(A("Z"))))))), S(A("COMP"), S(A("CONS"), S(A("COMP"), A("tpl:civil"), N(1)), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(3600)))), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("tpl:imod"), S(A("CONS"), N(2), K(N(3600)))), K(N(60)))), S(A("COMP"), A("tpl:imod"), S(A("CONS"), N(2), K(N(60))))), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(86400)))), K(N(865565)))), S(A("COMP"), A("tpl:imod"), S(A("CONS"), A("id"), K(N(86400))))), S(A("COMP"), A("+"), S(A("CONS"), A("id"), K(N(74784816000)))))));
+DOC("The seconds from 1970-01-01T00:00:00Z to an instant to its text, of the years 0000 to 9999, which are the ones that four digits write. The empty sequence for any other.");
+DEF("time:written",
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("ge"), S(A("CONS"), A("id"), K(N(-62167219200)))), S(A("COMP"), A("le"), S(A("CONS"), A("id"), K(N(253402300799)))))), A("tpl:iso_fmt"), K(PHI())));
 
 DEF("theta:keep_named",
     S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2), N(1)))), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2))), N(2)));
@@ -732,10 +699,11 @@ DEF("rewrite:witness_pins",
 DEF("rewrite:witness_apply",
     K(S(S(S(A("COMP"), N(2), S(A("CONS"), A("tl"), A("id"), A("tl"))), S(N(1), N(2), N(3))), S(S(A("COMP"), S(A("ALPHA"), A("tl")), S(A("ALPHA"), A("tl"))), S(S(N(1), N(2), N(3)), S(N(4), N(5), N(6)))), S(S(A("COMP"), A("tl"), A("id")), S(N(1), N(2), N(3))), S(S(A("COMP"), N(1), S(A("CONS"), S(A("COMP"), N(2), S(A("CONS"), A("id"), A("id"))))), S(N(1), N(2), N(3))))));
 
-DOC("<n, list> to the first n members of the list, all of them where it has fewer: taken from the left where n is less than half its length, and otherwise by dropping from the right.");
+DOC("<n, list> to the first n members of the list, all of them where it has fewer: theta:take with its operands the other way.");
 DEF("read:firstn",
-    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("not"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(0))))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), N(1))), S(A("COMP"), A("length"), N(2)))))), S(A("COMP"), A("theta:take"), S(A("CONS"), N(2), N(1))), S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), N(2)), N(1))), S(A("CONS"), N(1), S(A("COMP"), A("tlr"), N(2)))))));
+    S(A("COMP"), A("theta:take"), S(A("CONS"), N(2), N(1))));
 
+DOC("<n, list> to the list without its first n members, taken off one by one: for a few of a list, where theta:drop picks out what stays. A list with fewer than n has no answer.");
 DEF("read:dropn",
     S(A("COMP"), N(2), S(A("WHILE"), S(A("COMP"), A("gt"), S(A("CONS"), N(1), K(N(0)))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(-1)))), S(A("COMP"), A("tl"), N(2))))));
 
@@ -750,24 +718,24 @@ DEF("read:kind_dval",
 DOC("The integer a list of digit characters spells, folded left: acc times ten plus the digit.");
 DEF("read:kind_int",
     S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(2))), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("read:kind_dval"), S(A("COMP"), N(1), N(2))))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(N(0)), A("id"))));
-DOC("Whether the digits of a text, a minus before them or not, spell a number of 64 bits: eighteen digits or fewer do, nineteen where the first eighteen are less than 922337203685477580, or equal to it with a last digit of at most 7 (8 after a minus), and more never do.");
-DEF("read:kind_fits",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(18)))), K(A("T")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(19)))), A("read:kind_fits19"), K(A("F")))), S(A("CONS"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))), S(A("COMP"), A("tl"), A("chars")), A("chars")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))), K(N(8)), K(N(7))))));
-DOC("<nineteen digit characters, the largest last digit> to T where they spell a number an integer holds: the first eighteen, read as one, less than 922337203685477580, or equal and the last no more than the largest.");
+DOC("<nineteen digit characters, whether a minus stands before them> to whether 64 bits hold the number: the first eighteen, read as one, are less than 922337203685477580, or equal to it and the last is at most 7, or 8 after a minus.");
 DEF("read:kind_fits19",
-    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), A("read:firstn"), S(A("CONS"), K(N(18)), N(1))), K(N(922337203685477580)))), K(A("T")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), A("read:firstn"), S(A("CONS"), K(N(18)), N(1))), K(N(922337203685477580)))), S(A("COMP"), A("not"), A("gt"), S(A("CONS"), S(A("COMP"), A("read:kind_dval"), N(1), A("read:dropn"), S(A("CONS"), K(N(18)), N(1))), N(2))), K(A("F")))));
-DOC("The count of a lexeme`s digit characters.");
-DEF("read:kind_ndigits",
-    S(A("COMP"), A("length"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("read:rule_isdigits"), S(A("CONS"), A("id"))), S(A("CONS"), A("id")), K(PHI()))), A("chars")));
-DOC("Whether a text is a whole number: a run of digits, a minus before it or not, that 64 bits hold (read:kind_fits).");
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(1), K(N(922337203685477580)))), K(A("T")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(922337203685477580)))), S(A("COMP"), A("le"), S(A("CONS"), N(2), N(3))), K(A("F")))), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("COMP"), A("read:firstn"), S(A("CONS"), K(N(18)), N(1)))), S(A("COMP"), A("read:kind_dval"), N(19), N(1)), S(A("COND"), N(2), K(N(8)), K(N(7))))));
+DOC("Whether a text is a whole number that 64 bits hold: a run of digits, a minus before it or not. Eighteen digits or fewer are held, nineteen where read:kind_fits19 says so, and more never are.");
 DEF("read:kind_isint",
-    S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("chars"), A("id"))), K(A("F")), S(A("COND"), S(A("COMP"), A("not"), A("read:kind_fits")), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), A("chars"), A("id"))), K(A("-")))), S(A("COND"), S(A("COMP"), A("null"), S(A("COMP"), A("tl"), S(A("COMP"), A("chars"), A("id")))), K(A("F")), S(A("COMP"), A("read:rule_isdigits"), S(A("COMP"), A("tl"), S(A("COMP"), A("chars"), A("id"))))), S(A("COMP"), A("read:rule_isdigits"), S(A("COMP"), A("chars"), A("id")))))));
-DOC("A DECIMAL LEXEME (the oracle's DecimalLexeme): digits, one point, digits, eighteen digits or fewer in all, since dec:ms_of reads them all as one integer (the mantissa); a longer one is left as text, which the reader names (its finding `number`), where reading it overflowed and the check stopped.");
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("F")), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(19)))), K(A("F")), S(A("COND"), S(A("COMP"), A("read:rule_isdigits"), N(1)), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(19)))), K(A("T")), A("read:kind_fits19")), K(A("F"))))), A("read:kind_signed")));
+DOC("Whether a text is a plain decimal: digits, one point and digits, a minus before them or not, with eighteen digits or fewer in all, since dec:ms_of reads them as one integer. A longer one stays a text.");
 DEF("read:kind_isdec",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(2), K(N(1)))), K(A("F")), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), N(2), S(A("COMP"), A("length"), S(A("COMP"), A("chars"), N(1))))), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("read:kind_ndigits"), N(1)), K(N(18)))), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("read:kind_isint"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))), S(A("COMP"), A("chars"), N(1))))))), S(A("COMP"), A("read:rule_isdigits"), S(A("COMP"), A("read:dropn"), S(A("CONS"), N(2), S(A("COMP"), A("chars"), N(1))))))))))), S(A("CONS"), A("id"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), S(A("COMP"), A("chars"), A("id")))))));
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), K(N(19)))), K(A("F")), S(A("COMP"), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), N(1), K(N(1)))), K(A("F")), S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), N(1), S(A("COMP"), A("length"), N(2)))), K(A("F")), S(A("COND"), S(A("COMP"), A("read:rule_isdigits"), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1)))), N(2)))), S(A("COMP"), A("read:rule_isdigits"), A("read:dropn")), K(A("F"))))), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), N(1))), N(1)))), A("read:kind_signed")));
+DOC("A text to <the characters after its minus, whether it has one>.");
+DEF("read:kind_signed",
+    S(A("COMP"), S(A("COND"), A("null"), S(A("CONS"), A("id"), K(A("F"))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("-")))), S(A("CONS"), A("tl"), K(A("T"))), S(A("CONS"), A("id"), K(A("F"))))), A("chars")));
 DOC("The number an integer lexeme spells, its sign kept. Asked of anything else it answers nonsense, so its callers ask read:kind_isint first.");
 DEF("read:kind_number",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), S(A("COMP"), A("chars"), A("id"))), K(A("-")))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), S(A("COMP"), A("read:kind_int"), S(A("COMP"), A("tl"), S(A("COMP"), A("chars"), A("id")))))), S(A("COMP"), A("read:kind_int"), S(A("COMP"), A("chars"), A("id")))));
+    S(A("COMP"), S(A("COND"), N(2), S(A("COMP"), A("read:kind_neg"), N(1)), S(A("COMP"), A("read:kind_int"), N(1))), A("read:kind_signed")));
+DOC("The integer that a list of digit characters spells after a minus, folded left: acc times ten less the digit, so that the least of 64 bits is reached.");
+DEF("read:kind_neg",
+    S(A("COMP"), N(1), S(A("WHILE"), S(A("COMP"), A("not"), A("null"), N(2)), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("read:kind_dval"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2)))), S(A("CONS"), K(N(0)), A("id"))));
 DOC("A decimal is the object <decimal, m, s>, m over ten to the s, reduced, so two decimals are equal as objects exactly where they are equal as numbers: 12.340 and 12.34 are one. A text like 1e-7 spells one too, since a column of decimals answers small ones so.");
 DOC("Ten to a whole power, by repeated products: <1, n> while n > 0 times ten.");
 DEF("dec:ten_pow",
@@ -775,9 +743,9 @@ DEF("dec:ten_pow",
 DOC("The last decimal digit of an integer, its sign kept: x minus (x / 10) times 10, where / truncates toward zero on every host.");
 DEF("dec:mod10",
     S(A("COMP"), A("-"), S(A("CONS"), A("id"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(10)))), K(N(10)))))));
-DOC("The magnitude of an integer.");
+DOC("The magnitude of an integer. That of the least one no integer holds, and the greatest stands for it, which has the same first eighteen digits.");
 DEF("dec:abs",
-    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(0)))), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), A("id"))), A("id")));
+    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(0)))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("id"), K(N(-9223372036854775807)))), K(N(9223372036854775807)), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), A("id")))), A("id")));
 DOC("THE DECIMAL VALUE, normalized: <m, s> is m / 10^s, and trailing zeros come off the mantissa while the scale allows, so 12.340 and 12.34 are one value and structural equality is value equality. Zero is <decimal, 0, 0>.");
 DEF("dec:mk",
     S(A("COMP"), A("apndl"), S(A("CONS"), K(A("decimal")), S(A("WHILE"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("dec:mod10"), N(1)), K(N(0)))))), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1)))))))));
@@ -787,15 +755,15 @@ DEF("value:isint",
 DOC("Whether a value is a decimal: three fields, the tag decimal and two numbers. A row that happens to begin with the text decimal and hold two numbers reads as one; the tag and the two numbers make that a row no reading has written.");
 DEF("dec:is",
     S(A("COND"), A("atom"), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(3)))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("decimal")))), S(A("COND"), S(A("COMP"), A("value:isint"), N(2)), S(A("COMP"), A("value:isint"), N(3)), K(A("F"))), K(A("F"))), K(A("F")))));
-DOC("The <mantissa, scale> an unsigned lexeme spells: its digits read as one integer, the scale the count after the point.");
+DOC("The characters of an unsigned lexeme with a point to <mantissa, scale>: its digits read as one integer, the scale the count after the point.");
 DEF("dec:ms_of",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), K(N(0)))), S(A("CONS"), S(A("COMP"), A("read:kind_int"), A("chars")), K(N(0))), S(A("CONS"), S(A("COMP"), A("read:kind_int"), A("cat"), S(A("CONS"), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), K(N(1)))), A("chars"))), S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), A("chars"))))), S(A("COMP"), A("length"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), A("chars"))))));
+    S(A("COMP"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), A("cat"), S(A("CONS"), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1)))), N(2))), S(A("COMP"), A("read:dropn"), S(A("CONS"), N(1), N(2))))), S(A("COMP"), A("length"), S(A("COMP"), A("read:dropn"), S(A("CONS"), N(1), N(2))))), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("id"))), A("id"))));
 DOC("A mantissa negated, its scale kept.");
 DEF("dec:neg_ms",
     S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(1))), N(2)));
 DOC("The decimal a plain lexeme spells, a leading minus allowed: 12.34, -0.5, 7.");
 DEF("dec:parse",
-    S(A("COMP"), A("dec:mk"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), A("chars")), K(A("-")))), S(A("COMP"), A("dec:neg_ms"), A("dec:ms_of"), A("text:tail")), A("dec:ms_of"))));
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A(".")), A("chars"))), K(N(0)))), S(A("CONS"), K(A("decimal")), A("read:kind_number"), K(N(0))), S(A("COMP"), A("dec:mk"), S(A("COND"), N(2), S(A("COMP"), A("dec:neg_ms"), A("dec:ms_of"), N(1)), S(A("COMP"), A("dec:ms_of"), N(1))), A("read:kind_signed"))));
 DOC("A text without its first character.");
 DEF("text:tail",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tl"), A("chars")))));
@@ -805,13 +773,16 @@ DEF("value:unplus",
       S(A("COND"), S(A("COMP"), A("net:alldigits"), A("text:tail")), A("text:tail"), A("id")), A("id")));
 DOC("A lexeme with an exponent cut at its e: <mantissa, exponent without a plus>, or PHI for a text with no e.");
 DEF("value:exp_parts",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), K(N(0)))), K(PHI()), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), K(N(1)))), A("chars"))))), S(A("COMP"), A("value:unplus"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("chars"))), A("chars"))))))));
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(N(0)))), K(PHI()), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1)))), N(2))))), S(A("COMP"), A("value:unplus"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), A("read:dropn")))))), S(A("CONS"), S(A("COMP"), A("read:rule_idx"), S(A("CONS"), K(A("e")), A("id"))), A("id")), A("chars")));
 DOC("An integer or a plain decimal lexeme.");
 DEF("value:is_mantlex",
     S(A("COMP"), A("fp:or2"), S(A("CONS"), A("read:kind_isint"), A("read:kind_isdec"))));
-DOC("A lexeme in exponent notation, as a host prints a very small or very large number: 1e-7, 1.5e+21.");
+DOC("A lexeme in exponent notation, as a host prints a very small or very large number: 1e-7, 1.5e+21. One whose exponent no decimal holds (value:exp_fits) is none, nor is a text of more than thirty characters.");
 DEF("value:is_explex",
-    S(A("COND"), S(A("COMP"), A("null"), A("value:exp_parts")), K(A("F")), S(A("COND"), S(A("COMP"), A("value:is_mantlex"), N(1), A("value:exp_parts")), S(A("COMP"), A("read:kind_isint"), N(2), A("value:exp_parts")), K(A("F")))));
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), A("chars")), K(N(30)))), K(A("F")), S(A("COMP"), S(A("COND"), A("null"), K(A("F")), S(A("COND"), S(A("COMP"), A("value:is_mantlex"), N(1)), S(A("COND"), S(A("COMP"), A("read:kind_isint"), N(2)), S(A("COMP"), A("value:exp_fits"), S(A("CONS"), S(A("COMP"), A("dec:parse"), N(1)), S(A("COMP"), A("read:kind_number"), N(2)))), K(A("F"))), K(A("F")))), A("value:exp_parts"))));
+DOC("<decimal, x> to whether 64 bits hold the decimal times ten to the x (dec:shift). An exponent under -400 is none of a host's numbers, the smallest of which has -324, and would be written with as many zeros.");
+DEF("value:exp_fits",
+    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1)))), S(A("COND"), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1)))), K(N(18)))), S(A("COMP"), A("le"), S(A("CONS"), S(A("COMP"), A("dec:abs"), S(A("COMP"), N(2), N(1))), S(A("COMP"), A("/"), S(A("CONS"), K(N(9223372036854775807)), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1))))))))), K(A("F"))), S(A("COMP"), A("ge"), S(A("CONS"), N(2), K(N(-400))))));
 DOC("<decimal, x>: the decimal times ten to the x.");
 DEF("dec:shift",
     S(A("COND"), S(A("COMP"), A("ge"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))), K(N(0)))), S(A("COMP"), A("dec:mk"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), N(3), N(1)), N(2))))), S(A("COMP"), A("dec:mk"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), A("dec:ten_pow"), S(A("COMP"), A("-"), S(A("CONS"), N(2), S(A("COMP"), N(3), N(1))))))), K(N(0))))));
@@ -824,12 +795,9 @@ DEF("dec:pad",
 DOC("Padded digits and a scale as text: the digits before the point, the point, the digits after it.");
 DEF("dec:utext_frac",
     S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("cat"), S(A("CONS"), S(A("COMP"), A("read:firstn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(2))), N(1))), S(A("COMP"), A("apndl"), S(A("CONS"), K(A(".")), S(A("COMP"), A("read:dropn"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), N(2))), N(1))))))))));
-DOC("An unsigned mantissa and its scale as the canonical lexeme.");
-DEF("dec:utext",
-    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("system:numtext"), N(1)), S(A("COMP"), A("dec:utext_frac"), A("dec:pad"), S(A("CONS"), S(A("COMP"), A("chars"), A("system:numtext"), N(1)), N(2)))));
 DOC("A decimal as its canonical lexeme, the one a JSON number of the same value prints: 0.1, 12.34, -3.5, 7.");
 DEF("dec:text",
-    S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("-")), S(A("COMP"), A("dec:utext"), S(A("CONS"), S(A("COMP"), A("dec:abs"), N(2)), N(3)))))), S(A("COMP"), A("dec:utext"), S(A("CONS"), N(2), N(3)))));
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(3), K(N(0)))), S(A("COMP"), A("system:numtext"), N(2)), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), N(2), K(N(0)))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), K(A("-")), S(A("COMP"), A("dec:utext_frac"), A("dec:pad"), S(A("CONS"), S(A("COMP"), A("tl"), A("chars"), A("system:numtext"), N(2)), N(3)))))), S(A("COMP"), A("dec:utext_frac"), A("dec:pad"), S(A("CONS"), S(A("COMP"), A("chars"), A("system:numtext"), N(2)), N(3))))));
 DOC("A number as the lexeme it prints as, any other atom as itself.");
 DEF("value:lexof",
     S(A("COND"), A("system:isnum"), A("system:numtext"), A("id")));
@@ -1243,21 +1211,36 @@ DEF("theta:zip",
 
 DEF("theta:last3",
     S(A("COMP"), A("reverse"), S(A("COMP"), A("read:firstn"), S(A("CONS"), K(N(3)), A("reverse")))));
-DOC("A timestamp plus a duration is a timestamp. An instant is ISO 8601 text in UTC (2026-11-01T00:00:00Z) or a date alone (2026-11-01); it is counted in seconds since 1970 (time:secs), the duration is added in its unit, and the sum is written as tpl:iso_fmt writes an instant. time:parts takes the characters of an instant to <year, month, day, hour, minute, second>, a date's time of day 0.");
-DEF("time:parts",
-    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(10)))), S(A("CONS"), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(0)))), K(N(4)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(5)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(8)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(11)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(14)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(17)))), K(N(2))))))), S(A("CONS"), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(0)))), K(N(4)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(5)))), K(N(2)))))), S(A("COMP"), A("cn:atoi"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("theta:drop"), S(A("CONS"), A("id"), K(N(8)))), K(N(2)))))), K(N(0)), K(N(0)), K(N(0)))));
-DOC("<year, month, day> to the days from 1970-01-01 to that civil date, the inverse of tpl:civil: the year counted from March, its era of 400 years and the day of that era.");
+DOC("<year, month, day> to the days from 1970-01-01 to that date, the inverse of tpl:civil: the year counted from March and from -400, its era of 400 years and the day of that era.");
 DEF("time:days",
-    S(A("COMP"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(146097)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(365)))), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(4)))))), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(100)))))), N(3))))), K(N(719468)))), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(400)))), S(A("COMP"), A("-"), S(A("CONS"), N(1), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(400)))), K(N(400)))))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(153)), N(2))), K(N(2)))), K(N(5)))), N(3))), K(N(1))))), S(A("CONS"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(2)))), N(1), S(A("COMP"), A("-"), S(A("CONS"), N(1), K(N(1))))), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(2)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(3)))), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(9))))), N(3))));
-DOC("An instant`s text to its seconds since 1970-01-01T00:00:00Z.");
+    S(A("COMP"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(1), K(N(146097)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(2), K(N(365)))), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(4)))))), S(A("COMP"), A("/"), S(A("CONS"), N(2), K(N(100)))))), N(3))))), K(N(865565)))), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(400)))), S(A("COMP"), A("tpl:imod"), S(A("CONS"), N(1), K(N(400)))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), K(N(153)), N(2))), K(N(2)))), K(N(5)))), N(3))), K(N(1))))), S(A("CONS"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(2)))), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(400)))), S(A("COMP"), A("+"), S(A("CONS"), N(1), K(N(399))))), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(2)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(3)))), S(A("COMP"), A("+"), S(A("CONS"), N(2), K(N(9))))), N(3))));
+DOC("The characters of a date, 2026-11-01, to its <year, month, day>.");
+DEF("time:date",
+    S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(1), N(2), N(3), N(4))), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(6), N(7))), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(9), N(10)))));
+DOC("What an instant has after its seconds to the seconds by which its clock is ahead of UTC: 0 for Z and for nothing, 19800 for +05:30. The empty sequence where it is neither of these. A fraction of a second may stand before it.");
+DEF("time:zone",
+    S(A("COMP"), S(A("COND"), A("null"), K(N(0)), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(S(A("Z"))))), K(N(0)), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(6)))), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("+")))), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("-")))))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(4), K(A(":")))), S(A("COND"), S(A("COMP"), A("read:rule_isdigits"), S(A("CONS"), N(2), N(3), N(5), N(6))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(2), N(3))), K(N(24)))), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(5), N(6))), K(N(60)))), K(A("F"))), K(A("F"))), K(A("F"))), K(A("F"))), K(A("F"))), S(A("COMP"), S(A("COND"), N(1), S(A("COMP"), A("-"), S(A("CONS"), K(N(0)), N(2))), N(2)), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("-")))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(2), N(3))), K(N(3600)))), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(5), N(6))), K(N(60)))))))), K(PHI())))), A("time:past_fraction")));
+DOC("The characters past a fraction of a second, a point and one digit or more; all of them where there is none.");
+DEF("time:past_fraction",
+    S(A("COND"), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("."))))), S(A("COND"), S(A("COMP"), A("time:in_digits"), A("tl")), S(A("COMP"), S(A("WHILE"), A("time:in_digits"), A("tl")), A("tl")), A("id")), A("id")));
+DOC("Whether the first of some characters is a digit.");
+DEF("time:in_digits",
+    S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("charisdigit"), N(1))));
+DOC("The seconds from 1970-01-01T00:00:00Z to the instant that a text writes (time:is), a date being its midnight. A fraction of a second is left out.");
 DEF("time:secs",
-    S(A("COMP"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), A("time:days"), K(N(86400)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(4), K(N(3600)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), N(5), K(N(60)))), N(6))))))), A("time:parts"), A("chars")));
-DOC("<instant, duration, the seconds of its unit> to the instant that long after, a date where the instant is a date.");
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(10)))), S(A("COMP"), A("-"), S(A("CONS"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("time:days"), A("time:date")), K(N(86400)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(12), N(13))), K(N(3600)))), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(15), N(16))), K(N(60)))), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(18), N(19))))))))), S(A("COMP"), A("time:zone"), A("theta:drop"), S(A("CONS"), A("id"), K(N(19)))))), S(A("COMP"), A("*"), S(A("CONS"), S(A("COMP"), A("time:days"), A("time:date")), K(N(86400))))), A("chars")));
+DOC("Whether the first ten of some characters write a date that the calendar has: the date of its day is the date itself, as 2026-02-30 is not.");
+DEF("time:is_date",
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("read:rule_isdigits"), S(A("CONS"), N(1), N(2), N(3), N(4), N(6), N(7), N(9), N(10))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(5), K(A("-")))), S(A("COMP"), A("eq"), S(A("CONS"), N(8), K(A("-")))), K(A("F"))), K(A("F"))), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), S(A("COMP"), A("tpl:civil"), A("time:days"))), A("time:date")), K(A("F"))));
+DOC("Whether the characters from the eleventh on write a time of day, and then nothing else or what time:zone reads.");
+DEF("time:is_clock",
+    S(A("COND"), S(A("COMP"), A("read:rule_isdigits"), S(A("CONS"), N(12), N(13), N(15), N(16), N(18), N(19))), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("eq"), S(A("CONS"), N(11), K(A("T")))), S(A("COMP"), A("eq"), S(A("CONS"), N(11), K(A(" ")))))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(14), K(A(":")))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(17), K(A(":")))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(12), N(13))), K(N(24)))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(15), N(16))), K(N(60)))), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), S(A("COMP"), A("read:kind_int"), S(A("CONS"), N(18), N(19))), K(N(60)))), S(A("COMP"), A("not"), A("null"), A("time:zone"), A("theta:drop"), S(A("CONS"), A("id"), K(N(19)))), K(A("F"))), K(A("F"))), K(A("F"))), K(A("F"))), K(A("F"))), K(A("F"))), K(A("F"))));
+DOC("<instant, duration, the seconds of its unit> to the instant that long after, a date where the instant is a date. The empty sequence past the year 9999 or before 0000, where a duration above ten to the 12 leads in any unit.");
 DEF("time:plus",
-    S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), A("chars"), N(1)), K(N(10)))), A("time:plus_at"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("chars"), A("time:plus_at")), K(N(10))))))));
-DOC("<instant, duration, the seconds of its unit> to the instant that long after, in full: the duration a number or its lexeme, a fraction of a unit rounded to the second.");
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("dec:ge"), S(A("CONS"), K(S(A("decimal"), N(1000000000000), N(0))), S(A("COMP"), A("value:as_dec"), N(2)))), S(A("COMP"), A("dec:ge"), S(A("CONS"), S(A("COMP"), A("value:as_dec"), N(2)), K(S(A("decimal"), N(-1000000000000), N(0))))))), S(A("COMP"), S(A("COND"), S(A("COMP"), A("fp:or2"), S(A("CONS"), S(A("COMP"), A("null"), N(1)), N(2))), N(1), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("theta:take"), S(A("CONS"), S(A("COMP"), A("chars"), N(1)), K(N(10))))))), S(A("CONS"), A("time:plus_at"), S(A("COMP"), A("gt"), S(A("CONS"), S(A("COMP"), A("length"), A("chars"), N(1)), K(N(10)))))), K(PHI())));
+DOC("<instant, duration, the seconds of its unit> to the instant that long after, in full: the duration a number, a fraction of a second rounded to the nearest. The empty sequence past the years that an instant is written in.");
 DEF("time:plus_at",
-    S(A("COMP"), A("tpl:iso_fmt"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("time:secs"), N(1)), S(A("COMP"), N(2), A("dec:round"), S(A("CONS"), S(A("COMP"), A("dec:mul"), S(A("CONS"), S(A("COMP"), A("dec:of"), N(2)), S(A("COMP"), A("dec:of"), N(3)))), K(N(0))))))));
+    S(A("COMP"), A("time:written"), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("time:secs"), N(1)), S(A("COMP"), N(2), A("dec:round"), S(A("CONS"), S(A("COMP"), A("dec:mul"), S(A("CONS"), N(2), S(A("COMP"), A("dec:of"), N(3)))), K(N(0)))))), S(A("CONS"), N(1), S(A("COMP"), A("value:as_dec"), N(2)), N(3))));
 DOC("<instant, a count of days> to the instant that many days after.");
 DEF("time:add_days",
     S(A("COMP"), A("time:plus"), S(A("CONS"), N(1), N(2), K(N(86400)))));
@@ -1365,17 +1348,12 @@ DEF("net:host",
 DOC("<s, b> to whether the address s writes, or the host of the URL s, lies in the block b, as 10.0.0.0/8 or fc00::/7 writes one. The name localhost and the names under it are the address 127.0.0.1 (RFC 6761); any other name says no address here.");
 DEF("net:in_block",
     S(A("COMP"), S(A("COND"), S(A("COMP"), A("null"), N(1)), K(A("F")), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("theta:take"), S(A("CONS"), N(1), N(3))), S(A("COMP"), A("theta:take"), S(A("CONS"), N(2), N(3))))))), S(A("CONS"), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("1r"), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A(".")), A("id")))), K(A("localhost")))), S(A("COMP"), A("net:address"), K(A("127.0.0.1"))), A("net:address")), S(A("COND"), S(A("COMP"), A("null"), A("net:address")), A("net:host"), A("id")), N(1)), S(A("COMP"), A("net:address"), N(1), N(2)), S(A("COMP"), A("+"), S(A("CONS"), S(A("COMP"), A("cn:atoi"), N(2), N(2)), S(A("COND"), S(A("COMP"), A("text:contains"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A(":")))), K(N(0)), K(N(96)))))), S(A("CONS"), N(1), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A("/")), N(2))))));
-DOC("Whether the characters at these places of a text are digits.");
-DEF("time:date_digits",
-    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("charisdigit")), S(A("CONS"), N(1), N(2), N(3), N(4), N(6), N(7), N(9), N(10))));
-DEF("time:clock_digits",
-    S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), A("charisdigit")), S(A("CONS"), N(12), N(13), N(15), N(16), N(18), N(19))));
-DOC("Whether a text`s characters are a date`s, 2026-11-01, or an instant`s, 2026-11-01T00:00:00Z.");
+DOC("Whether a text writes a date, 2026-11-01, or an instant, 2026-11-01T00:00:00Z: one that the calendar has, its time of day after a T or a space, and after that a fraction of a second, a Z or an offset from UTC (+05:30), or none of these.");
 DEF("time:is",
-    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(10)))), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(10)))), A("time:date_digits"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(19)))), K(A("F")), S(A("COMP"), A("and"), S(A("CONS"), A("time:date_digits"), A("time:clock_digits")))))), A("chars")));
-DOC("<instant, count, the seconds of its unit> to the instant that many units after, before where the count is below zero.");
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(10)))), K(A("F")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("length"), K(N(10)))), A("time:is_date"), S(A("COND"), S(A("COMP"), A("lt"), S(A("CONS"), A("length"), K(N(19)))), K(A("F")), S(A("COND"), A("time:is_date"), A("time:is_clock"), K(A("F")))))), A("chars")));
+DOC("<instant, count, the seconds of its unit> to the instant that many units after, before where the count is below zero. The empty sequence where the first is no instant or the second no number.");
 DEF("time:shift",
-    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("time:is"), N(1)), S(A("COMP"), A("value:is_declex"), A("value:lexof"), N(2)))), A("time:plus"), K(PHI())));
+    S(A("COND"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("time:is"), N(1)), S(A("COMP"), A("dec:is"), A("value:as_dec"), N(2)))), A("time:plus"), K(PHI())));
 
 DOC("Whether a verb reads the store to say what it writes, so that its call holds the store's writer from before it reads: submit for its permission, guard and witness checks, create for the next number, replay for the triggers that wait.");
 DEF("host:holds",

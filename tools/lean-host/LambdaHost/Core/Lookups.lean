@@ -298,76 +298,17 @@ theorem Den_gt_int (hd : DedupDefs defs) (a b : Int) :
     cases h : compare a b <;> simp_all <;> omega
   simp [primOr, Mu.prim, Mu.pair, Mu.seq, Mu.cmpAtoms, this]
 
-/-- The loop that drops a sequence's last member until no more than k are left. -/
-abbrev dropRightV : V := .q #[.s "WHILE", .q #[.s "COMP", .s "gt", .q #[.s "CONS", .q #[.s "COMP", .s "length", .n 2], .n 1]],
-  .q #[.s "CONS", .n 1, .q #[.s "COMP", .s "tlr", .n 2]]]
-
-theorem drop_right (hd : DedupDefs defs) (k : Nat) (n : Nat) : ∀ l : List V, l.length = n →
-    Den defs reg dropRightV (.q #[.n k, .q l.toArray]) = some (.q #[.n k, .q (l.take k).toArray]) := by
-  have test : ∀ l : List V, Den defs reg (.q #[.s "COMP", .s "gt", .q #[.s "CONS", .q #[.s "COMP", .s "length", .n 2], .n 1]])
-      (.q #[.n k, .q l.toArray]) = some (Mu.tv (decide (k < l.length))) := by
-    intro l
-    have e1 : Den defs reg (.n 1) (.q #[.n k, .q l.toArray]) = some (.n k) := eN1 _ _
-    have e2 : Den defs reg (.n 2) (.q #[.n k, .q l.toArray]) = some (.q l.toArray) := eN2 _ _ _
-    simp only [eC hd.base, compL, eS hd.base, List.mapM_cons, List.mapM_nil, e1, e2, Den_length_v hd, Option.pure_def,
-      Option.bind_eq_bind, Option.bind_some, Option.map_some]
-    refine (Den_gt_int hd _ _).trans ?_
-    congr 2
-    simp
-  induction n with
-  | zero =>
-    intro l hl
-    obtain rfl := List.length_eq_zero_iff.mp hl
-    rw [dropRightV, eW hd.while_, test, Option.bind_some, isT_mtv]
-    simp
-  | succ n ih =>
-    intro l hl
-    rw [dropRightV, eW hd.while_, test, Option.bind_some, isT_mtv]
-    by_cases hk : k < l.length
-    · obtain ⟨x, l, rfl⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_length_eq_add_one hl)
-      have e1 : Den defs reg (.n 1) (.q #[.n k, .q (x :: l).toArray]) = some (.n k) := eN1 _ _
-      have e2 : Den defs reg (.n 2) (.q #[.n k, .q (x :: l).toArray]) = some (.q (x :: l).toArray) := eN2 _ _ _
-      have step : Den defs reg (.q #[.s "CONS", .n 1, .q #[.s "COMP", .s "tlr", .n 2]]) (.q #[.n k, .q (x :: l).toArray]) =
-          some (.q #[.n k, .q (x :: l).dropLast.toArray]) := by
-        simp only [eC hd.base, compL, eS hd.base, List.mapM_cons, List.mapM_nil, e1, e2, Den_tlr_v hd, Option.pure_def,
-          Option.bind_eq_bind, Option.bind_some, Option.map_some]
-      have := ih (x :: l).dropLast (by simpa using hl)
-      simp only [hk, decide_true, ↓reduceIte, step, Option.bind_some]
-      refine this.trans ?_
-      have : (x :: l).dropLast.take k = (x :: l).take k := by
-        rw [List.dropLast_eq_take, List.take_take, Nat.min_eq_left (by simp only [List.length_cons] at hk ⊢; omega)]
-      rw [this]
-    · simp only [hk, decide_false, Bool.false_eq_true, ↓reduceIte]
-      rw [List.take_of_length_le (by omega)]
-
 set_option maxRecDepth 4000 in
-/-- read:firstn ⟨k, l⟩: a sequence's first k members, or all of them where it has fewer, whichever side they are taken
-from. -/
-theorem Den_firstn (h : OnBase defs) (l : List V) (k : Nat) (hk : (k : Int) + k ≤ MAX) (hl : l.length < 2 ^ 63 - 1) :
+/-- read:firstn ⟨k, l⟩: a sequence's first k members, or all of them where it has fewer. -/
+theorem Den_firstn (h : OnBase defs) (l : List V) (k : Nat) (hl : l.length < 2 ^ 63 - 1) :
     Den defs reg (.s "read:firstn") (.q #[.n k, .q l.toArray]) = some (.q (l.take k).toArray) := by
   have hd := h.dedupDefs
   have hb : defs["read:firstn"]? = some L.«read:firstn» :=
     ext_some h (by simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
-  have e1 : Den defs reg (.n 1) (.q #[.n k, .q l.toArray]) = some (.n k) := eN1 _ _
-  have e2 : Den defs reg (.n 2) (.q #[.n k, .q l.toArray]) = some (.q l.toArray) := eN2 _ _ _
-  have lt0 : Den defs reg (.s "lt") (.q #[.n k, .n 0]) = some (Mu.tv false) := by
-    rw [Den_lt_n hd]; congr 2
-  have sum := Den_plus hd (reg := reg) k k (by simp only [MIN]; omega) hk
-  have less := Den_lt_n hd (reg := reg) (k + k) l.length
-  have right := drop_right (reg := reg) hd k _ l rfl
-  have left := Den_take h (reg := reg) l k hl
-  have e2' : Den defs reg (.n 2) (.q #[.n k, .q (l.take k).toArray]) = some (.q (l.take k).toArray) := eN2 _ _ _
-  rw [Den_def defs reg hb, show L.«read:firstn» = .q #[.s "COND", .q #[.s "COMP", .s "and", .q #[.s "CONS",
-    .q #[.s "COMP", .s "not", .q #[.s "COMP", .s "lt", .q #[.s "CONS", .n 1, .q #[.s "CONST", .n 0]]]],
-    .q #[.s "COMP", .s "lt", .q #[.s "CONS", .q #[.s "COMP", .s "+", .q #[.s "CONS", .n 1, .n 1]],
-      .q #[.s "COMP", .s "length", .n 2]]]]],
-    .q #[.s "COMP", .s "theta:take", .q #[.s "CONS", .n 2, .n 1]],
-    .q #[.s "COMP", .n 2, dropRightV]] from rfl, eIf hd.base]
-  generalize dropRightV = W at right ⊢
-  simp only [eC hd.base, compL, eS hd.base, List.mapM_cons, List.mapM_nil, e1, e2, eK hd.base, Den_length_v hd,
-    Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.map_some, lt0, sum, less, Den_not_v hd, right, e2', left,
-    Den_and_v hd, isT_mtv]
-  split <;> rfl
+  rw [Den_def defs reg hb, show L.«read:firstn» = .q #[.s "COMP", .s "theta:take", .q #[.s "CONS", .n 2, .n 1]] from rfl]
+  simp only [eC hd.base, compL, eS hd.base, List.mapM_cons, List.mapM_nil, eN1, eN2, Option.pure_def, Option.bind_eq_bind,
+    Option.bind_some, Option.map_some]
+  exact Den_take h l k hl
 
 /-- theta:last3: a sequence's last three members, or all of them where it has fewer. -/
 theorem Den_last3 (h : OnBase defs) (ht : ThetaDefs defs) (hb : defs["theta:last3"]? = some L.«theta:last3») (l : List Obj)
@@ -375,7 +316,7 @@ theorem Den_last3 (h : OnBase defs) (ht : ThetaDefs defs) (hb : defs["theta:last
     Den defs reg (.s "theta:last3") (Obj.q l).toV = some (Obj.q (l.drop (l.length - 3))).toV := by
   have hd := h.dedupDefs
   have r1 := Den_reverse ht (reg := reg) l
-  have f := Den_firstn h (reg := reg) (l.reverse.map Obj.toV) 3 (by decide) (by simpa using hl)
+  have f := Den_firstn h (reg := reg) (l.reverse.map Obj.toV) 3 (by simpa using hl)
   have r2 := Den_reverse ht (reg := reg) (l.reverse.take 3)
   rw [Den_def defs reg hb, show L.«theta:last3» = .q #[.s "COMP", .s "reverse", .q #[.s "COMP", .s "read:firstn",
     .q #[.s "CONS", .q #[.s "CONST", .n 3], .s "reverse"]]] from rfl]

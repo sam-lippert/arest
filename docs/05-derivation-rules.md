@@ -112,6 +112,8 @@ A rule calculates by reading a fact type that carries a function. [metamodel/fun
 | `Value is Value days after Value.`, and `hours`, `minutes`, `seconds` | a date or an instant shifted |
 | `Value is Value days before Value.` | a date or an instant shifted back |
 
+A date is written `2026-11-01` and an instant `2026-11-01T10:00:00Z`. An instant may say another offset from UTC, as `2026-11-01T10:00:00+05:30` does, and its answer is then in UTC. A date that the calendar doesn't have, such as 2026-02-30, has no days after it.
+
 In a rule, a value type of your own stands where the fact type says `Value`. A literal keeps the word, as in `Value '100'`.
 
 ```forml2

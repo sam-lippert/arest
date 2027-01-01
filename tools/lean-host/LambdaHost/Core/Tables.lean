@@ -35,20 +35,21 @@ DEFS_OF("../../../../lambda/base", "theta:past", "theta:leaf", "theta:tree", "th
 
 DEFS_OF("../../../../lambda/base", "ntoa", "system:numtext", "dec:add", "dec:of14", "dec:of", "value:as_dec",
   "value:lexof", "value:dec_lex", "dec:parse", "dec:ms_of", "read:rule_idx", "read:pos1", "read:dropn", "read:firstn",
-  "theta:take", "read:kind_int", "read:kind_dval", "dec:neg_ms", "dec:mk", "dec:mod10", "dec:parse_exp",
+  "theta:take", "read:kind_int", "read:kind_neg", "read:kind_signed", "read:kind_dval", "dec:neg_ms", "dec:mk", "dec:mod10", "dec:parse_exp",
   "value:exp_parts", "value:unplus", "read:kind_number", "dec:shift", "dec:ten_pow", "value:is_explex",
-  "read:kind_isint", "read:rule_isdigits", "charisdigit", "fp:and_all", "read:kind_fits", "read:kind_fits19",
-  "value:is_mantlex", "read:kind_isdec", "read:kind_ndigits", "fp:or2", "value:is_declex", "dec:is", "value:isint",
+  "read:kind_isint", "read:rule_isdigits", "charisdigit", "fp:and_all", "value:exp_fits", "read:kind_fits19",
+  "value:is_mantlex", "read:kind_isdec", "fp:or2", "value:is_declex", "dec:is", "value:isint",
   "dec:op14", "dec:r14", "dec:digits", "dec:abs", "dec:half", "dec:half2", "dec:up", "dec:mod", "dec:r14b", "dec:op14b",
-  "dec:align14", "dec:scale14", "dec:min", "dec:at", "dec:text", "dec:utext", "dec:pad", "dec:utext_frac",
+  "dec:align14", "dec:scale14", "dec:min", "dec:at", "dec:text", "dec:pad", "dec:utext_frac",
   "value:add", "value:text");
 
 DEFS_OF("../../../../lambda/base", "value:plus", "value:numbers", "value:minus", "dec:sub", "dec:sum", "value:times", "dec:mul",
   "dec:mul_sign", "dec:mul_top", "dec:mul_top2", "dec:mul_limbs", "dec:mul_halves", "dec:mul_parts", "value:over",
   "dec:div", "dec:div_sign", "dec:div_round", "dec:div_loop", "dec:div_start", "dec:fdigits", "dec:quot", "dec:div_digits",
-  "value:rounded", "dec:round", "text:heads", "text:starts", "text:ends", "text:join", "time:shift", "time:is", "time:date_digits",
-  "time:clock_digits", "time:plus", "time:plus_at", "tpl:iso_fmt", "tpl:pad2", "tpl:civil", "tpl:cv5", "tpl:cv4",
-  "tpl:cv3", "tpl:cv2", "tpl:cv1", "tpl:imod", "time:secs", "time:days", "time:parts", "cn:atoi");
+  "value:rounded", "dec:round", "text:heads", "text:starts", "text:ends", "text:join", "time:shift", "time:is", "time:is_date",
+  "time:is_clock", "time:plus", "time:plus_at", "time:written", "tpl:iso_fmt", "tpl:pad2", "tpl:pad4", "tpl:civil", "tpl:cv5", "tpl:cv4",
+  "tpl:cv3", "tpl:cv2", "tpl:cv1", "tpl:imod", "time:secs", "time:days", "time:date",
+  "time:zone", "time:past_fraction", "time:in_digits", "dec:ge", "dec:floor", "dec:floor2", "cn:atoi");
 
 DEFS_OF("../../../../lambda/base", "text:contains", "text:within", "text:dashed", "text:marked", "text:marked_line",
   "text:greeted", "text:signed", "text:stop", "text:titled", "text:lines", "text:words", "text:pieces", "fp:or_all",
@@ -127,6 +128,7 @@ def coreTable : Defs :=
     |>.insert "dec:parse" L.«dec:parse» |>.insert "dec:ms_of" L.«dec:ms_of» |>.insert "read:rule_idx" L.«read:rule_idx»
     |>.insert "read:pos1" L.«read:pos1» |>.insert "read:dropn" L.«read:dropn» |>.insert "read:firstn" L.«read:firstn»
     |>.insert "theta:take" L.«theta:take» |>.insert "read:kind_int" L.«read:kind_int»
+    |>.insert "read:kind_neg" L.«read:kind_neg» |>.insert "read:kind_signed" L.«read:kind_signed»
     |>.insert "read:kind_dval" L.«read:kind_dval» |>.insert "dec:neg_ms" L.«dec:neg_ms» |>.insert "dec:mk" L.«dec:mk»
     |>.insert "dec:mod10" L.«dec:mod10» |>.insert "dec:parse_exp" L.«dec:parse_exp»
     |>.insert "value:exp_parts" L.«value:exp_parts» |>.insert "value:unplus" L.«value:unplus»
@@ -134,16 +136,16 @@ def coreTable : Defs :=
     |>.insert "dec:ten_pow" L.«dec:ten_pow» |>.insert "value:is_explex" L.«value:is_explex»
     |>.insert "read:kind_isint" L.«read:kind_isint» |>.insert "read:rule_isdigits" L.«read:rule_isdigits»
     |>.insert "charisdigit" L.«charisdigit» |>.insert "fp:and_all" L.«fp:and_all»
-    |>.insert "read:kind_fits" L.«read:kind_fits» |>.insert "read:kind_fits19" L.«read:kind_fits19»
+    |>.insert "value:exp_fits" L.«value:exp_fits» |>.insert "read:kind_fits19" L.«read:kind_fits19»
     |>.insert "value:is_mantlex" L.«value:is_mantlex» |>.insert "read:kind_isdec" L.«read:kind_isdec»
-    |>.insert "read:kind_ndigits" L.«read:kind_ndigits» |>.insert "fp:or2" L.«fp:or2»
+    |>.insert "fp:or2" L.«fp:or2»
     |>.insert "value:is_declex" L.«value:is_declex» |>.insert "dec:is" L.«dec:is»
     |>.insert "value:isint" L.«value:isint» |>.insert "dec:op14" L.«dec:op14» |>.insert "dec:r14" L.«dec:r14»
     |>.insert "dec:digits" L.«dec:digits» |>.insert "dec:abs" L.«dec:abs» |>.insert "dec:half" L.«dec:half»
     |>.insert "dec:half2" L.«dec:half2» |>.insert "dec:mod" L.«dec:mod» |>.insert "dec:r14b" L.«dec:r14b»
     |>.insert "dec:op14b" L.«dec:op14b» |>.insert "dec:align14" L.«dec:align14» |>.insert "dec:scale14" L.«dec:scale14»
     |>.insert "dec:min" L.«dec:min» |>.insert "dec:at" L.«dec:at» |>.insert "value:text" L.«value:text»
-    |>.insert "dec:text" L.«dec:text» |>.insert "dec:utext" L.«dec:utext» |>.insert "dec:pad" L.«dec:pad»
+    |>.insert "dec:text" L.«dec:text» |>.insert "dec:pad" L.«dec:pad»
     |>.insert "dec:utext_frac" L.«dec:utext_frac»
     |>.insert "theta:past" L.«theta:past» |>.insert "theta:leaf" L.«theta:leaf» |>.insert "theta:tree" L.«theta:tree»
     |>.insert "theta:node" L.«theta:node» |>.insert "theta:keyed" L.«theta:keyed»
@@ -160,12 +162,16 @@ def coreTable : Defs :=
     |>.insert "dec:up" L.«dec:up» |>.insert "text:starts" L.«text:starts»
     |>.insert "text:heads" L.«text:heads» |>.insert "text:ends" L.«text:ends» |>.insert "text:join" L.«text:join»
     |>.insert "time:shift" L.«time:shift» |>.insert "time:is" L.«time:is»
-    |>.insert "time:date_digits" L.«time:date_digits» |>.insert "time:clock_digits" L.«time:clock_digits»
+    |>.insert "time:is_date" L.«time:is_date» |>.insert "time:is_clock" L.«time:is_clock»
     |>.insert "time:plus" L.«time:plus» |>.insert "time:plus_at" L.«time:plus_at»
+    |>.insert "time:written" L.«time:written» |>.insert "tpl:pad4" L.«tpl:pad4»
     |>.insert "tpl:iso_fmt" L.«tpl:iso_fmt» |>.insert "tpl:pad2" L.«tpl:pad2» |>.insert "tpl:civil" L.«tpl:civil»
     |>.insert "tpl:cv5" L.«tpl:cv5» |>.insert "tpl:cv4" L.«tpl:cv4» |>.insert "tpl:cv3" L.«tpl:cv3»
     |>.insert "tpl:cv2" L.«tpl:cv2» |>.insert "tpl:cv1" L.«tpl:cv1» |>.insert "tpl:imod" L.«tpl:imod»
-    |>.insert "time:secs" L.«time:secs» |>.insert "time:days" L.«time:days» |>.insert "time:parts" L.«time:parts»
+    |>.insert "time:secs" L.«time:secs» |>.insert "time:days" L.«time:days» |>.insert "time:date" L.«time:date»
+    |>.insert "time:zone" L.«time:zone» |>.insert "time:past_fraction" L.«time:past_fraction»
+    |>.insert "time:in_digits" L.«time:in_digits» |>.insert "dec:ge" L.«dec:ge»
+    |>.insert "dec:floor" L.«dec:floor» |>.insert "dec:floor2" L.«dec:floor2»
     |>.insert "cn:atoi" L.«cn:atoi» |>.insert "text:contains" L.«text:contains»
     |>.insert "text:within" L.«text:within» |>.insert "text:dashed" L.«text:dashed»
     |>.insert "text:marked" L.«text:marked» |>.insert "text:marked_line" L.«text:marked_line»

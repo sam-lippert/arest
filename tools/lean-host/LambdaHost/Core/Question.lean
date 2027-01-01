@@ -913,7 +913,7 @@ theorem rows_perm {P : List Fact} {a : Agg.ARule} {q : Query} {rs : List Row} (h
 /-- **A count, a sum, a greatest or a least is asked with the facts its rule derives**, where its fold answers a text for
 every group and the same in any order of its values. -/
 theorem agg_answers {P : List Fact} {a : Agg.ARule} {q : Query} {out : List Row} (h : aggQuery a = some q)
-    (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i))) (sym : a.Sym) (ok : a.answers P = true)
+    (sym : a.Sym) (ok : a.answers P = true)
     (wide : ∀ l ∈ a.jr.legs, ∀ v, (l.ft, v) ∈ P → v.length = l.args.length) (hr : q.rows (store P) = some out)
     (x : Row) : x ∈ out ↔ ∃ f ∈ a.derive P, x = f.2.map Obj.a := by
   unfold aggQuery at h
@@ -1049,7 +1049,7 @@ theorem agg_answers {P : List Fact} {a : Agg.ARule} {q : Query} {out : List Row}
           o2 (by rw [← h2']; exact mapM_some _ _)
         have : a.fold = Agg.countF := by simp [Agg.ARule.fold, ho, Agg.AggOp.fold]
         rw [this]
-        simp [Agg.countF, evF, prim_length, num]
+        simp [Agg.countF, evF, prim_length, Nested.given_ntoa]
       · cases h2'
     | sum =>
       rw [ho] at ht

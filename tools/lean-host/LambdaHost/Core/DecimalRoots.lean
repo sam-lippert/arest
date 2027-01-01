@@ -7,7 +7,7 @@ namespace Core.Decimals
 open Mu Algebra
 open Theta (pairsN stateV RootDefs Den_root_loop root_near)
 
-structure SqrtDefs (defs : Defs) : Prop extends DecDefs defs, RootDefs defs where
+structure SqrtDefs (defs : Defs) : Prop extends FloorDefs defs, RootDefs defs where
   sqrt : defs["dec:sqrt"]? = some L.«dec:sqrt»
   sqrt_of : defs["dec:sqrt_of"]? = some L.«dec:sqrt_of»
   sqrt_start : defs["dec:sqrt_start"]? = some L.«dec:sqrt_start»
@@ -175,7 +175,7 @@ theorem Den_rootDigits (m s : Nat) (hm : m ≤ 10 ^ 14) (hs : s < 2 ^ 62) :
   have hD := hd.toDecDefs
   rw [Den_def defs reg hd.sqrt_f]
   have hw : m / 10 ^ s ≤ m := Nat.div_le_self _ _
-  have fl := Den_floor hD (reg := reg) m s (by simp only [MIN]; omega) (by simp only [MAX]; omega)
+  have fl := Den_floor hd.toFloorDefs (reg := reg) m s (by simp only [MIN]; omega) (by simp only [MAX]; omega)
   rw [← Int.natCast_ediv] at fl
   have f0 : Den defs reg (.s "dec:sqrt_f0") (.n (m / 10 ^ s : Nat)) = some (.n (rootDigits0 (m / 10 ^ s))) := by
     rw [Den_def defs reg hd.sqrt_f0]

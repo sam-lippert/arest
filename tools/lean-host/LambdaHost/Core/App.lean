@@ -970,7 +970,7 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (P : List Fact) (k : String) (js : List Nat),
     (¬ ∃ a b, (k, a) ∈ P ∧ (k, b) ∈ P ∧ (∀ i ∈ js, ∃ v, a[i]? = some v ∧ b[i]? = some v) ∧ a ≠ b) ↔
       ConstraintMeaning.unique P k js) ∧
-  (∀ (P : List Fact) (k c : String) (n j : Nat) (js : List Nat), (∀ i, prim "ntoa" (.n i) = some (.a (toString i))) →
+  (∀ (P : List Fact) (k c : String) (n j : Nat) (js : List Nat),
     (∀ v, (k, v) ∈ P → v.length = n) → (∀ i ∈ js, i < n) → j < n → (∀ v, (c, v) ∉ P) → P.length < 10 ^ 18 →
       ∀ bound < 10 ^ 18,
         ((∀ f, f ∉ Join.derive (P ++ (Counts.countRule c k n js j).derive P) (Counts.countTest c js.length .lt bound)) ↔
@@ -3453,7 +3453,7 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ hQ hR o => Denied.denials_says hQ hR o,
     fun _ _ _ _ h => Wording.fits_said h, fun _ _ _ _ _ h => Wording.asRead_spec h,
     fun _ _ _ _ h hr => Wording.once_gives h hr, Wording.once_unique,
-    fun _ _ _ _ _ _ num har hjs hj hc few _ hb => Counts.counted_tests num har hjs hj hc few hb, Bounds.cmpVerb_says,
+    fun _ _ _ _ _ _ har hjs hj hc few _ hb => Counts.counted_tests har hjs hj hc few hb, Bounds.cmpVerb_says,
     fun _ _ _ _ vs har hj => Bounds.possible_tests har hj vs,
     fun a b art p ha hart ha0 hb0 => InFull.definedRule_eq a b art p ha hart ha0 hb0, Join.argsOf_getElem?,
     fun _ _ _ _ _ _ _ _ ha ha' ht ht' hv hv' => Join.argsOf_var ha ha' ht ht' hv hv',

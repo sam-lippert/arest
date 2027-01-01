@@ -287,7 +287,7 @@ theorem mem_zero (har : ∀ v, (k, v) ∈ P → v.length = n) (hjs : ∀ i ∈ j
 
 /-- **The two rules of a count give each combination that is there, or of which there is something to count, exactly the
 number of objects it occurs with, 0 where that is none.** -/
-theorem mem_every (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i))) (har : ∀ v, (k, v) ∈ P → v.length = n)
+theorem mem_every (har : ∀ v, (k, v) ∈ P → v.length = n)
     (hjs : ∀ i ∈ js, i < n) (hj : j < n) (hd : js.Nodup) (said : ∀ l ∈ who, l.neg = false)
     (hw : ∀ i, i < js.length → ∃ l ∈ who, i ∈ Join.vars l.args)
     (hv : ∀ l ∈ who, ∀ i ∈ Join.vars l.args, i < js.length) (f : Fact) :
@@ -295,7 +295,7 @@ theorem mem_every (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i))) (ha
       ∃ ks : List String, ((∃ v, (k, v) ∈ P ∧ valuesAt js v = ks) ∨
           ks.length = js.length ∧ ∀ l ∈ who, (l.ft, l.args.map (Join.ev (ks.getD · ""))) ∈ P) ∧
         f = (c, ks ++ [toString (times P k js j ks)]) := by
-  rw [List.mem_append, Counts.mem_counted num har hjs hj, mem_zero (j := j) har hjs hd said hw hv]
+  rw [List.mem_append, Counts.mem_counted har hjs hj, mem_zero (j := j) har hjs hd said hw hv]
   constructor
   · rintro (⟨v, hv, rfl⟩ | ⟨ks, hl, hs, ht, rfl⟩)
     · exact ⟨_, .inl ⟨v, hv, rfl⟩, rfl⟩

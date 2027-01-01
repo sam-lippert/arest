@@ -1,4 +1,5 @@
 import LambdaHost.Core.Cycles
+import LambdaHost.Core.Nested
 import LambdaHost.Core.Wording
 /-!
 HOW OFTEN AND HOW MANY. A frequency constraint bounds how often what occurs at some roles of a fact type occurs there
@@ -511,7 +512,7 @@ private theorem vals_length (har : ∀ v, (k, v) ∈ P → v.length = n) (hjs : 
       exact ⟨_, (hL _).mpr ⟨v, hv, hk, rfl⟩, last _ (by rw [← hk, hlen])⟩
 
 /-- **A count's rule gives each combination that occurs the number of objects it occurs with.** -/
-theorem mem_counted (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i))) (har : ∀ v, (k, v) ∈ P → v.length = n)
+theorem mem_counted (har : ∀ v, (k, v) ∈ P → v.length = n)
     (hjs : ∀ i ∈ js, i < n) (hj : j < n) (f : Fact) :
     f ∈ (countRule c k n js j).derive P ↔
       ∃ v, (k, v) ∈ P ∧ f = (c, valuesAt js v ++ [toString (times P k js j (valuesAt js v))]) := by
@@ -523,7 +524,7 @@ theorem mem_counted (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i))) (
         some (.a (toString (times P k js j ks))) := by
       rw [← vals_length (c := c) har hjs hj ks]
       show (prim "length" _).bind (prim "ntoa") = _
-      rw [prim_length, Option.bind_some, List.length_map, num]
+      rw [prim_length, Option.bind_some, List.length_map, Nested.given_ntoa]
     have hs : (countRule c k n js j).op.single = false := rfl
     unfold Agg.ARule.facts Agg.ARule.fact?
     rw [hs, hf]
@@ -580,7 +581,7 @@ private theorem compare_numerals {a b : Nat} (ha : a < 10 ^ 18) (hb : b < 10 ^ 1
 
 /-- **The tests of a count find nothing exactly where each combination that occurs, occurs with as many objects as it
 must and no more than it may.** -/
-theorem counted_tests (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i))) (har : ∀ v, (k, v) ∈ P → v.length = n)
+theorem counted_tests (har : ∀ v, (k, v) ∈ P → v.length = n)
     (hjs : ∀ i ∈ js, i < n) (hj : j < n) (hc : ∀ v, (c, v) ∉ P) (few : P.length < 10 ^ 18) {bound : Nat}
     (hb : bound < 10 ^ 18) :
     ((∀ f, f ∉ Join.derive (P ++ (countRule c k n js j).derive P) (countTest c js.length .lt bound)) ↔
@@ -610,13 +611,13 @@ theorem counted_tests (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i)))
     · rintro ⟨w, hw, hm, hcm, rfl⟩
       rcases List.mem_append.mp hm with hm | hm
       · exact absurd hm (hc w)
-      · obtain ⟨v, hv, he⟩ := (mem_counted num har hjs hj _).mp hm
+      · obtain ⟨v, hv, he⟩ := (mem_counted har hjs hj _).mp hm
         obtain rfl := congrArg Prod.snd he
         refine ⟨v, hv, ?_, by rw [hr _ hw]; rfl⟩
         have := hcm { op, a := .var js.length, b := .val (toString bound) } (by simp [countTest])
         simpa [Join.ev, ← hlen v] using this
     · rintro ⟨v, hv, hh, rfl⟩
-      refine ⟨_, by simp [hlen], List.mem_append_right _ ((mem_counted num har hjs hj _).mpr ⟨v, hv, rfl⟩), ?_, ?_⟩
+      refine ⟨_, by simp [hlen], List.mem_append_right _ ((mem_counted har hjs hj _).mpr ⟨v, hv, rfl⟩), ?_, ?_⟩
       · simpa [countTest, Join.ev, ← hlen v] using hh
       · rw [hr _ (by simp [hlen])]; rfl
   have hlt : ∀ ks, Join.holds .lt (toString (times P k js j ks)) (toString bound) = true ↔ times P k js j ks < bound := by
@@ -638,7 +639,7 @@ end
 
 /-- **A least holds exactly those who occur at least that often.** -/
 theorem mem_least {P : List Fact} {k c l : String} {n : Nat} {js : List Nat} {j : Nat}
-    (num : ∀ i, prim "ntoa" (.n i) = some (.a (toString i))) (har : ∀ v, (k, v) ∈ P → v.length = n)
+    (har : ∀ v, (k, v) ∈ P → v.length = n)
     (hjs : ∀ i ∈ js, i < n) (hj : j < n) (hc : ∀ v, (c, v) ∉ P) (few : P.length < 10 ^ 18) {bound : Nat}
     (hb : bound < 10 ^ 18) (f : Fact) :
     f ∈ Join.derive (P ++ (countRule c k n js j).derive P) (leastRule l c js.length bound) ↔
@@ -670,14 +671,14 @@ theorem mem_least {P : List Fact} {k c l : String} {n : Nat} {js : List Nat} {j 
   · rintro ⟨w, hw, hm, hcm, rfl⟩
     rcases List.mem_append.mp hm with hm | hm
     · exact absurd hm (hc w)
-    · obtain ⟨v, hv, he⟩ := (mem_counted num har hjs hj _).mp hm
+    · obtain ⟨v, hv, he⟩ := (mem_counted har hjs hj _).mp hm
       obtain rfl := congrArg Prod.snd he
       refine ⟨v, hv, ?_, by rw [hr _ _ (hlen v)]; rfl⟩
       have := hcm { op := .ge, a := .var js.length, b := .val (toString bound) } (by simp [leastRule])
       rw [← hge]
       simpa [Join.ev, ← hlen v] using this
   · rintro ⟨v, hv, hh, rfl⟩
-    refine ⟨_, by simp [hlen], List.mem_append_right _ ((mem_counted num har hjs hj _).mpr ⟨v, hv, rfl⟩), ?_, ?_⟩
+    refine ⟨_, by simp [hlen], List.mem_append_right _ ((mem_counted har hjs hj _).mpr ⟨v, hv, rfl⟩), ?_, ?_⟩
     · have := (hge _).mpr hh
       simpa [leastRule, Join.ev, ← hlen v] using this
     · rw [hr _ _ (hlen v)]; rfl

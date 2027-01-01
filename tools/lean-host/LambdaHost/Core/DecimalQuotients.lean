@@ -343,6 +343,6 @@ theorem Den_round_to {defs : Defs} {reg : Reg} (hd : DecDefs defs) (hr : defs["d
     rw [show (s : Int) - k = ((s - k : Nat) : Int) by omega] at hn
     obtain ⟨b1, b2⟩ := halved_bounds m (s - k) h₁ h₂
     exact run2 hd (both hd (run2 hd (both hd h2 (run2 hd (both hd h3 (two _ _ [])) hn)) (Den_half hd m (s - k) h₁ h₂ (by omega))) (two _ _ []))
-      (Den_mk hd _ k hk b1 b2)
+      (Den_mk hd _ k hk (Int.le_of_lt b1) b2)
 
 end Core.Decimals

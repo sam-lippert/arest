@@ -141,8 +141,9 @@ theorem Den_filter {α : Type} (p : V) (e : α → V) (c : α → Bool) (l : Lis
   simp only [compL, Option.bind_eq_bind, Option.bind_some, e1, h a ha, isT_tv]
   cases c a <;> simp [e2, Den_apndl_v hd.toDedupDefs]
 
+omit hd in
 /-- A form applied to each member. -/
-theorem Den_alpha {α : Type} (g : V) (e f : α → V) (l : List α) (h : ∀ a ∈ l, Den defs reg g (e a) = some (f a)) :
+theorem Den_each {defs : Defs} {reg : Reg} (hd : BaseDefs defs) {α : Type} (g : V) (e f : α → V) (l : List α) (h : ∀ a ∈ l, Den defs reg g (e a) = some (f a)) :
     Den defs reg (.q #[.s "ALPHA", g]) (.q (l.map e).toArray) = some (.q (l.map f).toArray) := by
   rw [eA hd.base]
   have : (l.map e).mapM (Den defs reg g) = some (l.map f) := by
@@ -152,6 +153,10 @@ theorem Den_alpha {α : Type} (g : V) (e f : α → V) (l : List α) (h : ∀ a 
       simp only [List.map_cons, List.mapM_cons, h a List.mem_cons_self, ih fun y hy => h y (List.mem_cons_of_mem _ hy),
         Option.pure_def, Option.bind_eq_bind, Option.bind_some]
   simp [this]
+
+theorem Den_alpha {α : Type} (g : V) (e f : α → V) (l : List α) (h : ∀ a ∈ l, Den defs reg g (e a) = some (f a)) :
+    Den defs reg (.q #[.s "ALPHA", g]) (.q (l.map e).toArray) = some (.q (l.map f).toArray) :=
+  Den_each hd.toBaseDefs g e f l h
 
 end filter
 
@@ -278,10 +283,12 @@ omit hd in
 theorem mem_firstL {l : List Obj} {x : Obj} : (firstL l).any (Obj.beq x) = l.any (Obj.beq x) := by
   rw [firstL, List.any_reverse, any_beq_dedupL, List.any_reverse]
 
-theorem Den_all (bs : List Bool) :
+omit hd in
+/-- Whether all of some truth values hold. -/
+theorem Den_ands {defs : Defs} {reg : Reg} (hd : DedupDefs defs) (ha : defs["fp:and_all"]? = some L.«fp:and_all») (bs : List Bool) :
     Den defs reg (.s "fp:and_all") (.q (bs.map Mu.tv).toArray) = some (Mu.tv (bs.all id)) := by
-  rw [Den_def defs reg hd.and_all, show L.«fp:and_all» = .q #[.s "COND", .s "null", .q #[.s "CONST", .s "T"],
-    .q #[.s "INSERT", .s "and"]] from rfl, eIf hd.base, Den_null_v hd.toDedupDefs]
+  rw [Den_def defs reg ha, show L.«fp:and_all» = .q #[.s "COND", .s "null", .q #[.s "CONST", .s "T"],
+    .q #[.s "INSERT", .s "and"]] from rfl, eIf hd.base, Den_null_v hd]
   cases bs with
   | nil => simp only [List.map_nil, List.isEmpty_nil, Option.bind_some, isT_tv, ite_true, eK hd.base]; rfl
   | cons b bs =>
@@ -289,7 +296,10 @@ theorem Den_all (bs : List Bool) :
     refine (Den_insert defs reg hd.insert _ _).trans ?_
     induction bs generalizing b with
     | nil => simp [insL]
-    | cons c bs ih => rw [List.map_cons, insL, ih c, Option.bind_some, Den_and_v hd.toDedupDefs]; simp
+    | cons c bs ih => rw [List.map_cons, insL, ih c, Option.bind_some, Den_and_v hd]; simp
+
+theorem Den_all (bs : List Bool) :
+    Den defs reg (.s "fp:and_all") (.q (bs.map Mu.tv).toArray) = some (Mu.tv (bs.all id)) := Den_ands hd.toDedupDefs hd.and_all bs
 
 /-- Whether each member of the one is a member of the other. -/
 def subB (R S : List Obj) : Bool := R.all fun r => S.any (Obj.beq r)

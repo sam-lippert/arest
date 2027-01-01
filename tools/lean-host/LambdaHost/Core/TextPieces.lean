@@ -72,7 +72,8 @@ include hd
 def one (c : Char) : V := .s (String.singleton c)
 def run (l : List Char) : V := .q (l.map one).toArray
 
-theorem Den_implode_run (l : List Char) :
+omit hd in
+theorem Den_implode_run {defs : Defs} {reg : Reg} (hd : DedupDefs defs) (l : List Char) :
     Den defs reg (.q #[.s "COMP", .s "implode", .q #[.s "CONS", .q #[.s "CONST", .s ""], .s "id"]]) (run l) =
       some (.s (String.ofList l)) := by
   have said : Den defs reg (.s "implode") (.q #[.s "", run l]) = some (.s (String.ofList l)) := by
@@ -80,7 +81,7 @@ theorem Den_implode_run (l : List Char) :
       intro p h
       obtain ⟨c, _, rfl⟩ := List.mem_map.mp h
       rfl
-    refine (Den_implode hd.toDedupDefs "" _ atoms).trans ?_
+    refine (Den_implode hd "" _ atoms).trans ?_
     congr 2
     apply String.toList_injective
     rw [String.toList_intercalate, String.toList_ofList, List.map_map, List.map_map]
@@ -156,7 +157,7 @@ theorem Den_pieces (c : Char) (t : String) :
   have append : ∀ (l : List V) (z : V), Den defs reg (.s "apndr") (.q #[.q l.toArray, z]) = some (.q (l ++ [z]).toArray) := fun l z => by
     rw [eP hd.apndr (by decide)]; simp [primOr, Mu.prim, Mu.pair, Mu.seq]
   have last := Den_alpha hd.toThetaDefs (reg := reg) (.q #[.s "COMP", .s "implode", .q #[.s "CONS", .q #[.s "CONST", .s ""], .s "id"]]) run
-    (fun p => V.s (String.ofList p)) (parts c t.toList) fun p _ => Den_implode_run hd p
+    (fun p => V.s (String.ofList p)) (parts c t.toList) fun p _ => Den_implode_run hd.toDedupDefs p
   rw [Den_def defs reg hd.pieces, form]
   simp only [eC hd.base, compL, eS hd.base, List.mapM_cons, List.mapM_nil, eK hd.base, e1, e2, chars, Option.pure_def,
     Option.bind_eq_bind, Option.bind_some, Option.map_some, Den_distl_v hd.toDedupDefs, append, List.map_map]

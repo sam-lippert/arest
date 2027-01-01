@@ -253,4 +253,54 @@ theorem mem_linkObjs {nests : List (BReading × Words)} {objs : List Verbalizati
       exact hp p hp' (by simpa using he))]
     exact List.mem_flatMap.mpr ⟨i, List.mem_range.mpr hi, by rw [ite_eq_right (by simpa using hd)]; exact h⟩
 
+set_option maxRecDepth 8000 in
+theorem core_ntoa : coreTable["ntoa"]? = some L.«ntoa» ∧ coreTable["system:isnum"]? = some L.«system:isnum» ∧
+    coreTable["system:numtext"]? = some L.«system:numtext» ∧ coreTable["not"]? = none ∧ coreTable["eq"]? = none := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> (simp only [coreTable, Std.HashMap.getElem?_insert, Std.HashMap.getElem?_empty]; rfl)
+
+/-- system:numtext writes a number's numeral, within a depth of 13. -/
+theorem den_numtext (n i : Nat) : den coreTable (fun _ => none) (n + 13) (.s "system:numtext") (.n i) = some (.s (toString i)) := by
+  rw [den_def _ _ core_ntoa.2.2.1, show L.«system:numtext» = form "COMP" [.s "implode", form "CONS" [form "CONST" [.s ""], form "CONS" [.s "id"]]] from rfl,
+    den_comp _ _ (core_free _ (by simp))]
+  simp only [compL, Option.bind_eq_bind, Option.bind_some]
+  rw [den_cons]
+  simp only [List.mapM_cons, List.mapM_nil, den_const _ (n + 2), den_cons _ (n + 1)]
+  rw [den_prim _ _ (core_free "id" (by simp)) (by decide)]
+  have hid : (primOr (fun _ => none) "id" (V.n i)).toOption = some (V.n i) := rfl
+  simp only [hid, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.map_some]
+  rw [den_prim _ _ (core_free "implode" (by simp)) (by decide)]
+  simp [primOr, Mu.prim, pair, seq, Array.mapM_eq_mapM_toList]
+  rfl
+
+/-- And so does ntoa: what a count is written as. -/
+theorem given_ntoa (i : Nat) : prim "ntoa" (.n i) = some (.a (toString i)) := by
+  have run : den coreTable (fun _ => none) givenFuel (.s "ntoa") (.n i) = some (.s (toString i)) := by
+    refine den_le (n := 24) _ _ (by decide) ?_
+    rw [den_def _ _ core_ntoa.1, show L.«ntoa» = form "COND" [.s "system:isnum", .s "system:numtext", form "COMP" [.n 1, form "CONST" [.q #[]]]] from rfl,
+      den_cond _ _ (core_free _ (by simp)), den_def _ _ core_ntoa.2.1,
+      show L.«system:isnum» = form "COMP" [.s "not", form "COMP" [.s "eq", form "CONS" [.s "id",
+        form "COMP" [.s "implode", form "CONS" [form "CONST" [.s ""], form "CONS" [.s "id"]]]]]] from rfl]
+    have text : den coreTable (fun _ => none) 14 (form "COMP" [.s "implode", form "CONS" [form "CONST" [.s ""], form "CONS" [.s "id"]]]) (.n i) = some (.s (toString i)) := by
+      have := den_numtext 2 i
+      rwa [den_def _ _ core_ntoa.2.2.1] at this
+    have test : den coreTable (fun _ => none) 21 (form "COMP" [.s "not", form "COMP" [.s "eq", form "CONS" [.s "id",
+        form "COMP" [.s "implode", form "CONS" [form "CONST" [.s ""], form "CONS" [.s "id"]]]]]]) (.n i) = some Mu.T := by
+      rw [den_comp _ _ (core_free _ (by simp))]
+      simp only [compL, Option.bind_eq_bind, Option.bind_some]
+      rw [den_comp _ _ (core_free _ (by simp))]
+      simp only [compL, Option.bind_eq_bind, Option.bind_some]
+      rw [den_cons _ 14]
+      simp only [List.mapM_cons, List.mapM_nil]
+      rw [text, den_prim _ _ (core_free "id" (by simp)) (by decide)]
+      have hid : (primOr (fun _ => none) "id" (V.n i)).toOption = some (V.n i) := rfl
+      simp only [hid, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.map_some]
+      rw [den_prim _ _ core_ntoa.2.2.2.2 (by decide)]
+      have heq : (primOr (fun _ => none) "eq" (V.q [V.n i, V.s (toString i)].toArray)).toOption = some Mu.F := rfl
+      rw [heq, Option.bind_some, den_prim _ _ core_ntoa.2.2.2.1 (by decide)]; rfl
+    rw [test]
+    rw [Option.bind_eq_bind, Option.bind_some, ite_eq_left (show isT Mu.T = true from rfl)]
+    exact den_le (n := 13) _ _ (by decide) (den_numtext 0 i)
+  show givenPrim "ntoa" (.n i) = _
+  rw [givenPrim, show givenV "ntoa" = .s "ntoa" from rfl, show (Obj.n i).toV = .n i from rfl, run]; rfl
+
 end Core.Nested

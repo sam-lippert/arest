@@ -21,6 +21,7 @@ and to each of these with one part left out, emptied or made a sequence (spoilt)
 Decimals are calculated by lambda/base alone (Core/Decimals.lean and the three files after it prove what each operation
 answers), so each operation is asked of pairs of decimals whose sizes and scales are far apart, where a product or a
 power of ten would pass 64 bits, and each reader of a number is asked of numerals of every form (reckoned).
+The definitions of time are asked of dates and instants that the calendar has and of ones that it hasn't (dated).
 
   AREST_CONFORMANCE=<directory> lake env lean LambdaHost/ConformanceTests.lean
 
@@ -312,15 +313,47 @@ def numerals : List V :=
   (["0", "-0", "+0", "007", "-7", "+7", "+-7", "--7", "7-", "+", "-", "", " 7", "7 ", "٣", "1.5", "-1.50", "+1.5", ".5", "5.",
     ".", "1.2.3", "1e3", "-1.5e-3", "1e", "e3", "1e+-5", "1E+05", "9223372036854775807", "9223372036854775808",
     "-9223372036854775808", "-9223372036854775809", "99999999999999999999", "0.00000000000000000000001",
-    "12345678901234567890.5", "abc", "1a", "#"]).map t
+    "12345678901234567890.5", "abc", "1a", "#", "922337203685477580", "9223372036854775799", "-922337203685477580.8", "1e18",
+    "9e18", "9.3e18", "-9223372036854775808e0", "1e400", "1e-400", "1e5000", "1e-5000", "0e99999", "1e99999999999999999999",
+    "1.00000000000000000000000000000000e1", "1e+", "1E5.5", "e", "1e5e5"]).map t
+
+/-- Operands of a rule's calculations: numbers as texts, one as a number, and texts that are none. -/
+def operands : List V :=
+  (["0", "1", "-2.25", "1.5", "1e3", "+4", "0.000000001", "99999999999999", "-9223372036854775808", "", "x", "1a"].map t) ++ [i 7]
 
 def reckoned : List Case := List.flatten [
   ["dec:add", "dec:sub", "dec:mul", "dec:div", "dec:ge"].flatMap fun f =>
     (cross decimals decimals ++ cross (decimals.take 3) [i 2, t "2", q []]).map fun x => ⟨f, t f, x⟩,
   decimals.flatMap fun d => [⟨"dec:sqrt", t "dec:sqrt", q [d]⟩, ⟨"dec:text", t "dec:text", d⟩],
   decimals.flatMap fun d => ([0, 2, 14, 20] : List Int).map fun k => ⟨"dec:round", t "dec:round", q [d, i k]⟩,
-  ["theta:aton", "json:scalar", "cn:atoi", "dec:parse"].flatMap fun f =>
-    (numerals ++ numbers ++ [q [], q [t "1"]]).map fun x => ⟨f, t f, x⟩]
+  ["theta:aton", "json:scalar", "cn:atoi", "dec:parse", "read:kind_isint", "read:kind_isdec", "value:is_declex", "value:is_explex",
+      "value:as_dec", "value:text", "value:isint", "dec:abs"].flatMap fun f =>
+    (numerals ++ numbers ++ [q [], q [t "1"]]).map fun x => ⟨f, t f, x⟩,
+  ["value:plus", "value:minus", "value:times", "value:over", "value:rounded"].flatMap fun f =>
+    (cross operands operands).map fun x => ⟨f, t f, x⟩,
+  ["read:firstn", "read:dropn"].flatMap fun f =>
+    (cross (([0, 1, 2, 3, 4, 99] : List Int).map i) [q [], q [t "a"], q [t "a", i 1, q []]]).map fun x => ⟨f, t f, x⟩]
+
+/-- Texts that write a date or an instant, and ones that come near to it: days that the calendar has or hasn't, each part left out,
+fractions, offsets, and the ends of the years that four digits write. -/
+def instants : List V :=
+  (["1970-01-01", "1969-12-31", "2024-02-29", "2026-02-29", "1900-02-29", "2000-02-29", "2026-04-31", "2026-13-45", "2026-00-10", "2026-01-00",
+    "2026/11/01", "2026-11-1", "0000-01-01", "0000-02-29", "9999-12-31", "2026-11-01T", "2026-11-01T10:00", "2026-11-01T10:00:00",
+    "2026-11-01T10:00:00Z", "2026-11-01 10:00:00", "2026-11-01t10:00:00Z", "2026-11-01T10:00:00.5Z", "2026-11-01T10:00:00.", "2026-11-01T10:00:00.Z",
+    "2026-11-01T10:00:00.123456789+05:30", "2026-11-01T10:00:00-05:30", "2026-11-01T10:00:00+0530", "2026-11-01T10:00:00+24:00",
+    "2026-11-01T10:00:00*05:30", "2026-11-01T24:00:00Z", "2026-11-01T10:60:00Z", "2026-11-01T10:00:60Z", "2026-11-01T10:00:00ZZ", "2026-11-01Z",
+    "0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "0000-01-01T00:00:00+23:59", "1969-12-31T23:59:59Z", "\u0662026-11-01", "", "x"]).map t
+
+/-- Numbers of units: whole, broken, below zero, ones that lead past the years, and ones that are no number. -/
+def durations : List V :=
+  (["0", "1", "-1", "0.5", "-0.5", "1.0000058", "1e3", "-1e300", "1000000000000", "1000000000001", "999999999999999999", "x", ""].map t) ++ [i 30, i (-31), q []]
+
+def dated : List Case := List.flatten [
+  ["time:is", "time:secs"].flatMap fun f => (instants ++ [i 2026, q []]).map fun x => ⟨f, t f, x⟩,
+  instants.flatMap fun x => durations.flatMap fun d => ([86400, 1] : List Int).map fun k => ⟨"time:shift", t "time:shift", q [x, d, i k]⟩,
+  ([0, -1, 86399, 86400, -86401, 951782400, -62167219200, 253402300799] : List Int).map fun s => ⟨"tpl:iso_fmt", t "tpl:iso_fmt", i s⟩,
+  ([0, -1, -62167219201, 253402300800, MIN, MAX] : List Int).map fun s => ⟨"time:written", t "time:written", i s⟩,
+  ([0, -1, 59, 60, -719528, 2932896, 11016] : List Int).map fun x => ⟨"tpl:civil", t "tpl:civil", i x⟩]
 
 /-- A program's answer over the store, by what it does: a table made anew, then the steps asked. -/
 def over (f : String) (args : V) : V :=
@@ -458,7 +491,7 @@ def main : IO Unit := do
   for (n, b) in defs do lam := lam ++ Text.line n b
   let mut rows : Array String := #[]
   let mut asked : List (String × V × String × Option V) := []
-  for c in cases ++ registered ++ requested ++ compared ++ reckoned do
+  for c in cases ++ registered ++ requested ++ compared ++ reckoned ++ dated do
     asked := (c.rule, q [t "COMP", t "apply", q [t "CONST", q [c.f, c.x]]], s!"{showV c.f} : {showV c.x}",
       ← answer c) :: asked
   for (rule, body, out) in engine do asked := (rule, body, showV body, out) :: asked

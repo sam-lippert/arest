@@ -4,7 +4,6 @@ import LambdaHost.Core.Tables
 DECIMALS, AS LAMBDA/BASE CALCULATES THEM. A decimal is <decimal, m, s>: m whole units of 10^-s. Every operation keeps
 at most 14 digits, as SQLite's own decimals in text do here, and rounds a half away from zero.
 -/
-DEFS_OF("../../../../lambda/base", "dec:ge", "dec:floor", "dec:floor2");
 
 namespace Core.Decimals
 open Mu Algebra
@@ -33,12 +32,15 @@ structure DecDefs (defs : Defs) : Prop extends DedupDefs defs where
   isInt : defs["value:isint"]? = some L.«value:isint»
   dec : defs["dec:of"]? = some L.«dec:of»
   of14 : defs["dec:of14"]? = some L.«dec:of14»
-  floor : defs["dec:floor"]? = some L.«dec:floor»
-  floor2 : defs["dec:floor2"]? = some L.«dec:floor2»
-  ge' : defs["dec:ge"]? = some L.«dec:ge»
   add : defs["dec:add"]? = some L.«dec:add»
   sub : defs["dec:sub"]? = some L.«dec:sub»
   sum : defs["dec:sum"]? = some L.«dec:sum»
+
+/-- And those of a decimal's whole part, downwards. -/
+structure FloorDefs (defs : Defs) : Prop extends DecDefs defs where
+  floor : defs["dec:floor"]? = some L.«dec:floor»
+  floor2 : defs["dec:floor2"]? = some L.«dec:floor2»
+  ge' : defs["dec:ge"]? = some L.«dec:ge»
 
 /-- m units of 10^-s without the zeros at its end, the scale never under 0. -/
 def trim : Int → Nat → Int × Nat
@@ -214,23 +216,35 @@ theorem lt0 (m : Int) {f x : V} (h : Den defs reg f x = some (.n m)) :
     Den defs reg (.q #[.s "COMP", .s "lt", .q #[.s "CONS", f, .q #[.s "CONST", .n 0]]]) x = some (Mu.tv (decide (m < 0))) :=
   run2 hd (both hd h (const hd _ _)) (Den_lt_n hd.toDedupDefs _ _)
 
-/-- A number without its sign, where the mu holds it. -/
-theorem Den_abs (m : Int) (h : MIN < m) : Den defs reg (.s "dec:abs") (.n m) = some (.n m.natAbs) := by
+/-- A number without its sign; the greatest for the least, whose own the mu doesn't hold. -/
+theorem Den_absolute (m : Int) : Den defs reg (.s "dec:abs") (.n m) = some (.n (if m < MIN + 1 then MAX else m.natAbs)) := by
   rw [Den_def defs reg hd.abs]
   refine when hd (decide (m < 0)) (lt0 hd m (eId hd.base _)) (fun b => ?_) fun b => ?_
-  · have hm := of_decide_eq_true b
-    have hs := Den_minus hd.toDedupDefs (reg := reg) 0 m (by simp only [MIN]; omega) (by simp only [MIN, MAX] at *; omega)
-    rw [show 0 - m = (m.natAbs : Int) by omega] at hs
-    exact run2 hd (both hd (const hd _ _) (eId hd.base _)) hs
-  · have hm := of_decide_eq_false b
-    rw [show (m.natAbs : Int) = m by omega]
-    exact eId hd.base _
+  · have b := of_decide_eq_true b
+    refine when hd (decide (m < -9223372036854775807)) (run2 hd (both hd (eId hd.base _) (const hd _ _)) (Den_lt_n hd.toDedupDefs _ _)) (fun c => ?_) fun c => ?_
+    · have c := of_decide_eq_true c
+      rw [ite_eq_left (by simp only [MIN]; omega)]; exact const hd _ _
+    · have c := of_decide_eq_false c
+      rw [ite_eq_right (by simp only [MIN]; omega)]
+      have n := Den_minus hd.toDedupDefs (reg := reg) 0 m (by simp only [MIN]; omega) (by simp only [MAX]; omega)
+      rw [show (0 : Int) - m = m.natAbs by omega] at n
+      exact run2 hd (both hd (const hd _ _) (eId hd.base _)) n
+  · have b := of_decide_eq_false b
+    rw [ite_eq_right (by simp only [MIN]; omega), show ((m.natAbs : Nat) : Int) = m by omega]; exact eId hd.base _
+
+theorem Den_abs (m : Int) (h : MIN < m) : Den defs reg (.s "dec:abs") (.n m) = some (.n m.natAbs) := by
+  rw [Den_absolute hd, ite_eq_right (by omega)]
+
+omit hd in
+/-- A tenth of a number that the mu holds. -/
+theorem tenth {m : Int} (h₁ : MIN ≤ m) (h₂ : m ≤ MAX) : MIN < m.tdiv 10 ∧ m.tdiv 10 ≤ MAX := by
+  rw [tdiv_eq]; simp only [MIN, MAX] at *; split <;> omega
 
 /-- The last digit of a number, with its sign. -/
-theorem Den_mod10 (m : Int) (h₁ : MIN < m) (h₂ : m ≤ MAX) :
+theorem Den_mod10 (m : Int) (h₁ : MIN ≤ m) (h₂ : m ≤ MAX) :
     Den defs reg (.s "dec:mod10") (.n m) = some (.n (m.tmod 10)) := by
   rw [Den_def defs reg hd.mod10]
-  have hb := tdiv_bounds (b := 10) h₁ h₂
+  have hb := tenth h₁ h₂
   have hq := Den_over hd (reg := reg) m 10 (by omega) (Int.le_of_lt hb.1) hb.2
   have e : m.tdiv 10 * 10 = m - m.tmod 10 := by rw [tdiv_eq, tmod_eq]; split <;> omega
   have he : MIN < m - m.tmod 10 ∧ m - m.tmod 10 ≤ MAX ∧ MIN ≤ m.tmod 10 ∧ m.tmod 10 ≤ MAX := by
@@ -276,7 +290,7 @@ def trimF : V := lam% S(A("WHILE"), S(A("COMP"), A("and"), S(A("CONS"), S(A("COM
   S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("dec:mod10"), N(1)), K(N(0)))))),
   S(A("CONS"), S(A("COMP"), A("/"), S(A("CONS"), N(1), K(N(10)))), S(A("COMP"), A("-"), S(A("CONS"), N(2), K(N(1))))))
 
-theorem trim_test (m : Int) (s : Nat) (h₁ : MIN < m) (h₂ : m ≤ MAX) :
+theorem trim_test (m : Int) (s : Nat) (h₁ : MIN ≤ m) (h₂ : m ≤ MAX) :
     Den defs reg (lam% S(A("COMP"), A("and"), S(A("CONS"), S(A("COMP"), A("gt"), S(A("CONS"), N(2), K(N(0)))),
       S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("dec:mod10"), N(1)), K(N(0)))))))
       (.q #[.n m, .n s]) = some (Mu.tv (decide (0 < (s : Int)) && veq (.n (m.tmod 10)) (.n 0))) :=
@@ -284,7 +298,7 @@ theorem trim_test (m : Int) (s : Nat) (h₁ : MIN < m) (h₂ : m ≤ MAX) :
     (run2 hd (both hd (run2 hd (one _ [_]) (Den_mod10 hd m h₁ h₂)) (const hd _ _)) (Den_eq_v hd.toDedupDefs _ _)))
     (Den_and_v hd.toDedupDefs _ _)
 
-theorem Den_trim (s : Nat) (hs : s < 2 ^ 62) : ∀ m : Int, MIN < m → m ≤ MAX →
+theorem Den_trim (s : Nat) (hs : s < 2 ^ 62) : ∀ m : Int, MIN ≤ m → m ≤ MAX →
     Den defs reg trimF (.q #[.n m, .n s]) = some (.q #[.n (trim m s).1, .n (trim m s).2]) := by
   induction s with
   | zero =>
@@ -296,14 +310,14 @@ theorem Den_trim (s : Nat) (hs : s < 2 ^ 62) : ∀ m : Int, MIN < m → m ≤ MA
     rw [show decide ((0 : Int) < ((s + 1 : Nat) : Int)) = true by simp, Bool.true_and] at ht
     by_cases hm : m.tmod 10 = 0
     · rw [hm, show veq (.n 0) (.n 0) = true by rw [veq_iff]] at ht
-      have hb := tdiv_bounds (b := 10) h₁ h₂
+      have hb := tenth h₁ h₂
       have hn := Den_minus hd.toDedupDefs (reg := reg) ((s + 1 : Nat) : Int) 1 (by simp only [MIN]; omega) (by simp only [MAX]; omega)
       rw [show ((s + 1 : Nat) : Int) - 1 = (s : Int) by omega] at hn
       have hg := both hd (run2 hd (both hd (one (.n m) [.n ((s + 1 : Nat) : Int)]) (const hd (.n 10) _))
         (Den_over hd (reg := reg) m 10 (by omega) (Int.le_of_lt hb.1) hb.2))
         (run2 hd (both hd (two (.n m) (.n ((s + 1 : Nat) : Int)) []) (const hd (.n 1) _)) hn)
       rw [show trim m (s + 1) = trim (m.tdiv 10) s by simp [trim, hm]]
-      exact (W_step hd.while_ ht rfl hg).trans (ih (by omega) _ hb.1 hb.2)
+      exact (W_step hd.while_ ht rfl hg).trans (ih (by omega) _ (Int.le_of_lt hb.1) hb.2)
     · rw [show veq (.n (m.tmod 10)) (.n 0) = false by
         cases h : veq (.n (m.tmod 10)) (.n 0) with
         | false => rfl
@@ -312,7 +326,7 @@ theorem Den_trim (s : Nat) (hs : s < 2 ^ 62) : ∀ m : Int, MIN < m → m ≤ MA
       exact W_stop hd.while_ ht rfl
 
 /-- dec:mk makes of m units of 10^-s the decimal without the zeros at its end. -/
-theorem Den_mk (m : Int) (s : Nat) (hs : s < 2 ^ 62) (h₁ : MIN < m) (h₂ : m ≤ MAX) :
+theorem Den_mk (m : Int) (s : Nat) (hs : s < 2 ^ 62) (h₁ : MIN ≤ m) (h₂ : m ≤ MAX) :
     Den defs reg (.s "dec:mk") (.q #[.n m, .n s]) = some (obj (trim m s)) := by
   rw [Den_def defs reg hd.made]
   exact run2 hd (both hd (const hd _ _) (Den_trim hd s hs m h₁ h₂)) (Den_apndl_v hd.toDedupDefs _ [_, _])
@@ -503,9 +517,10 @@ def kept (d : Int × Nat) : Int × Nat :=
   let r := round14 d.1 d.2
   if r.1.natAbs = 10 ^ 14 ∧ 0 < r.2 then (r.1.tdiv 10, r.2 - 1) else r
 
-theorem round14_le (m : Int) (s : Nat) (hm : m.natAbs < 10 ^ 18) :
+/-- Of a number with at most eighteen digits before the point. -/
+theorem round14_top (m : Int) (s : Nat) (hm : m.natAbs < 10 ^ (s + 18)) :
     (round14 m s).1.natAbs ≤ 10 ^ 18 ∧ (round14 m s).2 ≤ s ∧ (0 < (round14 m s).2 → (round14 m s).1.natAbs ≤ 10 ^ 14) := by
-  have h18 : digits m ≤ 18 := (digits_le m (by omega)).mpr hm
+  have h18 : digits m ≤ s + 18 := (digits_le m (by omega)).mpr hm
   have hl : (halved m (digits m - 14)).natAbs ≤ 10 ^ 14 := halved_le ((digits_le m (by omega)).mp (by omega))
   unfold round14
   split
@@ -513,6 +528,22 @@ theorem round14_le (m : Int) (s : Nat) (hm : m.natAbs < 10 ^ 18) :
   · refine ⟨?_, by simp, fun h => absurd h (by simp)⟩
     rw [Int.natAbs_mul, Int.natAbs_pow]
     exact Nat.le_trans (Nat.mul_le_mul hl (Nat.pow_le_pow_right (n := 10) (by omega) (show digits m - 14 - s ≤ 4 by omega))) (by decide)
+
+theorem round14_le (m : Int) (s : Nat) (hm : m.natAbs < 10 ^ 18) :
+    (round14 m s).1.natAbs ≤ 10 ^ 18 ∧ (round14 m s).2 ≤ s ∧ (0 < (round14 m s).2 → (round14 m s).1.natAbs ≤ 10 ^ 14) :=
+  round14_top m s (Nat.lt_of_lt_of_le hm (Nat.pow_le_pow_right (by omega) (by omega)))
+
+theorem trim_le (s : Nat) : ∀ m : Int, (trim m s).1.natAbs ≤ m.natAbs ∧ (trim m s).2 ≤ s := by
+  induction s with
+  | zero => intro m; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
+  | succ s ih =>
+    intro m
+    unfold trim
+    split
+    · have := ih (m.tdiv 10)
+      have h : (m.tdiv 10).natAbs ≤ m.natAbs := by rw [Int.natAbs_tdiv]; exact Nat.div_le_self _ _
+      omega
+    · exact ⟨Nat.le_refl _, Nat.le_refl _⟩
 
 section prims
 variable {defs : Defs} {reg : Reg} (hd : DecDefs defs)
@@ -800,6 +831,29 @@ theorem Den_sub (a b : Int × Nat) (ha : Fits a) (hb : Fits b) :
     (Den_sum hd _ (-(kept b).1, (kept b).2) ka.1 (by simp only [Int.natAbs_neg]; exact kb.1) (by omega) (by simp only; omega))
 
 omit hd in
+/-- What a sum answers the mu holds. -/
+theorem summed_bounds (a b : Int × Nat) (la : a.1.natAbs ≤ 10 ^ 14) (lb : b.1.natAbs ≤ 10 ^ 14) (ha2 : a.2 < 2 ^ 62) (hb2 : b.2 < 2 ^ 62) :
+    MIN ≤ (summed a b).1 ∧ (summed a b).1 ≤ MAX ∧ (summed a b).2 < 2 ^ 62 := by
+  suffices (summed a b).1.natAbs ≤ 10 ^ 18 ∧ (summed a b).2 < 2 ^ 62 by simp only [MIN, MAX]; omega
+  unfold summed
+  split
+  · have := trim_le b.2 b.1; omega
+  · split
+    · have := trim_le a.2 a.1; omega
+    · obtain ⟨h1, h2, h3⟩ := shared a b la lb ha2 hb2
+      obtain ⟨r1, r2, -⟩ := round14_le (scaleTo a.1 a.2 (scale a b) + scaleTo b.1 b.2 (scale a b)) (scale a b) (by omega)
+      generalize round14 (scaleTo a.1 a.2 (scale a b) + scaleTo b.1 b.2 (scale a b)) (scale a b) = r at *
+      have := trim_le r.2 r.1
+      simp only
+      omega
+
+end prims
+
+section floor
+variable {defs : Defs} {reg : Reg} (hf : FloorDefs defs)
+include hf
+
+omit hf in
 /-- The quotient cut towards 0, less 1 where it is above the number, is the greatest whole number below it. -/
 theorem floor_cut (m : Int) (p : Nat) (hp : 0 < p) :
     (if m < m.tdiv p * p then m.tdiv p - 1 else m.tdiv p) = m / (p : Int) := by
@@ -818,7 +872,8 @@ theorem floor_cut (m : Int) (p : Nat) (hp : 0 < p) :
 /-- dec:floor is the whole part of a number over ten to the k, downwards. -/
 theorem Den_floor (m : Int) (k : Nat) (h₁ : MIN < m) (h₂ : m ≤ MAX) :
     Den defs reg (.s "dec:floor") (.q #[.n m, .n k]) = some (.n (m / ((10 ^ k : Nat) : Int))) := by
-  rw [Den_def defs reg hd.floor]
+  have hd := hf.toDecDefs
+  rw [Den_def defs reg hf.floor]
   refine when hd (decide ((18 : Int) < k)) (run2 hd (both hd (two _ _ []) (const hd _ _)) (Den_gt_i hd _ _)) (fun c => ?_) fun c => ?_
   · have c := of_decide_eq_true c
     have hp : 10 ^ 19 ≤ 10 ^ k := Nat.pow_le_pow_right (by omega) (by omega)
@@ -835,7 +890,7 @@ theorem Den_floor (m : Int) (k : Nat) (h₁ : MIN < m) (h₂ : m ≤ MAX) :
     have hp : 0 < 10 ^ k := Nat.pow_pos (by omega)
     have hp2 : 10 ^ k ≤ 10 ^ 18 := Nat.pow_le_pow_right (by omega) (by omega)
     refine run2 hd (both hd (one _ [_]) (run2 hd (two _ _ []) (Den_ten_pow hd k (by omega)))) ?_
-    rw [Den_def defs reg hd.floor2]
+    rw [Den_def defs reg hf.floor2]
     generalize 10 ^ k = p at *
     have hq : (m.tdiv p).natAbs ≤ m.natAbs := Int.natAbs_tdiv_le_natAbs _ _
     have hmul : (m.tdiv p * p).natAbs ≤ m.natAbs := by
@@ -855,6 +910,7 @@ theorem Den_floor (m : Int) (k : Nat) (h₁ : MIN < m) (h₂ : m ≤ MAX) :
 /-- dec:ge says which of two decimals is the greater, whatever their scales. -/
 theorem Den_ge (m n : Int) (s t : Nat) (hs : s < 2 ^ 62) (ht : t < 2 ^ 62) (a₁ : MIN < m) (a₂ : m ≤ MAX) (b₁ : MIN < n) (b₂ : n ≤ MAX) :
     Den defs reg (.s "dec:ge") (.q #[obj (m, s), obj (n, t)]) = some (Mu.tv (decide (n * 10 ^ s ≤ m * 10 ^ t))) := by
+  have hd := hf.toDecDefs
   have a2 := run2 hd (reg := reg) (one (obj (m, s)) [obj (n, t)]) (two (.s "decimal") (.n m) [.n (s : Int)])
   have a3 := run2 hd (reg := reg) (one (obj (m, s)) [obj (n, t)]) (third (.s "decimal") (.n m) (.n (s : Int)) [])
   have b2 := run2 hd (reg := reg) (two (obj (m, s)) (obj (n, t)) []) (two (.s "decimal") (.n n) [.n (t : Int)])
@@ -872,7 +928,7 @@ theorem Den_ge (m n : Int) (s t : Nat) (hs : s < 2 ^ 62) (ht : t < 2 ^ 62) (a₁
   have tens : ∀ i j : Nat, j ≤ i → (10 : Int) ^ i = ((10 ^ (i - j) : Nat) : Int) * 10 ^ j := by
     intro i j h
     rw [Int.natCast_pow, show ((10 : Nat) : Int) = 10 from rfl, ← Int.pow_add, show i - j + j = i by omega]
-  rw [Den_def defs reg hd.ge']
+  rw [Den_def defs reg hf.ge']
   refine run3 hd (both hd (run2 hd (one (obj (m, s)) [obj (n, t)]) (hof m s)) (run2 hd (two (obj (m, s)) (obj (n, t)) []) (hof n t)))
     (z := .q #[.n (if t ≤ s then m / ((10 ^ (s - t) : Nat) : Int) else -n / ((10 ^ (t - s) : Nat) : Int)), .n (if t ≤ s then n else -m)]) ?_ ?_
   · refine when hd (decide ((t : Int) ≤ s)) (run2 hd (both hd a3 b3) (Den_ge_n hd.toDedupDefs _ _)) (fun c => ?_) fun c => ?_
@@ -880,12 +936,12 @@ theorem Den_ge (m n : Int) (s t : Nat) (hs : s < 2 ^ 62) (ht : t < 2 ^ 62) (a₁
       have hn := Den_minus hd.toDedupDefs (reg := reg) s t (by simp only [MIN]; omega) (by simp only [MAX]; omega)
       rw [show (s : Int) - t = ((s - t : Nat) : Int) by omega] at hn
       rw [ite_eq_left (show t ≤ s by omega), ite_eq_left (show t ≤ s by omega)]
-      exact both hd (run2 hd (both hd a2 (run2 hd (both hd a3 b3) hn)) (Den_floor hd m _ a₁ a₂)) b2
+      exact both hd (run2 hd (both hd a2 (run2 hd (both hd a3 b3) hn)) (Den_floor hf m _ a₁ a₂)) b2
     · have c := of_decide_eq_false c
       have hn := Den_minus hd.toDedupDefs (reg := reg) t s (by simp only [MIN]; omega) (by simp only [MAX]; omega)
       rw [show (t : Int) - s = ((t - s : Nat) : Int) by omega] at hn
       rw [ite_eq_right (show ¬ t ≤ s by omega), ite_eq_right (show ¬ t ≤ s by omega)]
-      exact both hd (run2 hd (both hd (neg n _ b₁ b₂ b2) (run2 hd (both hd b3 a3) hn)) (Den_floor hd (-n) _ (by simp only [MIN, MAX] at *; omega) (by simp only [MIN, MAX] at *; omega)))
+      exact both hd (run2 hd (both hd (neg n _ b₁ b₂ b2) (run2 hd (both hd b3 a3) hn)) (Den_floor hf (-n) _ (by simp only [MIN, MAX] at *; omega) (by simp only [MIN, MAX] at *; omega)))
         (neg m _ a₁ a₂ a2)
   · rw [Den_ge_n hd.toDedupDefs]
     refine congrArg (fun z => some (Mu.tv z)) (decide_eq_decide.mpr ?_)
@@ -898,7 +954,7 @@ theorem Den_ge (m n : Int) (s t : Nat) (hs : s < 2 ^ 62) (ht : t < 2 ^ 62) (a₁
       rw [show (-(m * ((10 ^ (t - s) : Nat) : Int)) ≤ -n) = (n ≤ m * ((10 ^ (t - s) : Nat) : Int)) from propext ⟨fun h => by omega, fun h => by omega⟩]
       exact (Int.mul_le_mul_iff_of_pos_right (pos s)).symm
 
-end prims
+end floor
 
 theorem digits_pos (m : Int) : 0 < digits m := Nat.length_toDigits_pos
 
