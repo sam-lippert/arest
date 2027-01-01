@@ -106,6 +106,7 @@ what Teacher is TeachingProf?
 = 430
 add: TeachingProf '715' serves on Committee 'Library'.
 = rejected: Each TeachingProf is both a Teacher and a Professor. (TeachingProf '715')
+= rejected: Each Professor is an Academic that has Rank 'P'. (Professor '715')
 = rejected: Each Professor holds exactly one Chair. (Professor '715')
 add: TeachingProf '430' serves on Committee 'Library'.
 = accepted

@@ -495,7 +495,7 @@ class Defaults(unittest.TestCase):
         """One constraint for each operator. Equal numerals are one value, and a row without both values asks nothing."""
         for left, right, holds, breaks in (
                 ("Packing Date", "Due Date", ("2026-05-02", "2026-05-03"), ("2026-05-03", "2026-05-03")),
-                ("Item Count", "Slot Count", ("9", "9.0"), ("10", "9")),
+                ("Item Count", "Slot Count", ("9", "09"), ("10", "9")),
                 ("Outer Width", "Inner Width", ("10", "9.5"), ("9.5", "9.50")),
                 ("Price", "Cost", ("7", "7.00"), ("6.99", "7")),
                 ("Packed Count", "Scanned Count", ("1.0", "1"), ("1", "2")),
