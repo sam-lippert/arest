@@ -167,10 +167,12 @@ def fits (noun : Words → Bool) (form : List Part) (s : List Item) : List Meant
       ((said θ form).zip s).all fun (i, j) => same i j
   else []
 
-/-- A form, and the forms it is read as. -/
+/-- A form, and the forms it is read as; and the derivation mark that a sentence must be said with to be in it, where the
+form is. -/
 structure Reads where
   form : List Part
   as : List (List Part)
+  mark : String := ""
 deriving Repr
 
 /-- What a sentence says by one form it may fit: what the forms that one is read as say with the same words, each by a

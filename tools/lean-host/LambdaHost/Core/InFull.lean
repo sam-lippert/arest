@@ -312,19 +312,49 @@ def saidOf (sp : List (Words × Words)) (ds : List Said) : List Said :=
     !isSubOf sp sp.length d.sup a && !subs.any (·.sub == a)).map fun a => (⟨a, d.sup, true⟩ : Said)
   subs ++ ((over.map (·.sub)).eraseDups.filterMap fun a => over.find? (·.sub == a))
 
+/-- A definition's clauses, put apart as a rule's are: an "and" before "that" or before a denial opens a clause, and
+"and that" before a predicate says it of the supertype: `and that owns some Car` of a Person as `and that Person owns
+some Car`. A noun opens with a capital, and a predicate does not. -/
+def goingOn (b : Words) : List Verbalization.Tok → List Verbalization.Tok
+  | .word "and" :: .kw .that :: .word w :: rest =>
+    .kw .andKw :: .kw .that :: (if (w.toList.head?.map Char.isLower).getD false then Verbalization.ws b else []) ++
+      .word w :: goingOn b rest
+  | .word "and" :: .kw .notTrue :: rest => .kw .andKw :: .kw .notTrue :: goingOn b rest
+  | t :: rest => t :: goingOn b rest
+  | [] => []
+
+/-- Clauses that no "and" puts apart are as they are said. -/
+theorem goingOn_one (b : Words) : ∀ {p : List Verbalization.Tok}, .word "and" ∉ p → goingOn b p = p
+  | [], _ => by simp [goingOn]
+  | t :: rest, h => by
+    have ht : t ≠ .word "and" := fun e => h (e ▸ List.mem_cons_self)
+    have hr := goingOn_one b (p := rest) fun hm => h (List.mem_cons_of_mem _ hm)
+    unfold goingOn
+    split
+    · rename_i e
+      exact absurd (List.cons.inj e).1 ht
+    · rename_i e
+      exact absurd (List.cons.inj e).1 ht
+    · rename_i e
+      obtain ⟨rfl, rfl⟩ := List.cons.inj e
+      rw [hr]
+    · rename_i e
+      cases e
+
 /-- The rule a subtype's definition says: `* Each Case is a Message that is a first mail` says `Message is Case if that
 Message is a first mail`. A sentence that opens with "Each" says "some" as a quantifier, a rule as what binds its noun
 (Verbalization.someOf). -/
 def definedRule (ts : List Verbalization.Tok) : Option (List Verbalization.Tok) :=
   (Verbalization.definedSubtype ts).map fun (a, b, p) =>
-    Verbalization.ws (b ++ "is" :: a) ++ .kw .ifKw :: .kw .that :: Verbalization.ws b ++ p.map Verbalization.someOf
+    Verbalization.ws (b ++ "is" :: a) ++ .kw .ifKw :: .kw .that :: Verbalization.ws b ++
+      (goingOn b p).map Verbalization.someOf
 
 /-- `Each A is a B that P` says `B is A if that B P`, where A says no "is". -/
 theorem definedRule_eq (a b : Words) (art : String) (p : List Verbalization.Tok) (ha : "is" ∉ a)
     (hart : art = "a" ∨ art = "an") (ha0 : a ≠ []) (hb0 : b ≠ []) :
     definedRule (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
       some (Verbalization.ws (b ++ "is" :: a) ++ .kw .ifKw :: .kw .that :: Verbalization.ws b ++
-        p.map Verbalization.someOf) := by
+        (goingOn b p).map Verbalization.someOf) := by
   unfold definedRule
   rw [Verbalization.definedSubtype_eq a b art p ha hart ha0 hb0]
   rfl

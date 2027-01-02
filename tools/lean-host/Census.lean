@@ -63,7 +63,7 @@ adjectives bare, a reading no fact type declares, reads that declared reading, i
   CENSUS_DUMP=impossible ...      also prints each sentence of facts said together under "It is impossible that" or
                                   "It is forbidden that" that compiles to no test, with why, as an IMPOSSIBLE line
   CENSUS_DUMP=literals ...        also prints each rule, or facts said together, read with a comparison with a literal
-                                  in full (Core.withLiterals), as a DUMP line
+                                  in full (Core.compared), as a DUMP line
   CENSUS_DUMP=restricted ...      also prints each restricted constraint read, with the reading of each of its atoms, as
                                   a DUMP line
   CENSUS_DUMP=relative ...        also prints each rule, or facts said together, read with each relative clause a fact
@@ -143,6 +143,7 @@ import LambdaHost.Core.Adjective
 import LambdaHost.Core.Sequences
 import LambdaHost.Core.Zeros
 import LambdaHost.Core.Tested
+import LambdaHost.Core.Named
 import LambdaHost.Core.Denied
 import LambdaHost.Core.Wording
 import LambdaHost.Core.Assumption
@@ -469,13 +470,14 @@ deontic constraint appends the modality to the For-list,
   `For each Translator, it is obligatory that some Language is known by that Translator`
 and NORMA's verbalizer writes the same constraint with the modality first,
   `It is obligatory that for each Translator, some Language is known by that Translator`
-The For-list is words and commas. -/
+The For-list is words and commas. A prohibition stays where it is said: that something is forbidden of each Person is not
+that it is forbidden of all of them together. -/
 def modalFirst (ts : List Tok) : List Tok :=
   match ts with
   | .kw .forEach :: rest =>
     match split rest [] with
+    | some (_, .forbidden, _) | none => ts
     | some (pre, d, post) => .kw (.deon d) :: .kw .forEach :: pre ++ .kw .comma :: post
-    | none => ts
   | _ => ts
 where
   /-- The For-list's tokens before the comma the modality follows, the modality, and the tokens after it. -/
@@ -1032,10 +1034,16 @@ structure Binding where
   bound : Std.HashMap Verbalization.BReading Verbalization.BReading
   /-- the same by the predicate of what is said bare, each beside it -/
   bares : Std.HashMap String (List (Verbalization.BReading × Verbalization.BReading))
+  /-- the value types, whose values are filed nowhere -/
+  values : List Words
+  /-- the readings of functions over any value, `Value is Value times Value` -/
+  generic : List Verbalization.BReading
+  /-- whether `X exists` and `X is a Y` say what is filed, or a sentence with one is read in other words first -/
+  filed : Bool := true
 
-def Binding.of (ds : List Verbalization.BReading) (sp : List (Words × Words)) : Binding :=
+def Binding.of (ds : List Verbalization.BReading) (sp : List (Words × Words)) (values : List Words := []) : Binding :=
   let bound := (ds.filter fun d => d.mids.any (!·.2.1.isEmpty)).map fun d => (bareOf d, d)
-  { ds, sp, known := Std.HashSet.ofList ds
+  { ds, sp, values, generic := ds.filter (·.nouns.contains Core.valueNoun), known := Std.HashSet.ofList ds
     predicates := ds.foldl (fun m d => m.insert (predicateOf d) (d :: m.getD (predicateOf d) [])) {}
     bound := Core.byFirst bound
     bares := Core.byKey (predicateOf ·.1) bound }
@@ -1087,27 +1095,56 @@ def Binding.clauses (b : Binding) : Verbalization.Obj → Verbalization.Obj
 def Binding.declares (b : Binding) (r : Verbalization.BReading) : Bool :=
   b.known.contains r || (b.predicates.getD (predicateOf r) []).any (Core.specializesReading b.sp r)
 
-/-- A sentence with its clauses read by Binding.clauses, and each that says "not" of a declared fact type as the denial
-it is (Core.Denied.denials). -/
-def Binding.read (b : Binding) (o : Verbalization.Obj) : Verbalization.Obj :=
-  Core.Denied.denials b.declares (b.clauses o)
-
 /-- Whether a sentence constrains or derives, and neither declares nor states anything. -/
 def claims (o : Verbalization.Obj) : Bool :=
   match (Core.underModal o).2 with
   | .fact .. | .factType .. | .readings .. | .entityType .. | .valueType .. | .possible .. | .objectifies .. => false
   | _ => true
 
-/-- Whether a clause says a declared fact type, or denies one, or says what an instance is, what identifies it or how two
-values compare. Where a rule says "some" and "that", a value compared is one of those it says so, or by its number. -/
-def Binding.clause (b : Binding) (a : Verbalization.Atom) (bound : Bool := true) : Bool :=
+/-- Whether a clause says a function over any value of values of its own: `that Amount is that Price times that Quantity`. -/
+def Binding.applies (b : Binding) (r : Verbalization.BReading) : Bool :=
+  b.generic.any fun d => Core.saysFn (fun n0 n => n0 == n || Core.Join.isSubOf b.sp b.sp.length n n0 ||
+    n0 == Core.valueNoun && Core.Join.valueIn b.sp b.values.contains n) d r
+
+/-- Whether a clause says a declared fact type, or a function, or denies one, or says what an instance is, what identifies
+it or how two values compare. Where a rule says "some" and "that", a value compared is one of those it says so, or by its
+number, or the one that another clause says by its noun alone too (bares). -/
+def Binding.clause (b : Binding) (a : Verbalization.Atom) (bound : Bool := true) (bares : List Words := []) : Bool :=
   let r := b.bare a.r
-  b.declares r || (Core.Denied.affirm b.declares 0 { a with r }).isSome || (Core.Join.subAtomIn b.sp a).isSome ||
+  b.declares r || b.applies r || (Core.Denied.affirm b.declares 0 { a with r }).isSome ||
+    (Core.Join.subAtomIn b.sp a).isSome ||
     (Core.Join.cmpAtomIn b.sp (fun _ => none) a).isSome &&
-      (!bound || a.ts.all fun t => t.q != .bare || t.sub.isSome || t.val.isSome)
+      (!bound || a.ts.zipIdx.all fun (t, j) => t.q != .bare || t.sub.isSome || t.val.isSome ||
+        bares.contains (Core.Join.nounAt r j))
+
+/-- The nouns that the clauses of a sentence say alone, but for those that only compare. -/
+def Binding.saidBare (b : Binding) (as : List Verbalization.Atom) : List Words :=
+  as.flatMap fun a => if (Core.Join.cmpAtomIn b.sp (fun _ => none) a).isSome then [] else
+    a.ts.zipIdx.filterMap fun (t, j) =>
+      if t.q == .bare && t.sub.isNone && t.val.isNone then some (Core.Join.nounAt (b.bare a.r) j) else none
+
+/-- Whether a clause of a rule, other than a comparison, says an object, or one that may be it by the subtypes declared. -/
+def Binding.holds (b : Binding) (k : Core.Named.Key) (as : List (Bool × Verbalization.Atom)) : Bool :=
+  let sub := Core.Join.isSubOf b.sp b.sp.length
+  as.any fun (no, a) => !no && (Core.Join.cmpAtomIn b.sp (fun _ => none) a).isNone && a.ts.zipIdx.any fun (t, j) =>
+    let n := Core.Join.nounAt (b.bare a.r) j
+    if n == k.1 then t.sub == k.2 else sub n k.1 || sub k.1 n
+
+/-- A sentence with each clause that says several predicates of one subject as a clause for each, and each that says only
+that an instance is there, or what it is, as the identity it says (Core.Conjoined.read); and an object that a rule
+concludes and only a comparison names with the value it names (Core.Named.read). -/
+def Binding.apart (b : Binding) (o : Verbalization.Obj) : Verbalization.Obj :=
+  Core.Named.read b.holds (Core.Conjoined.read (fun r => b.declares (b.bare r)) (fun a => b.clause a false)
+    (fun n => b.filed && !Core.Join.valueIn b.sp b.values.contains n && n != Core.Join.instanceNoun) o)
+
+/-- A sentence with its clauses apart (Binding.apart), each read by Binding.clauses, and each that says "not" of a
+declared fact type as the denial it is (Core.Denied.denials). -/
+def Binding.read (b : Binding) (o : Verbalization.Obj) : Verbalization.Obj :=
+  Core.Denied.denials b.declares (b.clauses (b.apart o))
 
 /-- Whether a sentence constrains or derives by declared fact types alone. -/
 def Binding.says (b : Binding) (o : Verbalization.Obj) : Bool :=
+  let o := b.apart o
   claims o && match (Core.underModal o).2 with
   | .rule _ c as => b.clause (Core.bareAtom c) false && as.all fun a => b.clause (Core.bareAtom a.2) false
   | .ring _ r | .combination _ r => b.declares r
@@ -1116,7 +1153,8 @@ def Binding.says (b : Binding) (o : Verbalization.Obj) : Bool :=
     | none => b.clause a
   | .choice _ x cs => cs.all fun c => b.declares ⟨x, [], c⟩ || (Core.subtypeSaid b.sp x c).isSome
   | .impossible _ as => as.all fun a => b.clause a && a.ts.all fun t => t.q != .moreThanOne && t.q != .theSame
-  | o => (Core.sentenceAtoms o).all b.clause
+  | o => let as := Core.sentenceAtoms o
+    as.all (b.clause · true (b.saidBare as))
 
 /-! ### In other words -/
 
@@ -1174,7 +1212,8 @@ def Wordings.of (raws : List (List Raw)) : Wordings :=
     ((forms.lookup p).toList.flatMap sentences).map fun form =>
       (["declaration", "subtyping"].contains ((families.lookup p).getD ""), (body form).1,
         ({ form := (body form).2.map Core.Wording.partOf
-           as := (sentences as).map fun s => (rawLex s.toList).map Core.Wording.partOf } : Core.Wording.Reads))
+           as := (sentences as).map fun s => (rawLex s.toList).map Core.Wording.partOf
+           mark := (body form).1 } : Core.Wording.Reads))
   { declaring := (rows.filter (·.1)).map (·.2), others := (rows.filter (!·.1)).map (·.2.2) }
 
 /-- A declaration said in other words, as those it is read as, by the forms said with its derivation mark before the
@@ -1245,7 +1284,7 @@ def Phrasing.of (S : Segmenter) (rows : List Core.Wording.Reads) (said : List Ob
     bound := ((Core.declared objs).flatMap fun r => r.mids.filterMap fun m =>
       if m.2.1.isEmpty then none else some m.2).eraseDups
     entities := (objs.filterMap fun | .entityType n _ => some n | _ => none) ++ (Core.subtypePairs objs).map (·.1)
-    b := Binding.of (Core.declared objs ++ (Core.altsOf objs).map (·.2)) (Core.subtypePairs objs) }
+    b := Binding.of (Core.declared objs ++ (Core.altsOf objs).map (·.2)) (Core.subtypePairs objs) (Core.valueNouns objs) }
 
 /-- Whether a fact type's sentence may say something else: it is written as no declaration is, or says the words of a
 form. -/
@@ -1257,12 +1296,13 @@ def Phrasing.doubts (rows : List Core.Wording.Reads) (raw : List Raw) : Obj → 
 /-- Tokens as one of the passes reads them, where they constrain or derive by declared fact types alone. -/
 def Phrasing.reads (p : Phrasing) (ts : List Tok) : Option Obj :=
   ((parseSentence p.S ts).map Core.Wording.plain).filter p.b.says |>.orElse fun _ =>
-  (Core.Apart.relatively (Core.withLiterals p.S) ts).filter p.b.says |>.orElse fun _ =>
+  (Core.Apart.relatively (Core.compared p.S) ts).filter p.b.says |>.orElse fun _ =>
   (Core.restrictedIn p.S (Core.Denied.resolved p.res) ts).filter p.b.says |>.orElse fun _ =>
   (Core.Apart.relatively (Verbalization.relative p.S) ts).filter p.b.says |>.orElse fun _ =>
   (Core.Apart.relatively (Core.foldRelative p.S) ts).filter p.b.says |>.orElse fun _ =>
   (Core.DesignReadings.qualifiedRule p.S (fun r => (p.res r).isSome) ts).filter p.b.says |>.orElse fun _ =>
-  (disjunctiveIn p.S p.res ts).filter p.b.says
+  (disjunctiveIn p.S p.res ts).filter p.b.says |>.orElse fun _ =>
+  ((Core.Apart.listed ts).bind (parseSentence p.S)).filter p.b.says
 
 /-- A sentence as one of them reads it. -/
 def Phrasing.passes (p : Phrasing) (raw : List Raw) : Option Obj := p.reads (tokens raw)
@@ -1381,11 +1421,24 @@ def updatesOf (S : Core.CSchema) (each : List (Core.CSchema × String)) : Except
     if d.tests.all (Core.Until.single S.ucs) then .ok (out ++ d.tests) else
       .error s!"nothing says that the role holds at most one value at a time, so it has no old one and no new one: {s}"
 
+/-- The forms that a sentence with a derivation mark may be said in: those with no mark, and those with its own, which a
+stored rule has too (`**`, `++`). -/
+def Phrasing.under (p : Phrasing) (m : String) : Phrasing := { p with rows := p.rows.filter fun w => m.startsWith w.mark }
+
 /-- A fact said in other words, as one of a declared fact type. -/
 def Phrasing.fact (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
   Core.Wording.asRead p.S.nounOK p.rows (fun r => match parseSentence p.S (tokens r) with
     | some o@(.fact r _) => if (p.res r).isSome then some [o] else none
     | _ => none) raw
+
+/-- `Person 'Cy' exists` as the fact that files the instance under its object type. A value type's values are filed
+nowhere. -/
+def Phrasing.exists (p : Phrasing) : Obj → Option (List Obj)
+  | .fact ⟨n, [], ["exists"]⟩ [v] =>
+    if (p.res Core.Join.instOfReading).isSome && p.S.nounOK n && !Core.Join.valueIn p.b.sp p.b.values.contains n then
+      some [.fact Core.Join.instOfReading [v, " ".intercalate n]]
+    else none
+  | _ => none
 
 /-! ### A question in the words of the readings
 
@@ -1501,7 +1554,7 @@ def Compiling.with (c : Compiling) : Verbalization.Obj → Option Compiling
   | _ => some c
 
 /-- The rules by which clauses say an atom, beside other fact types that only the question has. A clause may compare a
-value with one that it says, `has some Amount that is at least 200`, as a rule's may (Core.withLiterals). -/
+value with one that it says, `has some Amount that is at least 200`, as a rule's may (Core.compared). -/
 def Phrasing.saying (p : Phrasing) (head : Verbalization.Atom) (others : List Verbalization.BReading)
     (clauses : List (List Tok)) : Option (List Verbalization.Obj) := do
   let ts := Verbalization.atomToks head ++ .kw .iff :: [Tok.kw .andKw].intercalate clauses
@@ -1515,7 +1568,7 @@ def Phrasing.saying (p : Phrasing) (head : Verbalization.Atom) (others : List Ve
     | some os => some os
     | none => if Core.Counts.uncounted o == o then some [o] else none
   ((read (Verbalization.parseRaw p.S)).orElse fun _ => read (Core.Apart.relatively (Verbalization.relRule p.S))).orElse
-    fun _ => read (Core.Apart.relatively (Core.withLiterals p.S))
+    fun _ => read (Core.Apart.relatively (Core.compared p.S))
 
 /-- The rules of a count that a question asks: it is 0 for whoever there is nothing to count of (Core.Zeros). Who there is,
 is every instance of an entity type, and for values those of which the question's other clauses hold. -/
@@ -1777,11 +1830,16 @@ def reworded (S : Segmenter) (w : Wordings) (said : Array (String × Obj)) (objs
   let mut out : Reworded := {}
   for (s, o) in doubted do
     let (m, raw) := body (semiBase s)
-    match p.read wordingDepth raw with
+    match (p.under m).read wordingDepth raw with
     | some os => out := { out with read := out.read.push (s, m, os), withdrawn := out.withdrawn.push (s, o) }
     | none => unless plainly raw do
       out := { out with unread := out.unread.push (s, m, tokens raw), withdrawn := out.withdrawn.push (s, o) }
   return out
+
+/-- A sentence in other words, or else by what is filed: `if some Member is a Patron then ...` is the constraint on each
+Patron that its form says, and a rule on what is filed where no form says it. -/
+def Phrasing.otherwise (p : Phrasing) (raw : List Raw) : Option (List Obj) :=
+  ({ p with b := { p.b with filed := false } }.read wordingDepth raw).orElse fun _ => p.read wordingDepth raw
 
 /-- The constraints, rules and facts that say a fact type no sentence declares, and the sentences nothing has read, read in
 other words where they say declared ones. -/
@@ -1789,15 +1847,15 @@ def Phrasing.again (p : Phrasing) (said : Array (String × Obj)) (unread : Array
     Reworded := Id.run do
   let mut out : Reworded := {}
   for (s, o) in said do
-    if claims o && !p.b.says o then
+    if claims o && !{ p.b with filed := false }.says o then
       let (m, raw) := body (semiBase s)
-      if let some os := p.read wordingDepth raw then
+      if let some os := (p.under m).otherwise raw then
         out := { out with read := out.read.push (s, m, os), withdrawn := out.withdrawn.push (s, o) }
     if let .fact r _ := o then if (p.res r).isNone then
-      if let some os := p.fact (body (semiBase s)).2 then
+      if let some os := (p.exists o).orElse fun _ => p.fact (body (semiBase s)).2 then
         out := { out with read := out.read.push (s, "", os), withdrawn := out.withdrawn.push (s, o) }
   for (s, m, ts) in unread do
-    match p.read wordingDepth (body (semiBase s)).2 with
+    match (p.under m).otherwise (body (semiBase s)).2 with
     | some os => out := { out with read := out.read.push (s, m, os) }
     | none => out := { out with unread := out.unread.push (s, m, ts) }
   return out
@@ -1826,7 +1884,7 @@ def definitionsOf (S : Segmenter) (sents : List (String × String × List Tok)) 
     unless markedDerived m && (Verbalization.definedSubtypeOf S ts).isSome && (parseSentence S ts).isNone do continue
     if let some (a, b, _) := Verbalization.definedSubtype ts then members := members.push ⟨a, b, m.startsWith "+"⟩
     if let some r := Core.InFull.definedRule ts then
-      match ((parseSentence S r).orElse fun _ => Core.Apart.relatively (Core.withLiterals S) r).orElse fun _ =>
+      match ((parseSentence S r).orElse fun _ => Core.Apart.relatively (Core.compared S) r).orElse fun _ =>
           Core.Apart.relatively (Verbalization.relative S) r with
       | some o => out := { out with rules := out.rules.push (s, o), objs := out.objs.push o }
       | none => out := { out with refused := out.refused.push (s, "", r) }
@@ -1910,17 +1968,22 @@ def uncalculated (applies : Bool × Verbalization.Atom → Bool) (o : Obj) (g : 
 
 /-- The constraints and rules that hold less than they say, each under what it comes to: one that gives the schema
 nothing and asks nothing of the instances of a type either, one that applies a function which nothing calculates
-(applies), a rule the schema S leaves out, and one that says more than it gives. D is the schema of the obligations. -/
+(applies), a rule the schema S leaves out, and one that says more than it gives. A rule or a test with a value that no
+fact it asks for names gives nothing (Core.derive_unbound). D is the schema of the obligations. -/
 def heldShort (objs : List Obj) (sh : List String) (S D : Core.CSchema) (over : Core.Bootstrap.Participation)
     (applies : Bool × Verbalization.Atom → Bool)
     (claimed : List ((String × Obj) × Core.CSchema)) : Array (String × String) :=
   let rules := Core.byKey Core.Join.JRule.head S.rules
   let filed := Core.Bootstrap.withFiled objs (D, sh) over (claimed.map fun ((_, o), _) =>
     (match o with | .deontic _ o => o | o => o, { ucs := [], mcs := [], rules := [] }))
+  let asks := fun (g : Core.CSchema) => { g with tests := g.tests.filter Core.bound }
   ((claimed.zip filed).filterMap fun (((s, o), g), f) =>
+    let idle := (g.rules ++ g.tests ++ f.tests).any (!Core.bound ·)
+    let (g, f) := (asks g, asks f)
     if !(Core.Contribution.gives g || Core.Contribution.gives f) || uncalculated applies o g then some ("holds nothing", s)
-    else if Core.Contribution.leftOut (fun r => (rules.getD r.head []).contains r) S.aggs.contains g then some ("derives nothing", s)
-    else if Core.Contribution.partly o then some ("holds in part", s)
+    else if Core.Contribution.leftOut (fun r => Core.bound r && (rules.getD r.head []).contains r) S.aggs.contains g then
+      some ("derives nothing", s)
+    else if Core.Contribution.partly o || idle then some ("holds in part", s)
     else none).toArray
 
 /-- The compound reference schemes (CENSUS_DUMP=compound), each with its parts and the sentences it abbreviates. -/
@@ -3024,10 +3087,10 @@ def programServed (served : Option String) : IO Program := do
   return { bytes, stands := (← accountOf (path ++ ".said")).any (·.isOf bytes) }
 
 /-- What a sentence says, and where the parser refuses one whose clauses compare a noun with a literal, what it says with
-each clause in full (Core.withLiterals). -/
+each clause in full (Core.compared). -/
 def readOne (S : Segmenter) (ts : List Tok) : Option Obj × Option Obj :=
   let asSaid := ((parseSentence S ts).map Core.Wording.plain).filter (!oneRole ·)
-  (asSaid, if asSaid.isSome then none else Core.Apart.relatively (Core.withLiterals S) ts)
+  (asSaid, if asSaid.isSome then none else Core.Apart.relatively (Core.compared S) ts)
 
 /-- Whether a sentence may say a fact of instances: it quotes one, and opens as no constraint and no rule does. One told
 wrongly costs time alone. -/
@@ -4086,7 +4149,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
   let nImplied := whole.implied
   -- a clause that says a declared reading's bound adjectives bare reads that reading (Binding.clauses)
   let binding := Binding.of (Core.declared objs.toList ++ (Core.altsOf objs.toList).map (·.2))
-    (Core.subtypePairs objs.toList)
+    (Core.subtypePairs objs.toList) (Core.valueNouns objs.toList)
   mark "compounds"
   -- what another app of these readings holds stands in its pages under the fact type's own name (Core.Peer)
   unless (Core.Peer.types objs.toList).isEmpty do

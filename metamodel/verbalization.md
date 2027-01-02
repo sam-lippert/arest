@@ -1658,10 +1658,65 @@ Verbalization Pattern 'subtype-definition-said-personal' has Pattern Form '* Eac
 Verbalization Pattern 'subtype-definition-said-personal' is read as Pattern Form '* Each A is a B that P.'.
 Verbalization Pattern 'subtype-definition-said-personal' has Pattern Example '* Each Teacher is an Academic who teaches some Subject.'.
 
+Verbalization Pattern 'subtype-definition-some' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition-some' has Pattern Form '* Each A is some B that P.'.
+Verbalization Pattern 'subtype-definition-some' is read as Pattern Form '* Each A is a B that P.'.
+Verbalization Pattern 'subtype-definition-some' has Pattern Example '* Each Teacher is some Academic that teaches some Subject.'.
+
+Verbalization Pattern 'subtype-definition-some-personal' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition-some-personal' has Pattern Form '* Each A is some B who P.'.
+Verbalization Pattern 'subtype-definition-some-personal' is read as Pattern Form '* Each A is a B that P.'.
+Verbalization Pattern 'subtype-definition-some-personal' has Pattern Example '* Each Teacher is some Academic who teaches some Subject.'.
+
+Verbalization Pattern 'subtype-definition-where' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition-where' has Pattern Form '* Each A is a B where P.'.
+Verbalization Pattern 'subtype-definition-where' is read as Pattern Form '* Each A is a B that exists and P.'.
+Verbalization Pattern 'subtype-definition-where' has Pattern Example '* Each Idler is an Academic where it is not true that that Academic teaches some Subject.'.
+
+Verbalization Pattern 'subtype-definition-some-where' is in Pattern Family 'subtyping'.
+Verbalization Pattern 'subtype-definition-some-where' has Pattern Form '* Each A is some B where P.'.
+Verbalization Pattern 'subtype-definition-some-where' is read as Pattern Form '* Each A is a B that exists and P.'.
+Verbalization Pattern 'subtype-definition-some-where' has Pattern Example '* Each Idler is some Academic where it is not true that that Academic teaches some Subject.'.
+
 Verbalization Pattern 'subtype-definition-semi' is in Pattern Family 'subtyping'.
 Verbalization Pattern 'subtype-definition-semi' has Pattern Form '+ Each derived A is by definition some B that P.'.
 Verbalization Pattern 'subtype-definition-semi' is read as Pattern Form '+ Each A is a B that P.'.
 Verbalization Pattern 'subtype-definition-semi' has Pattern Example '+ Each derived Grandparent is by definition some Person that is a parent of some Parent.'.
+
+Verbalization Pattern 'derivation-definition' is in Pattern Family 'derivation'.
+Verbalization Pattern 'derivation-definition' has Pattern Form 'Define P as Q.'.
+Verbalization Pattern 'derivation-definition' is read as Pattern Form 'P if and only if Q.'.
+Verbalization Pattern 'derivation-definition' has Pattern Example 'Define Person1 is a grandparent of Person2 as Person1 is a parent of some Person3 that is a parent of Person2.'.
+
+Verbalization Pattern 'derivation-or' is in Pattern Family 'derivation'.
+Verbalization Pattern 'derivation-or' has Pattern Form '* P iff Q or U.'.
+Verbalization Pattern 'derivation-or' is read as Pattern Form 'P if Q. P if U.'.
+Verbalization Pattern 'derivation-or' has Pattern Example '* Academic is busy iff that Academic teaches some Subject or that Academic is a dean.'.
+
+Verbalization Pattern 'derivation-or-in-full' is in Pattern Family 'derivation'.
+Verbalization Pattern 'derivation-or-in-full' has Pattern Form '* P if and only if Q or U.'.
+Verbalization Pattern 'derivation-or-in-full' is read as Pattern Form 'P if Q. P if U.'.
+Verbalization Pattern 'derivation-or-in-full' has Pattern Example '* Academic is busy if and only if that Academic teaches some Subject or that Academic is a dean.'.
+
+Verbalization Pattern 'derivation-if-or' is in Pattern Family 'derivation'.
+Verbalization Pattern 'derivation-if-or' has Pattern Form '* P if Q or U.'.
+Verbalization Pattern 'derivation-if-or' is read as Pattern Form 'P if Q. P if U.'.
+Verbalization Pattern 'derivation-if-or' has Pattern Example '* Academic is busy if that Academic teaches some Subject or that Academic is a dean.'.
+
+Verbalization Pattern 'derivation-semi-or' is in Pattern Family 'derivation'.
+Verbalization Pattern 'derivation-semi-or' has Pattern Form '+ P if Q or U.'.
+Verbalization Pattern 'derivation-semi-or' is read as Pattern Form 'P if Q. P if U.'.
+Verbalization Pattern 'derivation-semi-or' has Pattern Example '+ Academic is busy if that Academic teaches some Subject or that Academic is a dean.'.
+
+Verbalization Pattern 'derivation-exists' is in Pattern Family 'derivation'.
+Verbalization Pattern 'derivation-exists' has Pattern Form 'P if and only if for some A Q.'.
+Verbalization Pattern 'derivation-exists' is read as Pattern Form 'P if and only if some A exists and Q.'.
+Verbalization Pattern 'derivation-exists' has Pattern Example 'Academic teaches less than all if and only if for some Subject it is not true that that Academic teaches that Subject.'.
+
+Verbalization Pattern 'derivation-exists-iff' is in Pattern Family 'derivation'.
+Verbalization Pattern 'derivation-exists-iff' has Pattern Form 'P iff for some A Q.'.
+Verbalization Pattern 'derivation-exists-iff' is read as Pattern Form 'P iff some A exists and Q.'.
+Verbalization Pattern 'derivation-exists-iff' has Pattern Example 'Academic teaches less than all iff for some Subject it is not true that that Academic teaches that Subject.'.
 
 Verbalization Pattern 'necessity' is in Pattern Family 'deontic'.
 Verbalization Pattern 'necessity' has Pattern Form 'It is necessary that P.'.
@@ -1672,6 +1727,16 @@ Verbalization Pattern 'personal-pronoun' is in Pattern Family 'set comparison'.
 Verbalization Pattern 'personal-pronoun' has Pattern Form 'V A who X.'.
 Verbalization Pattern 'personal-pronoun' is read as Pattern Form 'V A that X.'.
 Verbalization Pattern 'personal-pronoun' has Pattern Example 'Each Person who smokes is cancer prone.'.
+
+Verbalization Pattern 'for-each-given' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'for-each-given' has Pattern Form 'Given any V that W.'.
+Verbalization Pattern 'for-each-given' is read as Pattern Form 'For each V, that W.'.
+Verbalization Pattern 'for-each-given' has Pattern Example 'Given any Room and Hour that Room at that Hour is booked for at most one Activity.'.
+
+Verbalization Pattern 'for-each-given-comma' is in Pattern Family 'uniqueness'.
+Verbalization Pattern 'for-each-given-comma' has Pattern Form 'Given any V, W.'.
+Verbalization Pattern 'for-each-given-comma' is read as Pattern Form 'For each V, W.'.
+Verbalization Pattern 'for-each-given-comma' has Pattern Example 'Given any Room and Hour, that Room at that Hour is booked for at most one Activity.'.
 
 Verbalization Pattern 'uniqueness-combination' is in Pattern Family 'uniqueness'.
 Verbalization Pattern 'uniqueness-combination' has Pattern Form 'Each V combination is unique in the population of W.'.
@@ -1732,6 +1797,16 @@ Verbalization Pattern 'mandatory-for-each-numbered' is in Pattern Family 'mandat
 Verbalization Pattern 'mandatory-for-each-numbered' has Pattern Form 'For each A1, some A2 R that A1.'.
 Verbalization Pattern 'mandatory-for-each-numbered' is read as Pattern Form 'For each A, some A R that A.'.
 Verbalization Pattern 'mandatory-for-each-numbered' has Pattern Example 'For each Person1, some Person2 is a parent of that Person1.'.
+
+Verbalization Pattern 'subset-also' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'subset-also' has Pattern Form 'Each A who R a B also S a C that T that B.'.
+Verbalization Pattern 'subset-also' is read as Pattern Form 'If some A R some B then that A S some C that T that B.'.
+Verbalization Pattern 'subset-also' has Pattern Example 'Each Advisor who serves in a Country also speaks a Language that is used by that Country.'.
+
+Verbalization Pattern 'subset-also-that' is in Pattern Family 'set comparison'.
+Verbalization Pattern 'subset-also-that' has Pattern Form 'Each A that R a B also S a C that T that B.'.
+Verbalization Pattern 'subset-also-that' is read as Pattern Form 'If some A R some B then that A S some C that T that B.'.
+Verbalization Pattern 'subset-also-that' has Pattern Example 'Each Advisor that serves in a Country also speaks a Language that is used by that Country.'.
 
 Verbalization Pattern 'subset-only-if' is in Pattern Family 'set comparison'.
 Verbalization Pattern 'subset-only-if' has Pattern Form 'P only if Q.'.

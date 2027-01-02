@@ -1,0 +1,73 @@
+# The forms in which Halpin's texts write definitions and constraints ("Subtyping Revisited"; "Mapping ORM to Datalog";
+# "FORML Position Paper for W3C Workshop"), said of a workshop. The answers are worked out by hand.
+app: workshop.md
+begin
+add: Worker 'Ann' is trained.
+add: Worker 'Ann' holds Tool 'saw'.
+add: Worker 'Ann' comes from Town 'Norden'.
+add: Worker 'Bo' exists.
+add: Worker 'Bo' comes from Town 'Sund'.
+add: Worker 'Cy' is trained.
+add: Worker 'Cy' is retired.
+add: Worker 'Cy' holds Tool 'drill'.
+add: Tool 'file' exists.
+add: Town 'Norden' is in Region 'N'.
+add: Town 'Norden' has Population 1000000.
+add: Town 'Sund' is in Region 'S'.
+add: Town 'Sund' has Population 2000000.
+end
+= accepted
+what Worker is trusted?
+= Ann, Cy
+what Worker lacks what Tool?
+= Ann, drill
+= Ann, file
+= Bo, drill
+= Bo, file
+= Bo, saw
+= Cy, file
+= Cy, saw
+what Worker is some Newcomer?
+= Bo
+what Worker is some Foreman?
+= Ann
+what Town is some Big Town?
+= Norden
+what Worker has what Grade?
+= Ann, A
+= Bo, B
+= Cy, C
+what Worker is welcome?
+= Ann
+add: Worker 'Bo' is more or less known.
+= accepted
+what Worker is welcome?
+= Ann, Bo
+# What a definition says changes with the facts.
+add: Worker 'Bo' is trained.
+= accepted
+what Worker is some Newcomer?
+= No Worker
+Worker 'Bo' has what Grade?
+= No Grade
+add: Worker 'Bo' holds Tool 'saw'.
+= accepted
+Worker 'Bo' has what Grade?
+= A
+what Worker lacks Tool 'saw'?
+= Cy
+# 3 times 2.5
+begin
+add: Job 1 has Quantity 3.
+add: Job 1 has unit- Euros 2.5.
+end
+= accepted
+Job 1 has what total Euros?
+= 7.5
+# One mark of each worker for each other worker and tool.
+add: Worker 'Ann' judged Worker 'Bo' to have Mark 4 with Tool 'saw'.
+= accepted
+add: Worker 'Ann' judged Worker 'Bo' to have Mark 5 with Tool 'file'.
+= accepted
+add: Worker 'Ann' judged Worker 'Bo' to have Mark 5 with Tool 'saw'.
+= rejected: For each Worker1, Worker2 and Tool, that Worker1 judged that Worker2 to have at most one Mark with that Tool. (Worker 'Ann', Worker 'Bo', Tool 'saw': Mark 4, 5)

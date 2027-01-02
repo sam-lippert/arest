@@ -1,6 +1,7 @@
 import LambdaHost.Core.Readings
 import LambdaHost.Core.InFull
 import LambdaHost.Core.Cycles
+import LambdaHost.Core.Named
 import LambdaHost.Core.Denied
 import LambdaHost.Core.Wording
 import LambdaHost.Core.Bounds
@@ -568,7 +569,11 @@ the pairs one or more of its facts lead between, given by two rules, and the con
 same objects holds is that no two of them do (Cycles.atMostOne_pairs). A clause that says "not" of a fact type declared
 without it is the denial of that one, and a clause in a declared reading is itself (Denied.affirm_said,
 Denied.affirm_spec); and a sentence with its denials, its consequent among them, says of whichever clauses hold what the
-sentence says (Denied.denials_says). A constraint said in other words, as NORMA and Halpin say it in several, is read as
+sentence says (Denied.denials_says). A clause that says several predicates of one subject, `that Person is retired and owns
+some Car`, is a clause for each, where no declared reading says it whole, and one that says only that an instance is
+there, or what it is, the identity it says; the sentence says what it said (Conjoined.says_read). An object that a rule concludes and only a
+comparison names, `Gender = 'M'`, has the value it names wherever the rule says the object, and the rule concludes what it
+concluded (Named.concludes_named); one with a value that nothing names concludes nothing (derive_unbound). A constraint said in other words, as NORMA and Halpin say it in several, is read as
 what the other form of it says with the same words, where every way the sentence fits the one says the same in the other
 (Wording.fits_said, Wording.asRead_spec); and that the same objects are never in facts with more than one other is the
 uniqueness over them, in whatever order the sentence says its roles (Wording.once_gives, Wording.once_unique). How
@@ -955,6 +960,21 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
   (∀ (known : Verbalization.BReading → Bool) (Q : Verbalization.Atom → Prop),
     (∀ k a b, Denied.affirm known k a = some b → (Q a ↔ ¬ Q b)) → (∀ a b, Denied.mandatory a = some b → (Q b ↔ Q a)) →
       ∀ o : Verbalization.Obj, Denied.Says Q (Denied.denials known o) ↔ Denied.Says Q o) ∧
+  (∀ (declared : Verbalization.BReading → Bool) (known : Verbalization.Atom → Bool) (filed : Verbalization.Words → Bool)
+      (Q : Verbalization.Atom → Prop), (∀ a, declared a.r = true → known a = true) →
+    (∀ a, declared a.r = false → ∀ p ∈ Conjoined.cuts a, (Q a ↔ Q p.1 ∧ Q p.2)) →
+      (∀ a, Q (Conjoined.same declared filed a) ↔ Q a) →
+        ∀ o : Verbalization.Obj, Denied.Says Q (Conjoined.read declared known filed o) ↔ Denied.Says Q o) ∧
+  (∀ (β : Type) (Q : (Named.Key → String) → Verbalization.Atom → Prop) (C : (Named.Key → String) → Verbalization.Atom → β),
+    (∀ σ k a, Q σ (Named.give k (σ k) a) ↔ Q σ a) →
+    (∀ σ k x a, Named.says k a = false → (Q (fun j => if j = k then x else σ j) a ↔ Q σ a)) →
+    (∀ σ k a, C σ (Named.give k (σ k) a) = C σ a) →
+    (∀ σ k x a, Named.says k a = false → C (fun j => if j = k then x else σ j) a = C σ a) →
+    (∀ σ p k x, Named.value? p = some (k, x) → (Denied.Holds (Q σ) p ↔ σ k = x)) →
+    ∀ (held : Named.Key → List (Bool × Verbalization.Atom) → Bool) (n : Nat) (cs : List Verbalization.Atom)
+      (as : List (Bool × Verbalization.Atom)) (f : List β),
+      Named.Concludes Q C (Named.all held n cs as).1 (Named.all held n cs as).2 f ↔ Named.Concludes Q C cs as f) ∧
+  (∀ (P : List Fact) (r : Join.JRule), Join.saidFirst r.legs = r.legs → bound r = false → Join.derive P r = []) ∧
   (∀ (noun : Verbalization.Words → Bool) (form : List Wording.Part) (s : List Wording.Item) (θ : Wording.Meant),
     θ ∈ Wording.fits noun form s → (Wording.said θ form).length = s.length ∧
       ∀ p ∈ (Wording.said θ form).zip s, Wording.same p.1 p.2 = true) ∧
@@ -985,7 +1005,7 @@ def ReadingsCanonical (Sg : Segmenter) : Prop :=
     a ≠ [] → b ≠ [] →
     InFull.definedRule (.kw .each :: Verbalization.ws (a ++ "is" :: art :: b) ++ .kw .that :: p) =
       some (Verbalization.ws (b ++ "is" :: a) ++ .kw .ifKw :: .kw .that :: Verbalization.ws b ++
-        p.map Verbalization.someOf)) ∧
+        (InFull.goingOn b p).map Verbalization.someOf)) ∧
   (∀ (al : List ((Verbalization.Words × Option Nat) × (Verbalization.Words × Option Nat)))
       (ks : List (Verbalization.Words × Option Nat)) (a : Verbalization.Atom) (j : Nat),
     (Join.argsOf al ks a)[j]? = a.ts[j]?.map fun t =>
@@ -3452,6 +3472,9 @@ theorem readingsCanonical (Sg : Segmenter) : ReadingsCanonical Sg :=
     fun _ _ _ h => ⟨Cycles.mem_traversed h, Cycles.acyclic_traversed h⟩, Cycles.atMostOne_pairs,
     fun _ _ _ h => Denied.affirm_said h, fun _ _ _ _ h => Denied.affirm_spec h,
     fun _ _ hQ hR o => Denied.denials_says hQ hR o,
+    fun _ _ _ _ hk hQ hS o => Conjoined.says_read hk hQ hS o,
+    fun _ _ _ hg ho hc hd hn _ n cs as f => Named.concludes_named hg ho hc hd hn n cs as f,
+    fun _ _ hr h => derive_unbound hr h,
     fun _ _ _ _ h => Wording.fits_said h, fun _ _ _ _ _ h => Wording.asRead_spec h,
     fun _ _ _ _ h hr => Wording.once_gives h hr, Wording.once_unique,
     fun _ _ _ _ _ _ har hjs hj hc few _ hb => Counts.counted_tests har hjs hj hc few hb, Bounds.cmpVerb_says,

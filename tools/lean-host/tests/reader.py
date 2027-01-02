@@ -215,6 +215,7 @@ Cat is a subtype of Pet.
 Dog is a subtype of Pet.
 Widow is a subtype of Person.
 Academic teaches Subject.
+Academic teaches Course.
 Person is a parent of Person.
 Person is a husband of Person.
 Person is a wife of Person.
@@ -318,6 +319,8 @@ WORDS = [
      "For each Person, some Person is a parent of that Person."),
     ("For each Person1, it is forbidden that more than one Person2 is a wife of that Person1.",
      "It is obligatory that for each Person, at most one Person is a wife of that Person."),
+    ("For each Course, it is forbidden that more than one Academic teaches that Course.",
+     "It is obligatory that for each Course, at most one Academic teaches that Course."),
     ("Person passed Course only if Person enrolled in Course.", "Person enrolled in Course if Person passed Course."),
     ("It is impossible that some Person smokes unless that Person is old.",
      "If some Person smokes then that Person is old."),

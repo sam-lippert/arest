@@ -284,6 +284,35 @@ def settle (base : Nat) : Verbalization.Obj → Verbalization.Obj
 def relatively (read : List Tok → Option Verbalization.Obj) (ts : List Tok) : Option Verbalization.Obj :=
   ((read (marked (above ts) ts)).map (settle (above ts))).orElse fun _ => read ts
 
+/-- The nouns said with a number, each by its last word. -/
+def numbers : List Tok → List (String × Nat)
+  | .word w :: .sub k :: rest => (w, k) :: numbers rest
+  | _ :: rest => numbers rest
+  | [] => []
+
+/-- A For-each that numbers two of its objects, `For each Person1, Person2 and Language, that Person1 judged that Person2
+to have at most one Skill Level in that Language`, without the numbers, where the clause says each object listed once: a
+uniqueness is over the roles, and each of these is one. -/
+def listed (ts : List Tok) : Option (List Tok) :=
+  match ts.dropWhile fun t => t matches .kw (.deon _) with
+  | .kw .forEach :: rest =>
+    let clause := (rest.reverse.takeWhile (· != .kw .comma)).reverse
+    let list := numbers (rest.take (rest.length - clause.length))
+    let said := numbers clause
+    if !list.isEmpty && decide said.Nodup && list.all said.contains then some (ts.filter fun t => !(t matches .sub _))
+    else none
+  | _ => none
+
+/-- It says the same words. -/
+theorem listed_words {ts us : List Tok} (h : listed ts = some us) : us = ts.filter fun t => !(t matches .sub _) := by
+  unfold listed at h
+  split at h
+  · simp only at h
+    split at h
+    · exact (Option.some.inj h).symm
+    · cases h
+  · cases h
+
 /-- The sentences refused, each with the reason. -/
 def faults (objs : List Verbalization.Obj) : List (Verbalization.Obj × String) :=
   (objs.filter unclear).map (·, "refers to one of two instances of a type and does not say which: number them")

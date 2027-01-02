@@ -92,6 +92,17 @@ theorem negLegs_denied {r : Join.JRule} : ∀ l ∈ negLegs r, l.neg = true := b
 theorem legs_split {r : Join.JRule} (hr : Join.saidFirst r.legs = r.legs) : r.legs = saidOf r ++ negLegs r :=
   hr.symm
 
+/-- Whether the said legs of a join name every value that it concludes or compares. -/
+def bound (r : Join.JRule) : Bool := Join.safeB { r with legs := saidOf r }
+
+/-- A rule that concludes or compares a value that no fact it asks for names concludes nothing. -/
+theorem derive_unbound {P : List Fact} {r : Join.JRule} (hr : Join.saidFirst r.legs = r.legs) (h : bound r = false) :
+    Join.derive P r = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun _ hf => by
+    have := (Join.safeB_iff _).mpr (safe_of_derive (legs_split hr) saidOf_said negLegs_denied hf)
+    rw [show Join.safeB _ = bound r from rfl, h] at this
+    cases this
+
 /-- Legs in an order to join them in from the variables B: next the first that shares a variable with those bound,
 else the first, so a leg is joined to what is bound wherever one can be. -/
 def joinOrder : Nat → List Nat → List Join.Leg → List Join.Leg

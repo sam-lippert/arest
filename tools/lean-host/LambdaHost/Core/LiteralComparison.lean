@@ -134,6 +134,44 @@ def withLiterals (S : Segmenter) (ts : List Tok) : Option Verbalization.Obj :=
   if full == ts then none
   else ((Verbalization.parse S full).orElse fun _ => Verbalization.relative S full).filter saysClauses
 
+/-- Whether a token is a sign that compares. -/
+def isSign : Tok → Bool
+  | .word w => ["<", "<=", ">", ">=", "=", "<>"].contains w
+  | _ => false
+
+/-- Whether a token is a word of a predicate: one that opens with a small letter. -/
+def ofPredicate : Tok → Bool
+  | .word w => (w.toList.head?.map Char.isLower).getD false
+  | _ => false
+
+/-- Tokens with a "that" before each sign that compares what a predicate ends with: `City has Population >= 1000000` as
+`City has Population that >= 1000000`. A clause that only compares is as it is said. `said` is whether the clause so far
+says a predicate, and `noun` whether it ends with a noun. -/
+def signed : Bool → Bool → List Tok → List Tok
+  | _, _, [] => []
+  | said, noun, t :: rest =>
+    if said && noun && isSign t then .kw .that :: t :: signed false false rest
+    else t :: signed (if (t == .word "and" || t == .word "then") && (rest.head?.any fun u => u matches .kw _) then false
+      else atomTok t && (said || ofPredicate t)) (relAfter t) rest
+
+/-- Tokens without a sign are as they are said. -/
+theorem signed_none : ∀ (said noun : Bool) {ts : List Tok}, (∀ t ∈ ts, isSign t = false) → signed said noun ts = ts
+  | _, _, [], _ => rfl
+  | said, noun, t :: rest, h => by
+    unfold signed
+    rw [ite_eq_right (by simp [h t List.mem_cons_self]),
+      signed_none _ _ fun u hu => h u (List.mem_cons_of_mem _ hu)]
+
+/-- A sentence that compares what a predicate ends with by a sign after it, `City has Population >= 1000000`, as the one
+that says "that" before the sign (signed). -/
+def withSigns (S : Segmenter) (ts : List Tok) : Option Verbalization.Obj :=
+  let full := signed false false ts
+  if full == ts then none else (withLiterals S full).orElse fun _ => Verbalization.relative S full
+
+/-- A sentence that compares a noun with a literal, or what a predicate ends with by a sign. -/
+def compared (S : Segmenter) (ts : List Tok) : Option Verbalization.Obj :=
+  (withLiterals S ts).orElse fun _ => withSigns S ts
+
 /-! ### The short wording is the same atom -/
 
 /-- The atom that compares the noun h, said as the term t says it, with the value x by the verb v. -/
@@ -521,5 +559,23 @@ theorem wf_of_withLiterals {S : Segmenter} {ts : List Tok} {o : Verbalization.Ob
       rw [hp] at h1
       simp only [Option.orElse_none] at h1
       exact Verbalization.wf_of_relative S h1
+
+/-- What a sentence that compares by a sign is read as is well formed. -/
+theorem wf_of_compared {S : Segmenter} {ts : List Tok} {o : Verbalization.Obj} (h : compared S ts = some o) :
+    Verbalization.wf S o = true := by
+  have either : ∀ {a b : Option Verbalization.Obj}, (a.orElse fun _ => b) = some o → a = some o ∨ b = some o := by
+    intro a b h
+    cases a
+    · exact Or.inr h
+    · exact Or.inl h
+  rcases either h with h | h
+  · exact (wf_of_withLiterals h).1
+  · unfold withSigns at h
+    simp only at h
+    split at h
+    · cases h
+    · rcases either h with h | h
+      · exact (wf_of_withLiterals h).1
+      · exact Verbalization.wf_of_relative S h
 
 end Core

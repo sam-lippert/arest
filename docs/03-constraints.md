@@ -227,6 +227,7 @@ A value is compared with a literal by naming the literal. In a rule these say th
 ```forml2
 * Order is large iff that Order has some Item Count where that Item Count is at least 5.
 * Order is large iff that Order has some Item Count that is at least 5.
+* Order is large iff that Order has Item Count >= 5.
 ```
 
 A condition can also apply one of the [functions](05-derivation-rules.md#calculated-values) that a rule calculates with:
@@ -255,6 +256,8 @@ NORMA, Halpin and Curland say one constraint in more than one way. Each way that
 | `For each Parcel, all or none of the following hold: that Parcel has some Weight; that Parcel has some Width.` | `For each Parcel, that Parcel has some Weight if and only if that Parcel has some Width.` |
 | `No Person authored and reviewed the same Book.` | `It is impossible that some Person authored some Book and that Person reviewed that Book.` |
 | `Task precedes Task is asymmetric, transitive.` | one sentence for each of the two |
+| `Each Advisor who serves in a Country also speaks a Language that is used by that Country.` | `If some Advisor serves in some Country then that Advisor speaks some Language that is used by that Country.` |
+| `Given any Room and Hour, that Room at that Hour is booked for at most one Activity.` | `For each Room and Hour, that Room at that Hour is booked for at most one Activity.` |
 
 A sentence that is none of these and says no declaration is named by the compiler, and declares nothing.
 

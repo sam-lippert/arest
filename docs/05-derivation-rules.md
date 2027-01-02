@@ -35,7 +35,7 @@ Person is a grandparent of Person. *
 * Person1 is a grandparent of Person3 iff Person1 is a parent of some Person2 and that Person2 is a parent of Person3.
 ```
 
-Each `some` introduces an instance, and `that` refers to it again: in `that Message answers some Message`, the second message is another one. Where a sentence introduces two instances of one type and refers to one of them, a subscript has to say which. `and` adds a clause to the same condition.
+Each `some` introduces an instance, and `that` refers to it again: in `that Message answers some Message`, the second message is another one. Where a sentence introduces two instances of one type and refers to one of them, a subscript has to say which. `and` adds a clause to the same condition. Predicates of one subject may be joined by it, where each part says a declared fact type and the whole says none: `that Worker is trained and holds some Tool` is two clauses.
 
 Every role of the fact that is derived must be named in the condition. A rule combines what there is, and never makes up a new entity. A sentence whose conclusion names something the condition doesn't is read as a constraint: `If some Order is confirmed then that Order has some Shipping Address` says that such an order must have one.
 
@@ -53,6 +53,24 @@ A condition can deny a fact:
 Person is unreachable. *
 * Person is unreachable iff that Person is active and it is not true that that Person has some Email Address.
 ```
+
+`exists` says that there is an instance, whether or not a fact says more about it:
+
+```forml2
+Worker lacks Tool. *
+* Worker1 lacks Tool1 iff Worker1 exists and Tool1 exists and it is not true that Worker1 holds Tool1.
+```
+
+`or` gives another condition. `and` binds closer than `or`, so each side is a condition of its own:
+
+```forml2
+Worker has Grade. *
+* Worker has Grade iff Worker is some Foreman and Grade = 'A' or Worker is some Newcomer and Grade = 'B'.
+```
+
+It is read as one rule with `if` for each condition, so only a sentence with a derivation mark may say it. Without a mark, `iff` also says which facts may be entered.
+
+`Grade = 'A'` names the value that the rule concludes. A rule that concludes a value nothing names, such as `* Worker has Score iff that Worker is retired and Score > 5`, concludes nothing, and the compiler lists it among the sentences that hold less than they say.
 
 A rule may read what other rules derive, and may refer to itself:
 
@@ -155,6 +173,12 @@ Large Order is a subtype of Order.
 
 ```forml2
 + Each Case is a Message that is a first mail.
+```
+
+What the instances are may also follow `where`, in clauses of their own:
+
+```forml2
+* Each Newcomer is a Worker where it is not true that that Worker is trained.
 ```
 
 A clause may say of a subtype what is declared of its supertype, among the conditions or as what the rule derives. The fact is the supertype's:
