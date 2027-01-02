@@ -13,11 +13,12 @@ dotnet host/bin/host/cs-host.dll <store directory> --call <tool> <json>
 dotnet host/bin/host/cs-host.dll <store directory> --http <port>          # the generated HTTP on loopback
 ```
 
-`Host.cs` loads `lambda/base` and the store's `app.lam` and applies their
-definitions. `Wire.cs` reads JSON as the core's objects and writes them back.
+`Host.cs` loads `lambda/base`, the driver of the store (`lambda/sqlite`) and the
+store's `app.lam`, and applies their definitions. `Wire.cs` reads JSON as the core's objects and writes them back.
 `Http.cs` answers the generated HTTP, one request at a time and without event
 streams, which the Java and JavaScript hosts have.
-`AREST_LOGIN` names the caller and `AREST_BASE` another `lambda/base`.
+`AREST_LOGIN` names the caller, `AREST_BASE` another `lambda/base` and
+`AREST_DRIVER` another driver.
 [hosts.py](../lean-host/tests/hosts.py) holds it to Java's answers.
 
 ## The files

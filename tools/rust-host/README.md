@@ -14,7 +14,8 @@ target/release/arest-serve <store directory> --call <tool> <json>   # one call, 
 target/release/arest-serve <store directory> --http <port>          # the generated HTTP on loopback
 ```
 
-`src/serve.rs` loads `lambda/base` and the store's `app.lam` and applies their
+`src/serve.rs` loads `lambda/base`, the driver of the store (`lambda/sqlite`,
+or the one that `AREST_DRIVER` names) and the store's `app.lam`, and applies their
 definitions. `src/wire.rs` reads JSON as the core's objects and writes them
 back. `src/platform.rs` holds the registrations. `src/http.rs` answers the
 generated HTTP, one request at a time and without event streams, which the

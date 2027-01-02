@@ -71,6 +71,8 @@ DEFS_OF("../../../../lambda/base", "dec:sqrt_digit", "dec:sqrt_put", "dec:sqrt_s
   "dec:sqrt_of", "dec:sqrt_start", "dec:sqrt_f", "dec:sqrt_f0", "dec:sqrt_pairs", "value:root", "value:power", "value:powered",
   "dec:power", "dec:power_by", "dec:power_sq");
 
+DEFS_OF("../../../../lambda/base", "MADE", "file:read", "file:among", "file:at", "file:put", "file:drop");
+
 namespace Core
 open Mu Algebra
 
@@ -119,7 +121,9 @@ theorem Obj.toV_ofV? {w : V} {v : Obj} (h : Obj.ofV? w = some v) : v.toV = w := 
 /-- Every lambda definition the core names, as lambda writes it: lambda/base's that the core's forms apply and that
 theta:dedup and the keyed lookup call, and the definitions the core leaves to the mu with those they call. -/
 def coreTable : Defs :=
-  ({} : Defs) |>.insert "CONS" L.CONS |>.insert "CONST" L.CONST |>.insert "theta:append_phi" L.«theta:append_phi»
+  ({} : Defs) |>.insert "MADE" L.MADE |>.insert "file:read" L.«file:read» |>.insert "file:among" L.«file:among»
+    |>.insert "file:at" L.«file:at» |>.insert "file:put" L.«file:put» |>.insert "file:drop" L.«file:drop»
+    |>.insert "CONS" L.CONS |>.insert "CONST" L.CONST |>.insert "theta:append_phi" L.«theta:append_phi»
     |>.insert "theta:keep_eq" L.«theta:keep_eq»
     |>.insert "theta:filter_eq" L.«theta:filter_eq» |>.insert "theta:member" L.«theta:member»
     |>.insert "theta:flatten" L.«theta:flatten» |>.insert "lt" L.«lt» |>.insert "theta:iota" L.«theta:iota»

@@ -48,8 +48,8 @@ bun host.js <store directory> --http 8787            # the generated HTTP and th
 bun host.js <store directory> --mcp 8788             # MCP over HTTP, for a client elsewhere
 ```
 
-- `host.js` loads `lambda/base` and the store's `app.lam` and applies their
-  definitions. It decides nothing about an answer.
+- `host.js` loads `lambda/base`, the driver of the store (`lambda/sqlite`) and
+  the store's `app.lam`, and applies their definitions. It decides nothing about an answer.
 - `wire.js` reads JSON as the core's objects and writes them back. A number
   keeps every digit it was sent with.
 - `http.js` is the generated HTTP surface and its event streams.
@@ -60,7 +60,8 @@ bun host.js <store directory> --mcp 8788             # MCP over HTTP, for a clie
   waits for the reply. Where a host can't wait, `settled` applies the verb again
   once the reply is in (`reply.js`).
 
-`AREST_LOGIN` names the caller. `AREST_BASE` names another `lambda/base`.
+`AREST_LOGIN` names the caller. `AREST_BASE` names another `lambda/base`, and
+`AREST_DRIVER` another driver.
 
 `--mcp` is for a tunnel or a proxy that others can reach. It listens on
 loopback and answers only `POST /mcp`, for a client that sends

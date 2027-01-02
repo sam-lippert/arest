@@ -36,32 +36,8 @@ final class ChangeFeed {
     private record Watch(Registrations.Stamp stamp, Map<String, List<Object[]>> probes) {}
     private static final Map<String, Watch> subscriptions = new LinkedHashMap<>();
     private static final List<String> pending = new ArrayList<>();
-    private static Map<String, String> statements;
 
-    // The statement string is an opaque identity supplied by app:watchWrites.
-    // Conflicting mappings cannot justify skipping a read.
-    private static Map<String, String> index() {
-        Map<String, String> result = new HashMap<>();
-        if (!Arest.DEFS.containsKey("app:watchWrites") || !Arest.DEFS.containsKey("app:watchPlan"))
-            return result;
-        for (Object r : (Object[]) Arest.Ev("app:watchWrites", new Object[0])) {
-            if (!(r instanceof Object[] row) || row.length != 4 || !(row[0] instanceof String name))
-                return Map.of();
-            for (int i = 2; i <= 3; i++) {
-                if (!(row[i] instanceof String sql)) return Map.of();
-                result.merge(sql, name, (a,b) -> a.equals(b) ? a : "");
-            }
-        }
-        return result;
-    }
-
-    static Registrations.Stamp sample() {
-        if (statements == null) {
-            try { statements = index(); }
-            catch (RuntimeException e) { statements = Map.of(); }
-        }
-        return Registrations.sample(Host.db, !statements.isEmpty());
-    }
+    static Registrations.Stamp sample() { return Registrations.sample(Host.db, Arest.DEFS.containsKey("app:watchPlan")); }
 
     static boolean current(String id, Registrations.Stamp stamp) {
         Watch w = subscriptions.get(id);
@@ -69,7 +45,7 @@ final class ChangeFeed {
     }
 
     private static Map<String, List<Object[]>> probes(String[] path) {
-        if (statements.isEmpty()) return Map.of();
+        if (!Arest.DEFS.containsKey("app:watchPlan")) return Map.of();
         Object raw = Arest.Ev("app:watchPlan", path);
         Map<String, List<Object[]>> result = new HashMap<>();
         for (Object r : (Object[]) raw) {
@@ -108,18 +84,16 @@ final class ChangeFeed {
         return true;
     }
 
-    // Unknown steps, schema changes and a different writer force a fresh
-    // projection. Include all put and drop steps in the judged program,
+    // A step says at its end which fact type it changes. One that does not,
+    // a schema change and a different writer force a fresh projection. Include all put and drop steps in the judged program,
     // including derived facts and machine changes outside the request.
     private static boolean affected(Watch w, Connection c, Object[] steps, Object[] results) {
         if (w.stamp.connection() != c || w.probes.isEmpty() || steps == null ||
             results == null || results.length != steps.length) return true;
         for (int i = 0; i < steps.length; i++) {
-            if (!(steps[i] instanceof Object[] step) || step.length != 3 || !"put".equals(step[0]) ||
-                !(step[2] instanceof Object[] values)) return true;
+            if (!(steps[i] instanceof Object[] step) || step.length != 5 || !"put".equals(step[0]) ||
+                !(step[2] instanceof Object[] values) || !(step[4] instanceof String key)) return true;
             if (Long.valueOf(0).equals(results[i])) continue;
-            String key = statements.get(step[1]);
-            if (key == null || key.isEmpty()) return true;
             List<Object[]> candidates = w.probes.get(key);
             if (candidates != null) for (Object[] row : candidates) if (matches(row, values)) return true;
         }

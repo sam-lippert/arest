@@ -34,8 +34,9 @@ import java.util.List;
 //
 //   java Compile <package directory> <store directory>
 //
-// AREST_BASE names lambda/base and AREST_CENSUS the census, each by default where it stands beside these classes. The
-// census says what it read, and Compile what it carried, on stdout: the router keeps both as the compile's log.
+// AREST_BASE names lambda/base, AREST_DRIVER the driver of the store (the file sqlite beside lambda/base) and
+// AREST_CENSUS the census, each by default where it stands beside these classes. The census says what it read, and
+// Compile what it carried, on stdout: the router keeps both as the compile's log.
 public class Compile {
     // with CENSUS_TIME, how long after the start each step ended, as the census says of its own
     static final long T0 = System.currentTimeMillis();
@@ -72,8 +73,7 @@ public class Compile {
         if (ours) for (Part p : parts) p.copied();
         // one that this compile stops waiting for ends with it
         Runtime.getRuntime().addShutdownHook(new Thread(reads::destroyForcibly));
-        String base = basePath();
-        Reader.load(base);
+        String base = core();
         Overrides.put();
         Registrations.register(base);
         String noted = ours ? designs(dir) : null;
@@ -426,8 +426,7 @@ public class Compile {
         return pb.start();
     }
     static boolean withdrawn(String lam, String change, String db) throws Exception {
-        String base = basePath();
-        Reader.load(base);
+        String base = core();
         Overrides.put();
         Reader.loadDefs(lam);
         Reader.loadDefs(change);
@@ -468,6 +467,16 @@ public class Compile {
         catch (Exception e) { return new File("").getAbsolutePath(); }
     }
     static String basePath() { return full(Reader.path("AREST_BASE", here() + "/../../lambda/base")); }
+    // The driver of the store: the lambda that says how a fact type's place is read and written, the file sqlite beside
+    // lambda/base where AREST_DRIVER names no other.
+    static String driverPath() { return full(Reader.path("AREST_DRIVER", new File(basePath()).getParent() + "/sqlite")); }
+    // what every program runs over: lambda/base and the driver of the store
+    static String core() {
+        String base = basePath();
+        Reader.load(base);
+        Reader.load(driverPath());
+        return base;
+    }
     static String censusPath() {
         String built = here() + "/../lean-host/.lake/build/bin/readings-census";
         if (new File(built + ".exe").isFile()) built += ".exe";

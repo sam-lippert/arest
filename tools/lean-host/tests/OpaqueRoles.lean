@@ -68,16 +68,15 @@ def run (file : String) : IO Unit := do
   let a := m.mapping
   let b := n.mapping
   unless m.fts.all (fun (k,ns) => a.group k ns == b.group k ns && a.own k == b.own k) &&
-      a.tables == b.tables && a.ddl == b.ddl && Obj.beq (.q a.plans) (.q b.plans) &&
-      Obj.beq (Sql.roleReads a.top a.own a.group m.fts) (Sql.roleReads b.top b.own b.group n.fts) do
-    throw (IO.userError "role renaming changed RMAP, DDL, read, put or drop plans")
+      a.tables == b.tables && a.ddl == b.ddl && a.places == b.places do
+    throw (IO.userError "role renaming changed RMAP, DDL or the places of the fact types")
   let old := "ObjectTypeHasPlural.1"
   let some fresh := ids[old]? | throw (IO.userError "missing plural role")
   let placed := fun r => (atPos, [r, "2", "plural-inverse"])
   let spanned := fun r => (spans, ["ObjectTypeHasPlural.uc.1", r])
   rejectStale q (placed fresh) (placed old)
   rejectStale q (spanned fresh) (spanned old)
-  IO.println s!"Replayed {ids.size} renamed roles in reverse order, checked {a.plans.length} plans and rejected stale references."
+  IO.println s!"Replayed {ids.size} renamed roles in reverse order, checked {a.places.length} places and rejected stale references."
 
 end OpaqueRoles
 

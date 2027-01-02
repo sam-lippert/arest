@@ -14,7 +14,7 @@ RUN cd java-runner && javac -nowarn -encoding UTF-8 -cp "../lib/sqlite-jdbc.jar:
 
 FROM eclipse-temurin:21-jre
 WORKDIR /arest
-COPY lambda/base ./lambda/base
+COPY lambda/base lambda/sqlite ./lambda/
 COPY --from=build /arest/tools/lib/sqlite-jdbc.jar /arest/tools/lib/slf4j-api.jar ./tools/lib/
 COPY --from=build /arest/tools/java-runner/*.class /arest/tools/java-runner/browser.html /arest/tools/java-runner/resource-client.mjs ./tools/java-runner/
 

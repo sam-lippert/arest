@@ -18,7 +18,8 @@ import java.util.concurrent.Executors;
 // ONE APP SERVED BY THE CORE. JSON-RPC on stdio, one message to a line, and every answer is a DEF the census wrote for
 // the app (tools/lean-host, Core.Serve): app:tools for the tools listed, verb:<name> for a call, over <database,
 // caller, arguments>. The store directory holds those DEFs (app.lam) and the database (store.db), which app:init
-// creates where there is none. The core reads lambda/base and the app's DEFs, and no other lambda.
+// creates where there is none. The core reads lambda/base, the driver of the store and the app's
+// DEFs, and no other lambda.
 //
 // This file reads JSON into the core's objects and writes them back, and nothing else: an array or an object's members
 // in order are a sequence, an object's member being <key, value>; a string is an atom; a number is its numeral as
@@ -29,7 +30,8 @@ import java.util.concurrent.Executors;
 //   java Host <store directory> --call <tool> <json>   one call, answered on stdout
 //   java Host <store directory> --http <port>          generated HTTP on loopback, 0 for a free port
 //
-// AREST_BASE names lambda/base, by default where it stands beside these classes. The caller is this process's login
+// AREST_BASE names lambda/base, by default where it stands beside these classes, and AREST_DRIVER the driver of the
+// store, by default the file sqlite beside that one. The caller is this process's login
 // (Router.login), except on the stdio of a server its router started (--from-router), whose router names each caller.
 // What it says of a call it cannot answer is the core's (route:*). A call (--call) the verb does not answer exits 1.
 public class Host {
@@ -63,13 +65,12 @@ public class Host {
         return at.toString();
     }
 
-    // the app a store directory holds, asked as this process's login: lambda/base, its DEFs, the registrations and
-    // its database
+    // the app a store directory holds, asked as this process's login: lambda/base, the driver of the store, its DEFs,
+    // the registrations and its database
     static void open(String dir) {
         Router.loginRaw = Reader.path("AREST_LOGIN", "");
         Router.loginUrl = Reader.path("AREST_LOGIN_URL", "");
-        String base = Compile.basePath();
-        Reader.load(base);
+        String base = Compile.core();
         db = dir + "/store.db";
         boolean made = Files.exists(Paths.get(db));
         // a process that makes the store orders whole populations, as a compile does

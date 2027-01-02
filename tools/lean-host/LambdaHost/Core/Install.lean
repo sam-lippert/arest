@@ -163,8 +163,6 @@ structure Plan where
   above : List String := []
   /-- Of those, the ones whose stored facts were all entered, since no rule gave any. -/
   kept : List String := []
-  /-- How the compile before reads them. -/
-  read : List Obj := []
   /-- The rules of those derived anew now. -/
   rules : CSchema := { ucs := [], mcs := [], rules := [] }
   /-- The constraints to ask of the whole population. -/
@@ -282,11 +280,14 @@ def readsIn (ik : String) (derived among : String → Bool) (r : Join.JRule) : R
     | .beside a, .beside b => .beside (a ++ b)
 
 
+/-- A fact type with the statements of its place. -/
+private def stated (x : Sql.Place) : Obj := .q [.a x.ft, .a x.plan.read, .a x.plan.put, .a x.plan.drop]
+
 /-- What a compile reads of its declarations that a store depends on: its tables and its rules, and how it files an
 instance. These have one model (stands_unique), so a store of one compiler is as well a store of another that
 reads the same. -/
 def Side.mark (s : Side) : String :=
-  toString (hash (s.S, s.P, s.fl, s.fts) :: [hash (s.mapping.tables, s.mapping.ddl, s.mapping.plans.map Obj.lambda),
+  toString (hash (s.S, s.P, s.fl, s.fts) :: [hash (s.mapping.tables, s.mapping.ddl, s.mapping.places.map fun x => (stated x).lambda),
     hash (toString (repr s.ms), s.walked, s.types, s.up, s.marks)])
 
 private def masked (f : Fact) : Bool := f.2.any fun v => (v.splitOn "⟦env:").length > 1
@@ -323,9 +324,7 @@ def drafted (o n : Side) : Except String Plan := do
   for x in fresh Prod.fst o.marks n.marks do was s!"that {x.1} is {x.2}" (!kinds.contains x.1) ()
   for x in fresh Prod.fst n.marks o.marks do was s!"that {x.1} is {x.2}" (!now.contains x.1) ()
   -- the fact types, each kept where it was
-  let plansOf (s : Side) : Std.HashMap String (List String) := .ofList (s.mapping.plans.filterMap fun
-    | .q [.a k, .a read, .a put, .a drop] => some (k, [read, put, drop])
-    | _ => none)
+  let plansOf (s : Side) : Std.HashMap String Sql.Plan := .ofList (s.mapping.places.map fun x => (x.ft, x.plan))
   let (fn, po, pn) := (Std.HashMap.ofList n.fts, plansOf o, plansOf n)
   let (lo, ln) := (o.fl.heads.index, n.fl.heads.index)
   let (eo, en) := (Std.HashMap.ofList o.P, Std.HashMap.ofList n.P)
@@ -333,7 +332,7 @@ def drafted (o n : Side) : Except String Plan := do
   let mut restated := []
   for (k, ns) in o.fts do
     match fn[k]? with
-    | none => if let some (read :: _) := po[k]? then lost := (k, read) :: lost
+    | none => if let some p := po[k]? then lost := (k, p.read) :: lost
     | some ns' =>
       was s!"the players of {k}" (ns == ns') ()
       was s!"where {k} is stored" (po[k]? == pn[k]?) ()
@@ -501,8 +500,7 @@ def drafted (o n : Side) : Except String Plan := do
     heads, moved, checks, kept
     above := (closeOver (upward n.S) (readBy rules moved)).toList
     steps := undone ++ steps ++ altered ++ done
-    adds := said, drops := unsaid
-    read := o.mapping.plans.filter fun | .q (.a k :: _) => kept.contains k | _ => false }
+    adds := said, drops := unsaid }
 
 /-- The change from one compile to the next, held to what makes it exact, or what stands in its way. -/
 def plan (o n : Side) : Except String Plan := do
@@ -577,7 +575,6 @@ def change : String := "app:install_change"
 def firstName : String := "app:install_first"
 def putName : String := "app:install_put"
 def modelName : String := "app:install_model"
-def readName : String := "app:install_read"
 
 private def committed (verdict : Form) := bin "eq" (.comp (.sel 1) verdict) (.const (.a "committed"))
 private def rebuild (why : Form) := listF [.const (.a "rebuild"), why]
@@ -591,13 +588,10 @@ private def installedTelling : Form :=
   listF [.const (.a "installed"),
     .comp (.prim "concat") (.comp (.alpha (.sel 2)) (tl (tl (tl (.comp (.prim "tl") (.sel 3))))))]
 
-/-- A database of the compile before to its facts of these fact types. -/
-private def readF (ks : List String) : Form :=
-  .comp factsOfF (op readName (.pair (.prim "id") (names ks)))
-
 /-- A database of the compile before to what was entered of the fact types derived anew that no rule gave any fact of.
-What was entered of any other has a name of its own, which stays. -/
-def enteredF (p : Plan) : Form := if p.kept.isEmpty then nilF else readF p.kept
+Each is where it was (drafted), so it is read as the store after is. What was entered of any other has a name of its own,
+which stays. -/
+def enteredF (p : Plan) : Form := if p.kept.isEmpty then nilF else .comp loadFactsF (.pair (.prim "id") (names p.kept))
 
 /-- The facts that are of the fact types derived anew. -/
 private def among (p : Plan) (facts : Form) : Form := .comp (.filter (bin "member" (.sel 1) (names p.heads))) facts
@@ -700,7 +694,6 @@ def rederivedDef (types : List String) : String × (Unit → V) :=
 def definitions (ik : String) (player : String → Nat → String) (say : List Fact → Form) (p : Plan)
     (await : List String × CSchema := ([], { ucs := [], mcs := [], rules := [] })) (again : List String := [])
     (alone : Bool := false) : List (String × (Unit → V)) :=
-  (if p.read.isEmpty then [] else [(readName, fun _ => (Sql.loadF (Sql.keyed p.read)).toV)]) ++
   (if p.heads.isEmpty then [] else [(modelName, fun _ => closeStrataAV (strataA p.rules))]) ++
   (if p.first.isEmpty && p.unruled.isEmpty then [] else [(firstName, fun _ => (Form.const (popObj p.first)).toV)]) ++
   [unruledDef p.unruled, rederivedDef again] ++

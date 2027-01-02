@@ -160,7 +160,7 @@ abbrev Tables := List (String × List String × List String)
 structure Mapping where
   tables : Tables
   ddl : List String
-  plans : List Obj
+  places : List Sql.Place
   /-- The grouping and physical names used by the plans also determine
   how a navigated row is read back in primary role order. -/
   group : Grouping
@@ -208,13 +208,13 @@ def membershipFault (g : Grouping) (fts : List (String × List Words)) (links : 
     some s!"no table of {descends} holds the subtype links"
   else none
 
-/-- The statements of each fact type. A membership is read from the view and put in or dropped from the kept rows. -/
-def planRows (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) :
-    List Obj :=
+/-- The place of each fact type. A membership is read from the view and put in or dropped from the kept rows. -/
+def placesIn (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) :
+    List Sql.Place :=
   fts.filterMap fun x => do
-    let p ← Sql.planIn top own g x.1 x.2
-    let w := if x.1 == instances && (keptPlayers g fts).isSome then (Sql.planIn top own g kept x.2).getD p else p
-    return .q [.a x.1, .a p.read, .a w.put, .a w.drop]
+    let p ← Sql.projectionIn top own g x.1 x.2
+    let w := if x.1 == instances && (keptPlayers g fts).isSome then (Sql.projectionIn top own g kept x.2).getD p else p
+    return ⟨x.1, p, w.table⟩
 
 /-- Step 3 also keeps an identifier in a grouped table while all its
 optional columns are empty. The membership relation owns the lifetime
@@ -291,15 +291,15 @@ def mapOf (top : Words → Words) (own : String → String) (g : Grouping) (u : 
   tables := Sql.tablesIn top own g u fts ++ referenceTables extra
   ddl := Sql.sinceDDL :: Sql.ddlIn top own g u (storedTypes g fts) ++ membershipView top own g fts ++
     referenceDDL top own g fts independents extra links
-  plans := planRows top own g fts
+  places := placesIn top own g fts
   group := g
   own := own
   top := top
   links := links
 
-/-- The statements of the map with those of the kept memberships, which the program reads by their own name. -/
-def Mapping.statements (m : Mapping) (fts : List (String × List Words)) : List Obj :=
-  m.plans ++ Sql.planRowsIn m.top m.own m.group ((keptPlayers m.group fts).toList.map (kept, ·))
+/-- The places of the map with that of the kept memberships, which the program reads by their own name. -/
+def Mapping.placed (m : Mapping) (fts : List (String × List Words)) : List Sql.Place :=
+  m.places ++ placesIn m.top m.own m.group ((keptPlayers m.group fts).toList.map (kept, ·))
 
 /-- The map of the fact types a store holds, placed in its tables under the uniqueness constraints u, or the part of it
 that some of them have. An own table is named by its fact type, or by its reading where an objectification names its fact type as the

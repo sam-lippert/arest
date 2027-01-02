@@ -28,11 +28,11 @@ def waiting (role : String → Nat → List String → List (List String)) (pass
     (xs : List String) : List Fact := ddS (ts.flatMap (waitingAt role xs (naming role passed 1 xs)))
 
 section
-variable {defs : Defs} {reg : Reg} {one many whole : List Obj} {quote : String → String} {db : Obj}
+variable {defs : Defs} {reg : Reg} {Q : Sql.Places} {db : Obj}
   {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
   {all : String → List (List String)}
 
-theorem mem_naming (h : Answered defs reg one many whole quote db w O role all) {k : String} {i : Nat} {xs : List String}
+theorem mem_naming (h : Answered defs reg Q db w O role all) {k : String} {i : Nat} {xs : List String}
     {f : Fact} : f ∈ naming role k i xs ↔ O f ∧ f.1 = k ∧ valueAt? f (some (i - 1)) ∈ xs := by
   simp only [naming, mem_ddS, List.flatMap_map, List.mem_flatMap, Subject.mem_rowsAt h.heldAt]
   exact ⟨fun ⟨x, hx, hf, hk, hv⟩ => ⟨hf, hk, hv ▸ hx⟩, fun ⟨hf, hk, hv⟩ => ⟨_, hv, hf, hk, rfl⟩⟩
@@ -41,7 +41,7 @@ theorem not_contains {l : List String} {x : String} : (!l.contains x) = true ↔
 
 /-- **What waits.** The facts held that name one of the instances in a trigger's role, where that instance has passed none
 of the trigger's Transitions. -/
-theorem mem_waiting (h : Answered defs reg one many whole quote db w O role all) {passed : String} (two : w passed = some 2)
+theorem mem_waiting (h : Answered defs reg Q db w O role all) {passed : String} (two : w passed = some 2)
     {ts : List Trigger} {xs : List String} {f : Fact} :
     f ∈ waiting role passed ts xs ↔ O f ∧ ∃ t ∈ ts, f.1 = t.k ∧ ∃ x ∈ xs, valueAt? f (some (t.i - 1)) = x ∧
       ∀ tr ∈ t.trs, ¬ O (passed, [x, tr]) := by
@@ -74,14 +74,14 @@ theorem Ans.cat {x : Obj} : ∀ fs : List (Form × List Fact), (∀ f ∈ fs, An
   | f :: fs, h => .comp hd (.pair hd (h f (by simp)) (Ans.cat fs fun g hg => h g (by simp [hg])))
       (.pure hd rfl (by rw [evF_prim, popObj, popObj, prim_concat2, ← List.map_append]; rfl))
 
-variable (hq : DedupSpec defs reg) {one many whole : List Obj} {quote : String → String} {db : Obj}
+variable (hq : DedupSpec defs reg) {Q : Sql.Places} {db : Obj}
   {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
   {all : String → List (List String)}
 include hq
 
 /-- What a role is read by: each instance with it. -/
-theorem namingF_run (h : Answered defs reg one many whole quote db w O role all) {k : String} {i : Nat} (hi : 0 < i)
-    (said : (statement one (Subject.roleO (k, i))).isSome) {xs : List String} {more : List Obj}
+theorem namingF_run (h : Answered defs reg Q db w O role all) {k : String} {i : Nat}
+    (said : Sql.atRole Q (k, i) = true) {xs : List String} {more : List Obj}
     (small : ((xs.map fun x => ((k, i), x)).flatMap fun r => Subject.rowsAt role r.2 r.1).length < 2 ^ 62) :
     Ans defs reg (namingF k i) (.q (db :: atoms xs :: more)) (popObj (naming role k i xs)) := by
   refine .comp hd (.pair hd (.pure (v := db) hd rfl rfl) (.pure hd rfl ?_))
@@ -91,7 +91,7 @@ theorem namingF_run (h : Answered defs reg one many whole quote db w O role all)
       List.map_map]
     rfl
   · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr
-    exact ⟨hi, said⟩
+    exact said
 
 omit hd hq in
 /-- The members a test answers T of, where it answers of each. -/
@@ -125,9 +125,9 @@ theorem evF_gone {trs : List String} {ps : List Fact} (two : ∀ f ∈ ps, f.2.l
   obtain ⟨k, x, t, rfl⟩ := parts f (List.mem_filter.mp hf).1
   rfl
 
-theorem waitingAtF_run (h : Answered defs reg one many whole quote db w O role all) {t : Trigger} {xs : List String}
+theorem waitingAtF_run (h : Answered defs reg Q db w O role all) {t : Trigger} {xs : List String}
     {ps : List Fact} (two : ∀ f ∈ ps, f.2.length = 2) (hi : 0 < t.i)
-    (said : (statement one (Subject.roleO (t.k, t.i))).isSome) {n : Nat} (wide : w t.k = some n) (hn : t.i ≤ n)
+    (said : Sql.atRole Q (t.k, t.i) = true) {n : Nat} (wide : w t.k = some n) (hn : t.i ≤ n)
     (small : ((xs.map fun x => ((t.k, t.i), x)).flatMap fun r => Subject.rowsAt role r.2 r.1).length < 2 ^ 62) :
     Ans defs reg (waitingAtF t) (.q [db, atoms xs, popObj ps]) (popObj (waitingAt role xs ps t)) := by
   let held := naming role t.k t.i xs
@@ -135,7 +135,7 @@ theorem waitingAtF_run (h : Answered defs reg one many whole quote db w O role a
   let enc := fun f : Fact => Obj.q [f.obj, atoms left]
   have both : Ans defs reg (.comp (.prim "distr") (.pair (namingF t.k t.i) (goneF t.trs))) (.q [db, atoms xs, popObj ps])
       (.q (held.map enc)) :=
-    .comp hd (.pair hd (namingF_run hd hq h hi said small) (.pure hd rfl (evF_gone two)))
+    .comp hd (.pair hd (namingF_run hd hq h said small) (.pure hd rfl (evF_gone two)))
       (.pure hd rfl (by rw [evF_prim, popObj, prim_distr, List.map_map]; rfl))
   have at_ : ∀ f ∈ held, evF (.comp (.sel (t.i + 1)) (.sel 1)) (enc f) = some (.a (valueAt? f (some (t.i - 1)))) := by
     intro f hf
@@ -162,14 +162,14 @@ theorem waitingAtF_run (h : Answered defs reg one many whole quote db w O role a
 def asked (role : String → Nat → List String → List (List String)) (xs : List String) (k : String) (i : Nat) :
     List Fact := (xs.map fun x => ((k, i), x)).flatMap fun r => Subject.rowsAt role r.2 r.1
 
-/-- Whether the core has the statements that the triggers and the passages are read by, each role one its fact type has. -/
-structure Ready (one : List Obj) (w : String → Option Nat) (passed : String) (ts : List Trigger) : Prop where
+/-- Whether the store has the roles that the triggers and the passages are read by, each role one its fact type has. -/
+structure Ready (Q : Sql.Places) (w : String → Option Nat) (passed : String) (ts : List Trigger) : Prop where
   two : w passed = some 2
-  once : (statement one (Subject.roleO (passed, 1))).isSome
-  at_ : ∀ t ∈ ts, 0 < t.i ∧ (statement one (Subject.roleO (t.k, t.i))).isSome ∧ ∃ n, w t.k = some n ∧ t.i ≤ n
+  once : Sql.atRole Q (passed, 1) = true
+  at_ : ∀ t ∈ ts, Sql.atRole Q (t.k, t.i) = true ∧ ∃ n, w t.k = some n ∧ t.i ≤ n
 
-theorem waitingF_run (h : Answered defs reg one many whole quote db w O role all) {passed : String} {ts : List Trigger}
-    (r : Ready one w passed ts) {xs : List String} (few : ∀ k i, (asked role xs k i).length < 2 ^ 62)
+theorem waitingF_run (h : Answered defs reg Q db w O role all) {passed : String} {ts : List Trigger}
+    (r : Ready Q w passed ts) {xs : List String} (few : ∀ k i, (asked role xs k i).length < 2 ^ 62)
     (small : (ts.flatMap (waitingAt role xs (naming role passed 1 xs))).length < 2 ^ 62) :
     Ans defs reg (waitingF passed ts) (.q [db, atoms xs]) (popObj (waiting role passed ts xs)) := by
   let ps := naming role passed 1 xs
@@ -179,12 +179,12 @@ theorem waitingF_run (h : Answered defs reg one many whole quote db w O role all
   have read : Ans defs reg (listF [.sel 1, .sel 2, namingF passed 1]) (.q [db, atoms xs])
       (.q [db, atoms xs, popObj ps]) :=
     .cons hd (.pure hd rfl rfl) (.cons hd (.pure hd rfl rfl) (.cons hd
-      (namingF_run hd hq h (by decide) r.once (few _ _)) (.nil hd)))
+      (namingF_run hd hq h r.once (few _ _)) (.nil hd)))
   have each := Ans.cat hd (reg := reg) (x := .q [db, atoms xs, popObj ps]) (ts.map fun t => (waitingAtF t, waitingAt role xs ps t))
     (fun f hf => by
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hf
-      obtain ⟨hi, said, n, wide, hn⟩ := r.at_ t ht
-      exact waitingAtF_run hd hq h two hi said wide hn (few _ _))
+      obtain ⟨said, n, wide, hn⟩ := r.at_ t ht
+      exact waitingAtF_run hd hq h two (Sql.atRole_pos said) said wide hn (few _ _))
   rw [List.map_map, List.flatMap_map] at each
   have : popObj (waiting role passed ts xs) = .q (dedupL ((ts.flatMap (waitingAt role xs ps)).map Fact.obj)) := by
     rw [dedupL_emb fun _ _ => obj_inj]; rfl
@@ -192,8 +192,8 @@ theorem waitingF_run (h : Answered defs reg one many whole quote db w O role all
   exact .dedup hd hq (.comp hd read each) (by simpa using small)
 
 /-- **replay** of one instance, or of several, comes to what stating the triggers that wait comes to. -/
-theorem replayF_run {A : App} (h : Answered defs reg one many whole quote db w O role all) (atom : defs["atom"]? = none)
-    (r : Ready one w A.passed A.triggers) (who : String) {xs : List String} {given : Obj}
+theorem replayF_run {A : App} (h : Answered defs reg Q db w O role all) (atom : defs["atom"]? = none)
+    (r : Ready Q w A.passed A.triggers) (who : String) {xs : List String} {given : Obj}
     (hg : given = atoms xs ∨ ∃ x, given = .a x ∧ xs = [x]) (few : ∀ k i, (asked role xs k i).length < 2 ^ 62)
     (small : (A.triggers.flatMap (waitingAt role xs (naming role A.passed 1 xs))).length < 2 ^ 62) :
     Den defs reg (replayF A).toV (Obj.q [db, .a who, .q [given]]).toV =

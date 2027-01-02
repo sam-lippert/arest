@@ -9,8 +9,8 @@ mode names and no rendering decisions live here.
     AREST_PORT=8787 java -cp . Gui # the Swing platform over a serving host
     AREST_PORT=8787 java -Djava.awt.headless=true -cp . GuiSnapshot <dir> [<pane>=<address>|<pane>@<button>[{"<field>":"<value>"}]]…
 
-`Reader` reads `lambda/base` and the app's DEFs at runtime, so an edit of
-either needs no rebuild. The lambda stays state, as AREST.tex requires of D.
+`Reader` reads `lambda/base`, the driver of the store and the app's DEFs at
+runtime, so an edit of any of them needs no rebuild. The lambda stays state, as AREST.tex requires of D.
 A generated Java source would also pass the JVM's 64 KB cap on a method.
 
 ## Registrations — the functions outside D
@@ -96,9 +96,9 @@ nobody there. So name only a server that may hold the credentials of whoever
 uses it. One is sent over https, or to this machine, and to no other address: a
 redirect is not followed.
 
-AREST_BASE names `lambda/base` and AREST_CENSUS the census (`readings-census`,
-built in `tools/lean-host`), each by default where it stands beside these
-classes; AREST_LOGIN names the caller of every MCP call, whatever a call names
+AREST_BASE names `lambda/base`, AREST_DRIVER the driver of the store
+(`lambda/sqlite`) and AREST_CENSUS the census (`readings-census`, built in
+`tools/lean-host`), each by default where it stands beside these classes; AREST_LOGIN names the caller of every MCP call, whatever a call names
 (a credential where AREST_LOGIN_URL names the identity provider's endpoint that
 answers whose it is: the caller is then that user, asked again every ten
 minutes, and what the provider answered of the user is handed to each app as
@@ -113,7 +113,7 @@ the path. The driver must be sqlite-jdbc
 
 `Host <store directory>` serves one app over MCP on stdio from the DEFs the
 census writes for it (`tools/lean-host`, `Core.Serve`), read beside
-`lambda/base`: the directory holds them as `app.lam` and the
+`lambda/base` and `lambda/sqlite`: the directory holds them as `app.lam` and the
 database as `store.db`, which `app:init` creates from the app's facts where
 there is none. The tools listed are `app:tools`, the served verbs the store
 describes, and a call of a verb is `verb:<name>` over <database, caller,
@@ -511,9 +511,8 @@ leaving the resource.
 The listener uses the same login as ordinary requests and accepts up to
 32 streams. Each local commit wakes the subscribers whose generated
 `app:watchPlan` probes match a put or drop in that program, including
-derived changes. The census supplies the identities of those statements
-through `app:watchWrites`. A probe can bind any mapped role or a whole
-path prefix. Unknown writes and missing plans force a fresh projection.
+derived changes. Each put and drop names the fact type that it changes. A
+probe can bind any mapped role or a whole path prefix. Unknown writes and missing plans force a fresh projection.
 
 Every two seconds the listener also checks SQLite `data_version` for
 commits from another connection. It compares only the subscriber's

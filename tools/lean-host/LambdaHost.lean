@@ -84,6 +84,8 @@ import LambdaHost.Core.Moves
 import LambdaHost.Core.Represent
 import LambdaHost.Core.Judge
 import LambdaHost.Core.App
+import LambdaHost.Core.DriverSteps
+import LambdaHost.Core.AppTaken
 import LambdaHost.Core.Question
 import LambdaHost.Core.CsdpTests
 import LambdaHost.Core.DeadlineTests

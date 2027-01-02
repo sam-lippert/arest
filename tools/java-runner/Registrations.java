@@ -493,8 +493,9 @@ public final class Registrations {
     }
 
     // path-and-steps -> program-answer: the steps in order between one begin and
-    // one commit. A step is <kind, sql, parameters, guard>, the last two
-    // optional, each parameter bound and # bound as NULL. exec answers the rows
+    // one commit. A step is <kind, sql, parameters, guard, fact type>, the
+    // last three optional, each parameter bound and # bound as NULL. An empty
+    // guard is none, and the fact type is for ChangeFeed. exec answers the rows
     // its statement changed (its statements, with no parameter); rows answers
     // its rows; fix runs its statement again until it changes nothing and
     // answers the rows it changed in all; refuse answers no row or stops the

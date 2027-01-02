@@ -17,7 +17,7 @@ def evidence (k : String) (ps : List String) (R : List (List String)) (ts : List
     .q [.a k, row ps, .q ((Steps.keys ps.length R).map texts), texts (((⟨k, ps, [], [], R⟩ : Steps.Design).withMust ts).must), .a (toString R.length)]
 
 section
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) {one many whole : List Obj} {quote : String → String} {db caller : Obj}
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) {Q : Sql.Places} {db caller : Obj}
   {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
   {all : String → List (List String)}
 
@@ -27,12 +27,12 @@ def instancesOf (role : String → Nat → List String → List (List String)) (
 
 include hd
 
-theorem instancesF_run (hq : DedupSpec defs reg) (h : Answered defs reg one many whole quote db w O role all) {ik : String} (wide : w ik = some 2)
-    (said : (statement one (.q [.a ik, .n 2])).isSome) (t : String) :
+theorem instancesF_run (hq : DedupSpec defs reg) (h : Answered defs reg Q db w O role all) {ik : String} (wide : w ik = some 2)
+    (said : Sql.atRole Q (ik, 2) = true) (t : String) :
     Ans defs reg (instancesF ik) (.q [db, .a t]) (Steps.typeObj (t, instancesOf role ik t)) := by
-  obtain ⟨sql, said⟩ := Option.isSome_iff_exists.mp said
-  have got := readRolesF_run hd hq h.implode (h.oneSaid _ _ _ said) (h.fewAt _ _ _) (h.byOne ik 1 sql said t)
-  refine .pair hd (.pure hd rfl rfl) (.comp hd (.comp hd (.pure (v := .q [db, .q [.q [.q [.a ik, .n 2], .a t]]]) hd rfl rfl) (.named rfl h.roles got)) (.pure hd rfl ?_))
+  have got := Subject.readRolesF_all hd hq h t [(ik, 2)] (by simpa using said) (by simpa [Subject.rowsAt] using h.fewAt ik 1 [t])
+  rw [List.flatMap_singleton] at got
+  refine .pair hd (.pure hd rfl rfl) (.comp hd (.comp hd (.pure (v := .q [db, .q [.q [.q [.a ik, .n 2], .a t]]]) hd rfl rfl) got) (.pure hd rfl ?_))
   rw [popObj, row, instancesOf, List.map_map]
   refine each_ev fun f m => ?_
   obtain ⟨vs, mv, rfl⟩ := List.mem_map.mp (mem_ddS.mp m)
@@ -42,11 +42,11 @@ theorem instancesF_run (hq : DedupSpec defs reg) (h : Answered defs reg one many
   | [a, b], _ => rfl
 
 /-- **What propose answers of a fact type is what steps 4 and 5 show of its facts** (Steps.mem_keys, Steps.mem_must). -/
-theorem evidenceF_run (hS : Steps.StepDefs defs) (hq : DedupSpec defs reg) (h : Answered defs reg one many whole quote db w O role all) (fit : Phrased whole)
-    {ik : String} (wide : w ik = some 2) (said : (statement one (.q [.a ik, .n 2])).isSome) (k : String) (ps : List String)
-    (fits : (⟨k, ps, [], [], rowsOf whole all k⟩ : Steps.Design).Fits) :
-    Ans defs reg (evidenceF ik) (.q [db, .a k, row ps]) (evidence k ps (rowsOf whole all k) ((ddS ps).map fun t => (t, instancesOf role ik t))) := by
-  let R := rowsOf whole all k
+theorem evidenceF_run (hS : Steps.StepDefs defs) (hq : DedupSpec defs reg) (h : Answered defs reg Q db w O role all) (fit : Q.length < 2 ^ 62)
+    {ik : String} (wide : w ik = some 2) (said : Sql.atRole Q (ik, 2) = true) (k : String) (ps : List String)
+    (fits : (⟨k, ps, [], [], rowsOf Q all k⟩ : Steps.Design).Fits) :
+    Ans defs reg (evidenceF ik) (.q [db, .a k, row ps]) (evidence k ps (rowsOf Q all k) ((ddS ps).map fun t => (t, instancesOf role ik t))) := by
+  let R := rowsOf Q all k
   let ts := (ddS ps).map fun t => (t, instancesOf role ik t)
   let X : Obj := .q [db, .a k, row ps]
   let d : Steps.Design := ⟨k, ps, [], [], R⟩
@@ -80,7 +80,7 @@ theorem evidenceF_run (hS : Steps.StepDefs defs) (hq : DedupSpec defs reg) (h : 
       (.cons hd (.comp hd (.comp hd (.pure (v := .q (R.map row)) hd rfl rfl) (.pure (v := .n R.length) hd rfl (by rw [evF_prim, prim_length, List.length_map]))) (.pure hd rfl (Nested.given_ntoa _))) (.nil hd)))))
 omit hd in
 /-- An instance is what the store files under the object type. -/
-theorem mem_instances (h : Answered defs reg one many whole quote db w O role all) {ik t x : String} (wide : w ik = some 2) : x ∈ instancesOf role ik t ↔ O (ik, [x, t]) := by
+theorem mem_instances (h : Answered defs reg Q db w O role all) {ik t x : String} (wide : w ik = some 2) : x ∈ instancesOf role ik t ↔ O (ik, [x, t]) := by
   simp only [instancesOf, List.mem_map, mem_ddS]
   constructor
   · rintro ⟨_, ⟨vs, mv, rfl⟩, rfl⟩
@@ -94,9 +94,9 @@ theorem mem_instances (h : Answered defs reg one many whole quote db w O role al
 
 omit hd in
 /-- **A role is answered as mandatory exactly where the store holds an instance of its player, and every one that it holds plays the role.** -/
-theorem shown_mandatory (h : Answered defs reg one many whole quote db w O role all) {ik k : String} (wide : w ik = some 2) {ps : List String}
-    (there : (statement whole (.a k)).isSome) {i : Nat} (hi : i < ps.length) :
-    i ∈ ((⟨k, ps, [], [], rowsOf whole all k⟩ : Steps.Design).withMust ((ddS ps).map fun t => (t, instancesOf role ik t))).must ↔
+theorem shown_mandatory (h : Answered defs reg Q db w O role all) {ik k : String} (wide : w ik = some 2) {ps : List String}
+    (there : Sql.placedIn Q k = true) {i : Nat} (hi : i < ps.length) :
+    i ∈ ((⟨k, ps, [], [], rowsOf Q all k⟩ : Steps.Design).withMust ((ddS ps).map fun t => (t, instancesOf role ik t))).must ↔
       (∃ x, O (ik, [x, ps[i]])) ∧ ∀ x, O (ik, [x, ps[i]]) → ∃ vs, O (k, vs) ∧ vs[i]?.getD "" = x := by
   have pop : Steps.popOf ((ddS ps).map fun t => (t, instancesOf role ik t)) ps[i] = instancesOf role ik ps[i] := by
     have m : ps[i] ∈ ddS ps := mem_ddS.mpr (List.getElem_mem hi)
@@ -149,10 +149,10 @@ theorem propose_none (A : App) (k : String) (no : ∀ p ∈ proposals A, p.1 ≠
     exact .when (b := true) hd rfl rfl (fun _ => .pure hd rfl rfl) fun h => by cases h
 
 /-- **propose [fact type] answers what steps 4 and 5 of the design procedure show of its facts** (evidenceF_run). -/
-theorem propose_run (hS : Steps.StepDefs defs) (hq : DedupSpec defs reg) (h : Answered defs reg one many whole quote db w O role all) (fit : Phrased whole)
-    (A : App) (wide : w A.ik = some 2) (said : (statement one (.q [.a A.ik, .n 2])).isSome) {p : String × List String × Obj × Obj} {rest : List (String × List String × Obj × Obj)}
-    (there : (proposals A).filter (fun q => q.1 == p.1) = p :: rest) (fits : (⟨p.1, p.2.1, [], [], rowsOf whole all p.1⟩ : Steps.Design).Fits) :
-    Ans defs reg (proposeF A) (.q [db, caller, .q [.a p.1]]) (evidence p.1 p.2.1 (rowsOf whole all p.1) ((ddS p.2.1).map fun t => (t, instancesOf role A.ik t))) :=
+theorem propose_run (hS : Steps.StepDefs defs) (hq : DedupSpec defs reg) (h : Answered defs reg Q db w O role all) (fit : Q.length < 2 ^ 62)
+    (A : App) (wide : w A.ik = some 2) (said : Sql.atRole Q (A.ik, 2) = true) {p : String × List String × Obj × Obj} {rest : List (String × List String × Obj × Obj)}
+    (there : (proposals A).filter (fun q => q.1 == p.1) = p :: rest) (fits : (⟨p.1, p.2.1, [], [], rowsOf Q all p.1⟩ : Steps.Design).Fits) :
+    Ans defs reg (proposeF A) (.q [db, caller, .q [.a p.1]]) (evidence p.1 p.2.1 (rowsOf Q all p.1) ((ddS p.2.1).map fun t => (t, instancesOf role A.ik t))) :=
   propose_found hd A p.1 _ fun found e => by
     rw [e, there]
     exact .when (b := false) hd rfl rfl (fun h => by cases h) fun _ =>

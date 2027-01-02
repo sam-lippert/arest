@@ -120,9 +120,7 @@ def replayApp (m : Bootstrap.Model) (s : CSchema) (ms : List Machine) (says : Op
     tops := nouns.flatMap fun n =>
       ([String.join n, " ".intercalate n].eraseDups.map fun alias => (alias, table n))
     roles := fts.flatMap fun (k,ns) => ns.mapIdx fun i n => (table n, k, i+1) }
-  let names := whole.plans.filterMap fun
-    | .q (.a k :: _) => some k
-    | _ => none
+  let names := whole.places.map (·.ft)
   let player := fun k j => " ".intercalate (((fts.lookup k).getD []).getD j [])
   let says := says.getD { D := m.duties, dns := tnames m.duties player [] "deontic " }
   let cur := key ⟨Join.instanceNoun, [(["is", "currently", "in"], [], ["Status"])], []⟩
@@ -158,7 +156,7 @@ def reverseRoles (A : App) : List (String × Nat) :=
 
 /-- Supplemental paths for fresh and reconstructed stores. The roles
 issued to app:roles are one-based in primary reading order. Resolve
-each through the same projection as Sql.roleReads. The memberships are
+each through the same projection as the places (Sql.Place). The memberships are
 read through the rows kept of them, so those carry the indexes. -/
 def navIndexes (mapping : Bootstrap.Mapping) (fts : List (String × List Words))
     (events : List String := []) (roles : List (String × Nat) := []) : List String :=

@@ -218,7 +218,7 @@ def changesF (fs : List Field) : Form :=
 values leaves a value, and adding one to an existing value makes the field ambiguous. -/
 def argsF (f : Field) : Form :=
   let mine := .comp (.filter (eqF (.sel 2) (.const (.a f.ft)))) (.comp (.sel 2) (.sel 2))
-  let rows := .comp (.prim "app:read") (.pair (.comp (.sel 1) (.sel 1)) (.const (.a f.ft)))
+  let rows := .comp (.prim "file:read") (.pair (.comp (.sel 1) (.sel 1)) (.const (.a f.ft)))
   let matching := .comp (.alpha (.sel 1)) (.comp (.filter (eqF (.comp (.sel 1) (.sel 1)) (.sel 2)))
     (.comp (.prim "distr") (.pair rows (.comp (.sel 1) (.sel 2)))))
   let tag (t : String) : Form := .const (.q [.a t, .a ""])

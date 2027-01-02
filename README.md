@@ -131,7 +131,7 @@ flowchart LR
     M["metamodel"] --> C
     C --> L["app.lam<br/>the definitions"]
     L --> H["host"]
-    B["lambda/base"] --> H
+    B["lambda/base<br/>and a store's driver"] --> H
     H <--> S["store.db<br/>the facts"]
     H --> A["MCP, HTTP, screens"]
 ```
@@ -140,7 +140,7 @@ The compiler and the program it writes are the subject of the proofs. A host onl
 
 | Paper | Here |
 | --- | --- |
-| D, the state | The definitions in `lambda/base` and `app.lam`, and the facts in `store.db`. |
+| D, the state | The definitions in `lambda/base`, `lambda/sqlite` and `app.lam`, and the facts in `store.db`. |
 | P, the population | The facts, in the tables of the relational map. |
 | S, the schema | What the readings compile to: fact types, constraints, rules and machines. |
 | ρ | The evaluator in each host. |

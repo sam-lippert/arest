@@ -31,7 +31,7 @@ writes app.lam there, which a host serves as it serves an app beside an empty st
 i-th application, and cases.json, the cases in order: the rule, the application as text and the answer, a JSON value in
 a list or an empty list where there is none. tests/evaluator.py asks each host for each of them.
 -/
-DEFS_OF("../../../lambda/base", "host:holds", "MADE", "rewrite:witness_pins", "rewrite:witness_apply");
+DEFS_OF("../../../lambda/base", "host:holds", "rewrite:witness_pins", "rewrite:witness_apply");
 open Mu
 
 namespace Conformance
@@ -501,6 +501,10 @@ def engine : List (String × V × Option V) :=
     ("sqlite:program", program [step "exec" "insert into t values ('a', 1)" [] (some "select 1 from t"),
       step "exec" "insert into t values ('a', 1)" [] (some "select 1 where not exists (select 1 from t)"),
       step "rows" "select 7" [] (some "select 1 from t")], ok [q [], i 1, q [row ["7"]]]),
+    -- an empty guard guards nothing, and what a step says after its guard, the fact type that it changes, is for whoever
+    -- watches the store
+    ("sqlite:program", program [q [t "put", t "insert into t values (?1, ?2)", q [t "w", t "z"], t "", t "AHasB"],
+      step "rows" "select a, b from t"], ok [i 1, q [row ["w", "z"]]]),
     -- refuse answers no row or stops the program, which answers its step and its rows and leaves the store as it was
     ("sqlite:program", program [step "exec" "insert into t values ('kept', 1)"], ok [i 1]),
     ("sqlite:program", program [step "refuse" "select * from t", step "exec" "insert into t values ('lost', 1)",

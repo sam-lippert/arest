@@ -14,18 +14,55 @@ section base
 variable {defs : Defs} (h : OnBase defs)
 include h
 
+omit h in
 set_option maxRecDepth 8000 in
+private theorem dec1 :
+    coreTable["dec:ten_pow"]? = some L.«dec:ten_pow» ∧
+    coreTable["dec:mod10"]? = some L.«dec:mod10» ∧
+    coreTable["dec:abs"]? = some L.«dec:abs» ∧
+    coreTable["dec:mk"]? = some L.«dec:mk» ∧
+    coreTable["dec:mod"]? = some L.«dec:mod» ∧
+    coreTable["dec:half"]? = some L.«dec:half» ∧
+    coreTable["dec:up"]? = some L.«dec:up» ∧
+    coreTable["dec:half2"]? = some L.«dec:half2» ∧
+    coreTable["dec:digits"]? = some L.«dec:digits» := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> core_get
+
+omit h in
+set_option maxRecDepth 8000 in
+private theorem dec2 :
+    coreTable["system:numtext"]? = some L.«system:numtext» ∧
+    coreTable["dec:r14"]? = some L.«dec:r14» ∧
+    coreTable["dec:r14b"]? = some L.«dec:r14b» ∧
+    coreTable["dec:op14"]? = some L.«dec:op14» ∧
+    coreTable["dec:op14b"]? = some L.«dec:op14b» ∧
+    coreTable["dec:min"]? = some L.«dec:min» ∧
+    coreTable["dec:scale14"]? = some L.«dec:scale14» ∧
+    coreTable["dec:at"]? = some L.«dec:at» := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> core_get
+
+omit h in
+set_option maxRecDepth 8000 in
+private theorem dec3 :
+    coreTable["dec:align14"]? = some L.«dec:align14» ∧
+    coreTable["dec:is"]? = some L.«dec:is» ∧
+    coreTable["value:isint"]? = some L.«value:isint» ∧
+    coreTable["dec:of"]? = some L.«dec:of» ∧
+    coreTable["dec:of14"]? = some L.«dec:of14» ∧
+    coreTable["dec:add"]? = some L.«dec:add» ∧
+    coreTable["dec:sub"]? = some L.«dec:sub» ∧
+    coreTable["dec:sum"]? = some L.«dec:sum» := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> core_get
+
 theorem OnBase.decDefs : Decimals.DecDefs defs :=
   { toDedupDefs := h.dedupDefs,
-    ten_pow := ext_some h (by core_get), mod10 := ext_some h (by core_get), abs := ext_some h (by core_get),
-    made := ext_some h (by core_get), mod := ext_some h (by core_get), half := ext_some h (by core_get),
-    up := ext_some h (by core_get), half2 := ext_some h (by core_get), digits := ext_some h (by core_get),
-    numtext := ext_some h (by core_get), r14 := ext_some h (by core_get), r14b := ext_some h (by core_get),
-    op14 := ext_some h (by core_get), op14b := ext_some h (by core_get), least := ext_some h (by core_get),
-    scale14 := ext_some h (by core_get), scaled := ext_some h (by core_get), align14 := ext_some h (by core_get),
-    isDec := ext_some h (by core_get), isInt := ext_some h (by core_get), dec := ext_some h (by core_get),
-    of14 := ext_some h (by core_get), add := ext_some h (by core_get), sub := ext_some h (by core_get),
-    sum := ext_some h (by core_get) }
+    ten_pow := ext_some h dec1.1, mod10 := ext_some h dec1.2.1, abs := ext_some h dec1.2.2.1, made := ext_some h dec1.2.2.2.1,
+    mod := ext_some h dec1.2.2.2.2.1, half := ext_some h dec1.2.2.2.2.2.1, up := ext_some h dec1.2.2.2.2.2.2.1, half2 := ext_some h dec1.2.2.2.2.2.2.2.1,
+    digits := ext_some h dec1.2.2.2.2.2.2.2.2, numtext := ext_some h dec2.1, r14 := ext_some h dec2.2.1, r14b := ext_some h dec2.2.2.1,
+    op14 := ext_some h dec2.2.2.2.1, op14b := ext_some h dec2.2.2.2.2.1, least := ext_some h dec2.2.2.2.2.2.1, scale14 := ext_some h dec2.2.2.2.2.2.2.1,
+    scaled := ext_some h dec2.2.2.2.2.2.2.2, align14 := ext_some h dec3.1, isDec := ext_some h dec3.2.1, isInt := ext_some h dec3.2.2.1,
+    dec := ext_some h dec3.2.2.2.1, of14 := ext_some h dec3.2.2.2.2.1, add := ext_some h dec3.2.2.2.2.2.1, sub := ext_some h dec3.2.2.2.2.2.2.1,
+    sum := ext_some h dec3.2.2.2.2.2.2.2 }
 
 set_option maxRecDepth 8000 in
 theorem OnBase.mulDefs : Decimals.MulDefs defs :=

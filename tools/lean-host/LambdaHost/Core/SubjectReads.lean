@@ -50,11 +50,10 @@ def played (R : Roles) (role : String → Nat → List String → List (List Str
 def facts (R : Roles) (role : String → Nat → List String → List (List String)) (e : String) : List Fact :=
   (played R role e).flatMap fun x => x.2.map (x.1, ·)
 
-/-- Every role a subject can be read at has a statement. -/
-def readable (R : Roles) (one : List Obj) : Bool :=
-  let s := stated one
-  phrased one && decide (R.played.length < 2 ^ 62) &&
-    ((R.ik, 1) :: (R.played.map (·.2) ++ R.values ++ R.opened)).all fun (k, i) => 0 < i && s.contains (DS.vt (.q [.a k, .n i]))
+/-- Every role a subject can be read at is one of a fact type with a place. -/
+def readable (R : Roles) (Q : Sql.Places) : Bool :=
+  let t := Sql.widthsIn Q
+  decide (R.played.length < 2 ^ 62) && ((R.ik, 1) :: (R.played.map (·.2) ++ R.values ++ R.opened)).all (Sql.roleIn t)
 
 /-! ## Which facts those are -/
 
@@ -490,7 +489,7 @@ private theorem picked_le {β : Type} (L : List (String × β)) : ∀ ns : List 
     simp only [List.length_cons]
     omega
 
-/-- **What is asked does not grow with the store.** The facts of a subject are read by at most one statement for what
+/-- **What is asked does not grow with the store.** The facts of a subject are read by asking at most once for what
 files it, one for each role its types play and one for each open role. -/
 theorem asks_le (R : Roles) {own : List Fact} (once : (own.map fun f => f.2.getD 1 "").Nodup) :
     (asks R own ++ R.opened).length ≤ R.played.length + R.opened.length := by
@@ -500,7 +499,7 @@ theorem asks_le (R : Roles) {own : List Fact} (once : (own.map fun f => f.2.getD
 /-! ## The program that reads them -/
 
 section
-variable {defs : Defs} {reg : Reg} {one many whole : List Obj} {quote : String → String} {db : Obj}
+variable {defs : Defs} {reg : Reg} {Q : Sql.Places} {db : Obj}
   {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
   {all : String → List (List String)}
 
@@ -511,26 +510,28 @@ def probeO (e : String) (r : String × Nat) : Obj := .q [roleO r, .a e]
 variable (hd : CoreDefs defs) (hq : DedupSpec defs reg)
 include hd hq
 
+omit hq in
+/-- A role asked for the value beside it. -/
+theorem probe_run (h : Answered defs reg Q db w O role all) {k e : String} {n : Nat} (at_ : Sql.atRole Q (k, n) = true) :
+    Ans defs reg (.comp (.prim "file:at") (listF [.sel 1, .comp (.sel 1) (.comp (.sel 1) (.sel 2)),
+      .comp (.sel 2) (.comp (.sel 1) (.sel 2)), listF [.comp (.sel 2) (.sel 2)]])) (.q [db, probeO e (k, n)])
+      (.q ((role k (n - 1) [e]).map row)) := by
+  obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 := ⟨n - 1, by have := Sql.atRole_pos at_; simp only at this; omega⟩
+  exact .comp hd (.pure (v := .q [db, .a k, .n (j + 1), .q [.a e]]) hd rfl rfl) (h.at_ hd at_ [e])
+
 /-- The reader of roles answers the facts of each role asked, each with the value it is read at, each once. -/
-theorem probes_run (h : Answered defs reg one many whole quote db w O role all)
-    (rs : List ((String × Nat) × String)) (stated : ∀ r ∈ rs, 0 < r.1.2 ∧ (statement one (roleO r.1)).isSome)
+theorem probes_run (h : Answered defs reg Q db w O role all)
+    (rs : List ((String × Nat) × String)) (stated : ∀ r ∈ rs, Sql.atRole Q r.1 = true)
     (small : (rs.flatMap fun r => rowsAt role r.2 r.1).length < 2 ^ 62) :
     Ans defs reg (.prim "app:roles") (.q [db, .q (rs.map fun r => probeO r.2 r.1)])
       (popObj (ddS (rs.flatMap fun r => rowsAt role r.2 r.1))) := by
   refine .named rfl h.roles ?_
   have facts : ∀ r ∈ rs, Ans defs reg (.comp (.alpha (.prim "apndl")) (.comp (.prim "distl")
-      (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 2))) (.comp (.prim "sqlite:query") (listF [.sel 1,
-        Sql.statementF Sql.oneAt [.comp (.sel 1) (.comp (.sel 1) (.sel 2)), .const (.a " "),
-          .comp (.sel 2) (.comp (.sel 1) (.sel 2))],
+      (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 2))) (.comp (.prim "file:at") (listF [.sel 1,
+        .comp (.sel 1) (.comp (.sel 1) (.sel 2)), .comp (.sel 2) (.comp (.sel 1) (.sel 2)),
         listF [.comp (.sel 2) (.sel 2)]]))))) (.q [db, probeO r.2 r.1]) (popObj (rowsAt role r.2 r.1)) := by
     rintro ⟨⟨k, n⟩, e⟩ hr
-    obtain ⟨hn, hs⟩ := stated _ hr
-    obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 := ⟨n - 1, by simp only at hn; omega⟩
-    obtain ⟨sql, hs⟩ := Option.isSome_iff_exists.mp hs
-    let X := Obj.q [db, probeO e (k, j + 1)]
-    have sel := roleSql_run (reg := reg) (db := db) (y := .a e) hd h.implode (h.oneSaid _ _ _ hs)
-    have asked := Ans.comp hd (.cons hd (.pure (f := .sel 1) (x := X) hd rfl rfl) (.cons hd sel (.cons hd
-      (.cons hd (.pure (f := .comp (.sel 2) (.sel 2)) hd rfl rfl) (.nil hd)) (.nil hd)))) (h.byOne _ _ _ hs e)
+    have asked := probe_run hd h (e := e) (stated _ hr)
     exact Reach.tagged (defs := defs) (reg := reg) hd (.pair hd (.pure (f := .comp (.sel 1) (.comp (.sel 1) (.sel 2))) (v := .a k) hd rfl rfl) asked)
   have each := Ans.each (enc := fun r : (String × Nat) × String => .q [db, probeO r.2 r.1])
     (out := fun r => popObj (rowsAt role r.2 r.1)) hd facts
@@ -550,8 +551,8 @@ theorem probes_run (h : Answered defs reg one many whole quote db w O role all)
   exact .dedup hd hq (.comp hd (.comp hd (.pure hd rfl probes) each) (.pure hd rfl joined)) (by simpa using small)
 
 /-- Several roles of one subject. -/
-theorem readRolesF_all (h : Answered defs reg one many whole quote db w O role all) (e : String)
-    (rs : List (String × Nat)) (stated : ∀ r ∈ rs, 0 < r.2 ∧ (statement one (roleO r)).isSome)
+theorem readRolesF_all (h : Answered defs reg Q db w O role all) (e : String)
+    (rs : List (String × Nat)) (stated : ∀ r ∈ rs, Sql.atRole Q r = true)
     (small : (rs.flatMap (rowsAt role e)).length < 2 ^ 62) :
     Ans defs reg (.prim "app:roles") (.q [db, .q (rs.map (probeO e))]) (popObj (ddS (rs.flatMap (rowsAt role e)))) := by
   have run := probes_run hd hq h (rs.map (·, e)) (fun p hp => by
@@ -563,23 +564,16 @@ theorem readRolesF_all (h : Answered defs reg one many whole quote db w O role a
 def entryO (x : Entry) : Obj := .q [.a x.1, .q (x.2.map row)]
 
 /-- The rows of each role asked, but of a role that has none. -/
-theorem roleRows_run (h : Answered defs reg one many whole quote db w O role all) (e : String)
-    (rs : List (String × Nat)) (stated : ∀ r ∈ rs, 0 < r.2 ∧ (statement one (roleO r)).isSome) :
+theorem roleRows_run (h : Answered defs reg Q db w O role all) (e : String)
+    (rs : List (String × Nat)) (stated : ∀ r ∈ rs, Sql.atRole Q r = true) :
     Ans defs reg (.prim "app:rows") (.q [db, .q (rs.map (probeO e))]) (.q ((answered role e rs).map entryO)) := by
   refine .named rfl h.rows ?_
   have each : ∀ r ∈ rs, Ans defs reg (.pair (.comp (.sel 1) (.comp (.sel 1) (.sel 2)))
-      (.comp (.prim "sqlite:query") (listF [.sel 1, Sql.statementF Sql.oneAt [.comp (.sel 1) (.comp (.sel 1) (.sel 2)),
-        .const (.a " "), .comp (.sel 2) (.comp (.sel 1) (.sel 2))], listF [.comp (.sel 2) (.sel 2)]])))
+      (.comp (.prim "file:at") (listF [.sel 1, .comp (.sel 1) (.comp (.sel 1) (.sel 2)),
+        .comp (.sel 2) (.comp (.sel 1) (.sel 2)), listF [.comp (.sel 2) (.sel 2)]])))
       (.q [db, probeO e r]) (entryO (r.1, role r.1 (r.2 - 1) [e])) := by
     rintro ⟨k, n⟩ hr
-    obtain ⟨hn, hs⟩ := stated _ hr
-    obtain ⟨j, rfl⟩ : ∃ j, n = j + 1 := ⟨n - 1, by simp only at hn; omega⟩
-    obtain ⟨sql, hs⟩ := Option.isSome_iff_exists.mp hs
-    let X := Obj.q [db, probeO e (k, j + 1)]
-    have sel := roleSql_run (reg := reg) (db := db) (y := .a e) hd h.implode (h.oneSaid _ _ _ hs)
-    have asked := Ans.comp hd (.cons hd (.pure (f := .sel 1) (x := X) hd rfl rfl) (.cons hd sel (.cons hd
-      (.cons hd (.pure (f := .comp (.sel 2) (.sel 2)) hd rfl rfl) (.nil hd)) (.nil hd)))) (h.byOne _ _ _ hs e)
-    exact .pair hd (.pure (f := .comp (.sel 1) (.comp (.sel 1) (.sel 2))) (v := .a k) hd rfl rfl) asked
+    exact .pair hd (.pure (f := .comp (.sel 1) (.comp (.sel 1) (.sel 2))) (v := .a k) hd rfl rfl) (probe_run hd h (stated _ hr))
   have rows := Ans.each (enc := fun r => .q [db, probeO e r]) (out := fun r => entryO (r.1, role r.1 (r.2 - 1) [e])) hd each
   have probes : evF (.prim "distl") (.q [db, .q (rs.map (probeO e))]) = some (.q (rs.map fun r => .q [db, probeO e r])) := by
     rw [evF_prim, prim_distl, List.map_map]; rfl
@@ -674,20 +668,19 @@ private theorem answered_length (e : String) (rs : List (String × Nat)) :
     · omega
 
 /-- **What is read of a subject by fact type** is each fact type in which it plays a role with its rows, wherever its
-roles have their statements. -/
-theorem playedF_run (h : Answered defs reg one many whole quote db w O role all) {R : Roles}
-    (ready : readable R one = true) (pairs : w R.ik = some 2) (e : String)
+roles are of fact types with a place. -/
+theorem playedF_run (h : Answered defs reg Q db w O role all) {R : Roles}
+    (ready : readable R Q = true) (pairs : w R.ik = some 2) (e : String)
     (small : ((R.values ++ R.opened).flatMap (rowsAt role e)).length < 2 ^ 62 ∧
       (filing R role e ++ (asks R (filing R role e) ++ R.opened).flatMap (rowsAt role e)).length < 2 ^ 62) :
     Ans defs reg (playedF R) (.q [db, .a e]) (.q ((played R role e).map entryO)) := by
   simp only [readable, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ready
-  obtain ⟨⟨fit, few⟩, ready⟩ := ready
-  have fit : Phrased one := phrased_fits fit
-  have ready : ∀ r ∈ (R.ik, 1) :: (R.played.map (·.2) ++ R.values ++ R.opened), 0 < r.2 ∧ (statement one (roleO r)).isSome :=
-    fun r hr => ⟨(ready r hr).1, stated_statement fit (ready r hr).2⟩
+  obtain ⟨few, ready⟩ := ready
+  have ready : ∀ r ∈ (R.ik, 1) :: (R.played.map (·.2) ++ R.values ++ R.opened), Sql.atRole Q r = true :=
+    fun r hr => Sql.roleIn_at (ready r hr)
   -- the roles beside the value, as they are asked
   have probe : ∀ {f : Form} {x : Obj} {rs : List (String × Nat)}, Ans defs reg (.sel 1) x db → Ans defs reg (.sel 2) x (.a e) →
-      Ans defs reg f x (.q (rs.map roleO)) → (∀ r ∈ rs, 0 < r.2 ∧ (statement one (roleO r)).isSome) →
+      Ans defs reg f x (.q (rs.map roleO)) → (∀ r ∈ rs, Sql.atRole Q r = true) →
       Ans defs reg (.comp (.prim "app:rows") (.pair (.sel 1) (.comp (.prim "distr") (.pair f (.sel 2))))) x
         (.q ((answered role e rs).map entryO)) := by
     intro f x rs h1 h2 hf hs
@@ -776,16 +769,16 @@ theorem playedF_run (h : Answered defs reg one many whole quote db w O role all)
       exact least _ (by simpa [filing] using small.2)
 
 /-- **What a subject's reader answers** are its facts. -/
-theorem subjectF_run (h : Answered defs reg one many whole quote db w O role all) {R : Roles}
-    (ready : readable R one = true) (pairs : w R.ik = some 2) (e : String)
+theorem subjectF_run (h : Answered defs reg Q db w O role all) {R : Roles}
+    (ready : readable R Q = true) (pairs : w R.ik = some 2) (e : String)
     (small : ((R.values ++ R.opened).flatMap (rowsAt role e)).length < 2 ^ 62 ∧
       (filing R role e ++ (asks R (filing R role e) ++ R.opened).flatMap (rowsAt role e)).length < 2 ^ 62) :
     Ans defs reg (subjectF R) (.q [db, .a e]) (popObj (facts R role e)) :=
   .comp hd (playedF_run hd hq h ready pairs e small) (factsOf_run hd _)
 
 /-- **get answers the facts of the id**, each fact type once with its rows. -/
-theorem getF_run (h : Answered defs reg one many whole quote db w O role all) {R : Roles}
-    (ready : readable R one = true) (pairs : w R.ik = some 2) (e : String)
+theorem getF_run (h : Answered defs reg Q db w O role all) {R : Roles}
+    (ready : readable R Q = true) (pairs : w R.ik = some 2) (e : String)
     (small : ((R.values ++ R.opened).flatMap (rowsAt role e)).length < 2 ^ 62 ∧
       (filing R role e ++ (asks R (filing R role e) ++ R.opened).flatMap (rowsAt role e)).length < 2 ^ 62)
     (caller : Obj) (more : List Obj) :
@@ -793,14 +786,14 @@ theorem getF_run (h : Answered defs reg one many whole quote db w O role all) {R
   .comp hd (.pure (v := .q [db, .a e]) hd rfl rfl) (playedF_run hd hq h ready pairs e small)
 
 /-- The reader of one role's facts for a value answers the rows of those that hold it. -/
-theorem whereF_run (h : Answered defs reg one many whole quote db w O role all) {held : List String}
-    {n : String} (known : held.contains n = true) {j : Nat} (stated : (statement one (roleO (n, j + 1))).isSome) (v : String) :
+theorem whereF_run (h : Answered defs reg Q db w O role all) {held : List String}
+    {n : String} (known : held.contains n = true) {j : Nat} (stated : Sql.atRole Q (n, j + 1) = true) (v : String) :
     Ans defs reg (whereF held n (j + 1)) (.q [db, .a v]) (.q ((ddS (rowsAt role v (n, j + 1))).map fun f => row f.2)) := by
   simp only [whereF, known, ↓reduceIte]
   have few : (role n j [v]).length < 2 ^ 62 := h.fewAt n j [v]
   have run := readRolesF_all hd hq h v [(n, j + 1)] (fun r hr => by
     obtain rfl := List.mem_singleton.mp hr
-    exact ⟨Nat.succ_pos j, stated⟩) (by simpa [rowsAt] using few)
+    exact stated) (by simpa [rowsAt] using few)
   rw [List.flatMap_singleton] at run
   exact .comp hd (.comp hd (.pure (v := .q [db, .q [probeO v (n, j + 1)]]) hd rfl rfl) run)
     (.pure hd rfl (each_ev fun f _ => rfl))
@@ -832,7 +825,7 @@ structure Correct (reg : Reg) : Prop where
   instances : type_of% @complete_type
   /-- and of what nothing files, each fact that names it -/
   values : type_of% @complete_value
-  /-- by as many statements as its types and the schema say, whatever the store holds -/
+  /-- by asking as often as its types and the schema say, whatever the store holds -/
   bound : type_of% @asks_le
 
 theorem correct (reg : Reg) : Correct reg :=

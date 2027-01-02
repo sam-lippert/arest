@@ -222,20 +222,20 @@ def menu (A : App) (P : List Fact) (s : Scope) (who id table : String) : List Ro
 def told (A : App) : List String := [may, A.cur, A.ik, A.passed].filter A.names.contains
 
 /-- What a menu needs of the app, which the compile decides (App.offersReady). -/
-structure Ready (A : App) (one : List Obj) (w : String → Option Nat) : Prop where
+structure Ready (A : App) (Q : Sql.Places) (w : String → Option Nat) : Prop where
   routes : (routes A).length < 2 ^ 62
   views : ("" :: (Commands.routes A).map (·.table)).eraseDups.length < 2 ^ 62
   tops : A.pl.tops.length < 2 ^ 62
   told : (told A).Nodup
-  firsts : ∀ k ∈ A.names, (statement one (Subject.roleO (k, 1))).isSome
-  guards : attaches ∈ A.names → (statement one (Subject.roleO (attaches, 2))).isSome ∧ w attaches = some 2
+  firsts : ∀ k ∈ A.names, Sql.atRole Q (k, 1) = true
+  guards : attaches ∈ A.names → Sql.atRole Q (attaches, 2) = true ∧ w attaches = some 2
 
-def App.offersReady (A : App) (one : List Obj) (w : String → Option Nat) : Bool :=
-  let s := stated one
+def App.offersReady (A : App) (Q : Sql.Places) (w : String → Option Nat) : Bool :=
+  let t := Sql.widthsIn Q
   decide ((routes A).length < 2 ^ 62 ∧ ("" :: (routes A).map (·.table)).eraseDups.length < 2 ^ 62 ∧
-    A.pl.tops.length < 2 ^ 62 ∧ (told A).Nodup) && phrased one &&
-    (A.names.all fun k => s.contains (DS.vt (Subject.roleO (k, 1)))) &&
-    (!A.names.contains attaches || (s.contains (DS.vt (Subject.roleO (attaches, 2))) && decide (w attaches = some 2)))
+    A.pl.tops.length < 2 ^ 62 ∧ (told A).Nodup) &&
+    (A.names.all fun k => Sql.roleIn t (k, 1)) &&
+    (!A.names.contains attaches || (Sql.roleIn t (attaches, 2) && decide (w attaches = some 2)))
 
 private theorem guard_some {p : Prop} [Decidable p] {u : Unit} : (_root_.guard p : Option Unit) = some u ↔ p := by
   unfold _root_.guard
@@ -330,13 +330,13 @@ theorem menu_order (A : App) (P : List Fact) (s : Scope) (who id table : String)
 
 section
 variable {defs : Defs} {reg : Reg} (hB : OnBase defs)
-  {one many whole : List Obj} {quote : String → String} {db : Obj} {w : String → Option Nat} {P : List Fact}
+  {Q : Sql.Places} {db : Obj} {w : String → Option Nat} {P : List Fact}
   {role : String → Nat → List String → List (List String)} {all : String → List (List String)}
 include hB
 
 /-- **actions answers the menu of the instance**, over what the store holds and what it says of the caller. -/
-theorem actionsF_run (h : Answered defs reg one many whole quote db w (· ∈ P) role all) (few : Few role) {A : App}
-    (ready : Ready A one w) (mapped : ∀ f ∈ P, f.1 ∈ A.names) {who : String} (id : String) (page : Option String)
+theorem actionsF_run (h : Answered defs reg Q db w (· ∈ P) role all) (few : Few role) {A : App}
+    (ready : Ready A Q w) (mapped : ∀ f ∈ P, f.1 ∈ A.names) {who : String} (id : String) (page : Option String)
     {s : Scope} (scope : Ans defs reg (.prim "app:access") (.q [db, .a who, .q [.a "actions", .a (page.getD "")]])
       s.obj) :
     Ans defs reg (actions A) (.q [db, .a who, .q (.a id :: page.toList.map .a)])
@@ -371,7 +371,7 @@ theorem actionsF_run (h : Answered defs reg one many whole quote db w (· ∈ P)
         | cons k ks ih => rw [List.map_cons, List.mapM_cons, ih]; rfl
       exact (congrArg (Option.map Obj.q) (this _)).trans rfl
     · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hr
-      exact ⟨Nat.one_pos, ready.firsts k (known k hk)⟩
+      exact ready.firsts k (known k hk)
     · have := few ((told A).map fun k => ((k, 1), id)) (List.Pairwise.map _ (fun a b h => by simpa using h) ready.told)
       simpa only [List.flatMap_map] using Nat.lt_trans this (by decide : 2 ^ 30 < 2 ^ 62)
   have mem_seen : ∀ k ∈ [may, A.cur, A.ik, A.passed], ∀ v, (k, [id, v]) ∈ seen ↔ (k, [id, v]) ∈ P := by

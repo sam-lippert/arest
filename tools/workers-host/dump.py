@@ -7,8 +7,8 @@ the platform keeps its own.
 
     python -I tools/workers-host/dump.py <store directory> <out-dir> [--part-mb N]
 
-The core (lambda/base) and the app's program (app.lam) go with the database, in a table of their own: a DEF's name and
-its body's text, in rows of at most a megabyte.
+The core (lambda/base), the driver of the store (lambda/sqlite) and the app's program (app.lam) go with the database, in a
+table of their own: a DEF's name and its body's text, in rows of at most a megabyte.
 
 writes <out-dir>/part-0001.json, ... and prints how many parts and statements. A table past the platform's 100
 columns is named and nothing is written, since the platform cannot hold it.
@@ -96,7 +96,8 @@ def main():
             if t == want:
                 statements.append([s])
     statements.append(["create table _arest_program (name text, part integer, text text, primary key (name, part)) without rowid"])
-    for path in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../lambda/base"), os.path.join(store, "app.lam")):
+    core = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../lambda")
+    for path in (os.path.join(core, "base"), os.path.join(core, "sqlite"), os.path.join(store, "app.lam")):
         for name, body in definitions(path):
             for i in range(0, len(body), ROW):
                 statements.append(["insert into _arest_program values (?, ?, ?)", name, i // ROW, body[i:i + ROW]])

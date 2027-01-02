@@ -17,8 +17,7 @@ final class WatchCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        String base = Compile.basePath();
-        Reader.load(base);
+        String base = Compile.core();
         Reader.load(Path.of(args[0], "app.lam").toString());
         Registrations.register(base);
         Host.db = Path.of(args[0], "store.db").toString();

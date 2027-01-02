@@ -63,6 +63,46 @@ theorem Ans.dedup (hd : CoreDefs defs) (hq : DedupSpec defs reg) {f : Form} {x :
 
 end
 
+/-! ## A name that stands for a form -/
+
+/-- A name stands for a form where the table gives it what the form means. Its definition need not be the form: the
+census writes a form that recurs once, by a name of its own (Core.Share), and what it prints gives each name the meaning
+of the form it was given for it (serve_means). -/
+def Stands (defs : Defs) (reg : Reg) (k : String) (f : Form) : Prop :=
+  Den defs reg (.s k) = Den defs reg f.toV
+
+section
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs)
+include hd
+
+theorem Ans.cond {p f g : Form} {x v : Obj} {b : Bool} (hp : Ans defs reg p x (tv b))
+    (hf : b = true → Ans defs reg f x v) (hg : b = false → Ans defs reg g x v) : Ans defs reg (.cond p f g) x v := by
+  simp only [Ans, Form.toV] at *
+  rw [show V.q #[V.s "COND", p.toV, f.toV, g.toV] = form "COND" [p.toV, f.toV, g.toV] from rfl,
+    Den_cond defs reg hd.base.cond, hp, toV_tv]
+  cases b
+  · exact hg rfl
+  · exact hf rfl
+
+omit hd in
+theorem Ans.named {k : String} {f : Form} {x v : Obj} (hk : primV k = .s k) (h : Stands defs reg k f)
+    (hf : Ans defs reg f x v) : Ans defs reg (.prim k) x v := by
+  simp only [Ans, Form.toV] at *
+  rw [hk, h]
+  exact hf
+
+theorem Ans.const {o x : Obj} : Ans defs reg (.const o) x o := .pure hd rfl rfl
+
+/-- A form over a sequence of one. -/
+theorem Ans.one {f : Form} {x v : Obj} (h : Ans defs reg f x v) : Ans defs reg (.alpha f) (.q [x]) (.q [v]) :=
+  .each (α := Unit) hd (xs := [()]) (enc := fun _ => x) (out := fun _ => v) fun _ _ => h
+
+/-- A test a form answers purely decides as it does. -/
+theorem Ans.when {p f g : Form} {x v : Obj} {b : Bool} (hu : p.usesDedup = false) (hp : evF p x = some (tv b))
+    (hf : b = true → Ans defs reg f x v) (hg : b = false → Ans defs reg g x v) : Ans defs reg (.cond p f g) x v :=
+  .cond hd (.pure hd hu hp) hf hg
+end
+
 /-! ## Facts written as objects -/
 
 theorem obj_inj {f g : Fact} : Obj.beq f.obj g.obj = decide (f = g) := by

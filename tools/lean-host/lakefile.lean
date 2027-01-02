@@ -66,6 +66,15 @@ lean_lib AlgebraLambda where
     `LambdaHost.Core.FrameIndex]
   needs := #[lambdaBaseFile]
 
+-- lambda/sqlite, which is what LambdaHost.Core.SqliteDriver proves the facts are read and written by
+input_file lambdaSqliteFile where
+  path := "../../lambda/sqlite"
+  text := true
+
+lean_lib SqliteDriver where
+  roots := #[`LambdaHost.Core.SqliteDriver]
+  needs := #[lambdaSqliteFile]
+
 input_file lambdaLayoutFile where
   path := "../../lambda/layout"
   text := true

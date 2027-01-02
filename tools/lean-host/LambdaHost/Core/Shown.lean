@@ -28,8 +28,8 @@ def Rep.state (r : Rep) (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (ms : Li
   else if r.kind = "item" ∧ r.path.headD "" ∈ governed m fts ms then statusOf role cur (r.path.getD 1 "") else ""
 
 /-- What the compile checks of an app, so that a page is found by its address: few enough pages and names, and a
-statement for the status. -/
-def viewsReady (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (cur : String) (one : List Obj) : Bool :=
+place for the status. -/
+def viewsReady (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (cur : String) (Q : Sql.Places) : Bool :=
   decide ((Resource.routes (m.pages fts)).length < 2 ^ 62 ∧ ((m.turned fts).filter (·.holder.isSome)).length < 2 ^ 62 ∧
     (levels (m.pages fts)).length < 2 ^ 62) &&
   decide (let spaced := (topsOf m fts).filterMap fun (noun, top) =>
@@ -38,10 +38,10 @@ def viewsReady (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (cur : String) (o
     let across := (m.turned fts).flatMap fun c => (c.own :: c.holder.toList.flatMap fun h => h :: nouns[h]?.toList).map
         (c.name, ·)
     (spaced ++ across).length < 2 ^ 62) &&
-  ((fts.lookup cur).isNone || (statement one (Subject.roleO (cur, 1))).isSome)
+  ((fts.lookup cur).isNone || Sql.atRole Q (cur, 1))
 
 /-- viewsReady, the pages and the lists turned round listed once. -/
-def viewsReadyFast (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (cur : String) (one : List Obj) : Bool :=
+def viewsReadyFast (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (cur : String) (Q : Sql.Places) : Bool :=
   let turned := m.turned fts
   let pages := m.tables ++ turned.map fun c => (c.name, c.columns, c.columns)
   decide ((Resource.routes pages).length < 2 ^ 62 ∧ (turned.filter (·.holder.isSome)).length < 2 ^ 62 ∧
@@ -52,14 +52,14 @@ def viewsReadyFast (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (cur : String
     let across := turned.flatMap fun c => (c.own :: c.holder.toList.flatMap fun h => h :: nouns[h]?.toList).map
         (c.name, ·)
     (spaced ++ across).length < 2 ^ 62) &&
-  ((fts.lookup cur).isNone || (statement one (Subject.roleO (cur, 1))).isSome)
+  ((fts.lookup cur).isNone || Sql.atRole Q (cur, 1))
 
 @[csimp] theorem viewsReady_eq_viewsReadyFast : @viewsReady = @viewsReadyFast := rfl
 
-theorem views_fit {m : Bootstrap.Mapping} {fts : NavPolicy.Types} {cur : String} {one : List Obj}
-    (h : viewsReady m fts cur one = true) : (pages m fts).length < 2 ^ 62 ∧
+theorem views_fit {m : Bootstrap.Mapping} {fts : NavPolicy.Types} {cur : String} {Q : Sql.Places}
+    (h : viewsReady m fts cur Q = true) : (pages m fts).length < 2 ^ 62 ∧
       Fits (m.pages fts) (m.turned fts) (topsOf m fts) ∧
-        ((fts.lookup cur).isSome → (statement one (Subject.roleO (cur, 1))).isSome) := by
+        ((fts.lookup cur).isSome → Sql.atRole Q (cur, 1) = true) := by
   simp only [viewsReady, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨h1, h2, h3⟩, h4⟩, h5⟩ := h
   refine ⟨by rwa [pages, List.length_map], ⟨h4, h2, h3⟩, fun hs => ?_⟩
@@ -199,12 +199,12 @@ theorem spoken_run (hq : DedupDefs defs) {say : String} {spoke : String → List
     (.nil hd)))) (says k vs)
 
 /-- **What resource answers.** -/
-theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : String → String} {db : Obj}
+theorem resource_run (hq : DedupDefs defs) {Q : Sql.Places} {db : Obj}
     {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
-    {all : String → List (List String)} (h : Answered defs reg one many whole quote db w O role all)
+    {all : String → List (List String)} (h : Answered defs reg Q db w O role all)
     {m : Bootstrap.Mapping} {fts : NavPolicy.Types} {ms : List Machine} {cur : String}
     {rules captions : List (String × String)}
-    (ready : viewsReady m fts cur one = true) {who : String}
+    (ready : viewsReady m fts cur Q = true) {who : String}
     {rows : Page → List String → List (List String)} (store : Pages defs reg m fts db rows) {menu : Obj}
     {path : List String} {more : List Obj}
     (offers : ∀ t e, path = [t, e] → Ans defs reg (.prim "verb:actions") (.q [db, .a who, .q [.a e, .a t]]) menu)
@@ -275,7 +275,7 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
         have found := Subject.readRolesF_all hd (dedupSpec hq) h e [(cur, 1)] (by
           intro r hr
           rw [List.mem_singleton.mp hr]
-          exact ⟨Nat.one_pos, asked hs⟩) (by
+          exact asked hs) (by
           simpa only [List.flatMap_cons, List.flatMap_nil, List.append_nil] using small e)
         simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_cons, List.map_nil] at found
         refine .comp hd (.comp hd (.comp hd (.pure (v := .q [db, .a e]) hd rfl (by

@@ -8,9 +8,9 @@ abbrev Rows := String → List (List String)
 def wordsOf (rd : String × List String × String) : String :=
   " ".intercalate ((rd.1 :: rd.2.1 ++ [rd.2.2]).filter (· != ""))
 
-/-- A physical read and its arity come from the same plan as app:load. Every reading
-of a fact type names the same plan. Ambiguous text cannot choose between plans. -/
-def model (A : Serve.App) (plans : List Obj) (schema : Option Schema := none)
+/-- A physical read and its arity come from the same place as app:load's. Every reading
+of a fact type names the same place. Ambiguous text cannot choose between places. -/
+def model (A : Serve.App) (places : List Sql.Place) (schema : Option Schema := none)
     (aliases : List (String × String) := []) (numbers : String → Bool := fun _ => false) : Model :=
   let wording (k : String) := (A.says.rd.find? (·.1 == k)).map fun (_, h, ms, t, _) => (h, ms, t)
   let readings := (A.says.rd.map fun (k, h, ms, t, _) => (wordsOf (h, ms, t), k)) ++ aliases
@@ -21,10 +21,8 @@ def model (A : Serve.App) (plans : List Obj) (schema : Option Schema := none)
     return k
   let read (k : String) := do
     let (_, ns) ← A.fts.find? (·.1 == k)
-    let sql ← plans.findSome? fun r => match r with
-      | .q (.a n :: .a stmt :: _) => if k == n then some stmt else none
-      | _ => none
-    return (sql, ns.length)
+    let x ← places.find? (·.ft == k)
+    return (x.plan.read, ns.length)
   let roles := schema.map fun s => s.fts.flatMap fun f =>
     f.roles.mapIdx fun i p => (p.1, f.name, i)
   let entered := A.enters.map (·.ft)

@@ -8,16 +8,17 @@ using System.Text.Json;
 // ONE APP SERVED BY THE CORE, a peer of tools/java-runner/Host.java and tools/js-runner/host.js. JSON-RPC on stdio, one
 // message to a line, and every answer is a DEF the census wrote for the app (tools/lean-host, Core.Serve): app:tools
 // for the tools listed, verb:<name> for a call, over <database, caller, arguments>. The store directory holds those
-// DEFs (app.lam) and the database (store.db), both written by tools/java-runner/Compile.java. The core reads lambda/base
-// and the app's DEFs, and no other lambda.
+// DEFs (app.lam) and the database (store.db), both written by tools/java-runner/Compile.java. The core reads lambda/base,
+// the driver of the store and the app's DEFs, and no other lambda.
 //
 //   dotnet cs-host.dll <store directory>                        serve MCP on stdio
 //   dotnet cs-host.dll <store directory> --call <tool> <json>   one call, answered on stdout
 //   dotnet cs-host.dll <store directory> --http <port>          the generated HTTP on loopback (Http.cs), 0 for a free port
 //
-// AREST_BASE names lambda/base, by default where it stands in this repository. The caller is this process's login,
-// AREST_LOGIN; a login by credential (AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A
-// call (--call) the verb does not answer exits 1.
+// AREST_BASE names lambda/base, by default where it stands in this repository, and AREST_DRIVER the driver of the store,
+// by default the file sqlite beside it. The caller is this process's login, AREST_LOGIN; a login by credential
+// (AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A call (--call) the verb does not answer
+// exits 1.
 public static class Host
 {
     static string db;
@@ -53,6 +54,8 @@ public static class Host
         var named = Reader.Path("AREST_BASE", "");
         var at = Slash(named != "" ? named : DefaultBase());
         Reader.Load(at);
+        var driver = Reader.Path("AREST_DRIVER", "");
+        Reader.Load(Slash(driver != "" ? driver : Path.Combine(Path.GetDirectoryName(at)!, "sqlite")));
         Reader.Load(Program(dir));
         Registrations.Register(at);
     }

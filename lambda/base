@@ -499,6 +499,18 @@ DOC("An object of a kind (AREST, The metamodel, equation K): over <<MADE, m, o>,
 DEF("MADE",
     S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("apply"), A("tl"), N(1)), N(2))));
 
+DOC("The store, FILE, as a program asks it. Where a fact type is in the store is a definition of the program, its place, named for it: an object of the kind kind:table. What that kind makes of a place is the store's driver's (lambda/sqlite is one), and so is file:values, which prepares values to be asked for. So a program says of a store no more than these: file:read <FILE, fact type>, the facts of the fact type; file:at <FILE, fact type, role, values>, those with one of the values at the role; file:among, the same of values prepared, which several roles are asked with; and file:put and file:drop, a fact to the step that puts it and the one that drops it.");
+DEF("file:read",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("text:join"), S(A("CONS"), K(A("place ")), N(2))), S(A("CONS"), K(A("read")), N(1)))));
+DEF("file:among",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("text:join"), S(A("CONS"), K(A("place ")), N(2))), S(A("CONS"), K(A("at")), N(1), N(3), N(4)))));
+DEF("file:at",
+    S(A("COMP"), A("file:among"), S(A("CONS"), N(1), N(2), N(3), S(A("COMP"), A("file:values"), N(4)))));
+DEF("file:put",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("text:join"), S(A("CONS"), K(A("place ")), N(1))), S(A("CONS"), K(A("put")), A("tl")))));
+DEF("file:drop",
+    S(A("COMP"), A("apply"), S(A("CONS"), S(A("COMP"), A("text:join"), S(A("CONS"), K(A("place ")), N(1))), S(A("CONS"), K(A("drop")), A("tl")))));
+
 DOC("The functional form bu (Backus 11.2.4): (bu f x):y = f:<x, y>.");
 
 DEF("BU",

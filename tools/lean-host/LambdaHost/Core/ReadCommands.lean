@@ -1,4 +1,5 @@
 import LambdaHost.Core.SubjectReads
+import LambdaHost.Core.StoreReads
 /-
 WHAT THE COMMANDS THAT READ THE STORE ANSWER.
 
@@ -7,7 +8,7 @@ WHAT THE COMMANDS THAT READ THE STORE ANSWER.
   app:tools    each command that is served and has a Description, with its Description            (toolsF_run)
 
 Each is said of the verb as it is served, over ⟨database, caller, arguments⟩, under the mu, and of a store that answers
-its statements (Reach.Answered). What get answers is said in Core.SubjectReads.
+what it is asked (Reach.Answered). What get answers is said in Core.SubjectReads.
 -/
 namespace Core.Serve
 open Mu Algebra Publication Reach
@@ -29,63 +30,27 @@ theorem filter_ev {α : Type} {p : Form} {enc : α → Obj} {b : α → Bool} {x
 def popO (p : String × List (List String)) : Obj := .q [.a p.1, .q (p.2.map row)]
 
 section
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) {one many whole : List Obj} {quote : String → String} {db : Obj}
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) {Q : Sql.Places} {db : Obj}
   {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
   {all : String → List (List String)}
 include hd
 
-omit hd in
-/-- An index of statements has one for a key exactly where it answers so. -/
-theorem statement_there {rows : List Obj} (fit : Phrased rows) (key : Obj) :
-    hasKeyP (.q [key, Sql.keyed rows]) = some (tv (statement rows key).isSome) := by
-  obtain ⟨ix, hix, look⟩ := Keyed.keyed_find rows
-    (fun r hr => by obtain ⟨k, sql, rest, rfl⟩ := fit.2 r hr; exact ⟨_, _, rfl⟩) fit.1
-  rw [Sql.keyed, hix, Option.getD_some, (look key).2]
-  refine congrArg (fun b => some (tv b)) ?_
-  cases hf : rows.find? fun r => Obj.beq (Keyed.headO r) key with
-  | none =>
-    rw [statement, hf, Option.bind_none, Option.isSome_none]
-    exact List.any_eq_false.mpr (List.find?_eq_none.mp hf)
-  | some r =>
-    have hr := List.mem_of_find?_eq_some hf
-    obtain ⟨k, sql, rest, rfl⟩ := fit.2 r hr
-    rw [statement, hf]
-    have same := List.find?_some hf
-    exact List.any_eq_true.mpr ⟨_, hr, same⟩
-
-/-- A fact type's rows as the store is asked for them: none of one it has no statement of. -/
-def rowsOf (whole : List Obj) (all : String → List (List String)) (k : String) : List (List String) :=
-  if (statement whole (.a k)).isSome then all k else []
+/-- A fact type's rows as the store is asked for them: none of one it has no place for. -/
+def rowsOf (Q : Sql.Places) (all : String → List (List String)) (k : String) : List (List String) :=
+  if Sql.placedIn Q k then all k else []
 
 /-- app:load answers each fact type named with its rows. -/
-theorem load_run (h : Answered defs reg one many whole quote db w O role all) (fit : Phrased whole) (ks : List String) :
+theorem load_run (h : Answered defs reg Q db w O role all) (fit : Q.length < 2 ^ 62) (ks : List String) :
     Ans defs reg (.prim "app:load") (.q [db, .q (ks.map .a)])
-      (.q ((ks.map fun k => (k, rowsOf whole all k)).map popO)) := by
+      (.q ((ks.map fun k => (k, rowsOf Q all k)).map popO)) := by
   refine .named rfl h.load ?_
-  rw [List.map_map]
-  refine .comp hd (.pure (v := .q (ks.map fun k => .q [db, .a k])) hd rfl
-    (by rw [evF_prim, prim_distl, List.map_map]; rfl)) (.each hd fun k _ => ?_)
-  let ix := Sql.keyed whole
-  have there : Ans defs reg (.comp (.prim "theta:has_key") (.pair (.sel 2) (.const ix))) (.q [db, .a k])
-      (tv (statement whole (.a k)).isSome) :=
-    .comp hd (.pure (v := .q [.a k, ix]) hd rfl rfl) (.pure hd rfl
-      (by rw [evF_prim, JoinForm.prim_hasKey]; exact statement_there fit _))
-  refine .cond hd there (fun hs => ?_) fun hs => ?_
-  · obtain ⟨sql, hs'⟩ := Option.isSome_iff_exists.mp hs
-    obtain ⟨⟨k', rest, more, found⟩, _⟩ := statement_found fit hs'
-    have at_ : Ans defs reg (.prim "theta:at_key") (.q [.a k, ix]) (.q (.q (k' :: .a sql :: rest) :: more)) :=
-      .pure hd rfl (by rw [evF_prim, JoinForm.prim_atKey]; exact found)
-    have sel : Ans defs reg (.comp (.sel 2) (.comp (Sql.planF ix) (.sel 2))) (.q [db, .a k]) (.a sql) :=
-      .comp hd (.comp hd (.pure (v := .a k) hd rfl rfl) (.comp hd (.comp hd (.pure hd rfl rfl) at_)
-        (.pure (v := .q (k' :: .a sql :: rest)) hd rfl rfl))) (.pure hd rfl rfl)
-    have : popO (k, rowsOf whole all k) = .q [.a k, .q ((all k).map row)] := by simp only [popO, rowsOf, hs, ite_true]
-    rw [Function.comp_apply, this]
-    exact .pair hd (.pure hd rfl rfl) (.comp hd (.cons hd (.pure hd rfl rfl) (.cons hd sel
-      (.cons hd (.pure (v := .q []) hd rfl rfl) (.nil hd)))) (h.ofAll _ _ hs'))
-  · have : popO (k, rowsOf whole all k) = .q [.a k, .q []] := by
-      simp only [popO, rowsOf, hs, Bool.false_eq_true, ite_false, List.map_nil]
-    rw [Function.comp_apply, this]
-    exact .pure hd rfl rfl
+  have run := Sql.load_run fit hd (ks := ks) fun k _ hk => h.ofAll k hk
+  rwa [show (ks.map fun k => Obj.q [.a k, if Sql.placedIn Q k then .q ((all k).map row) else .q []]) =
+    (ks.map fun k => (k, rowsOf Q all k)).map popO by
+      rw [List.map_map]
+      exact List.map_congr_left fun k _ => by
+        rw [Function.comp_apply, popO, rowsOf]
+        cases Sql.placedIn Q k <;> rfl] at run
 
 end
 
@@ -137,16 +102,16 @@ theorem named_kept (names : List String) : ∀ vs : List Obj,
       rfl
 
 section
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) {one many whole : List Obj} {quote : String → String} {db : Obj}
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) {Q : Sql.Places} {db : Obj}
   {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
   {all : String → List (List String)}
 include hd
 
 /-- **ask answers the populations that pass every test**, of the fact types the tests name, and reads no other. -/
-theorem askF_run (h : Answered defs reg one many whole quote db w O role all) (fit : Phrased whole)
+theorem askF_run (h : Answered defs reg Q db w O role all) (fit : Q.length < 2 ^ 62)
     (names : List String) (ts : List Test) (caller : Obj) (more : List Obj) :
     Ans defs reg (askF names) (.q [db, caller, .q (.q (ts.map Test.obj) :: more)])
-      (askSpec (rowsOf whole all) names ts) := by
+      (askSpec (rowsOf Q all) names ts) := by
   let X := Obj.q [db, caller, .q (.q (ts.map Test.obj) :: more)]
   let byName : Form := .comp (.prim "eq") (.pair (.sel 1) (.const (.a "1")))
   have one_ : ∀ t : Test, evF byName t.obj = some (tv t.byName) := fun t => by
@@ -176,7 +141,7 @@ theorem askF_run (h : Answered defs reg one many whole quote db w O role all) (f
     simp
   have pops := Ans.comp hd (.pair hd (.pure (f := .sel 1) (x := X) (v := db) hd rfl rfl) (.pure hd rfl ks))
     (load_run hd h fit _)
-  let P := (named names ts).map fun k => (k, rowsOf whole all k)
+  let P := (named names ts).map fun k => (k, rowsOf Q all k)
   have each_ : Ans defs reg (.comp (.prim "distr") (.pair (.comp (.prim "app:load") (.pair (.sel 1)
       (.comp (.filter (.comp (.prim "member") (.pair (.prim "id") (.const (.q (names.map .a))))))
         (.comp (.alpha (.sel 2)) (.comp (.filter byName) (argF 1)))))) (argF 1))) X
@@ -222,28 +187,26 @@ end
 def describedIn : String := "FunctionHasDescription"
 
 section
-variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hq : DedupSpec defs reg) {one many whole : List Obj}
-  {quote : String → String} {db : Obj} {w : String → Option Nat} {O : Fact → Prop}
+variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hq : DedupSpec defs reg) {Q : Sql.Places} {db : Obj} {w : String → Option Nat} {O : Fact → Prop}
   {role : String → Nat → List String → List (List String)} {all : String → List (List String)}
 include hd hq
 
 /-- **A host lists the commands that are served**, each as the store describes it: the rows of Function has Description
 whose Function is one of them, each once. -/
-theorem toolsF_run (h : Answered defs reg one many whole quote db w O role all)
-    (h1 : (statement one (.q [.a describedIn, .n 1])).isSome)
-    (h2 : (statement many (.q [.a describedIn, .n 1])).isSome) (served : List String) :
+theorem toolsF_run (h : Answered defs reg Q db w O role all)
+    (at_ : Sql.atRole Q (describedIn, 1) = true) (served : List String) :
     Ans defs reg (toolsF served) db
       (.q (((rowsStore role all).role describedIn 0 served).map fun f => row f.2)) := by
   have asked : Ans defs reg (listF [.prim "id", .const (.q [.q [.a describedIn, .n 1]]),
       .const (.q (served.map .a))]) db (.q [db, .q [.q [.a describedIn, .n (0 + 1)]], .q (served.map .a)]) :=
     .cons hd (.pure hd rfl (by rw [evF_prim, prim_id])) (.cons hd (.const hd) (.cons hd (.const hd) (.nil hd)))
   refine .comp hd (.comp hd asked (.named rfl h.roleSets
-    (readRoleSetsF_run hd hq h (j := 0) h1 h2 served))) (.pure hd rfl ?_)
+    (readRoleSetsF_run hd hq h (j := 0) at_ served))) (.pure hd rfl ?_)
   exact each_ev (enc := Fact.obj) (out := fun f => row f.2) fun f _ => prim_tl _ _
 
 omit hd hq in
 /-- Which rows those are. -/
-theorem mem_tools (h : Answered defs reg one many whole quote db w O role all) (served : List String)
+theorem mem_tools (h : Answered defs reg Q db w O role all) (served : List String)
     (vs : List String) : (describedIn, vs) ∈ (rowsStore role all).role describedIn 0 served ↔
       O (describedIn, vs) ∧ valueAt? (describedIn, vs) (some 0) ∈ served := by
   constructor

@@ -109,7 +109,7 @@ private theorem nodup_at (r : String × Nat) {xs : List String} (h : xs.Nodup) :
 
 section
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hq : DedupSpec defs reg)
-  {one many whole : List Obj} {quote : String → String} {db : Obj} {w : String → Option Nat} {P : List Fact}
+  {Q : Sql.Places} {db : Obj} {w : String → Option Nat} {P : List Fact}
   {role : String → Nat → List String → List (List String)} {all : String → List (List String)}
 include hd hq
 
@@ -136,8 +136,8 @@ theorem probesF_run {names keys xs : List String} (hk : keys.length < 2 ^ 62) (h
 
 /-- **What a menu offers is what the guards permit.** Over the declarations read for a transition, the offer answers
 whether the event's players meet every guard of the transition over the facts the store holds. -/
-theorem offeredF_run (h : Answered defs reg one many whole quote db w (· ∈ P) role all) (few : Few role)
-    {names : List String} (stated : ∀ k ∈ names, (statement one (Subject.roleO (k, 1))).isSome)
+theorem offeredF_run (h : Answered defs reg Q db w (· ∈ P) role all) (few : Few role)
+    {names : List String} (stated : ∀ k ∈ names, Sql.atRole Q (k, 1) = true)
     (mapped : ∀ f ∈ P, f.1 ∈ names) {D : List Fact} (size : D.length < 2 ^ 31) {tr : String}
     (decl : DeclaredAt P D tr) (event : Fact) (short : event.2.length < 2 ^ 62) :
     Ans defs reg (offeredF names) (.q [db, popObj D, .a tr, event.obj]) (tv (permits P tr event)) := by
@@ -173,7 +173,7 @@ theorem offeredF_run (h : Answered defs reg one many whole quote db w (· ∈ P)
       (fun r hr => by
         obtain ⟨⟨k, i⟩, x⟩ := r
         obtain ⟨_, hk, rfl, _⟩ := mem_asked.mp hr
-        exact ⟨Nat.one_pos, stated k hk⟩) (Nat.lt_trans (few rs (nodup_asked _ _ _)) (by decide)))
+        exact stated k hk) (Nat.lt_trans (few rs (nodup_asked _ _ _)) (by decide)))
   have same : holds refs event ws = holds refs event P := by
     refine frame fun k hk _ x hx => ⟨?_, ?_⟩
     · rintro ⟨f, hf, hfk, hfx⟩
@@ -190,10 +190,10 @@ theorem offeredF_run (h : Answered defs reg one many whole quote db w (· ∈ P)
 
 /-- **Which guards the transitions have**, and what those guards name: for each transition asked, every declaration of
 it the store holds. -/
-theorem declarationsF_run (h : Answered defs reg one many whole quote db w (· ∈ P) role all) (few : Few role)
+theorem declarationsF_run (h : Answered defs reg Q db w (· ∈ P) role all) (few : Few role)
     {names : List String} (guards : attaches ∈ names →
-      (statement one (Subject.roleO (attaches, 2))).isSome ∧ w attaches = some 2)
-    (named : references ∈ names → (statement one (Subject.roleO (references, 1))).isSome)
+      Sql.atRole Q (attaches, 2) = true ∧ w attaches = some 2)
+    (named : references ∈ names → Sql.atRole Q (references, 1) = true)
     (mapped : ∀ f ∈ P, f.1 ∈ names) (ts : List String) (once : ts.Nodup) :
     ∃ D, Ans defs reg (declarationsF names) (.q [db, atoms ts]) (popObj D) ∧ D.length < 2 ^ 31 ∧
       ∀ t ∈ ts, DeclaredAt P D t := by
@@ -208,18 +208,18 @@ theorem declarationsF_run (h : Answered defs reg one many whole quote db w (· �
   let at_ := fun (r : String × Nat) (xs : List String) => ddS ((xs.map fun x => (r, x)).flatMap fun r =>
     Subject.rowsAt role r.2 r.1)
   have probe : ∀ (k : String) (i : Nat) {ids : Form} {x : Obj} {xs : List String},
-      evF (.sel 1) x = some db → Ans defs reg ids x (atoms xs) → xs.Nodup → 0 < i →
-      (statement one (Subject.roleO (k, i))).isSome →
+      evF (.sel 1) x = some db → Ans defs reg ids x (atoms xs) → xs.Nodup →
+      Sql.atRole Q (k, i) = true →
       Ans defs reg (.comp (.prim "app:roles") (.pair (.sel 1) (.comp (.prim "distl")
         (.pair (.pair (.const (.a k)) (.const (.n i))) ids)))) x (popObj (at_ (k, i) xs)) := by
-    intro k i ids x xs h1 hids hx hi hs
+    intro k i ids x xs h1 hids hx hs
     refine .comp hd (.pair hd (.pure hd rfl h1) (.comp hd (.pair hd (.pair hd (.const hd) (.const hd)) hids)
       (.pure hd rfl ?_))) (Subject.probes_run hd hq h (xs.map fun x => ((k, i), x)) (fun r hr => ?_)
         (Nat.lt_trans (few _ (nodup_at _ hx)) (by decide)))
     · rw [evF_prim, atoms, prim_distl, List.map_map, List.map_map]
       rfl
     · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr
-      exact ⟨hi, hs⟩
+      exact hs
   have mem_at : ∀ {r : String × Nat} {xs : List String} {f : Fact},
       f ∈ at_ r xs ↔ f ∈ P ∧ f.1 = r.1 ∧ valueAt? f (some (r.2 - 1)) ∈ xs := by
     intro r xs f
@@ -228,7 +228,7 @@ theorem declarationsF_run (h : Answered defs reg one many whole quote db w (· �
   have size : ∀ (r : String × Nat) {xs : List String}, xs.Nodup → (at_ r xs).length < 2 ^ 30 := fun r _ hx =>
     Nat.lt_of_le_of_lt (length_ddS_le _) (few _ (nodup_at r hx))
   let gs := at_ (attaches, 2) ts
-  have first := probe attaches 2 (ids := .sel 2) (x := .q [db, atoms ts]) rfl (.pure hd rfl rfl) once (by decide) said
+  have first := probe attaches 2 (ids := .sel 2) (x := .q [db, atoms ts]) rfl (.pure hd rfl rfl) once said
   have here : ∀ {t : String}, t ∈ ts → ∀ g, (attaches, [g, t]) ∈ gs ↔ (attaches, [g, t]) ∈ P := fun ht g =>
     mem_at.trans ⟨fun h => h.1, fun h => ⟨h, rfl, ht⟩⟩
   dsimp only
@@ -258,7 +258,7 @@ theorem declarationsF_run (h : Answered defs reg one many whole quote db w (· �
     refine each_ev fun f hf => ?_
     obtain ⟨g, t, rfl⟩ := two f hf
     rfl
-  have second := probe references 1 (x := .q [db, popObj gs]) rfl hids (nodup_ddS _) (by decide)
+  have second := probe references 1 (x := .q [db, popObj gs]) rfl hids (nodup_ddS _)
     (named (by simpa using hr))
   refine ⟨gs ++ at_ (references, 1) ids, .comp hd (.pair hd (.pure (v := db) hd rfl rfl) first)
     (.comp hd (.pair hd (.pure (v := popObj gs) hd rfl rfl) second) (.pure hd rfl ?_)), ?_, fun t ht => ⟨fun g => ?_,

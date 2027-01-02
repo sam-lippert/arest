@@ -303,17 +303,16 @@ theorem mk_fold (E : Setting) (a : Agg.ARule) (seed : Leg) (h : ((ofRows a).jr.l
     (h' : ((seedR a.jr seed).legs.flatMap (·.args)).length < 2 ^ 62) : Makes (foldO E a seed) foldM (Change.foldF E a seed) :=
   .comp (.of rfl (mk_agg _ h)) (.of rfl (mk_join E _ h')) (.inr (aggF_ne _))
 
-/-- Over ⟨fact type, the name that answers its facts with a value at a role⟩: the function over ⟨values, state⟩ that answers
-those the state holds. -/
-def bAtRole (ft name : Form) : Form :=
+/-- Over ⟨fact type, one of its roles⟩: the function over ⟨values, state⟩ that answers its facts with a value at the role
+that the state holds. -/
+def bAtRole (ft role : Form) : Form :=
   bComp (.const (Form.prim "change:held").lam) (bList (listF [.const (Form.sel 2).lam, bConst ft, bComp (.const (Form.prim "change:ask").lam)
-    (bList (listF [.const (Form.sel 1).lam, .const (Form.comp (.sel 1) (.sel 2)).lam, bConst ft, name]))]))
-def roleO (k : String) (j : Nat) : Obj := primO (Sql.roleName Sql.manyAt k (j + 1))
+    (bList (listF [.const (Form.sel 1).lam, .const (Form.comp (.sel 1) (.sel 2)).lam, bConst ft, bConst role]))]))
 
-theorem mk_atRole {x : Obj} {ft name : Form} {k : String} {j : Nat} (hf : evF ft x = some (.a k)) (hn : evF name x = some (roleO k j)) :
-    Makes x (bAtRole ft name) (atF k (some j)) :=
+theorem mk_atRole {x : Obj} {ft role : Form} {k : String} {j : Nat} (hf : evF ft x = some (.a k)) (hr : evF role x = some (.n (j + 1))) :
+    Makes x (bAtRole ft role) (atF k (some j)) :=
   .comp .lit (.list (Makes.cons .lit (Makes.cons (.const hf) (Makes.cons (.comp .lit (.list (Makes.cons .lit (Makes.cons .lit (Makes.cons (.const hf)
-    (Makes.cons (f := .prim (Sql.roleName Sql.manyAt k (j + 1))) hn Makes.nil)))))) Makes.nil)))) (.inr (by simp))
+    (Makes.cons (.const hr) Makes.nil)))))) Makes.nil)))) (.inr (by simp))
 
 /-- The function that leaves of a list what another list holds. -/
 def bMinus (a b : Form) : Form := bComp (.const diffF.lam) (bPair a b)
@@ -321,11 +320,11 @@ theorem mk_minus {x : Obj} {a b f g : Form} (ha : Makes x a f) (hb : Makes x b g
   .comp .lit (.pair ha hb) (.inr (by simp [diffF]))
 
 /-- Over what a role that is owed is made from: the function of the instances that do not play it. -/
-def bLacks (ft name col : Form) : Form := bMinus (.const (Form.sel 1).lam) (bComp (bAlpha col) (bAtRole ft name))
+def bLacks (ft role col : Form) : Form := bMinus (.const (Form.sel 1).lam) (bComp (bAlpha col) (bAtRole ft role))
 def lacksOf (k : String) (j : Nat) : Form := .comp diffF (.pair (.sel 1) (.comp (.alpha (.sel (j + 2))) (atF k (some j))))
-theorem mk_lacks {x : Obj} {ft name col : Form} {k : String} {j : Nat} (hf : evF ft x = some (.a k)) (hn : evF name x = some (roleO k j))
-    (hc : evF col x = some (.n (j + 2))) : Makes x (bLacks ft name col) (lacksOf k j) :=
-  mk_minus .lit (.comp (.alpha (f := .sel (j + 2)) hc) (mk_atRole hf hn) (.inr (by simp)))
+theorem mk_lacks {x : Obj} {ft role col : Form} {k : String} {j : Nat} (hf : evF ft x = some (.a k)) (hr : evF role x = some (.n (j + 1)))
+    (hc : evF col x = some (.n (j + 2))) : Makes x (bLacks ft role col) (lacksOf k j) :=
+  mk_minus .lit (.comp (.alpha (f := .sel (j + 2)) hc) (mk_atRole hf hr) (.inr (by simp)))
 
 /-- A constraint's facts of the instances given. -/
 def bMark (h : Form) : Form := bAlpha (bList (listF [bConst h, .const (Form.prim "id").lam]))
@@ -344,7 +343,7 @@ def partO (E : Setting) : Part → Obj
   | .groups a head => .q [.a "groups", foldO E a head]
   | .given f => .q [.a "given", f.lam]
   | .owes name p => .q [.a "owes", primO name, .n (p + 2)]
-  | .lacks h k j => .q [.a "lacks", .a h, .a k, roleO k j, .n (j + 2)]
+  | .lacks h k j => .q [.a "lacks", .a h, .a k, .n (j + 1), .n (j + 2)]
 
 /-- What is asked of a part: lists that a place can count, and a definition of its own for what is owed. -/
 def Sized (q : JRule) : Prop := (q.legs.flatMap (·.args)).length < 2 ^ 62
@@ -452,7 +451,7 @@ theorem mk_check (E : Setting) (h : String) (c : Check) (ok : CheckOk h c) : Mak
 /-! ## What the mandatory constraints on one population owe -/
 
 def owedO (o : Owed) : Obj :=
-  .q [.q (o.roles.map fun (h, _, k, j) => .q [.a h, .a k, roleO k j, .n (j + 2)]), .q (o.players.map fun (f, p) => .q [.a f, roleO f p, .n (p + 2)])]
+  .q [.q (o.roles.map fun (h, _, k, j) => .q [.a h, .a k, .n (j + 1), .n (j + 2)]), .q (o.players.map fun (f, p) => .q [.a f, .n (p + 1), .n (p + 2)])]
 def owesM : Form := .comp (bCat (bComp (bMark (.sel 1)) (bLacks (.sel 2) (.sel 3) (.sel 4)))) (.sel 1)
 def playsM : Form :=
   bMinus (.const (Form.sel 1).lam) (bMinus (.const (Form.sel 1).lam) (.comp (bCat (bComp (bAlpha (.sel 3)) (bAtRole (.sel 1) (.sel 2)))) (.sel 2)))
@@ -462,9 +461,9 @@ theorem mk_owes (o : Owed) : Makes (owedO o) owesM o.owesF :=
     .comp (mk_mark rfl) (mk_lacks rfl rfl rfl) (.inr (by simp)))
 theorem mk_plays (o : Owed) : Makes (owedO o) playsM o.playsF :=
   mk_minus .lit (mk_minus .lit (.of rfl (mk_cat (g := fun x => .comp (.alpha (.sel (x.2 + 2))) (atF x.1 (some x.2))) o.players fun x _ =>
-    .comp (.alpha (show Makes (.q [.a x.1, roleO x.1 x.2, .n (x.2 + 2)]) (.sel 3) (.sel (x.2 + 2)) from rfl)) (mk_atRole rfl rfl) (.inr (by simp)))))
+    .comp (.alpha (show Makes (.q [.a x.1, .n (x.2 + 1), .n (x.2 + 2)]) (.sel 3) (.sel (x.2 + 2)) from rfl)) (mk_atRole rfl rfl) (.inr (by simp)))))
 
-def toldO (plays name k : String) (j : Nat) : Obj := .q [primO plays, .a name, .a k, roleO k j, .n (j + 2)]
+def toldO (plays name k : String) (j : Nat) : Obj := .q [primO plays, .a name, .a k, .n (j + 1), .n (j + 2)]
 def toldM : Form :=
   let now := bComp (.sel 1) (.const (Form.pair (.sel 1) (.sel 3)).lam)
   let before := bComp (bComp (.sel 1) (bPair (bLacks (.sel 3) (.sel 4) (.sel 5)) (.const (Form.sel 2).lam))) (.const (Form.pair (.sel 1) (.sel 2)).lam)
@@ -484,7 +483,7 @@ def allWhysM : Form := bComp (.const (Form.prim "dedup").lam) (bCat whysF)
 def ownM : Form := .cond (.prim "null") (.const (Form.const (.q [])).lam)
   (bComp (bAlpha (bPair (bConst (.sel 1)) (.const (Form.prim "id").lam))) (.const (Form.sel 1).lam))
 def subjectM : Form := bComp (.const (Form.prim "dedup").lam) (bCat (bComp (bAlpha (.prim "id")) (.const (Form.sel 1).lam)))
-def heldO (k : String) (j : Nat) : Obj := .q [.a k, roleO k j, .n (j + 2)]
+def heldO (k : String) (j : Nat) : Obj := .q [.a k, .n (j + 1), .n (j + 2)]
 def heldM : Form :=
   bComp (bMinus (.const (Form.sel 1).lam) (.const diffF.lam)) (bPair (.const (Form.sel 1).lam) (bComp (bAtRole (.sel 1) (.sel 2)) (bPlayers (.sel 3))))
 

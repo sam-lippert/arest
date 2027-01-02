@@ -375,8 +375,6 @@ end
 
 /-! ## Equation K -/
 
-DEFS_OF("../../../../lambda/base", "MADE");
-
 /-- What lambda/base says of MADE: over ⟨⟨MADE, m, o⟩, x⟩, what m makes of o is applied to x. -/
 theorem made_is_lambdas : L.MADE = form "COMP" [.s "apply", form "CONS" [form "COMP" [.s "apply", .s "tl", .n 1], .n 2]] := rfl
 

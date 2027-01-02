@@ -11,8 +11,8 @@ type's other role, or T for a unary. A fact type's own table has a column for ea
 the role's number after it where the noun plays more than one role, and is keyed by the roles of its first uniqueness,
 or by all of them (ddlOf).
 
-Each fact type has three statements (planOf), each taking a fact's values in role order as its parameters: one reading
-its rows, one putting a fact and one dropping one. What a fact puts is a value in the cell of an object type's table at
+Each fact type has three statements (Projection.plan), each taking a fact's values in role order as its parameters: one
+reading its rows, one putting a fact and one dropping one. What a fact puts is a value in the cell of an object type's table at
 the row its key names and its fact type's column, or a row of its fact type's own table (putOf), and a fact type's rows
 are read back from what the store holds (readOf). Read back from the puts of a population, each fact type's rows are
 the population's (read_store): the map loses no fact and invents none.
@@ -77,6 +77,7 @@ structure Projection where
   table : String
   columns : List String
   group : Option (Nat × String) := none
+deriving DecidableEq
 
 def projectionIn (top : Words → Words) (own : String → String) (g : Grouping) (k : String) (ns : List Words) :
     Option Projection :=
@@ -99,39 +100,98 @@ def Projection.selectCols (p : Projection) (terms : List String) (fixed : Option
   s!"SELECT {commas terms} FROM {p.table}" ++
     if tests.isEmpty then "" else " WHERE " ++ " AND ".intercalate tests
 
-/-- A fact type's statements, by its name and the nouns of its reading, under a grouping and the tops of the object
-types. Grouped on a role j, its column of the table of the top of that role's noun: a unary's row is keyed by its
-value, with T in the column, and a binary's by its value at role j, with its value at the other role in the column.
-Grouped on none, a row of its own table, named by own. None for a fact type of no role. -/
-def planIn (top : Words → Words) (own : String → String) (g : Grouping) (k : String) (ns : List Words) :
-    Option Plan := do
-  let p ← projectionIn top own g k ns
+/-- The statements of the fact type a projection is of. Grouped on a role j, its column of the table of the top of that
+role's noun: a unary's row is keyed by its value, with T in the column, and a binary's by its value at role j, with its
+value at the other role in the column. Grouped on none, a row of its own table. -/
+def Projection.plan (p : Projection) : Plan :=
   let t := p.table
   let read := p.selectCols p.columns
   match p.group with
   | some (j, c) =>
     let up := s!" ON CONFLICT ({t}) DO UPDATE SET {c} = excluded.{c}"
-    if ns.length = 1 then
-      some
-        { read := read
-          put := s!"INSERT INTO {t} ({t}, {c}) VALUES (?1, 'T')" ++ up
-          drop := s!"UPDATE {t} SET {c} = NULL WHERE {t} = ?1" }
+    if p.columns.length = 1 then
+      { read := read
+        put := s!"INSERT INTO {t} ({t}, {c}) VALUES (?1, 'T')" ++ up
+        drop := s!"UPDATE {t} SET {c} = NULL WHERE {t} = ?1" }
     else
-      some
-        { read := read
-          put := s!"INSERT INTO {t} ({t}, {c}) VALUES ({param j}, {param (1 - j)})" ++ up
-          drop := s!"UPDATE {t} SET {c} = NULL WHERE {t} = {param j} AND {c} = {param (1 - j)}" }
+      { read := read
+        put := s!"INSERT INTO {t} ({t}, {c}) VALUES ({param j}, {param (1 - j)})" ++ up
+        drop := s!"UPDATE {t} SET {c} = NULL WHERE {t} = {param j} AND {c} = {param (1 - j)}" }
   | none =>
     let values := p.columns.mapIdx fun i _ => param i
     let tests := p.columns.mapIdx fun i c => s!"{c} = {param i}"
-    some
-      { read := read
-        put := s!"INSERT OR IGNORE INTO {t} ({commas p.columns}) VALUES ({commas values})"
-        drop := s!"DELETE FROM {t} WHERE " ++ " AND ".intercalate tests }
+    { read := read
+      put := s!"INSERT OR IGNORE INTO {t} ({commas p.columns}) VALUES ({commas values})"
+      drop := s!"DELETE FROM {t} WHERE " ++ " AND ".intercalate tests }
 
-/-- A fact type's statements under the map's tops (topOf). -/
-def planOf (objs : List Verbalization.Obj) (g : Grouping) (k : String) (ns : List Words) : Option Plan :=
-  planIn (topOf objs) id g k ns
+/-- The statement that reads a role's facts of several values, a list of them in JSON. -/
+def Projection.among (p : Projection) (c : String) : String :=
+  p.selectCols p.columns ++ (if p.group.isSome then " AND " else " WHERE ") ++ c ++ " IN (SELECT value FROM json_each(?1))"
+
+/-! ### Where a store has a fact type -/
+
+/-- A fact type's place in a store: where its facts are read, and the table that they are put in, which is another where
+they are read from a view. -/
+structure Place where
+  ft : String
+  reads : Projection
+  into : String
+deriving DecidableEq
+
+/-- Its statements. -/
+def Place.plan (x : Place) : Plan :=
+  { ({ x.reads with table := x.into } : Projection).plan with read := x.reads.selectCols x.reads.columns }
+
+/-- Where the map places a fact type, as an object: its table, its columns in role order and, where the table is an object
+type's, the role that it is grouped on, counted from 1, and its column. Then the fact type, and the table that its facts
+are put in. -/
+def Projection.obj (p : Projection) (k into : String) : Obj :=
+  .q [.a p.table, .q (p.columns.map .a), match p.group with | some (j, c) => .q [.n (j + 1), .a c] | none => .q [], .a k, .a into]
+def Place.obj (x : Place) : Obj := x.reads.obj x.ft x.into
+
+/-- What a store can be asked of: each fact type that has a place in it, with the number of its roles. -/
+abbrev Places := List (String × Nat)
+def placesOf (ps : List Place) : Places := ps.map fun x => (x.ft, x.reads.columns.length)
+
+/-- Whether a fact type has a place. -/
+def placedIn (Q : Places) (k : String) : Bool := Q.any (·.1 == k)
+/-- Whether a store can be asked for the facts with a value at this role, counted from 1. -/
+def atRole (Q : Places) (x : String × Nat) : Bool := Q.any fun p => p.1 == x.1 && (decide (0 < x.2) && decide (x.2 ≤ p.2))
+
+/-- The same, asked many times: the places by the names of their fact types. -/
+def widthsIn (Q : Places) : Std.HashMap String Nat := Q.foldl (fun t p => t.insert p.1 p.2) {}
+def roleIn (t : Std.HashMap String Nat) (x : String × Nat) : Bool := (t[x.1]?).any fun n => decide (0 < x.2) && decide (x.2 ≤ n)
+
+theorem widthsIn_mem {k : String} {n : Nat} (Q : Places) : ∀ t : Std.HashMap String Nat,
+    (Q.foldl (fun t p => t.insert p.1 p.2) t)[k]? = some n → (k, n) ∈ Q ∨ t[k]? = some n := by
+  induction Q with
+  | nil => exact fun _ h => .inr h
+  | cons p Q ih =>
+    intro t h
+    rcases ih (t.insert p.1 p.2) h with h | h
+    · exact .inl (.tail _ h)
+    · rw [Std.HashMap.getElem?_insert] at h
+      split at h
+      · rename_i e
+        have e : p.1 = k := by simpa using e
+        cases h
+        exact .inl (e ▸ .head _)
+      · exact .inr h
+
+theorem roleIn_at {Q : Places} {x : String × Nat} (h : roleIn (widthsIn Q) x = true) : atRole Q x = true := by
+  simp only [roleIn, Option.any_eq_true] at h
+  obtain ⟨n, hn, h⟩ := h
+  rcases widthsIn_mem Q {} hn with m | m
+  · exact List.any_eq_true.mpr ⟨_, m, by simpa using h⟩
+  · simp at m
+
+theorem atRole_placed {Q : Places} {x : String × Nat} (h : atRole Q x = true) : placedIn Q x.1 = true := by
+  obtain ⟨p, hp, h⟩ := List.any_eq_true.mp h
+  exact List.any_eq_true.mpr ⟨p, hp, (Bool.and_eq_true_iff.mp h).1⟩
+
+theorem atRole_pos {Q : Places} {x : String × Nat} (h : atRole Q x = true) : 0 < x.2 := by
+  obtain ⟨p, _, h⟩ := List.any_eq_true.mp h
+  exact of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).2).1
 
 /-- The statement creating an object type's table, by its name and the names of the fact types grouped into it. -/
 def createObj (n : String) (ks : List String) : String :=
@@ -197,51 +257,14 @@ def apartIn (top : Words → Words) (own : String → String) (g : Grouping) (ft
 
 /-! ### The forms the store is asked through -/
 
-/-- The plan table's rows, over the fact types each with the nouns of its reading: each fact type with its statements,
-as ⟨name, read, put, drop⟩. -/
-def planRowsIn (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) :
-    List Obj :=
-  fts.filterMap fun x => (planIn top own g x.1 x.2).map fun p => .q [.a x.1, .a p.read, .a p.put, .a p.drop]
-
-/-- Each fact type and one-based role position with its read statement, the player bound to ?1. Results retain the
-whole fact in role order. -/
-def roleRows (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) :
-    List Obj :=
-  fts.flatMap fun (k, ns) =>
-    match projectionIn top own g k ns with
-    | none => []
-    | some p => p.columns.mapIdx fun i col =>
-      Obj.q [.q [.a k, .n (i + 1)], .a (p.selectCols p.columns (some col))]
-
 /-- Rows found by their first. -/
 def keyed (rows : List Obj) : Obj := (keyedP (.q [.n 1, .q rows])).getD (.q [])
 
-def roleReads (top : Words → Words) (own : String → String) (g : Grouping) (fts : List (String × List Words)) : Obj :=
-  keyed (roleRows top own g fts)
+/-- The name of a definition that is made for each fact type: what it is for, then the fact type. -/
+def nameF (p : String) (i : Nat) : Form := .comp (.prim "text:join") (.pair (.const (.a p)) (.sel i))
 
-/-! Each statement is a definition of its own, named for what it does and for its fact type or role. So one is found at
-the same cost, however many there are. -/
-
-/-- A definition's name: what it is for, then of what, over what says the parts. -/
-def nameF (p : String) (parts : List Form) : Form :=
-  .comp (.prim "implode") (.pair (.const (.a "")) (listF (.const (.a p) :: parts)))
-
-/-- The statement so named. -/
-def statementF (p : String) (parts : List Form) : Form := .comp (.prim "apply") (.pair (nameF p parts) (.const (.q [])))
-
-/-- What reads a role, for one value and for several. -/
-def oneAt : String := "one "
-def manyAt : String := "many "
-def roleName (p k : String) (n : Nat) : String := "".intercalate [p, k, " ", toString n]
-
-/-- The definitions of rows that each hold a role's statement, and of those that hold a fact type's three. -/
-def roleDefs (p : String) (rows : List Obj) : List (String × Form) := rows.filterMap fun
-  | .q [.q [.a k, .n n], .a sql] => some (roleName p k n, .const (.a sql))
-  | _ => none
-def planDefs (rows : List Obj) : List (String × Form) := rows.flatMap fun
-  | .q [.a k, .a read, .a put, .a drop] =>
-    [("read " ++ k, .const (.a read)), ("put " ++ k, .const (.a put)), ("drop " ++ k, .const (.a drop))]
-  | _ => []
+/-- The fact types that have a place, found by their names. -/
+def namesIx (Q : Places) : Obj := keyed (Q.map fun p => .q [.a p.1])
 
 /-- Texts in JSON as the text of their list. -/
 def arrayTextF (xs : Form) : Form :=
@@ -250,16 +273,6 @@ def arrayTextF (xs : Form) : Form :=
 
 /-- Values as one text, a list in JSON, which a statement binds as one parameter. -/
 def listTextF (xs : Form) : Form := arrayTextF (.comp (.alpha (.prim "quote_str")) xs)
-
-/-- A fact type's name to its plan row, by the plan table keyed (theta:keyed): the first row of that name. -/
-def planF (ix : Obj) : Form := .comp (.sel 1) (.comp (.prim "theta:at_key") (.pair (.prim "id") (.const ix)))
-
-/-- Fact types' names to each with its read statement, as ⟨name, statement⟩. -/
-def readSqlF (ix : Obj) : Form := .alpha (.pair (.prim "id") (.comp (.sel 2) (planF ix)))
-
-/-- A fact to its step of a program, by what the statement of its fact type is for: ⟨put, the statement, the fact's
-values⟩, a put step binding each value as its text. -/
-def stepF (p : String) : Form := listF [.const (.a "put"), statementF p [.sel 1], .prim "tl"]
 
 /-- Over a list of facts: the list keyed by fact type (theta:keyed), an entry ⟨fact type, fact⟩ for each. -/
 def keyedFactsF : Form :=
@@ -273,8 +286,8 @@ def byTypeF : Form := .comp (.prim "distr") (.pair (.comp (.prim "dedup") (.alph
 def typeFactsF : Form := .comp (.alpha (.sel 2)) (.prim "theta:at_key")
 
 /-- Facts to the steps putting each, and to those dropping each. -/
-def putStepsF : Form := .alpha (stepF "put ")
-def dropStepsF : Form := .alpha (stepF "drop ")
+def putStepsF : Form := .alpha (.prim "file:put")
+def dropStepsF : Form := .alpha (.prim "file:drop")
 
 /-! ### What was entered since the store was built
 
@@ -294,8 +307,6 @@ def sincePlan : Plan where
   put := s!"INSERT OR IGNORE INTO {quote since} SELECT value FROM json_each(?1)"
   drop := s!"DELETE FROM {quote since} WHERE fact IN (SELECT value FROM json_each(?1))"
 
-def sinceRow : Obj := .q [.a since, .a sincePlan.read, .a sincePlan.put, .a sincePlan.drop]
-
 /-- Facts to what says them all to that table's statements, a fact of it as the other steps are made from, or to none. -/
 def sinceF : Form :=
   .cond (.prim "null") (.const (.q []))
@@ -303,7 +314,7 @@ def sinceF : Form :=
 
 /-- A database to the facts that table holds. -/
 def sinceFactsF : Form :=
-  let rows := Form.comp (.prim "sqlite:query") (listF [.prim "id", .const (.a sincePlan.read), .const (.q [])])
+  let rows := Form.comp (.prim "file:read") (.pair (.prim "id") (.const (.a since)))
   .comp (.alpha (.comp (.alpha (.sel 2)) (.prim "theta:at_key")))
     (.comp (.comp (.prim "distr") (.pair (.comp (.prim "dedup") (.alpha (.sel 1)))
       (.comp (.prim "theta:keyed") (.pair (.const (.n 1)) (.prim "id"))))) rows)
@@ -314,22 +325,16 @@ def keyOf (objs : List Verbalization.Obj) (k : String) (n : Nat) : List Nat :=
 
 /-! ### The served calls
 
-The store is asked through two registered functions, which the host gives a body: sqlite:query, ⟨database, statement,
-parameters⟩ to the rows the statement answers, and sqlite:program, ⟨database, steps⟩ to what each step answers, the
-steps run in one transaction. The forms below apply them by name; what they answer is the host's, and the statements
-they ask are this module's. -/
+The store is asked through functions of lambda/base, which say nothing of what it is kept in: file:read, ⟨store, fact
+type⟩ to the facts of the fact type, file:at, ⟨store, fact type, role, values⟩ to those with one of the values at the
+role, and file:put and file:drop, a fact to the step that puts it and the one that drops it. Each asks the fact type's
+place, and what makes places answer is the store's driver (Core.SqlKind is SQLite's). -/
 
-/-- ⟨database, fact type names⟩ to the table the database holds of them: each name with the rows its read statement
-answers, and a name with no statement, as a value constraint's values the judge holds itself, with none. -/
+/-- ⟨database, fact type names⟩ to the table the database holds of them: each name with its facts, and a name with no
+place, as a value constraint's values the judge holds itself, with none. -/
 def loadF (ix : Obj) : Form :=
-  .comp (.alpha (.cond (.comp (.prim "theta:has_key") (.pair (.sel 2) (.const ix)))
-    (.pair (.sel 2) (.comp (.prim "sqlite:query")
-      (listF [.sel 1, .comp (.sel 2) (.comp (planF ix) (.sel 2)), .const (.q [])])))
-    (.pair (.sel 2) (.const (.q []))))) (.prim "distl")
-
-/-- ⟨database, fact type name⟩ to the rows the database holds of that fact type. -/
-def readF (ix : Obj) : Form :=
-  .comp (.prim "sqlite:query") (listF [.sel 1, .comp (.sel 2) (.comp (planF ix) (.sel 2)), .const (.q [])])
+  .comp (.alpha (.pair (.sel 2) (.cond (.comp (.prim "theta:has_key") (.pair (.sel 2) (.const ix)))
+    (.prim "file:read") (.const (.q []))))) (.prim "distl")
 
 /-- ⟨database, population⟩ to what the database answers to the program creating the map's tables (the statements
 ddl) and putting the population's facts. -/

@@ -2,14 +2,15 @@
 // tools/cs-runner/host/Host.cs. JSON-RPC on stdio, one message to a line, and every answer is a DEF the census wrote
 // for the app (tools/lean-host, Core.Serve): app:tools for the tools listed, verb:<name> for a call, over <database,
 // caller, arguments>. The store directory holds those DEFs (app.lam) and the database (store.db), both
-// written by tools/java-runner/Compile.java. The core reads lambda/base and the app's DEFs, and no other lambda.
+// written by tools/java-runner/Compile.java. The core reads lambda/base, the driver of the store and the app's DEFs, and no
+// other lambda.
 //
 //   arest-serve <store directory>                        serve MCP on stdio
 //   arest-serve <store directory> --call <tool> <json>   one call, answered on stdout
 //   arest-serve <store directory> --http <port>          the generated HTTP on loopback (http.rs), 0 for a free port
 //
-// AREST_BASE names lambda/base, by default where it stands in this repository. The caller is this process's login,
-// AREST_LOGIN; a login by credential (AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A
+// AREST_BASE names lambda/base, by default where it stands in this repository, and AREST_DRIVER the driver of the store,
+// by default the file sqlite beside it. The caller is this process's login, AREST_LOGIN; a login by credential (AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A
 // call (--call) the verb does not answer exits 1.
 use arest_host::{a, app, at, ev, http, q, request, seq, show, wire, V};
 use std::io::{BufRead, Write};
@@ -36,6 +37,9 @@ fn program(dir: &str) -> String {
     }
 }
 
+// SQLite's driver stands beside lambda/base
+fn beside(base: &str) -> String { std::path::Path::new(base).with_file_name("sqlite").to_string_lossy().into_owned() }
+
 fn boot(dir: &str) -> Result<String, String> {
     if !var("AREST_LOGIN_URL").is_empty() { return Err("host: a login by credential is the Java host's".into()); }
     let db = format!("{}/store.db", dir);
@@ -43,7 +47,9 @@ fn boot(dir: &str) -> Result<String, String> {
     let named = var("AREST_BASE");
     let base = slash(if named.is_empty() { concat!(env!("CARGO_MANIFEST_DIR"), "/../../lambda/base") } else { &named })?;
     let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("lambda reader: cannot read {}: {}", p, e));
-    app::boot(&base, &read(&base)?, &read(&program(dir))?)?;
+    let named = var("AREST_DRIVER");
+    let driver = slash(&if named.is_empty() { beside(&base) } else { named })?;
+    app::boot(&base, &read(&base)?, &read(&driver)?, &read(&program(dir))?)?;
     Ok(db)
 }
 

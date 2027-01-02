@@ -1,7 +1,7 @@
 # The thin-host check. A host holds no logic: what an app means is lambda, written by the census from the readings, and a
 # host applies it. A host that does a definition's work itself names the definition, so every quoted name in a host's
-# source that lambda/base DEFines is reported with where it stands, beyond the combining forms that the evaluators
-# apply (CONS, CONST).
+# source that lambda/base or the store's driver (lambda/sqlite) DEFines is reported with where it stands, beyond the
+# combining forms that the evaluators apply (CONS, CONST).
 #
 # A host may shadow a definition where the two are proved equal (AREST, Closure and the Enumerable Boundary). It does so in one file
 # (OVERRIDES), and only for an Operation that the metamodel calls overridable (metamodel/resolution.md).
@@ -64,7 +64,7 @@ def declared():
 
 def main():
     # Inside a text a quote is written \", so DEF(" matches only statements.
-    names = set(re.findall(r'DEF\("([^"]+)"', read("lambda/base"))) - FORMS
+    names = set(re.findall(r'DEF\("([^"]+)"', read("lambda/base") + read("lambda/sqlite"))) - FORMS
     overridable = set(re.findall(r"^Operation '([^']+)' is overridable\.", read("metamodel/resolution.md"), re.M))
     bad = 0
     for host, (folder, ends) in HOSTS.items():

@@ -166,7 +166,7 @@ def filed (ik : String) (fl : Filing) (P : List Fact) : List Fact :=
     | none => []
 
 /-- What is defined of a fact's fact type under this name, over the fact. -/
-def ofTypeF (p : String) : Form := .comp (.prim "apply") (.pair (Sql.nameF p [.sel 1]) (.prim "id"))
+def ofTypeF (p : String) : Form := .comp (.prim "apply") (.pair (Sql.nameF p 1) (.prim "id"))
 
 /-- Facts to the instance-of facts filing them (filed), but for those of the types out. What a fact files is a
 definition of its fact type. -/
@@ -727,49 +727,33 @@ def lostFilingsF (A : App) : Form :=
   .comp (.cond (.comp (.prim "null") (.sel 3)) (.sel 3) unsupported)
     (listF [.sel 1, .sel 2, pending, .sel 4])
 
-/-- ⟨database, ⟨⟨fact type, role⟩, player⟩ each⟩ to facts
-in primary role order, by the statement so named. Values are always bound parameters. -/
-def readRolesF (p : String) : Form :=
+/-- ⟨database, ⟨⟨fact type, role⟩, player⟩ each⟩ to facts in primary role order. -/
+def readRolesF : Form :=
   let role := Form.comp (.sel 1) (.sel 2)
-  let query := Sql.statementF p [.comp (.sel 1) role, .const (.a " "), .comp (.sel 2) role]
-  let rows := Form.comp (.prim "sqlite:query")
-    (listF [.sel 1, query, listF [.comp (.sel 2) (.sel 2)]])
+  let rows := Form.comp (.prim "file:at")
+    (listF [.sel 1, .comp (.sel 1) role, .comp (.sel 2) role, listF [.comp (.sel 2) (.sel 2)]])
   let facts := Form.comp (.alpha (.prim "apndl")) (.comp (.prim "distl") (.pair (.comp (.sel 1) role) rows))
   .comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha facts) (.prim "distl")))
 
 /-- ⟨database, ⟨⟨fact type, role⟩, player⟩ each⟩ to each of those fact types with the rows its role answers, but for a
 role that answers none. -/
-def roleRowsF (p : String) : Form :=
+def roleRowsF : Form :=
   let role := Form.comp (.sel 1) (.sel 2)
-  let rows := Form.comp (.prim "sqlite:query") (listF [.sel 1,
-    Sql.statementF p [.comp (.sel 1) role, .const (.a " "), .comp (.sel 2) role], listF [.comp (.sel 2) (.sel 2)]])
+  let rows := Form.comp (.prim "file:at")
+    (listF [.sel 1, .comp (.sel 1) role, .comp (.sel 2) role, listF [.comp (.sel 2) (.sel 2)]])
   .comp (.filter (.comp (.prim "not") (.comp (.prim "null") (.sel 2))))
     (.comp (.alpha (.pair (.comp (.sel 1) role) rows)) (.prim "distl"))
 
-/-- The same RMAP projection and presence condition as Sql.roleReads.
-The values are one bound JSON array. No identifier becomes SQL text.
-IN admits exactly the union of the scalar replies. -/
-def roleSetRows (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words)) : List Obj :=
-  fts.flatMap fun (k, ns) =>
-    match Sql.projectionIn mapping.top mapping.own mapping.group k ns with
-    | none => []
-    | some p => p.columns.mapIdx fun i col =>
-      let andWhere := if p.group.isSome then " AND " else " WHERE "
-      let sql := p.selectCols p.columns ++ andWhere ++ col ++ " IN (SELECT value FROM json_each(?1))"
-      Obj.q [.q [.a k, .n (i + 1)], .a sql]
-
-/-- ⟨db, distinct roles, distinct identifiers⟩. Keep the indexed scalar
-path for a single player. For many, quote each value just once via the
-base library, then send one parameterized statement per requested role. -/
+/-- ⟨database, distinct roles, distinct identifiers⟩ to the facts that have one of the identifiers at one of the roles.
+The identifiers are prepared once for all the roles. -/
 def readRoleSetsF : Form :=
-  let empty := Form.const (.q [])
-  let nil := fun x => Form.comp (.prim "null") x
-  let singleton := Form.comp (.prim "app:roles") (.pair (.sel 1)
-    (.comp (.prim "distr") (.pair (.sel 2) (.comp (.sel 1) (.sel 3)))))
-  let packed := Form.comp (.prim "distr") (.pair (.sel 2) (Sql.listTextF (.sel 3)))
-  let batch := Form.comp (readRolesF Sql.manyAt) (.pair (.sel 1) packed)
-  .cond (nil (.sel 2)) empty (.cond (nil (.sel 3)) empty
-    (.cond (nil (.comp (.prim "tl") (.sel 3))) singleton batch))
+  let role := Form.sel 2
+  let rows := Form.comp (.prim "file:among")
+    (listF [.comp (.sel 1) (.sel 1), .comp (.sel 1) role, .comp (.sel 2) role, .comp (.sel 2) (.sel 1)])
+  let facts := Form.comp (.alpha (.prim "apndl")) (.comp (.prim "distl") (.pair (.comp (.sel 1) role) rows))
+  .cond (.comp (.prim "null") (.sel 3)) (.const (.q []))
+    (.comp (.prim "dedup") (.comp (.prim "concat") (.comp (.alpha facts) (.comp (.prim "distl")
+      (.pair (.pair (.sel 1) (.comp (.prim "file:values") (.sel 3))) (.sel 2))))))
 
 /-- ⟨database, fact type names⟩ to facts of those relations. -/
 def loadFactsF : Form :=
@@ -2340,16 +2324,12 @@ def resolveEvent (names : List String) (aliases : List (String × String)) (even
 
 /-- Forms that can run over a reopened database with the structural declarations
 alone. No program to initialize or change the database is produced. A transition
-is offered only where the committed forecast says it is available. -/
+is offered only where the committed forecast says it is available. Where the fact types are is said beside these
+(Sql.placeDefs). -/
 def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSchema) (R : Roles)
     (extra : List (String × Form) := []) : List (String × Form) :=
-  let rows := mapping.plans.filterMap fun
-    | .q [.a k, read, _, _] => some (Obj.q [.a k, read])
-    | _ => none
-  let names := rows.filterMap fun
-    | .q (.a k :: _) => some k
-    | _ => none
-  let ix := (keyedP (.q [.n 1, .q rows])).getD (.q [])
+  let names := mapping.places.map (·.ft)
+  let ix := Sql.namesIx (Sql.placesOf mapping.places)
   let (ms, _) := machinesOf s.rules m.controls m.fts (resolveEvent names m.aliases)
   let player := fun k j => " ".intercalate (((m.fts.lookup k).getD []).getD j [])
   let served := [("query", queryF), ("get", getF R), ("rmap", rmapIn mapping.tables),
@@ -2357,9 +2337,7 @@ def recoveredDefs (m : Bootstrap.Model) (mapping : Bootstrap.Mapping) (s : CSche
     ("nav", navIn (mapping.pages m.fts)), ("actions", actionsIn names ms {}), ("say", sayF m),
     ("declarations", cellsF Bootstrap.exported), ("describe", describeIn names false (targetsOf m)),
     ("consequences", consequencesF m)] ++ extra
-  Sql.roleDefs Sql.oneAt (Sql.roleRows mapping.top mapping.own mapping.group m.fts) ++
-  Sql.roleDefs Sql.manyAt (roleSetRows mapping m.fts) ++
-  [("app:load", Sql.loadF ix), ("app:roles", readRolesF Sql.oneAt), ("app:rows", roleRowsF Sql.oneAt),
+  [("app:load", Sql.loadF ix), ("app:roles", readRolesF), ("app:rows", roleRowsF),
     ("app:roleSets", readRoleSetsF), ("app:query", Ask.queryF ix), ("app:tools", toolsF (served.map Prod.fst))] ++
     (served.map fun (n, f) => ("verb:" ++ n, f)) ++ routeDefs
 

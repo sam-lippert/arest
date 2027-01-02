@@ -1,11 +1,13 @@
 import LambdaHost.Core.PutSteps
 import LambdaHost.Core.Served
+import LambdaHost.Core.SqliteDriver
 import LambdaHost.Core.TextTable
 /-
 THE TABLE AN APP IS SERVED FROM GIVES ITS COMMANDS WHAT THEY ASK. The theorems about a command are over any table in
-which the reads and the statements it goes through stand for the forms they were built as (Reach.Answered, Sql.Steps).
-The definitions a compile publishes are those (stand_answered, stand_steps), and what it prints gives each published
-name the meaning it was published with (stand_of). So of the store alone is left to ask that SQLite answers each
+which the reads it goes through stand for the forms they were built as, and of a store that answers what it is asked
+(Reach.Answered) and says the steps of a write (Sql.Steps). The definitions a compile publishes are those, over the
+places of the app's mapping and the driver of SQLite (stand_answered, stand_steps), and what it prints gives each
+published name the meaning it was published with (stand_of). So of the store alone is left to ask that SQLite answers each
 statement with the rows it holds (Stored).
 -/
 namespace Core.Publication
@@ -16,128 +18,135 @@ def Stand (defs : Defs) (reg : Reg) (ds : Definitions) : Prop := ∀ d ∈ ds, D
 
 /-- What a compile prints of the definitions it publishes gives each of them its meaning. -/
 theorem stand_of {reg : Reg} {baseText appText : String} {ds : Definitions}
-    (h : ServedAs reg baseText appText (ds.map fun d => (d.1, d.2 ()))) :
+    (h : ServedAs Sql.driver reg baseText appText (ds.map fun d => (d.1, d.2 ()))) :
     ∃ bs ss, Text.file baseText = some bs ∧ Text.file appText = some ss ∧ OnBase (table (table {} bs) ss) ∧
-      (∀ k ∈ asksHost, (table (table {} bs) ss)[k]? = none) ∧ Stand (table (table {} bs) ss) reg ds := by
-  obtain ⟨bs, ss, h1, h2, h3, h4, h5⟩ := h
-  exact ⟨bs, ss, h1, h2, h3, h4, fun d hd => h5 _ (List.mem_map_of_mem hd)⟩
+      (∀ k ∈ asksHost, (table (table {} bs) ss)[k]? = none) ∧ Sql.Driven (table (table {} bs) ss) reg ∧
+        Stand (table (table {} bs) ss) reg ds := by
+  obtain ⟨bs, ss, h1, h2, h3, h4, hv, h5⟩ := h
+  exact ⟨bs, ss, h1, h2, h3, h4, fun p hp => Den_def _ _ (hv p hp), fun d hd => h5 _ (List.mem_map_of_mem hd)⟩
 
-/-- No table that holds the core's definitions gives implode another meaning than the evaluator's. -/
-theorem implode_none {defs : Defs} (h : OnBase defs) : defs["implode"]? = none := h.dedupDefs.implode
-
-/-- What SQLite answers for the statements of the app's roles and fact types, over a store that holds what O says. -/
-structure Stored (defs : Defs) (reg : Reg) (one many whole : List Obj) (db : Obj)
+/-- What SQLite answers for the statements of the places, over a store that holds what O says. -/
+structure Stored (defs : Defs) (reg : Reg) (ps : List Sql.Place) (db : Obj)
     (w : String → Option Nat) (O : Fact → Prop) (role : String → Nat → List String → List (List String))
     (all : String → List (List String)) : Prop where
-  byOne : ∀ k j sql, statement one (.q [.a k, .n (j + 1)]) = some sql → ∀ x,
-    Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q [.a x]]) (.q ((role k j [x]).map row))
-  bySeveral : ∀ k j sql, statement many (.q [.a k, .n (j + 1)]) = some sql → ∀ xs,
-    Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q [.a (listText Quoted.quote xs)]]) (.q ((role k j xs).map row))
-  ofAll : ∀ k sql, statement whole (.a k) = some sql →
-    Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q []]) (.q ((all k).map row))
+  byOne : ∀ x ∈ ps, ∀ (j : Nat) (c : String), x.reads.columns[j]? = some c → ∀ v, Ans defs reg (.prim "sqlite:query")
+    (.q [db, .a (x.reads.selectCols x.reads.columns (some c)), .q [.a v]]) (.q ((role x.ft j [v]).map row))
+  bySeveral : ∀ x ∈ ps, ∀ (j : Nat) (c : String), x.reads.columns[j]? = some c → ∀ vs, Ans defs reg (.prim "sqlite:query")
+    (.q [db, .a (x.reads.among c), .q [.a (Sql.listText vs)]]) (.q ((role x.ft j vs).map row))
+  ofAll : ∀ x ∈ ps, Ans defs reg (.prim "sqlite:query") (.q [db, .a (x.reads.selectCols x.reads.columns), .q []])
+    (.q ((all x.ft).map row))
   heldAt : ∀ k j xs vs, vs ∈ role k j xs ↔ O (k, vs) ∧ valueAt? (k, vs) (some j) ∈ xs
   held : ∀ k vs, vs ∈ all k ↔ O (k, vs)
   fewAt : ∀ k j xs, (role k j xs).length < 2 ^ 62
   wide : ∀ k vs, O (k, vs) → w k = some vs.length
 
-/-- A role's statement, found by the role, is the one its definition gives. -/
-private theorem said_of {p : String} {rows : List Obj}
-    (shape : ∀ r ∈ rows, ∃ k n sql, r = .q [.q [.a k, .n n], .a sql]) {k : String} {n : Nat} {sql : String}
-    (h : statement rows (.q [.a k, .n n]) = some sql) :
-    (Sql.roleName p k n, Form.const (.a sql)) ∈ Sql.roleDefs p rows := by
-  simp only [statement, Option.bind_eq_some_iff] at h
-  obtain ⟨r, found, h⟩ := h
-  have hr := List.mem_of_find?_eq_some found
-  have hk := List.find?_some found
-  obtain ⟨k', n', sql', rfl⟩ := shape r hr
-  obtain rfl : sql' = sql := by simpa using h
-  have hk : Obj.q [.a k', .n n'] = .q [.a k, .n n] := (DS.beq_iff _ _).mp hk
-  simp only [Obj.q.injEq, List.cons.injEq, Obj.a.injEq, Obj.n.injEq, and_true] at hk
-  obtain ⟨rfl, rfl⟩ := hk
-  exact List.mem_filterMap.mpr ⟨_, hr, rfl⟩
+/-- A fact type that a store can be asked of has its place among them. -/
+theorem placed_mem {ps : List Sql.Place} {k : String} (h : Sql.placedIn (Sql.placesOf ps) k = true) : ∃ x ∈ ps, x.ft = k := by
+  obtain ⟨_, hp, e⟩ := List.any_eq_true.mp h
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
+  exact ⟨x, hx, eq_of_beq e⟩
+
+/-- And a role that it can be asked by, its column. -/
+theorem role_mem {ps : List Sql.Place} {k : String} {j : Nat} (h : Sql.atRole (Sql.placesOf ps) (k, j + 1) = true) :
+    ∃ x ∈ ps, x.ft = k ∧ ∃ c, x.reads.columns[j]? = some c := by
+  obtain ⟨_, hp, e⟩ := List.any_eq_true.mp h
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at e
+  exact ⟨x, hx, e.1, _, List.getElem?_eq_getElem e.2.2⟩
+
+/-- The statements of a fact: those of its fact type's place, and of what was entered since the store was built. -/
+def planAt (ps : List Sql.Place) (k : String) : Sql.Plan := match ps.find? (·.ft == k) with
+  | some x => x.plan
+  | none => Sql.sincePlan
 
 section
 variable {defs : Defs} {reg : Reg} {mapping : Bootstrap.Mapping} {fts : NavPolicy.Types} {A : App} {ix : Obj}
   {served : List String} (h : Stand defs reg (operations mapping fts A ix served))
 include h
 
-private theorem first {d : String × (Unit → V)} (hd : d ∈ (operations mapping fts A ix served).take 12) :
+private theorem first {d : String × (Unit → V)} (hd : d ∈ (operations mapping fts A ix served).take 10) :
     Den defs reg (.s d.1) = Den defs reg (d.2 ()) := h d (List.mem_of_mem_take hd)
 
-private theorem statement_stands {d : String × Form}
-    (hd : d ∈ Sql.roleDefs Sql.oneAt (Sql.roleRows mapping.top mapping.own mapping.group
-        (Bootstrap.withKept mapping.group fts)) ++
-      Sql.roleDefs Sql.manyAt (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) ++
-      Sql.planDefs (mapping.statements fts ++ [Sql.sinceRow])) : Reach.Stands defs reg d.1 d.2 :=
-  h (d.1, fun _ => d.2.toV) (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
-    (List.mem_map_of_mem (f := fun x : String × Form => (x.1, fun (_ : Unit) => x.2.toV)) hd)))))
+private theorem placed_stands {x : Sql.Place} (hx : x ∈ mapping.placed fts) :
+    Den defs reg (.s (Files.named x.ft)) = Den defs reg (Made.madeV "kind:table" x.obj) :=
+  h (Files.named x.ft, fun _ => Made.madeV "kind:table" x.obj)
+    (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_map_of_mem (f := fun d : String × V => (d.1, fun (_ : Unit) => d.2))
+        (List.mem_map_of_mem (f := fun x : Sql.Place => (Files.named x.ft, Made.madeV "kind:table" x.obj)) hx))))))
+
+variable (hB : OnBase defs) (driven : Sql.Driven defs reg) (fits : ∀ x ∈ mapping.placed fts, x.fits = true)
+include hB driven fits
 
 /-- **The reads an app is served by are those its commands are proved over**, so that of the store is asked only what
 SQLite answers. -/
-theorem stand_answered (hB : OnBase defs) (hix : ix = Sql.keyed (mapping.statements fts)) {db : Obj} {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
-    {all : String → List (List String)}
-    (store : Stored defs reg (Sql.roleRows mapping.top mapping.own mapping.group (Bootstrap.withKept mapping.group fts))
-      (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) (mapping.statements fts) db w O role all) :
-    Answered defs reg (Sql.roleRows mapping.top mapping.own mapping.group (Bootstrap.withKept mapping.group fts))
-      (roleSetRows mapping (Bootstrap.withKept mapping.group fts)) (mapping.statements fts) Quoted.quote db w O role all where
+theorem stand_answered (hix : ix = Sql.namesIx (Sql.placesOf (mapping.placed fts))) {db : Obj} {w : String → Option Nat}
+    {O : Fact → Prop} {role : String → Nat → List String → List (List String)} {all : String → List (List String)}
+    (store : Stored defs reg (mapping.placed fts) db w O role all) :
+    Answered defs reg (Sql.placesOf (mapping.placed fts)) db w O role all where
   roles := first h (.tail _ (.tail _ (.head _)))
   rows := first h (.tail _ (.tail _ (.tail _ (.head _))))
   roleSets := first h (.tail _ (.head _))
-  oneSaid k n sql hs := statement_stands h (d := (_, _)) (List.mem_append_left _ (List.mem_append_left _ (said_of (by
-    intro r hr
-    obtain ⟨⟨k, ns⟩, _, hr⟩ := List.mem_flatMap.mp hr
-    dsimp only at hr
-    split at hr
-    · cases hr
-    · obtain ⟨i, _, rfl⟩ := List.mem_mapIdx.mp hr
-      exact ⟨_, _, _, rfl⟩) hs)))
-  manySaid k n sql hs := statement_stands h (d := (_, _)) (List.mem_append_left _ (List.mem_append_right _ (said_of (by
-    intro r hr
-    obtain ⟨⟨k, ns⟩, _, hr⟩ := List.mem_flatMap.mp hr
-    dsimp only at hr
-    split at hr
-    · cases hr
-    · obtain ⟨i, _, rfl⟩ := List.mem_mapIdx.mp hr
-      exact ⟨_, _, _, rfl⟩) hs)))
-  load := hix ▸ first h (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))))))
-  implode := implode_none hB
-  quoted := Quoted.Den_quote hB.quoteDefs
-  byOne := store.byOne
-  bySeveral := store.bySeveral
-  ofAll := store.ofAll
+  load := hix ▸ first h (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))))
+  asked := (Files.stand hB).2.2.1
+  ofSome := ⟨Sql.boundO, fun xs => .named rfl ((driven _ (.tail _ (.head _))).trans (Made.Den_lam hB.baseDefs _))
+      (Sql.values_run hB.coreDefs hB.dedupDefs.implode (Quoted.Den_quote hB.quoteDefs) xs), fun k j hk xs => by
+    obtain ⟨x, hx, rfl, c, hc⟩ := role_mem hk
+    exact Files.among_run hB.coreDefs (Files.stand hB).2.1 (Sql.place_stands hB driven (fits x hx) (placed_stands h hx))
+      (Sql.at_served hB.coreDefs x.reads hc (rows := fun xs => .q ((role x.ft j xs).map row))
+        (by
+          have none_ : role x.ft j [] = [] := List.eq_nil_iff_forall_not_mem.mpr fun vs hv => by cases ((store.heldAt _ _ _ _).mp hv).2
+          show Obj.q ((role x.ft j []).map row) = _
+          rw [none_]; rfl)
+        (store.byOne x hx j c hc) (store.bySeveral x hx j c hc) xs)⟩
+  ofAll k hk := by
+    obtain ⟨x, hx, rfl⟩ := placed_mem hk
+    exact Files.read_run hB.coreDefs (Files.stand hB).1 (Sql.place_stands hB driven (fits x hx) (placed_stands h hx))
+      (Sql.read_served hB.coreDefs x.reads (store.ofAll x hx))
   heldAt := store.heldAt
   held := store.held
   fewAt := store.fewAt
   wide := store.wide
 
-/-- **The statements a write sends are the mapping's**, found by the names of its facts' types, and those that keep
-what was entered since the store was built. -/
-theorem stand_steps {T : List (String × Sql.Plan)} (plans : mapping.statements fts = T.map Sql.planO) :
-    Sql.Steps defs reg (T ++ [(Sql.since, Sql.sincePlan)]) := by
-  have row_ : ∀ k p, (T ++ [(Sql.since, Sql.sincePlan)]).lookup k = some p →
-      Sql.planO (k, p) ∈ mapping.statements fts ++ [Sql.sinceRow] := by
-    intro k p hp
-    rw [plans, show [Sql.sinceRow] = [(Sql.since, Sql.sincePlan)].map Sql.planO from rfl, ← List.map_append]
-    refine List.mem_map_of_mem ?_
-    have := (Sql.filter_lookup k (T ++ [(Sql.since, Sql.sincePlan)])).1
-    rw [hp] at this
-    exact (List.mem_filter.mp (List.mem_of_mem_head? this)).1
-  exact ⟨fun k p hp => statement_stands h (d := (_, _)) (List.mem_append_right _
-      (List.mem_flatMap.mpr ⟨_, row_ k p hp, .tail _ (.head _)⟩)),
-    fun k p hp => statement_stands h (d := (_, _)) (List.mem_append_right _
-      (List.mem_flatMap.mpr ⟨_, row_ k p hp, .tail _ (.tail _ (.head _))⟩))⟩
+/-- **The steps a write sends are the statements of the mapping** at each fact's values, and those that keep what was
+entered since the store was built. -/
+theorem stand_steps : Sql.Steps defs reg
+    (fun f => Sql.placedIn (Sql.placesOf (mapping.placed fts)) f.1 = true ∨ f.1 = Sql.since)
+    (fun f => Sql.stepO (planAt (mapping.placed fts) f.1).put f) (fun f => Sql.stepO (planAt (mapping.placed fts) f.1).drop f) := by
+  obtain ⟨_, _, _, put, drop⟩ := Files.stand (reg := reg) hB
+  have since : Reach.Stands defs reg (Files.named Sql.since) Sql.sinceServedF :=
+    (driven _ (.tail _ (.tail _ (.head _)))).trans (Made.Den_lam hB.baseDefs _)
+  have steps : ∀ f : Fact, (Sql.placedIn (Sql.placesOf (mapping.placed fts)) f.1 = true ∨ f.1 = Sql.since) →
+      Ans defs reg (.prim "file:put") f.obj (Sql.stepO (planAt (mapping.placed fts) f.1).put f) ∧
+        Ans defs reg (.prim "file:drop") f.obj (Sql.stepO (planAt (mapping.placed fts) f.1).drop f) := by
+    rintro ⟨k, vs⟩ hf
+    unfold planAt
+    cases found : (mapping.placed fts).find? (·.ft == k) with
+    | some x =>
+      obtain rfl : x.ft = k := by simpa using List.find?_some found
+      have hx := List.mem_of_find?_eq_some found
+      have stands := Sql.place_stands hB driven (fits x hx) (placed_stands h hx)
+      have served := Sql.steps_served (reg := reg) hB.coreDefs x (vs.map .a)
+      exact ⟨Files.step_run hB.coreDefs (x := (x.ft, vs)) rfl put stands served.1,
+        Files.step_run hB.coreDefs (x := (x.ft, vs)) rfl drop stands served.2⟩
+    | none =>
+      obtain rfl : k = Sql.since := hf.resolve_left fun hk => by
+        obtain ⟨x, hx, e⟩ := placed_mem hk
+        exact List.find?_eq_none.mp found x hx (by simpa using e)
+      have served := Sql.steps_since (reg := reg) hB.coreDefs (vs.map .a)
+      exact ⟨Files.step_run hB.coreDefs (x := (Sql.since, vs)) rfl put since served.1,
+        Files.step_run hB.coreDefs (x := (Sql.since, vs)) rfl drop since served.2⟩
+  exact ⟨fun f hf => (steps f hf).1, fun f hf => (steps f hf).2⟩
 
+omit driven fits in
 /-- The other reads stand for theirs. -/
-theorem stand_operations (hB : OnBase defs) :
+theorem stand_operations :
     Reach.Stands defs reg "app:put_steps" Sql.putStepsF ∧ Reach.Stands defs reg "app:drop_steps" Sql.dropStepsF ∧
-      Reach.Stands defs reg "app:query" (Ask.queryF ix) ∧ Reach.Stands defs reg "app:read_sql" (Sql.readSqlF ix) ∧
-      Reach.Stands defs reg "app:read" (Sql.readF ix) ∧ Reach.Stands defs reg "app:tools" (toolsF served) ∧
+      Reach.Stands defs reg "app:query" (Ask.queryF ix) ∧ Reach.Stands defs reg "app:tools" (toolsF served) ∧
       Reach.Stands defs reg "app:checked" (toolsF (served.filter checkedVerbs.contains)) ∧
       Den defs reg (.s "app:model") = Den defs reg (closeStrataAV (strataA A.whole)) := by
-  have at_ : ∀ (i : Nat) (d : String × (Unit → V)), ((operations mapping fts A ix served).take 12)[i]? = some d →
+  have at_ : ∀ (i : Nat) (d : String × (Unit → V)), ((operations mapping fts A ix served).take 10)[i]? = some d →
       Den defs reg (.s d.1) = Den defs reg (d.2 ()) := fun i d hd => first h (List.mem_of_getElem? hd)
-  refine ⟨at_ 5 (_, _) rfl, at_ 6 (_, _) rfl, at_ 9 (_, _) rfl, at_ 4 (_, _) rfl, at_ 7 (_, _) rfl, at_ 10 (_, _) rfl,
-    at_ 11 (_, _) rfl, (at_ 0 (_, _) rfl).trans (Parts.model_called hB.coreDefs.base hB.coreDefs.while_ ?_)⟩
+  refine ⟨at_ 4 (_, _) rfl, at_ 5 (_, _) rfl, at_ 7 (_, _) rfl, at_ 8 (_, _) rfl, at_ 9 (_, _) rfl, (at_ 0 (_, _) rfl).trans (Parts.model_called hB.coreDefs.base hB.coreDefs.while_ ?_)⟩
   exact fun p hp d hd => h d (List.mem_append_right _ (List.mem_flatMap.mpr ⟨p, hp, hd⟩))
 
 end

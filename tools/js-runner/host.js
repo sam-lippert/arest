@@ -1,8 +1,8 @@
 // ONE APP SERVED BY THE CORE, a peer of tools/java-runner/Host.java. JSON-RPC on stdio, one message to a line, and
 // every answer is a DEF the census wrote for the app (tools/lean-host, Core.Serve): app:tools for the tools listed,
 // verb:<name> for a call, over <database, caller, arguments>. The store directory holds those DEFs (app.lam) and the
-// database (store.db), both written by tools/java-runner/Compile.java. The core reads lambda/base and the app's DEFs,
-// and no other lambda.
+// database (store.db), both written by tools/java-runner/Compile.java. The core reads lambda/base, the driver of the store
+// and the app's DEFs, and no other lambda.
 //
 // This file reads JSON into the core's objects and writes them back, and nothing else (wire.js).
 //
@@ -11,9 +11,10 @@
 //   bun host.js <store directory> --http <port>          the generated HTTP on loopback (http.js), 0 for a free port
 //   bun host.js <store directory> --mcp <port>           MCP over HTTP on loopback, for the bearer of a token (mcp.js)
 //
-// AREST_BASE names lambda/base, by default where it stands in this repository. The caller is this process's login,
-// AREST_LOGIN; a login by credential (AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A
-// call (--call) the verb does not answer exits 1.
+// AREST_BASE names lambda/base, by default where it stands in this repository, and AREST_DRIVER the driver of the store,
+// by default the file sqlite beside it. The caller is this process's login, AREST_LOGIN; a login by credential
+// (AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A call (--call) the verb does not answer
+// exits 1.
 "use strict";
 const fs = require("fs");
 const nodePath = require("path");
@@ -50,6 +51,7 @@ function boot(dir, evaluator = A) {
   const base = slash(A.path("AREST_BASE", nodePath.join(__dirname, "../../lambda/base")));
   if (!fs.existsSync(dir + "/store.db")) throw new Error("host: " + dir + " has no store.db; the Java host's Compile writes one");
   evaluator.loadDefs(base);
+  evaluator.loadDefs(slash(A.path("AREST_DRIVER", nodePath.join(nodePath.dirname(base), "sqlite"))));
   evaluator.loadDefs(program(dir));
   serve(dir + "/store.db", base, undefined, evaluator);
 }

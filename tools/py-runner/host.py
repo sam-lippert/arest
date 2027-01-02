@@ -3,14 +3,15 @@
 JSON-RPC on stdio, one message to a line, and every answer is a DEF the census wrote for the app (tools/lean-host,
 Core.Serve): app:tools for the tools listed, verb:<name> for a call, over <database, caller, arguments>. The store directory
 holds those DEFs (app.lam) and the database (store.db), both written by tools/java-runner/Compile.java. The core reads
-lambda/base and the app's DEFs, and no other lambda.
+lambda/base, the driver of the store and the app's DEFs, and no other lambda.
 
     python host.py <store directory>                        serve MCP on stdio
     python host.py <store directory> --call <tool> <json>   one call, answered on stdout
 
-AREST_BASE names lambda/base, by default where it stands in this repository. The caller is this process's login,
-AREST_LOGIN; a login by credential (AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A call
-(--call) the verb does not answer exits 1.
+AREST_BASE names lambda/base, by default where it stands in this repository, and AREST_DRIVER the driver of the store, by
+default the file sqlite beside it. The caller is this process's login, AREST_LOGIN; a login by credential
+(AREST_LOGIN_URL) is the Java host's, and this one does not start with one. A call (--call) the verb does not answer
+exits 1.
 """
 
 import json
@@ -43,6 +44,7 @@ class Host:
             raise Bottom(f"host: {folder.as_posix()} has no store.db; the Java host's Compile writes one")
         base = Path(setting("AREST_BASE", Path(__file__).resolve().parents[2] / "lambda/base")).resolve().as_posix()
         load_defs(base)
+        load_defs(Path(setting("AREST_DRIVER", Path(base).parent / "sqlite")).resolve().as_posix())
         load_defs(program(folder).as_posix())
         self.database, self.login = (folder / "store.db").as_posix(), setting("AREST_LOGIN")
         self.store = Store(self.database)

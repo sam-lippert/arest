@@ -32,7 +32,7 @@ own machine. The server only runs the result, and needs neither Java nor Lean.
 
 ## 3. Serve it
 
-**On a server.** Copy the store directory, `lambda/base` and a host to it. The
+**On a server.** Copy the store directory, `lambda/base`, `lambda/sqlite` and a host to it. The
 [JavaScript host](../tools/js-runner/README.md) needs Node from 22.16, or Bun,
 and the [Rust host](../tools/rust-host/README.md) is one program. Run it as a user of its
 own, and put a tunnel or a reverse proxy with TLS in front of its port. Allow for

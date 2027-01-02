@@ -11,7 +11,7 @@
 FROM oven/bun:1.4.5
 
 WORKDIR /arest
-COPY lambda/base ./lambda/base
+COPY lambda/base lambda/sqlite ./lambda/
 COPY tools/js-runner/*.js tools/js-runner/package.json ./tools/js-runner/
 COPY tools/java-runner/browser.html tools/java-runner/resource-client.mjs ./tools/java-runner/
 

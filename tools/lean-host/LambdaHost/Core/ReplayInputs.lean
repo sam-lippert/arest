@@ -93,7 +93,7 @@ section
 -- The primary event role is second. The binding follows the relational
 -- map whether either end absorbs the predicate or a separate table owns it.
 private def eventColumn (group : Option Nat) (pos : Nat := 2) :=
-  triggerColumn { tables := [], ddl := [], plans := [], group := fun _ _ => group, own := id, top := id }
+  triggerColumn { tables := [], ddl := [], places := [], group := fun _ _ => group, own := id, top := id }
     [("Signal", [["Mode"], ["Gate"]])] [("Signal", 2)] ⟨"close", "open", "closed", "Signal", pos⟩
 
 #guard eventColumn (some 1) == some (Sql.quote "Gate", Sql.quote "Gate")

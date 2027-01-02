@@ -209,54 +209,39 @@ def App.refs (A : App) (r : Row) : List Fact :=
 /-- How many names its reference types go by. -/
 def App.aliases (A : App) : Nat := (A.references.flatMap fun n => [n, n.replace " " ""].eraseDups).length
 
-/-- Whether each statement the commands ask the store by, beside those of a subject (Subject.readable), is among those
-of its roles, and each index they find a row in can be made: of each fact type with a place its first role's, which a
-replace asks, each role an object type plays in one, which a retract asks, and that of the commands' Descriptions, for
-one value and for several, which the list of commands asks. The compile refuses an app where this is not so. -/
-def App.asksRoles (A : App) (one many : List Obj) : Bool :=
-  let s := stated one
-  phrased one && decide (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) &&
-    (A.P.all fun p => s.contains (DS.vt (Subject.roleO (p.1, 1)))) &&
-    (A.pl.roles.all fun x => !A.places.any (·.1 == x.2.1) || (0 < x.2.2 && s.contains (DS.vt (Subject.roleO x.2)))) &&
-    (phrased many && s.contains (DS.vt (.q [.a describedIn, .n 1])) &&
-      (stated many).contains (DS.vt (.q [.a describedIn, .n 1])))
+/-- Whether the store has a place for each role that the commands ask it by, beside those of a subject
+(Subject.readable), and each index they find a row in can be made: of each fact type with a place its first role, which a
+replace asks, each role an object type plays in one, which a retract asks, and that of the commands' Descriptions, which
+the list of commands asks. The compile refuses an app where this is not so. -/
+def App.asksRoles (A : App) (Q : Sql.Places) : Bool :=
+  let t := Sql.widthsIn Q
+  decide (Q.length < 2 ^ 62) && decide (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) &&
+    (A.P.all fun p => Sql.roleIn t (p.1, 1)) &&
+    (A.pl.roles.all fun x => !A.places.any (·.1 == x.2.1) || Sql.roleIn t x.2) && Sql.roleIn t (describedIn, 1)
 
 /-- App.asksRoles, the fact types with a place asked as a set. -/
-def App.asksRolesFast (A : App) (one many : List Obj) : Bool :=
-  let s := stated one
+def App.asksRolesFast (A : App) (Q : Sql.Places) : Bool :=
+  let t := Sql.widthsIn Q
   let placed := Std.HashSet.ofList (A.places.map (·.1))
-  phrased one && decide (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) &&
-    (A.P.all fun p => s.contains (DS.vt (Subject.roleO (p.1, 1)))) &&
-    (A.pl.roles.all fun x => !placed.contains x.2.1 || (0 < x.2.2 && s.contains (DS.vt (Subject.roleO x.2)))) &&
-    (phrased many && s.contains (DS.vt (.q [.a describedIn, .n 1])) &&
-      (stated many).contains (DS.vt (.q [.a describedIn, .n 1])))
+  decide (Q.length < 2 ^ 62) && decide (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) &&
+    (A.P.all fun p => Sql.roleIn t (p.1, 1)) &&
+    (A.pl.roles.all fun x => !placed.contains x.2.1 || Sql.roleIn t x.2) && Sql.roleIn t (describedIn, 1)
 
 @[csimp] theorem asksRoles_eq_asksRolesFast : @App.asksRoles = @App.asksRolesFast := by
-  funext A one many
+  funext A Q
   simp only [App.asksRoles, App.asksRolesFast, Std.HashSet.contains_ofList, contains_map]
 
-theorem asksRoles_reads {A : App} {one many : List Obj} (h : A.asksRoles one many = true) : Phrased one ∧
+theorem asksRoles_reads {A : App} {Q : Sql.Places} (h : A.asksRoles Q = true) : Q.length < 2 ^ 62 ∧
     (A.aliases < 2 ^ 62 ∧ A.pl.tops.length < 2 ^ 62 ∧ A.pl.roles.length < 2 ^ 62) ∧
-    (∀ k n, (k, n) ∈ A.P → (statement one (Subject.roleO (k, 1))).isSome) ∧
-    ∀ t k i, (t, k, i) ∈ A.pl.roles → A.places.any (·.1 == k) = true →
-      0 < i ∧ (statement one (Subject.roleO (k, i))).isSome := by
+    (∀ k n, (k, n) ∈ A.P → Sql.atRole Q (k, 1) = true) ∧
+    (∀ t k i, (t, k, i) ∈ A.pl.roles → A.places.any (·.1 == k) = true → Sql.atRole Q (k, i) = true) ∧
+      Sql.atRole Q (describedIn, 1) = true := by
   simp only [App.asksRoles, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, _⟩ := h
-  have fit := phrased_fits h1
-  refine ⟨fit, h2, fun k n hk => ?_, fun t k i hx hp => ?_⟩
-  · have found : (stated one).contains (DS.vt (Subject.roleO (k, 1))) = true := h3 (k, n) hk
-    exact stated_statement fit found
-  · have := h4 (t, k, i) hx
-    simp only [hp, Bool.not_true, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at this
-    exact ⟨this.1, stated_statement fit this.2⟩
-
-theorem asksRoles_tools {A : App} {one many : List Obj} (h : A.asksRoles one many = true) : Phrased one ∧
-    Phrased many ∧ (statement one (.q [.a describedIn, .n 1])).isSome ∧
-      (statement many (.q [.a describedIn, .n 1])).isSome := by
-  simp only [App.asksRoles, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨h1, _⟩, _⟩, _⟩, ⟨h2, h3⟩, h4⟩ := h
-  exact ⟨phrased_fits h1, phrased_fits h2, stated_statement (phrased_fits h1) h3,
-    stated_statement (phrased_fits h2) h4⟩
+  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  refine ⟨h1, h2, fun k n hk => Sql.roleIn_at (h3 (k, n) hk), fun t k i hx hp => ?_, Sql.roleIn_at h5⟩
+  have := h4 (t, k, i) hx
+  simp only [hp, Bool.not_true, Bool.false_or] at this
+  exact Sql.roleIn_at this
 
 /-- What app:change answers of a database, facts to add and facts to drop, where the table defs serves the app. -/
 noncomputable def change (defs : Defs) (reg : Reg) (db : Obj) (add drop : List Fact) : Option V :=
@@ -393,8 +378,8 @@ noncomputable def created (defs : Defs) (reg : Reg) (A : App) (db : Obj) (r : Ro
   else write defs reg A db (r.facts A.P)
 
 /-- **create** adds the row's facts, where the caller is their writer. -/
-theorem createRowF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) {one many : List Obj}
-    (asks : A.asksRoles one many = true) (db : Obj) (who : String) (r : Row) (more : List Obj) :
+theorem createRowF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) {Q : Sql.Places}
+    (asks : A.asksRoles Q = true) (db : Obj) (who : String) (r : Row) (more : List Obj) :
     Den defs reg (createRowF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
       signedWrite A who (r.facts A.P) (created defs reg A db r) := by
   have few := (asksRoles_reads asks).2.1.1
@@ -545,8 +530,8 @@ theorem numberedF_run {counted : List (String × String)} (few : counted.length 
       (.pure hd rfl rfl)) (.pure hd rfl rfl)
 
 /-- **create** adds the facts of the one row it is given, or that the instance is. -/
-theorem createF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) {one many : List Obj}
-    (asks : A.asksRoles one many = true) (few : A.counted.length < 2 ^ 62) {next : String → String} {db : Obj}
+theorem createF_run {A : App} (un : Reach.Stands defs reg "app:unplaced" (unplacedF A)) {Q : Sql.Places}
+    (asks : A.asksRoles Q = true) (few : A.counted.length < 2 ^ 62) {next : String → String} {db : Obj}
     (reads : ∀ c sql, (c, sql) ∈ A.counted → Ans defs reg (.prim "sqlite:query") (.q [db, .a sql, .q []])
       (.q [.q [.a (next sql)]])) (who : String) (r : Row) (more : List Obj) :
     Den defs reg (createF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
@@ -558,7 +543,7 @@ end
 
 section
 variable {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hq : DedupSpec defs reg)
-  {one many whole : List Obj} {quote : String → String} {db : Obj} {w : String → Option Nat} {O : Fact → Prop}
+  {Q : Sql.Places} {db : Obj} {w : String → Option Nat} {O : Fact → Prop}
   {role : String → Nat → List String → List (List String)} {all : String → List (List String)}
 include hd hq
 
@@ -568,8 +553,8 @@ def replaced (role : String → Nat → List String → List (List String)) (P :
 
 /-- **replace** adds the row's facts and drops those the id had in their fact types, in one change, where the caller is
 their writer. -/
-theorem replaceRowF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
-    (asks : A.asksRoles one many = true) (who : String) (r : Row)
+theorem replaceRowF_run {A : App} (h : Answered defs reg Q db w O role all)
+    (asks : A.asksRoles Q = true) (who : String) (r : Row)
     (small : ((((r.facts A.P).filter (fitsB A.P)).map fun f => (f.1, 1)).flatMap (Subject.rowsAt role r.id)).length <
       2 ^ 62) (more : List Obj) :
     Den defs reg (replaceRowF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
@@ -591,11 +576,11 @@ theorem replaceRowF_run {A : App} (h : Answered defs reg one many whole quote db
     obtain ⟨vs, hv⟩ := firsts f (List.mem_filter.mp hf).1
     simp only [Fact.obj, hv]
     rfl
-  have ready : ∀ x ∈ R, 0 < x.2 ∧ (statement one (Subject.roleO x)).isSome := by
+  have ready : ∀ x ∈ R, Sql.atRole Q x = true := by
     intro x hx
     obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hx
     have : (f.1, f.2.length) ∈ A.P := by simpa [fitsB] using (List.mem_filter.mp hf).2
-    exact ⟨Nat.one_pos, stated _ _ this⟩
+    exact stated _ _ this
   have drop : Ans defs reg (.comp (.prim "app:roles") (.pair dbF (.comp (.alpha (.pair (.pair (.sel 1) (.const (.n 1)))
       (.sel 2))) (.comp (.filter (.comp (.prim "not") (unfitTF A.P))) row)))) X (popObj (replaced role A.P r)) :=
     .comp hd (.pair hd (.pure (v := db) hd rfl rfl) (.pure hd (by simp [Form.usesDedup, plain, unfitTF_usesDedup]) probes))
@@ -608,8 +593,8 @@ theorem replaceRowF_run {A : App} (h : Answered defs reg one many whole quote db
   rfl
 
 /-- **replace** puts the facts of the one row it is given in the place of those the id had. -/
-theorem replaceF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
-    (asks : A.asksRoles one many = true) (who : String) (r : Row)
+theorem replaceF_run {A : App} (h : Answered defs reg Q db w O role all)
+    (asks : A.asksRoles Q = true) (who : String) (r : Row)
     (small : ((((r.facts A.P).filter (fitsB A.P)).map fun f => (f.1, 1)).flatMap (Subject.rowsAt role r.id)).length <
       2 ^ 62) (more : List Obj) :
     Den defs reg (replaceF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
@@ -637,12 +622,12 @@ noncomputable def retracted (defs : Defs) (reg : Reg) (A : App)
   else change defs reg db [] (r.facts A.places)
 
 /-- **retract** of one thing drops the row's facts, or those of the entity, where the caller is their writer. -/
-theorem retractRowF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
-    (asks : A.asksRoles one many = true) (who : String) (r : Row)
+theorem retractRowF_run {A : App} (h : Answered defs reg Q db w O role all)
+    (asks : A.asksRoles Q = true) (who : String) (r : Row)
     (small : ((A.entityRoles r).flatMap (Subject.rowsAt role r.id)).length < 2 ^ 62) (more : List Obj) :
     Den defs reg (retractRowF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
       signedWrite A who (r.facts A.places) (retracted defs reg A role db r) := by
-  obtain ⟨_, few, _, stated⟩ := asksRoles_reads asks
+  obtain ⟨_, few, _, stated, _⟩ := asksRoles_reads asks
   let X := Obj.q [db, .a who, .q (r.obj :: more)]
   let Y := Obj.q [db, popObj [], r.obj]
   have facts : evF (.comp (rowFactsF A.places) (argF 1)) X = some (popObj (r.facts A.places)) := Row.rowFacts_after hd A.places r rfl
@@ -687,7 +672,7 @@ theorem retractRowF_run {A : App} (h : Answered defs reg one many whole quote db
         (out := fun x => Subject.roleO x.2) fun _ _ => rfl]
     simp only [App.entityRoles, List.map_flatMap, List.map_map, L]
     rfl
-  have ready : ∀ x ∈ A.entityRoles r, 0 < x.2 ∧ (statement one (Subject.roleO x)).isSome := by
+  have ready : ∀ x ∈ A.entityRoles r, Sql.atRole Q x = true := by
     intro x hx
     obtain ⟨nt, _, h1⟩ := List.mem_flatMap.mp hx
     obtain ⟨⟨t, k, i⟩, h2, rfl⟩ := List.mem_map.mp h1
@@ -743,8 +728,8 @@ theorem retractRowF_run {A : App} (h : Answered defs reg one many whole quote db
     rfl
 
 /-- **retract** of a row that names one thing is that. -/
-theorem retractF_run {A : App} (h : Answered defs reg one many whole quote db w O role all)
-    (asks : A.asksRoles one many = true) (atom : defs["atom"]? = none) (who : String) (r : Row)
+theorem retractF_run {A : App} (h : Answered defs reg Q db w O role all)
+    (asks : A.asksRoles Q = true) (atom : defs["atom"]? = none) (who : String) (r : Row)
     (small : ((A.entityRoles r).flatMap (Subject.rowsAt role r.id)).length < 2 ^ 62) (more : List Obj) :
     Den defs reg (retractF A).toV (Obj.q [db, .a who, .q (r.obj :: more)]).toV =
       alone more (signedWrite A who (r.facts A.places) (retracted defs reg A role db r)) := by

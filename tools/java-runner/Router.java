@@ -648,7 +648,7 @@ public class Router {
                 System.exit(1);
             }
         }
-        Reader.load(base);
+        Compile.core();
         Registrations.register(base);
         refresh(false);
         System.err.println("router: " + APPS.size() + " apps from " + registryDir + ": " + String.join(", ", APPS.keySet()));
@@ -1120,10 +1120,12 @@ public class Router {
                 new File(Host.program(dir)).isFile() ? "T" : "F", dir, note);
         }
 
-        // THE CODE AN APP SERVES IS THE CODE AS IT STANDS: a server reads lambda/base and the app's DEFs once, when it
-        // starts, so after either changes (a compile writes the DEFs) it is started over them before its next call, once
+        // THE CODE AN APP SERVES IS THE CODE AS IT STANDS: a server reads lambda/base, the driver of the store and the
+        // app's DEFs once, when it starts, so after one of them changes (a compile writes the DEFs) it is started over them before its next call, once
         // no call is waiting on it.
-        long codeStamp() { return Math.max(new File(base).lastModified(), new File(Host.program(dir)).lastModified()); }
+        long codeStamp() {
+            return Math.max(Math.max(new File(base).lastModified(), new File(Compile.driverPath()).lastModified()), new File(Host.program(dir)).lastModified());
+        }
 
         synchronized void start() throws Exception {
             if (proc != null && proc.isAlive() && !claimed && (code == codeStamp() || !pending.isEmpty())) return;

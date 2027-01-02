@@ -1,9 +1,11 @@
 //! One app the core built, over the evaluator: its DEFs read, the platform registered, and a verb applied.
 use crate::{a, ev, load, platform, q, R, V};
 
-/// The core's DEFs and the app's, and the registrations. base names lambda/base where it is a file.
-pub fn boot(base: &str, core: &str, program: &str) -> Result<(), String> {
+/// The DEFs of the core, of the store's driver and of the app, and the registrations. base names lambda/base where it is a
+/// file.
+pub fn boot(base: &str, core: &str, driver: &str, program: &str) -> Result<(), String> {
     load(core, "lambda/base")?;
+    load(driver, "the store's driver")?;
     load(program, "app.lam")?;
     platform::register_all(base)
 }

@@ -25,6 +25,7 @@ The volume holds the image and a store directory that the Java host compiled:
 ```
 EFI/BOOT/BOOTX64.EFI
 arest/base            lambda/base
+arest/sqlite          lambda/sqlite
 arest/app.lam
 arest/store.db
 ```

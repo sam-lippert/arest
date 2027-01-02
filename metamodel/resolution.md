@@ -325,11 +325,11 @@ Function 'sqlite:scratch' has Definition Origin 'registered'.
 Function 'sqlite:scratch' accepts Type Expression 'script-and-sql-and-parameters'.
 Function 'sqlite:scratch' yields Type Expression 'rows'.
 <!-- A write is one program: steps that are run in order between one begin and one commit, each <kind, sql, parameters,
-     guard>. exec and put change rows, rows reads them, fix runs until it changes nothing. refuse ends the program and
-     undoes it where it answers a row. deny lets it run on, so that each constraint that is broken is named, and undoes it
-     at the end. A guard is a select, and its step is run only where that answers a row. The parameters are bound, never
-     written into the statement. The answer is <committed, what each step answered>, <refused, step, rows> or <denied,
-     each <step, rows>>. -->
+     guard, fact type>, the last for whoever watches the store. exec and put change rows, rows reads them, fix runs
+     until it changes nothing. refuse ends the program and undoes it where it answers a row. deny lets it run on, so
+     that each constraint that is broken is named, and undoes it at the end. A guard is a select, and its step is run
+     only where that answers a row. The parameters are bound, never written into the statement. The answer is
+     <committed, what each step answered>, <refused, step, rows> or <denied, each <step, rows>>. -->
 Function 'sqlite:program' has Definition Origin 'registered'.
 Function 'sqlite:program' accepts Type Expression 'path-and-steps'.
 Function 'sqlite:program' yields Type Expression 'program-answer'.

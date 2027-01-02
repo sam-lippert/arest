@@ -16,6 +16,7 @@ mod wire;
 mod fb;
 
 const BASE: &str = r"\arest\base";
+const DRIVER: &str = r"\arest\sqlite";
 const PROGRAM: &str = r"\arest\app.lam";
 const STORE: &str = r"\arest\store.db";
 
@@ -45,7 +46,7 @@ fn boot() -> Result<(), String> {
         return Err(format!("there is no {}; the Java host's Compile writes one", STORE));
     }
     let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("cannot read {}: {}", p, e));
-    arest_host::app::boot(BASE, &read(BASE)?, &read(PROGRAM)?)
+    arest_host::app::boot(BASE, &read(BASE)?, &read(DRIVER)?, &read(PROGRAM)?)
 }
 
 fn main() {

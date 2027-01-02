@@ -1,4 +1,5 @@
 import LambdaHost.Core.ChangeApp
+import LambdaHost.Core.Files
 import LambdaHost.Core.CallEffects
 import LambdaHost.Core.DomainMeaning
 import LambdaHost.Core.ProgramReadings
@@ -157,49 +158,30 @@ def captions (rd : List (String × String × List String × String × List Strin
 
 abbrev Definitions := List (String × (Unit → V))
 
-/-- The keys of rows that each hold a statement, as the texts an index finds them by. -/
-def stated (rows : List Obj) : Std.HashSet String :=
-  .ofList (rows.filterMap fun
-    | .q (k :: .a _ :: _) => some (DS.vt k)
-    | _ => none)
-
-/-- Whether an index can be made of rows that each hold a statement. -/
-def phrased (rows : List Obj) : Bool :=
-  decide (rows.length < 2 ^ 62) && rows.all fun
-    | .q (_ :: .a _ :: _) => true
-    | _ => false
-
-/-- The reads of a change with no statement to ask the store by, among the statements for several values of a role and
-those of a whole fact type. -/
-def unasked (asks : List (String × Option Nat)) (many whole : List Obj) : List (String × Option Nat) :=
-  let (manys, wholes) := (stated many, stated whole)
+/-- The reads of a change that the store has no place to answer by: a role of a fact type, or the whole of one. -/
+def unasked (asks : List (String × Option Nat)) (Q : Sql.Places) : List (String × Option Nat) :=
+  let t := Sql.widthsIn Q
   asks.filter fun (k, j) => match j with
-    | some j => !manys.contains (DS.vt (.q [.a k, .n j]))
-    | none => !wholes.contains (DS.vt (.a k))
+    | some j => !Sql.roleIn t (k, j)
+    | none => !t.contains k
 
-/-- What reads and writes the store by its statements. -/
+/-- What reads and writes the store, by the places of its fact types. -/
 def stores (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App) (ix : Obj) (served : List String) :
     Definitions :=
   let sch := A.whole
-  let asked := Bootstrap.withKept mapping.group fts
   [
         ("app:model", fun _ => Core.Parts.model Core.Parts.called (Core.strataA sch)),
         ("app:roleSets", fun _ => readRoleSetsF.toV),
-        ("app:roles", fun _ => (Core.Serve.readRolesF Sql.oneAt).toV),
-        ("app:rows", fun _ => (Core.Serve.roleRowsF Sql.oneAt).toV),
-        ("app:read_sql", fun _ => (Core.Sql.readSqlF ix).toV),
+        ("app:roles", fun _ => Core.Serve.readRolesF.toV),
+        ("app:rows", fun _ => Core.Serve.roleRowsF.toV),
         ("app:put_steps", fun _ => Core.Sql.putStepsF.toV),
         ("app:drop_steps", fun _ => Core.Sql.dropStepsF.toV),
-        ("app:read", fun _ => (Core.Sql.readF ix).toV),
         ("app:load", fun _ => (Core.Sql.loadF ix).toV),
         ("app:query", fun _ => (Core.Ask.queryF ix).toV),
         ("app:tools", fun _ => (Core.Serve.toolsF served).toV),
         ("app:checked", fun _ =>
           (Core.Serve.toolsF (served.filter Core.Serve.checkedVerbs.contains)).toV)] ++
-  (Sql.roleDefs Sql.oneAt (Sql.roleRows mapping.top mapping.own mapping.group asked) ++
-    Sql.roleDefs Sql.manyAt (roleSetRows mapping asked) ++
-    Sql.planDefs (mapping.statements fts ++ [Sql.sinceRow])).map
-      (fun (x : String × Form) => (x.1, fun (_ : Unit) => x.2.toV))
+  (Files.placeDefs (mapping.placed fts)).map fun d => (d.1, fun (_ : Unit) => d.2)
 
 /-- Both publishers emit the very same parameterized operations. Initialization,
 external calls and raw maintenance verbs belong to the original host alone. -/
@@ -217,7 +199,6 @@ def controls (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
   [("app:access", fun _ => (granted ()).toV),
    ("app:lists", fun _ => (Core.Serve.Commands.listed mapping fts).toV),
    ("app:watchPlan", fun _ => (Core.WatchPlan.plan mapping fts A).toV),
-   ("app:watchWrites", fun _ => (Core.WatchPlan.writes mapping fts).toV),
    ("app:editPlan", fun _ => (edits ()).toV),
    ("app:menu", fun _ => Core.Serve.Crud.menu.toV),
    ("app:offers", fun _ => (Core.Serve.Commands.offers mapping fts (known ())).toV),
@@ -257,8 +238,9 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let stored := keptTypes A.enters fts
   if let some why := Bootstrap.membershipFault mapping.group fts m.links then throw why
   unless A.follows do throw "what follows from a membership is not certain"
-  let ix := Sql.keyed (whole.statements stored)
-  unless (unasked (Change.asked A) (roleSetRows whole (Bootstrap.withKept whole.group stored)) whole.plans).isEmpty do
+  let places := Sql.placesOf (whole.placed stored)
+  let ix := Sql.namesIx places
+  unless (unasked (Change.asked A) places).isEmpty do
     throw "what a change reaches is not certain"
   let edits := fun (_ : Unit) => editPlan mapping fts A p
   let users := !p.contains (anonymous, ["submit"])

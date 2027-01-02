@@ -3008,8 +3008,9 @@ lambda's grammar (Text), a statement each. Of whatever it prints so (serve_means
 beside the hosts and the text it printed are both of that grammar, the second read back as the definitions written,
 every character of a text, every number and every sequence as it was (Text.read_written); the table the two make holds
 each definition of lambda/base that the theorems are over, and any other name in it is one the mu resolves by its
-definition alone, so what is proved over lambda/base holds over that table (OnBase); and over it each name the app is
-served under means the value the census was given for it. Where one of those would fail it prints nothing and says why:
+definition alone, so what is proved over lambda/base holds over that table (OnBase); the table holds the definitions of
+the store's driver, whichever is given; and over it each name the app is served under means the value the census was
+given for it. Where one of those would fail it prints nothing and says why:
 lambda/base past the grammar or not the one the theorems are over, a name given twice, or a number past 64 bits. What a
 host then does with the table is Rules.Means, which is the evaluator the theorems are about (Rules.means_iff), and each
 host is held to it by the applications LambdaHost/ConformanceTests.lean writes. -/
@@ -3020,9 +3021,9 @@ def CompiledAsProved : Prop :=
     @closeTSpec = @closeTSpecFast ∧ @commitDSpec = @commitDSpecFast ∧ @Mu.veq = @Mu.veqFast ∧
     (∀ (g : Grouping) (fts : List (String × List Verbalization.Words)), g.through (g.found fts) = g) ∧
     (∀ s, (Obj.a s).toV = .s s) ∧ (∀ k, (Obj.n k).toV = .n k) ∧ Core.T.toV = Mu.T ∧ Core.F.toV = Mu.F ∧
-    (∀ (reg : Reg) (cut : Nat) (baseText : String) (said : List (String × (Unit → V))) (ds : List (String × V)),
-      serve cut baseText said = .ok ds →
-        ServedAs reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) (said.map fun p => (p.1, p.2 ()))) ∧
+    (∀ (driver : List (String × V)) (reg : Reg) (cut : Nat) (baseText : String) (said : List (String × (Unit → V))) (ds : List (String × V)),
+      serve driver cut baseText said = .ok ds →
+        ServedAs driver reg baseText (String.join (ds.map fun d => Text.line d.1 d.2)) (said.map fun p => (p.1, p.2 ()))) ∧
     ∀ (defs : Defs) (reg : Reg), Rules.Nameless defs reg →
       ∀ f x v, Rules.Means defs reg f x v ↔ Algebra.Den defs reg f x = some v
 
@@ -3856,7 +3857,7 @@ theorem compiledAsProved : CompiledAsProved :=
     allFTs_eq_allFTsFast, closeSpec_eq_closeSpecFast,
     closeTSpec_eq_closeTSpecFast, commitDSpec_eq_commitDSpecFast, Mu.veq_csimp, Grouping.through_eq, toV_a, toV_n,
     toV_T, toV_F,
-    fun reg _ _ _ _ h => serve_means reg h, fun _ _ h0 _ _ _ => Rules.means_iff h0⟩
+    fun _ reg _ _ _ _ h => serve_means reg h, fun _ _ h0 _ _ _ => Rules.means_iff h0⟩
 
 theorem deployedNeedsNoMetamodel : DeployedNeedsNoMetamodel := fun _ Meta x =>
   ⟨fun s e => Deployed.spec_eval Meta s x e, fun s e => Deployed.spec_reads Meta s e,

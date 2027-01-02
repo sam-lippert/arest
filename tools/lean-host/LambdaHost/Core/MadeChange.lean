@@ -11,14 +11,14 @@ open JoinForm Join Change
 
 /-! ## The role that a leg is read at -/
 
-/-- An argument of a leg with what reads the leg's facts by it: the name that answers the facts with a value at the
-role, and whether the value names one fact. -/
+/-- An argument of a leg with what reads the leg's facts by it: the role, counted from 1, and whether a value there names
+one fact. -/
 def askedO (E : Setting) (ft : String) (x : Arg × Nat) : Obj :=
-  .q [argO x.1, .a (Sql.roleName Sql.manyAt ft (x.2 + 1)), tv (E.single.contains (ft, x.2))]
-/-- What the functions of a change know of a leg: how each argument is asked, the name that answers all facts of the
-fact type, and the facts of a literal relation, which no store holds. -/
+  .q [argO x.1, .n (x.2 + 1), tv (E.single.contains (ft, x.2))]
+/-- What the functions of a change know of a leg: how each argument is asked, and the facts of a literal relation, which
+no store holds. -/
 def knownO (E : Setting) (l : Leg) : List Obj :=
-  [.q (l.args.zipIdx.map (askedO E l.ft)), .a ("read " ++ l.ft), match E.lits[l.ft]? with | some fs => .q [con (popObj fs)] | none => .q []]
+  [.q (l.args.zipIdx.map (askedO E l.ft)), match E.lits[l.ft]? with | some fs => .q [con (popObj fs)] | none => .q []]
 
 def isBound (B : List Nat) (x : Arg × Nat) : Bool := match x.1 with | .var v => B.contains v | .val _ => false
 def isSaid (x : Arg × Nat) : Bool := match x.1 with | .var _ => false | .val _ => true
@@ -174,32 +174,32 @@ theorem mk_values {x : Arg × Nat} (h : pickOf E B l = some x) : Makes (knownArg
       rw [show (some i).bind (l.args[·]?) = some (.val c) from a]
     rw [e]; exact this
 
-/-- Over ⟨fact type, the argument that it is read by, the name that answers all its facts⟩: the function that reads its
-facts from the state, over the values. -/
+/-- Over ⟨fact type, the argument that it is read by⟩: the function that reads its facts from the state, over the
+values. -/
 def bAt : Form :=
   let ft := Form.sel 1
   let pick := Form.sel 2
   let db := Form.comp (.sel 1) (.sel 2)
   let whole := bComp (.const (Form.alpha (.prim "apndl")).lam) (bComp (.const (Form.prim "distl").lam) (bPair (bConst ft)
-    (bComp (.const (Form.prim "sqlite:query").lam) (bList (listF [.const db.lam, .sel 3, .const (Form.const (.q [])).lam])))))
+    (bComp (.const (Form.prim "file:read").lam) (bPair (.const db.lam) (bConst ft)))))
   let asked := bComp (.const (Form.prim "change:ask").lam)
-    (bList (listF [.const (Form.sel 1).lam, .const db.lam, bConst ft, .comp (.sel 2) (.comp (.sel 1) (.comp (.sel 1) pick))]))
+    (bList (listF [.const (Form.sel 1).lam, .const db.lam, bConst ft, bConst (.comp (.sel 2) (.comp (.sel 1) (.comp (.sel 1) pick)))]))
   bComp (.const (Form.prim "change:held").lam) (bList (listF [.const (Form.sel 2).lam, bConst ft, .cond (.comp (.prim "null") pick) whole asked]))
 
 /-- What a leg is read by, as an object. -/
 def pickO (E : Setting) (B : List Nat) (l : Leg) : Obj := match pickOf E B l with | some x => .q [knownArgO E B l x] | none => .q []
 
-theorem mk_at : Makes (.q [.a l.ft, pickO E B l, .a ("read " ++ l.ft)]) bAt (atF l.ft (roleOf E B l)) := by
+theorem mk_at : Makes (.q [.a l.ft, pickO E B l]) bAt (atF l.ft (roleOf E B l)) := by
   rw [roleOf_pick]
   unfold atF pickO
   refine .comp .lit (Makes.list (Makes.cons .lit (Makes.cons (Makes.const rfl) (Makes.cons ?_ Makes.nil))))
   cases pickOf E B l with
   | none =>
     rw [Makes, evF_cond_T _ _ _ _ rfl]
-    exact Makes.comp .lit (.comp .lit (.pair (Makes.const rfl) (.comp .lit (Makes.list (Makes.cons .lit (Makes.cons rfl (Makes.cons .lit Makes.nil)))))))
+    exact Makes.comp .lit (.comp .lit (.pair (Makes.const rfl) (.comp .lit (.pair .lit (Makes.const rfl)))))
   | some x =>
     rw [Makes, evF_cond_F _ _ _ _ rfl]
-    exact Makes.comp .lit (Makes.list (Makes.cons .lit (Makes.cons .lit (Makes.cons (Makes.const rfl) (Makes.cons rfl Makes.nil)))))
+    exact Makes.comp .lit (Makes.list (Makes.cons .lit (Makes.cons .lit (Makes.cons (Makes.const rfl) (Makes.cons (Makes.const rfl) Makes.nil)))))
 
 /-- Over ⟨leg, its plan, the variables bound, …⟩: the function that leaves the rows after it, over ⟨rows, state⟩. -/
 def bLegAt : Form :=
@@ -207,9 +207,9 @@ def bLegAt : Form :=
   let known := fun (k : Nat) => Form.comp (.sel k) (.sel 1)
   let pick := Form.comp pickF (.pair (known 4) env)
   let values := Form.cond (.comp (.prim "null") pick) (.const (Form.const (.q [])).lam) (.comp bValues (.comp (.sel 1) pick))
-  let facts := Form.cond (.comp (.prim "null") (known 6))
-    (bComp (.comp bAt (listF [known 1, pick, known 5])) (bPair (bComp values (.const (Form.sel 1).lam)) (.const (Form.sel 2).lam)))
-    (.comp (.sel 1) (known 6))
+  let facts := Form.cond (.comp (.prim "null") (known 5))
+    (bComp (.comp bAt (listF [known 1, pick])) (bPair (bComp values (.const (Form.sel 1).lam)) (.const (Form.sel 2).lam)))
+    (.comp (.sel 1) (known 5))
   bPair (bComp (.const (Form.sel 1).lam) (bComp bLeg (bPair (.const (Form.sel 1).lam) facts))) (.const (Form.sel 2).lam)
 
 theorem mk_legAt (E : Setting) (l : Leg) (B : List Nat) (fs : List Obj) (hB : B.length < 2 ^ 62) :
@@ -227,19 +227,19 @@ theorem mk_legAt (E : Setting) (l : Leg) (B : List Nat) (fs : List Obj) (hB : B.
   show Makes X _ _
   cases lits : E.lits[l.ft]? with
   | some fs' =>
-    have : evF (.comp (.sel 6) (.sel 1)) X = some (.q [con (popObj fs')]) := by
+    have : evF (.comp (.sel 5) (.sel 1)) X = some (.q [con (popObj fs')]) := by
       show some (match E.lits[l.ft]? with | some fs => Obj.q [con (popObj fs)] | none => .q []) = _
       rw [lits]
     rw [Makes, evF_cond_F _ _ _ _ (by rw [evF_comp, this]; rfl), evF_comp, this]
     rfl
   | none =>
-    have : evF (.comp (.sel 6) (.sel 1)) X = some (.q []) := by
+    have : evF (.comp (.sel 5) (.sel 1)) X = some (.q []) := by
       show some (match E.lits[l.ft]? with | some fs => Obj.q [con (popObj fs)] | none => .q []) = _
       rw [lits]
     rw [Makes, evF_cond_T _ _ _ _ (by rw [evF_comp, this]; rfl)]
-    have at' : Makes X (.comp bAt (listF [.comp (.sel 1) (.sel 1), .comp pickF (.pair (.comp (.sel 4) (.sel 1)) (.comp rowEnvF (.sel 3))), .comp (.sel 5) (.sel 1)]))
+    have at' : Makes X (.comp bAt (listF [.comp (.sel 1) (.sel 1), .comp pickF (.pair (.comp (.sel 4) (.sel 1)) (.comp rowEnvF (.sel 3)))]))
         (atF l.ft (roleOf E B l)) := by
-      refine .of (y := .q [.a l.ft, pickO E B l, .a ("read " ++ l.ft)]) ?_ mk_at
+      refine .of (y := .q [.a l.ft, pickO E B l]) ?_ mk_at
       simp only [evF_listF, List.mapM_cons, List.mapM_nil, pick]
       rfl
     refine Makes.comp at' (.pair (.comp ?_ .lit) .lit) (.inr (by simp [atF]))

@@ -282,7 +282,8 @@ function each(text, what, def, part) {
   const { v, done } = vocabulary(def, what, part);
   // TWO FORMS: one parenthesized literal of elements (called as LAMBDA(...)), or one statement each, DEF("name",
   // body); and DOC("text"); which are JS as written. A file is the second where it does not open with a paren.
-  const t = text.trim();
+  // A number of sixteen digits and more is handed on as text, as JavaScript reads one past 2^53 as another.
+  const t = text.trim().replace(/"(?:[^"\\]|\\[^])*"|\/\/[^\n]*|\bN\((-?\d{16,})\)/g, (m, n) => (n ? 'N("' + n + '")' : m));
   let fn;
   try { fn = new Function(...NAMES, t.startsWith("(") ? "return LAMBDA" + t + ";" : t); }
   catch (e) { throw new Error("lambda reader: " + what + " is not the DEF grammar: " + e.message); }

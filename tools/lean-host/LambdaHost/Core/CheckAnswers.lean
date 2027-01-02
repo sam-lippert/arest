@@ -70,8 +70,8 @@ theorem paired_seq (S : CSchema) (g : List String → Bool) (P Q : List Fact) :
   · exact part _ _ _ (fun h => by cases h) x hx
 
 /-- The rows a store holds of the fact types named. -/
-def table (whole : List Obj) (all : String → List (List String)) (names : List String) : Tbl :=
-  names.map fun k => (k, rowsOf whole all k)
+def table (Q : Sql.Places) (all : String → List (List String)) (names : List String) : Tbl :=
+  names.map fun k => (k, rowsOf Q all k)
 
 end Core.Serve
 
@@ -169,13 +169,13 @@ theorem checked_restrict (S : CSchema) (ns : List String) (P : List Fact) {fs : 
     (h : ∀ ft ∈ S.readLists.flatten, ft ∈ fs) : checked S ns (restrict fs P) = checked S ns P := by
   simp only [checked, newLSpec_restrict S _ P h]
 
-theorem table_restrict (whole : List Obj) (all : String → List (List String)) (names fs : List String) :
-    tblFacts (table whole all (names.filter (fs.contains ·))) = restrict fs (tblFacts (table whole all names)) := by
+theorem table_restrict (Q : Sql.Places) (all : String → List (List String)) (names fs : List String) :
+    tblFacts (table Q all (names.filter (fs.contains ·))) = restrict fs (tblFacts (table Q all names)) := by
   induction names with
   | nil => rfl
   | cons n names ih =>
-    have split_ : tblFacts (table whole all (n :: names)) =
-        (rowsOf whole all n).map (n, ·) ++ tblFacts (table whole all names) := by
+    have split_ : tblFacts (table Q all (n :: names)) =
+        (rowsOf Q all n).map (n, ·) ++ tblFacts (table Q all names) := by
       simp [tblFacts, table]
     have all_ : ∀ rs : List (List String), restrict fs (rs.map (n, ·)) = if fs.contains n then rs.map (n, ·) else [] := by
       intro rs
@@ -271,7 +271,7 @@ theorem beside_run {X : Obj} {F : Nat → Form} {out : Nat → Obj} : ∀ (ns : 
       rwa [show i + 1 + j = i + (j + 1) by omega] at this
     simpa only [Nat.add_assoc, Nat.add_comm 1 j] using this
 
-variable (hq : DedupSpec defs reg) {one many whole : List Obj} {quote : String → String} {db : Obj}
+variable (hq : DedupSpec defs reg) {Q : Sql.Places} {db : Obj}
   {w : String → Option Nat} {O : Fact → Prop} {role : String → Nat → List String → List (List String)}
   {all : String → List (List String)}
 include hq
@@ -338,15 +338,15 @@ theorem namedF_run {S : CSchema} {ns : List String} {V : List (List Obj)} (few :
       evF_prim, prim_null, Option.bind_some, evF_prim, prim_not]
 
 /-- **validate answers the constraints the store violates**, each by its name with what violates it, once. -/
-theorem validateIn_run (h : Answered defs reg one many whole quote db w O role all) (fit : Phrased whole)
+theorem validateIn_run (h : Answered defs reg Q db w O role all) (fit : Q.length < 2 ^ 62)
     {S : CSchema} {ik : String} {names ns : List String} (few : names.length < 2 ^ 62)
-    (counted : ns.length ≤ (paired S).length) (placed : PosOn S.mcPos (tblFacts (table whole all names)))
-    (kept : (ofType (tblFacts (table whole all names)) ik).length < 2 ^ 62)
-    (small : ∀ l ∈ newLSpec S (fun _ => true) (tblFacts (table whole all names)) [],
+    (counted : ns.length ≤ (paired S).length) (placed : PosOn S.mcPos (tblFacts (table Q all names)))
+    (kept : (ofType (tblFacts (table Q all names)) ik).length < 2 ^ 62)
+    (small : ∀ l ∈ newLSpec S (fun _ => true) (tblFacts (table Q all names)) [],
       l.length < 2 ^ 62 ∧ (l.flatMap membersO).length < 2 ^ 62) (rest : List Obj) :
     Ans defs reg (validateIn S ik names ns) (.q (db :: rest))
-      (.q ((checked S ns (tblFacts (table whole all names))).map fun c => .q [.a c.1, .q c.2])) := by
-  let L := table whole all names
+      (.q ((checked S ns (tblFacts (table Q all names))).map fun c => .q [.a c.1, .q c.2])) := by
+  let L := table Q all names
   let V := newLSpec S (fun _ => true) (tblFacts L) []
   have cells : Ans defs reg (cellsF names) (.q (db :: rest)) (tblObj L) :=
     .comp hd (.pure (v := .q [db, .q (names.map .a)]) hd rfl rfl) (load_run hd h fit names)
@@ -379,8 +379,8 @@ theorem validateIn_run (h : Answered defs reg one many whole quote db w O role a
 
 omit hd hq in
 /-- A store's rows have the width of their fact type, so they have a value in each role that a constraint reads. -/
-theorem placed_of (h : Answered defs reg one many whole quote db w O role all) {S : CSchema} (names : List String)
-    (inside : ∀ c ∈ S.mcPos, ∀ n, w c.1 = some n → c.2 < n) : PosOn S.mcPos (tblFacts (table whole all names)) := by
+theorem placed_of (h : Answered defs reg Q db w O role all) {S : CSchema} (names : List String)
+    (inside : ∀ c ∈ S.mcPos, ∀ n, w c.1 = some n → c.2 < n) : PosOn S.mcPos (tblFacts (table Q all names)) := by
   intro f hf p hp
   obtain ⟨e, he, hf⟩ := List.mem_flatMap.mp hf
   obtain ⟨k, _, rfl⟩ := List.mem_map.mp he
@@ -394,15 +394,15 @@ theorem placed_of (h : Answered defs reg one many whole quote db w O role all) {
 last entry, warnings, that lists those in the same way. What one sentence says of several constraints that are violated
 alike is told once. -/
 theorem validateVerbF_run {A : App}
-    (h : Answered defs reg one many whole quote db (fun k => (Reach.widths A.arity)[k]?) O role all)
+    (h : Answered defs reg Q db (fun k => (Reach.widths A.arity)[k]?) O role all)
     (judged : Reach.Stands defs reg "app:judged" (judgedF A.S A.ik A.ns))
     (owing : Reach.Stands defs reg "app:owing" (judgedF A.says.D A.ik A.says.dns))
-    (fit : Phrased whole) (ok : A.checkable = true)
-    (kept : (ofType (tblFacts (table whole all A.names)) A.ik).length < 2 ^ 62)
-    (small : ∀ S ∈ [A.S, A.says.D], ∀ l ∈ newLSpec S (fun _ => true) (tblFacts (table whole all A.names)) [],
+    (fit : Q.length < 2 ^ 62) (ok : A.checkable = true)
+    (kept : (ofType (tblFacts (table Q all A.names)) A.ik).length < 2 ^ 62)
+    (small : ∀ S ∈ [A.S, A.says.D], ∀ l ∈ newLSpec S (fun _ => true) (tblFacts (table Q all A.names)) [],
       l.length < 2 ^ 62 ∧ (l.flatMap membersO).length < 2 ^ 62)
     (named : A.ns.length < 2 ^ 62 ∧ A.says.dns.length < 2 ^ 62) (rest : List Obj) :
-    let P := tblFacts (table whole all A.names)
+    let P := tblFacts (table Q all A.names)
     let unmet := checked A.says.D A.says.dns P
     Ans defs reg (validateVerbF A) (.q (db :: rest)) (.q (dedupL (checkedO (checked A.S A.ns P)) ++
       if unmet.isEmpty then [] else [.q [.a "warnings", .q (dedupL (checkedO unmet))]])) := by
@@ -433,7 +433,7 @@ theorem validateVerbF_run {A : App}
   have reads : A.owedReads = A.names.filter ((A.ik :: A.says.D.readLists.flatten).contains ·) := by
     unfold App.owedReads
     exact List.filter_congr fun _ _ => Std.HashSet.contains_ofList
-  have own := table_restrict whole all A.names (A.ik :: A.says.D.readLists.flatten)
+  have own := table_restrict Q all A.names (A.ik :: A.says.D.readLists.flatten)
   have among : ∀ ft ∈ A.says.D.readLists.flatten, ft ∈ A.ik :: A.says.D.readLists.flatten :=
     fun _ => List.mem_cons_of_mem _
   have second : Ans defs reg (.comp (.prim "dedup") (.comp (.prim "app:owing") (cellsF A.owedReads))) (.q (db :: rest))

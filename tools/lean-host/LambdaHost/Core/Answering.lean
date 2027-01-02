@@ -13,35 +13,31 @@ ReadCommands), of each that writes, what it hands to the change it asks for (Wri
 the store (PutSteps), what a page shows a caller (Shown), which commands it offers (Menu) and what a caller of one
 writes (SubmitAnswers), what validate finds (CheckAnswers), and how a fact is spoken (SayAnswers).
 Each is said of the command as a host calls it, over ⟨database, caller, arguments⟩, under the mu, over any table that
-serves the app, and of a store that answers its statements with the rows it holds.
+serves the app, and of a store that answers what it is asked with the rows it holds.
 -/
 namespace Core.Serve
 open Mu Algebra Publication Reach
 
 /-- **query** answers what its recipe means (Ask.Query.rows) over what the store holds. -/
-theorem query_run {defs : Defs} (hB : OnBase defs) (hs : defs["sqlite:query"]? = none) (reg : Reg)
-    (T : List (String × Sql.Plan)) (hT : T.length < 2 ^ 62)
-    (served : Reach.Stands defs reg "app:query" (Ask.queryF (Sql.keyed (T.map Sql.planO)))) (db caller : Obj)
-        (q : Ask.Query)
-    (deep : q.depth ≤ Ask.depth) (t : String → List Ask.Row) (stated : ∀ k ∈ q.names, (T.lookup k).isSome = true)
-    (held : ∀ k ∈ q.names, Sql.asked reg db.toV (Sql.planAt T k).read = some (Ask.rowsO (t k)).toV)
+theorem query_run {defs : Defs} (hB : OnBase defs) (reg : Reg) {Q : Sql.Places} (few : Q.length < 2 ^ 62)
+    (served : Reach.Stands defs reg "app:query" (Ask.queryF (Sql.namesIx Q))) (db caller : Obj) (q : Ask.Query)
+    (deep : q.depth ≤ Ask.depth) (t : String → List Ask.Row) (stated : ∀ k ∈ q.names, Sql.placedIn Q k = true)
+    (held : ∀ k ∈ q.names, Ans defs reg (.prim "file:read") (.q [db, .a k]) (Ask.rowsO (t k)))
     (once : ∀ k ∈ q.names, (t k).Nodup) {out : List Ask.Row} (means : q.rows (some ∘ t) = some out)
         (small : out.length < 2 ^ 62) (more : List Obj) :
     Ans defs reg queryF (.q [db, caller, .q (q.obj :: more)]) (Ask.rowsO (ddS out)) :=
   .comp hB.coreDefs (.pure (v := .q [db, q.obj]) hB.coreDefs rfl rfl)
-    (.named rfl served (Ask.queryF_answers hB hs reg T hT db q deep t stated held once means small))
+    (.named rfl served (Ask.queryF_answers hB reg few db q deep t stated held once means small))
 
 /-- **The commands a host lists.** -/
-theorem tools_run {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hq : DedupSpec defs reg) {one many whole : List Obj}
-    {quote : String → String} {db : Obj} {w : String → Option Nat} {O : Fact → Prop}
+theorem tools_run {defs : Defs} {reg : Reg} (hd : CoreDefs defs) (hq : DedupSpec defs reg) {Q : Sql.Places} {db : Obj} {w : String → Option Nat} {O : Fact → Prop}
     {role : String → Nat → List String → List (List String)} {all : String → List (List String)}
-    (h : Answered defs reg one many whole quote db w O role all) {A : App} (asks : A.asksRoles one many = true)
+    (h : Answered defs reg Q db w O role all) {A : App} (asks : A.asksRoles Q = true)
     (served : List String) :
     Ans defs reg (toolsF served) db (.q (((rowsStore role all).role describedIn 0 served).map fun f => row f.2)) ∧
       ∀ vs, (describedIn, vs) ∈ (rowsStore role all).role describedIn 0 served ↔
         O (describedIn, vs) ∧ valueAt? (describedIn, vs) (some 0) ∈ served :=
-  have ⟨_, _, h1, h2⟩ := asksRoles_tools asks
-  ⟨toolsF_run hd hq h h1 h2 served, mem_tools h served⟩
+  ⟨toolsF_run hd hq h (asksRoles_reads asks).2.2.2.2 served, mem_tools h served⟩
 
 /-- What is proved of the commands an app answers. -/
 structure Answering (reg : Reg) : Prop where

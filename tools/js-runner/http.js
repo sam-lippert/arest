@@ -91,21 +91,10 @@ function viewer(html, client, base = "/") {
 // of another moves the version the store's writer sees, which each heartbeat reads: one pragma where nothing changed.
 
 const streams = new Set();
-let statements = null;
-
-// the statement of each put and drop, to the fact type it writes; a statement two would claim says nothing of either
-function writes() {
-  if (statements) return statements;
-  statements = new Map();
-  if (!host.evaluator().has("app:watchWrites") || !host.evaluator().has("app:watchPlan")) return statements;
-  for (const [name, , put, drop] of host.evaluator().Ev("app:watchWrites", []))
-    for (const s of [put, drop]) statements.set(s, statements.has(s) && statements.get(s) !== name ? "" : name);
-  return statements;
-}
 
 function plan(path) {
   const out = new Map();
-  if (writes().size > 0) for (const [name, bindings] of host.evaluator().Ev("app:watchPlan", path)) out.set(name, [...(out.get(name) || []), bindings]);
+  if (host.evaluator().has("app:watchPlan")) for (const [name, bindings] of host.evaluator().Ev("app:watchPlan", path)) out.set(name, [...(out.get(name) || []), bindings]);
   return out;
 }
 
@@ -114,13 +103,13 @@ const meets = (bindings, values) => bindings.every(([at, v]) => {
   return typeof w !== "string" || w === v;
 });
 
+// A step says at its end which fact type it changes, and one that does not may have changed anything.
 function touched(s, steps, results) {
   if (s.plan.size === 0) return true;
   return steps.some((step, i) => {
-    if (!Array.isArray(step) || step.length !== 3 || step[0] !== "put" || !Array.isArray(step[2])) return true;
+    if (!Array.isArray(step) || step.length !== 5 || step[0] !== "put" || !Array.isArray(step[2])) return true;
     if (results[i] === 0n) return false;
-    const name = writes().get(step[1]);
-    return !name || (s.plan.get(name) || []).some((b) => meets(b, step[2]));
+    return (s.plan.get(step[4]) || []).some((b) => meets(b, step[2]));
   });
 }
 

@@ -63,7 +63,8 @@ class Uefi(hosts.PeerHttp):
         (volume / "EFI/BOOT").mkdir(parents=True)
         shutil.copyfile(EFI, volume / "EFI/BOOT/BOOTX64.EFI")
         shutil.move(self.root / "arest", volume / "arest")
-        shutil.copyfile(ROOT / "lambda/base", volume / "arest/base")
+        for part in ("base", "sqlite"):
+            shutil.copyfile(ROOT / "lambda" / part, volume / "arest" / part)
         subprocess.run([IMG, "convert", "-O", "raw", "fat:volume", "disk.img"], cwd=self.root, check=True)
         firmware = os.path.join(os.path.dirname(QEMU), "share")
         shutil.copyfile(os.path.join(firmware, "edk2-x86_64-code.fd"), self.root / "code.fd")

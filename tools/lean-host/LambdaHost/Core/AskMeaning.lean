@@ -1,7 +1,7 @@
 import LambdaHost.Core.Ask
 import LambdaHost.Core.Extreme
 import LambdaHost.Core.ReachRun
-import LambdaHost.Core.SqlForms
+import LambdaHost.Core.StoreReads
 /-
 WHAT A QUERY ANSWERS. docs/09-mcp-verbs.md gives each form of a query its rows ("those whose column equals the value",
 "G's column 2 matched with H's column 1"), and AREST.tex takes the retrieval operators to be Codd's theta-1: projection,

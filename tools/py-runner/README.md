@@ -11,7 +11,8 @@ python host.py <store directory> --call <tool> <json>   # one call, answered on 
 python host.py <store directory> --http <port>          # the app's pages on 127.0.0.1, 0 for any free port
 ```
 
-`AREST_LOGIN` names the caller. `AREST_BASE` names another `lambda/base`.
+`AREST_LOGIN` names the caller. `AREST_BASE` names another `lambda/base`, and `AREST_DRIVER` another driver of the store
+than `lambda/sqlite`.
 
 - `arest.py`: the vocabulary and the strict mu, and the reader of a file of definitions. A number is an `int` held to 64
   bits, a text a `str` and a sequence a `tuple`.

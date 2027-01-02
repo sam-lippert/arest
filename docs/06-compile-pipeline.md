@@ -68,7 +68,7 @@ The result is a program in Backus's algebra: one definition for each verb, with 
 | `app.lam.state` | the schema and what is said of the store, as the compile held them, for the next compile to begin with |
 | `store.db` | the facts, in SQLite |
 
-A [host](11-portability.md) needs `lambda/base`, `app.lam` and `store.db` and nothing else.
+A [host](11-portability.md) needs `lambda/base`, the driver of its store (`lambda/sqlite`), `app.lam` and `store.db`, and nothing else.
 
 ## Build or change the store
 
