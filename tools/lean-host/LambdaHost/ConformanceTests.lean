@@ -21,7 +21,7 @@ Decimals are calculated by lambda/base alone (Core/Decimals.lean and the three f
 answers), so each operation is asked of pairs of decimals whose sizes and scales are far apart, where a product or a
 power of ten would pass 64 bits, and each reader of a number is asked of numerals of every form (reckoned).
 The definitions of time are asked of dates and instants that the calendar has and of ones that it hasn't (dated).
-Those of letters and texts are asked of characters on both sides of the alphabet's ends (lettered), and of lines as a letter has them (styled),
+Those of letters and texts are asked of characters on both sides of the alphabet's ends (lettered), of lines as a letter has them (styled), and of sentences that say facts (sentenced),
 those of addresses of URLs that write one host in many ways (addressed), json:read of texts that are JSON and ones that come near to it (jsons),
 the steps of the design procedure of example facts (designed), and the laws of the algebra of their own witnesses (rewritten).
 
@@ -373,6 +373,18 @@ def styled : List Case :=
   (["text:dashed", "text:marked", "text:greeted", "text:signed", "text:titled", "text:lines", "text:words", "text:ascii"].flatMap fun f =>
     (letters ++ texts ++ [i 1, q []]).map fun x => ⟨f, t f, x⟩)
 
+/-- Sentences that say facts or ask for them, whole and broken: a quote in a value, none around one, two values with nothing between them, spaces more than one, `what` in the words and in a value, and a hyphen that binds. -/
+def sentences : List V :=
+  (["Plan 'Starter' costs Monthly Price '29'.", "Plan 'O''Brien''s' includes  Feature 'a '' b' . ", "Plan 'Starter' is open.", "Plan is open.", "'x' is", "Plan 'x costs", "Plan 'a''b'",
+    "Plan '' is open.", "Plan 'a.' costs '.'", "Plan ''''", "'", "''", "'''", "a 'b' c 'd' e 'f'", "", "Plan 'Starter' costs what Monthly Price?", "What Plan costs Monthly Price '29'?",
+    "what Plan costs what Monthly Price", "Plan 'what' costs what?", "what", "Plan 'x costs what Monthly Price?",
+    "Plan 'x' has monthly- Call Limit '5'.", "Plan has monthly - Call Limit", "first-"] : List String).map t
+
+def sentenced : List Case :=
+  (["said:read", "said:spaced", "said:bare", "said:unasked", "said:wording", "said:marks", "said:count"].flatMap fun f => (sentences ++ letters ++ texts ++ [i 1, q []]).map fun x => ⟨f, t f, x⟩) ++
+  (["said:at", "said:value", "said:open"].flatMap fun f => sentences.flatMap fun x => [t "1", t "2", t "3", t "0", t "01", t "x", i 1].map fun k => ⟨f, t f, q [k, x]⟩) ++
+  (sentences.flatMap fun x => sentences.map fun y => ⟨"said:answers", t "said:answers", q [x, y]⟩)
+
 /-- URLs that write a host: an address in each of the ways that a browser reads, with what stands around it, and what comes near to one. -/
 def urls : List V :=
   (["http://127.0.0.1/x", "HTTPS://u:p@127.1:8080?q=@evil.example", "http://2130706433#/@evil.example", "http:0x7f.1", "http:\\\\017700000001\\@evil.example/", "\thttp:///0177.0.0.01/a b ",
@@ -576,7 +588,7 @@ def main : IO Unit := do
   for (n, b) in defs do lam := lam ++ Text.line n b
   let mut rows : Array String := #[]
   let mut asked : List (String × V × String × Option V) := []
-  for (c, a) in answersOf (cases ++ registered ++ requested ++ compared ++ reckoned ++ dated ++ lettered ++ styled ++ addressed ++
+  for (c, a) in answersOf (cases ++ registered ++ requested ++ compared ++ reckoned ++ dated ++ lettered ++ styled ++ sentenced ++ addressed ++
       jsons ++ designed ++ rewritten) do
     asked := (c.rule, q [t "COMP", t "apply", q [t "CONST", q [c.f, c.x]]], s!"{showV c.f} : {showV c.x}",
       ← IO.ofExcept a.get) :: asked

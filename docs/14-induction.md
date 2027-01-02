@@ -38,12 +38,12 @@ Say that the store knows of a cat, a venomous adder and a venomous spider. The g
 [["explains", [["SpeciesKilledPerson", "adder", "guest"]], [["PersonDiedWithoutAWound", "guest"]], [],
   [[[["SpeciesKilledPerson", "adder", "guest"], ["SpeciesIsVenomous", "adder"]],
     "+ Person died without a wound if some Species killed that Person and that Species is venomous",
-    ["PersonDiedWithoutAWound", "guest"]]]]]
+    ["PersonDiedWithoutAWound", "guest"]]], []]]
 ```
 
 The rule needs a venomous killer. The store knows two, so there are two events to judge. The subset constraint leaves the one that reaches the room. A new fact, such as a second opening, changes the answer the next time you ask.
 
-Each row holds the events, the observed facts that follow from them, what else follows, and the inferences those facts rest on. The observed facts are left out while the events are judged, so none explains itself. Nothing is stored.
+Each row holds the events, the observed facts that follow from them, what else follows, the inferences those facts rest on, and the obligations that the events would break. An obligation rules no event out. The observed facts are left out while the events are judged, so none explains itself. Nothing is stored.
 
 An implication alone asserts neither what it reads nor what it concludes. An inference is the implication with both asserted: the facts hold, the rule holds, and so the fact it concludes from them holds, "p, therefore q". The metamodel names the form `E, therefore F.` among its inference patterns. Each inference is a list of those three, and together they lead from an observed fact down to facts that were entered.
 
@@ -57,7 +57,7 @@ It also doesn't find new rules. The metamodel has a vocabulary for candidate rul
 
 ## Laws as rules
 
-A law of logic is written like any other rule, and `explain` tries every law that could conclude what was observed. Say what a proposition implies, what is given and what is rejected:
+A law of logic is written like any other rule, and `explain` tries every law that could conclude what was observed. Say what a proposition implies, what is given and what is rejected. `Proposition` is an [entity type of the metamodel](12-statements.md), so you don't declare it:
 
 ```forml2
 Proposition implies Proposition.

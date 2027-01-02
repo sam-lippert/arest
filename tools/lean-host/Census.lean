@@ -142,6 +142,7 @@ import LambdaHost.Core.Until
 import LambdaHost.Core.Adjective
 import LambdaHost.Core.Sequences
 import LambdaHost.Core.Zeros
+import LambdaHost.Core.Stated
 import LambdaHost.Core.Tested
 import LambdaHost.Core.Named
 import LambdaHost.Core.Denied
@@ -1891,6 +1892,20 @@ def definitionsOf (S : Segmenter) (sents : List (String × String × List Tok)) 
   return { out with
     objs := out.objs ++ (Core.InFull.memberObjs (Core.Join.subPairs (objs ++ out.objs.toList)) members.toList).toArray ++
       (Core.Subjects.listed objs).toArray }
+
+/-- The rules of the fact types that may be stated, each with its sentence: whether a Proposition of it is held, what the store
+holds against it at a role, and what answers one that asks (Core.Stated). -/
+def statedBy (objs : List Obj) : Array (String × Obj) :=
+  let values := Core.valueNouns objs
+  (Core.Stated.rulesOf (values.contains ·) (Core.Stated.statable (Core.namedOf objs) (Core.altsOf objs) objs)).toArray
+
+/-- What the sentences say with those rules beside it, and each "some" an instance of its own (Core.Apart): the tally, the
+sentences with their objects, and the objects. -/
+def withStated (ok : Std.HashMap String (Nat × String)) (said : Array (String × Obj)) (objs : Array Obj) :
+    Std.HashMap String (Nat × String) × Array (String × Obj) × Array Obj :=
+  let stated := statedBy objs.toList
+  (stated.foldl (fun ok (s, o) => bump ok (kind o) s) ok,
+    (said ++ stated).map fun x => (x.1, Core.Apart.apart x.2), (objs ++ stated.map (·.2)).map Core.Apart.apart)
 
 /-- The roles of the declared readings by the object type that plays each. -/
 def playing (ds : List Verbalization.BReading) : Std.HashMap Words (List (Verbalization.BReading × Nat)) :=
@@ -4113,9 +4128,8 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       if m == "*" || m == "**" then full := full ++ (consequentOf o).toArray
       if m == "+" || m == "++" then semi := semi ++ (consequentOf o).toArray
   mark "sentences read in other words"
-  -- each "some" introduces an instance of its own (Core.Apart)
-  objs := objs.map Core.Apart.apart
-  said := said.map fun x => (x.1, Core.Apart.apart x.2)
+  -- a fact type that may be stated has rules of its own for what is stated of it (Core.Stated)
+  (ok, said, objs) := withStated ok said objs
   -- a fact type marked semi-derived anywhere is declared both asserted and derived, and one marked fully derived and
   -- nowhere semi-derived has its declarations read derived where they stand; a declaration added comes after every
   -- other, so it names no fact type and moves no other's name

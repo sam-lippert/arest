@@ -1,0 +1,57 @@
+# What a text states is held against the facts, and what it asks is answered from them (metamodel/propositions.md).
+app: statements.md
+begin
+add: Message 1 claims Proposition 'Plan ''Starter'' costs Monthly Price ''19''.'.
+add: Message 1 claims Proposition 'Monthly Price ''79.00'' is the cost of Plan ''Growth''.'.
+add: Message 1 claims Proposition 'Plan ''Starter'' costs Monthly Price ''29''.'.
+add: Message 1 claims Proposition 'Plan ''Growth'' is open to newcomers.'.
+add: Message 1 claims Proposition 'Plan ''Starter'' is sold in Region ''North'' at Monthly Price ''21''.'.
+add: Message 1 claims Proposition 'Customer ''Ada'' is on Plan ''Growth''.'.
+add: Message 1 claims Proposition 'Plan ''Starter'' comes with a free bicycle.'.
+end
+= accepted
+what Proposition is held?
+= Monthly Price '79.00' is the cost of Plan 'Growth'., Plan 'Starter' costs Monthly Price '19'., Plan 'Starter' is sold in Region 'North' at Monthly Price '21'.
+what Proposition is contradicted?
+= Customer 'Ada' is on Plan 'Growth'., Plan 'Growth' is open to newcomers., Plan 'Starter' costs Monthly Price '29'.
+what Proposition is contradicted at what Role by what Value?
+= Customer 'Ada' is on Plan 'Growth'., CustomerIsOnPlan.2, Starter
+= Plan 'Starter' costs Monthly Price '29'., PlanCostsMonthlyPrice.2, 19
+what Proposition is outside the readings?
+= Plan 'Starter' comes with a free bicycle.
+begin
+add: Message 2 asks Proposition 'Plan ''Starter'' costs what Monthly Price?'.
+add: Message 2 asks Proposition 'Plan ''Growth'' includes what Feature?'.
+add: Message 2 asks Proposition 'Plan ''Starter'' is sold in Region ''South'' at what Monthly Price?'.
+end
+= accepted
+what Proposition is answered by what Value for what Role?
+= Plan 'Growth' includes what Feature?, Alerts, PlanIncludesFeature.2
+= Plan 'Growth' includes what Feature?, Exports, PlanIncludesFeature.2
+= Plan 'Starter' costs what Monthly Price?, 19, PlanCostsMonthlyPrice.2
+# A reply that says what is not so, and passes over what was asked, is kept and told of.
+begin
+add: Reply 1 responds to Message 2.
+add: Reply 1 states Proposition 'Plan ''Starter'' costs Monthly Price ''29''.'.
+end
+= warning: It is forbidden that some Reply states some Proposition that is contradicted. (Reply '1', Proposition 'Plan 'Starter' costs Monthly Price '29'.')
+= warning: It is forbidden that some Reply passes over some Proposition. (Reply '1', Proposition 'Plan 'Growth' includes what Feature?')
+what Reply answers what Proposition?
+= 1, Plan 'Starter' costs what Monthly Price?
+what Reply passes over what Proposition?
+= 1, Plan 'Growth' includes what Feature?
+# No fact answers what the plan costs in the South, so that waits for a person.
+what Message waits for a person?
+= 2
+# The price changes, and with it what is so and what the answer is.
+begin
+del: Plan 'Starter' costs Monthly Price 19.
+add: Plan 'Starter' costs Monthly Price 29.
+end
+= accepted
+Proposition 'Plan ''Starter'' costs Monthly Price ''29''.' is held?
+= yes
+Proposition 'Plan ''Starter'' costs Monthly Price ''19''.' is contradicted at what Role by what Value?
+= PlanCostsMonthlyPrice.2, 29
+Proposition 'Plan ''Starter'' costs what Monthly Price?' is answered by what Value for what Role?
+= 29, PlanCostsMonthlyPrice.2

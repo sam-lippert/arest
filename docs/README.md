@@ -12,6 +12,7 @@ Read the first five in order if you are new. The rest are for looking up.
 - [State machines](04-state-machines.md): statuses, and the events that move an instance.
 - [Derivation rules](05-derivation-rules.md): facts that follow from other facts, and calculated values.
 - [Abduction](14-induction.md): asking what would explain an observation.
+- [What a text says](12-statements.md): holding a mail or a draft against the facts, and answering what it asks.
 - [Federation](08-federation.md): reading from other systems and writing to them.
 
 **Compile and serve them**

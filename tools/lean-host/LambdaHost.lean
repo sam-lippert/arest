@@ -52,6 +52,7 @@ import LambdaHost.Core.Instants
 import LambdaHost.Core.Naturals
 import LambdaHost.Core.Letters
 import LambdaHost.Core.TextTests
+import LambdaHost.Core.Sentences
 import LambdaHost.Core.Addresses
 import LambdaHost.Core.AddressGroups
 import LambdaHost.Core.Hosts
@@ -65,6 +66,7 @@ import LambdaHost.Core.SpelledTable
 import LambdaHost.Core.TextPieces
 import LambdaHost.Core.Http
 import LambdaHost.Core.Zeros
+import LambdaHost.Core.Stated
 import LambdaHost.Core.Migration
 import LambdaHost.Core.Ends
 import LambdaHost.Core.Subjects

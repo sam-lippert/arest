@@ -210,10 +210,19 @@ An observation is what follows from events that are consistent, so `explain` wor
               [],
               [[[["SpeciesKilledPerson", "adder", "guest"], ["SpeciesIsVenomous", "adder"]],
                 "+ Person died without a wound if some Species killed that Person and that Species is venomous",
-                ["PersonDiedWithoutAWound", "guest"]]]]]
+                ["PersonDiedWithoutAWound", "guest"]]],
+              []]]
 ```
 
-Each row is `"explains"`, the events, the observed facts that follow from them, what else follows, and the inferences those facts rest on. An inference is three statements that all hold: the facts a rule reads, the rule, and the fact it concludes from them, "p, therefore q". The inferences lead from each observed fact down to facts that were entered. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`. See [Abduction](14-induction.md) for how readings are written so that they can explain.
+Each row is `"explains"`, the events, the observed facts that follow from them, what else follows, the inferences those facts rest on, and the obligations that the events would break. An inference is three statements that all hold: the facts a rule reads, the rule, and the fact it concludes from them, "p, therefore q". The inferences lead from each observed fact down to facts that were entered. Rows that explain every observed fact come first. Facts no event leads to are answered as `"nothing explains"`.
+
+Give facts as the events too, and the answer says what a write of them would meet before anyone makes it:
+
+```json
+{ "args": [[["OrderShipsToRegion", "ord-1", "EU"]], [["OrderShipsToRegion", "ord-1", "EU"]]] }
+```
+
+An event that a constraint refuses is answered as `"is inconsistent"`, with the constraint's sentence and the facts that break it. One that breaks an obligation still explains, and its row ends with the obligation's sentence and the facts, as a write's `warnings` do. See [Abduction](14-induction.md) for how readings are written so that they can explain.
 
 ## Outside the store
 

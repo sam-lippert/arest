@@ -1,6 +1,7 @@
 import LambdaHost.Core.NumberTable
 import LambdaHost.Core.AddressBlocks
 import LambdaHost.Core.Quoted
+import LambdaHost.Core.Sentences
 /-
 WHAT THE PROOFS ABOUT TEXTS AND ADDRESSES ASSUME, LAMBDA/BASE HAS: each definition that they rest on, looked up in the core's table, which holds
 lambda/base's as they are written.
@@ -82,6 +83,27 @@ private theorem texts5 :
     coreTable["quote_str:ctls"]? = some L.«quote_str:ctls» := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> core_get
 
+set_option maxRecDepth 8000 in
+private theorem texts6 :
+    coreTable["said:step"]? = some L.«said:step» ∧
+    coreTable["said:read"]? = some L.«said:read» ∧
+    coreTable["said:spaced"]? = some L.«said:spaced» ∧
+    coreTable["said:bare"]? = some L.«said:bare» ∧
+    coreTable["said:unasked"]? = some L.«said:unasked» ∧
+    coreTable["said:wording"]? = some L.«said:wording» ∧
+    coreTable["said:marks"]? = some L.«said:marks» := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> core_get
+
+set_option maxRecDepth 8000 in
+private theorem texts7 :
+    coreTable["said:at"]? = some L.«said:at» ∧
+    coreTable["said:value"]? = some L.«said:value» ∧
+    coreTable["said:open"]? = some L.«said:open» ∧
+    coreTable["said:count"]? = some L.«said:count» ∧
+    coreTable["said:answers"]? = some L.«said:answers» ∧
+    coreTable["ntoa"]? = some L.«ntoa» := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> core_get
+
 section
 variable {defs : Defs} (h : OnBase defs)
 include h
@@ -115,6 +137,12 @@ theorem OnBase.textDefs : Texts.TextDefs defs :=
     dashed := ext_some h texts2.2.2.2.2.2.2.1, signs := ext_some h texts2.2.2.2.2.2.2.2.1, marked := ext_some h texts2.2.2.2.2.2.2.2.2.1,
     ascii := ext_some h texts2.2.2.2.2.2.2.2.2.2.1, greeted := ext_some h texts2.2.2.2.2.2.2.2.2.2.2.1, titled := ext_some h texts2.2.2.2.2.2.2.2.2.2.2.2.1,
     or_all := ext_some h texts2.2.2.2.2.2.2.2.2.2.2.2.2 }
+
+theorem OnBase.saidDefs : Sentences.SaidDefs defs :=
+  { toTextDefs := h.textDefs,
+    one_more := ext_some h texts6.1, reads := ext_some h texts6.2.1, spaces := ext_some h texts6.2.2.1, bare := ext_some h texts6.2.2.2.1, unasked := ext_some h texts6.2.2.2.2.1,
+    wording := ext_some h texts6.2.2.2.2.2.1, marks := ext_some h texts6.2.2.2.2.2.2, at_ := ext_some h texts7.1, value := ext_some h texts7.2.1,
+    open_ := ext_some h texts7.2.2.1, count := ext_some h texts7.2.2.2.1, answers := ext_some h texts7.2.2.2.2.1, ntoa := ext_some h texts7.2.2.2.2.2 }
 
 theorem OnBase.addressDefs : Addresses.AddressDefs defs :=
   { toTextDefs := h.textDefs,
@@ -198,6 +226,53 @@ theorem in_block (hs : s.toList.length < 2 ^ 59) (ht : t.toList.length < 2 ^ 59)
   tv_back (answers (by decide) rfl (by simp [prim, givenNames]) (by
     have := Addresses.Den_in_block onBase_core.addressDefs (reg := fun _ => none) s.toList t.toList hs ht
     rwa [String.ofList_toList, String.ofList_toList] at this) h)
+
+/-- A text that is there or not, as a rule has it: nothing where there is none. -/
+def told : Option (List Char) → Obj
+  | some w => .a (String.ofList w)
+  | none => .q []
+
+theorem told_back {v : Obj} {o : Option (List Char)} (h : v.toV = Sentences.told o) : v = told o := by
+  cases o with
+  | some w =>
+    cases v with
+    | a r => exact congrArg Obj.a (V.s.inj h)
+    | n k => cases h
+    | q l => cases h
+  | none =>
+    cases v with
+    | a r => cases h
+    | n k => cases h
+    | q l =>
+      cases l with
+      | nil => rfl
+      | cons x l => rw [toV_q] at h; cases h
+
+/-- `that Text is the wording of A`: the reading that the sentence A says its fact by, or asks for one. -/
+theorem wording (h : prim "said:wording" (.a s) = some v) : v = told (Sentences.wording s.toList) :=
+  told_back (answers (by decide) rfl (by simp [prim, givenNames]) (Sentences.Den_wording onBase_core.saidDefs s) h)
+
+/-- `that Value is given at the k-th place in A`. -/
+theorem value (k : Nat) (few : (Sentences.marks s.toList).length < 2 ^ 63 - 1) (h : prim "said:value" (.q [.a (toString (k + 1)), .a s]) = some v) :
+    v = told ((Sentences.marks s.toList)[k]?).join :=
+  told_back (answers (by decide) rfl (by simp [prim, givenNames]) (Sentences.Den_value onBase_core.saidDefs k s few) h)
+
+/-- `that A is open at the k-th place`. -/
+theorem left_open (k : Nat) (few : (Sentences.marks s.toList).length < 2 ^ 63 - 1) (h : prim "said:open" (.q [.a (toString (k + 1)), .a s]) = some v) :
+    v = tv (decide ((Sentences.marks s.toList)[k]? = some none)) :=
+  tv_back (answers (by decide) rfl (by simp [prim, givenNames]) (Sentences.Den_open onBase_core.saidDefs k s few) h)
+
+/-- `that Value is how many places A has`. -/
+theorem count (h : prim "said:count" (.a s) = some v) : v = .a (toString (Sentences.marks s.toList).length) := by
+  have := answers (by decide) rfl (by simp [prim, givenNames]) (Sentences.Den_count onBase_core.saidDefs s) h
+  cases v with
+  | a r => exact congrArg Obj.a (V.s.inj this)
+  | n k => cases this
+  | q l => cases this
+
+/-- `that A answers that B`. -/
+theorem answered (h : prim "said:answers" (.q [.a s, .a t]) = some v) : v = tv (Sentences.answers s.toList t.toList) :=
+  tv_back (answers (by decide) rfl (by simp [prim, givenNames]) (Sentences.Den_answers onBase_core.saidDefs s t) h)
 
 end Said
 

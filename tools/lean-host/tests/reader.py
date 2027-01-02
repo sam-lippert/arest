@@ -649,7 +649,8 @@ class Worded(unittest.TestCase):
                                     "Parcel has Parcel Weight.\nSite has Gust.\nParcel is shown at Site.\n"
                                     "Guard watches Site."):
             rows[name].append(row)
-        self.assertEqual([list(row) for row in rows["EntityTypeIsIdentifiedByValueType"]],
+        # Proposition is the metamodel's own.
+        self.assertEqual([list(row) for row in rows["EntityTypeIsIdentifiedByValueType"] if row[0] != "Proposition"],
                          [["Site", "URL"], ["Guard", "Badge Nr"]])
         modes = dict(rows["EntityTypeHasReferenceMode"])
         self.assertEqual([modes[n] for n in ("Parcel", "Parcel Weight", "Gust", "Site")], ["nr", "kg", "knots", "URL"])

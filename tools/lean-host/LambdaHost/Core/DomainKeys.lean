@@ -201,6 +201,17 @@ def migrationKeys : List Entry :=
   [("MigrationHasFactTypeAsSource", ["Migration", "Fact Type"], "Migration has Fact Type as source"),
    ("MigrationProducesFactTypeAsTarget", ["Migration", "Fact Type"], "Migration produces Fact Type as target")]
 
+/-- What the rules of a fact type that may be stated ask of a Proposition, and what they conclude of it (Core.Stated). -/
+def statementKeys : List Entry :=
+  [("PropositionIsOfFactType", ["Proposition", "Fact Type"], "Proposition is of Fact Type"),
+   ("PropositionGivesValueForRole", ["Proposition", "Value", "Role"], "Proposition gives Value for Role"),
+   ("PropositionIsOpenForRole", ["Proposition", "Role"], "Proposition is open for Role"),
+   ("PropositionIsHeld", ["Proposition"], "Proposition is held"),
+   ("PropositionIsContradictedAtRoleByValue", ["Proposition", "Role", "Value"],
+    "Proposition is contradicted at Role by Value"),
+   ("PropositionIsAnsweredByValueForRole", ["Proposition", "Value", "Role"],
+    "Proposition is answered by Value for Role")]
+
 /-- Calls.plan, the permission check in CallEffects and the source
 compiler in Census. The position of JSON Path is specific to each reading. -/
 def callKeys : List Entry :=
@@ -300,13 +311,13 @@ def publicationKeys : List Entry :=
 
 def entries : List Entry :=
   structureKeys ++ implicationKeys ++ pathKeys ++ processKeys ++ accessKeys ++
-  fieldKeys ++ agentKeys ++ migrationKeys ++ callKeys ++ federationKeys ++ publicationKeys
+  fieldKeys ++ agentKeys ++ migrationKeys ++ statementKeys ++ callKeys ++ federationKeys ++ publicationKeys
 
 def required : List Signature := entries.map fun (k, ns, _) => (k, ns)
 def readings : List (String × String) := entries.map fun (k, _, r) => (k, r)
 def exampleKeys : List Signature := examples.map fun (k, ns, _) => (k, ns)
 
-#guard required.length == 165
+#guard required.length == 171
 #guard exampleKeys.length == 4
 #guard ((required ++ exampleKeys).map Prod.fst).eraseDups.length == required.length + exampleKeys.length
 

@@ -61,6 +61,23 @@ Value is in address block Value. *
        'fc00::/7' (RFC 4291). A host is read as a browser reads it (the URL Standard): 127.1, 0x7f.1 and 2130706433 write
        one address. The name localhost is the address 127.0.0.1; any other name says no address here. -->
 
+### A sentence that says a fact, or asks for one
+
+<!-- Such a sentence is a reading of a fact type with the value of each role in single quotes: Plan 'Starter' costs
+     Monthly Price '29'. A quote in a value is written twice. One that asks says what before an object type in the place
+     of its value: Plan 'Starter' costs what Monthly Price? Its wording is the reading, without the values, without what,
+     without a hyphen that binds (first- Name) and without the mark at its end. Of a text whose quotes do not pair, or that opens with one, there is no wording and
+     no place. A sentence answers one that asks if it says the same in the same words, with a value at each place that
+     the other asks for. -->
+Value is the wording of Value. *
+  For each Value, at most one Value is the wording of that Value.
+Value is given at Position in Value. *
+  For each Position and Value, at most one Value is given at that Position in that Value.
+Value is how many places Value has. *
+  For each Value, at most one Value is how many places that Value has.
+Value is open at Position. *
+Value answers Value. *
+
 ### Time: an instant is its ISO 8601 text in UTC, or a date alone
 
 Value is Value days after Value. *
@@ -93,6 +110,11 @@ Function 'ValueOpensWithAGreetingLine' has Implementation 'S(A("COMP"), A("text:
 Function 'ValueEndsWithAClosing' has Implementation 'S(A("COMP"), A("text:signed"), N(1))'.
 Function 'ValueHasATitleLine' has Implementation 'S(A("COMP"), A("text:titled"), N(1))'.
 Function 'ValueIsInAddressBlockValue' has Implementation 'net:in_block'.
+Function 'ValueIsTheWordingOfValue' has Implementation 'S(A("COMP"), A("said:wording"), N(1))'.
+Function 'ValueIsGivenAtPositionInValue' has Implementation 'said:value'.
+Function 'ValueIsHowManyPlacesValueHas' has Implementation 'S(A("COMP"), A("said:count"), N(1))'.
+Function 'ValueIsOpenAtPosition' has Implementation 'S(A("COMP"), A("said:open"), S(A("CONS"), N(2), N(1)))'.
+Function 'ValueAnswersValue' has Implementation 'said:answers'.
 Function 'ValueIsValueDaysAfterValue' has Implementation 'S(A("COMP"), A("time:shift"), S(A("CONS"), N(2), N(1), K(N(86400))))'.
 Function 'ValueIsValueHoursAfterValue' has Implementation 'S(A("COMP"), A("time:shift"), S(A("CONS"), N(2), N(1), K(N(3600))))'.
 Function 'ValueIsValueMinutesAfterValue' has Implementation 'S(A("COMP"), A("time:shift"), S(A("CONS"), N(2), N(1), K(N(60))))'.

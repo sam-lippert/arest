@@ -43,6 +43,8 @@ Door was pushed.
 Valve jammed at Setting.
   Each Valve jammed at at most one Setting.
 If some Person turned some Valve then that Person was in some Room where that Valve is in that Room.
+<!-- What ought not to happen, and can. -->
+It is forbidden that some Person turned some Valve that is in Room 'cellar'.
 
 <!-- The traces they leave. A trace can rest on another, and on a recursive fact type. -->
 Room is wet. +
@@ -86,7 +88,7 @@ Room 'shed' smells of smoke.
 LAWS = """
 Domain 'laws' has Description 'Propositions, what one implies of another, and what follows from those that are given.'.
 
-Proposition(.Name) is an entity type.
+<!-- A Proposition is the metamodel's (metamodel/propositions.md). -->
 Proposition implies Proposition.
 
 <!-- The events. -->
@@ -187,7 +189,7 @@ class Explain(defaults.Defaults):
             self.assertEqual(sorted(e[0] for e in events), [TURNED, "RoomDrainsIntoRoom"])
 
     def test_what_else_follows(self):
-        rows = {tuple(events[0]): also for _, events, _, also, _ in self.explain([WET, "hall"])}
+        rows = {tuple(events[0]): also for _, events, _, also, *_ in self.explain([WET, "hall"])}
         self.assertEqual(sorted(rows[TURNED, "ann", "v1"]), [[SOUNDS, "a1"], [WET, "cellar"]])
 
     def test_together(self):
@@ -208,8 +210,8 @@ class Explain(defaults.Defaults):
 
     def test_nothing_to_suppose(self):
         self.write("assert", [TURNED, "ann", "v1"])
-        [[*row, inferences]] = self.explain([WET, "hall"])
-        self.assertEqual(row, ["explains", [], [[WET, "hall"]], []])
+        [[*row, inferences, broken]] = self.explain([WET, "hall"])
+        self.assertEqual((row, broken), (["explains", [], [[WET, "hall"]], []], []))
         # Each inference the observed fact rests on: the facts a rule reads, the rule, and what it concludes from them.
         self.assertIn([[[TURNED, "ann", "v1"], ["ValveIsInRoom", "v1", "hall"]],
                        "+ Room is wet if some Person turned some Valve and that Valve is in that Room", [WET, "hall"]],
@@ -223,12 +225,24 @@ class Explain(defaults.Defaults):
         self.assertEqual(self.explain(smoke), [["nothing explains", [smoke]]])
         self.assertEqual(self.explain(["RoomIsHaunted", "shed"]), [["fits no fact type", [["RoomIsHaunted", "shed"]]]])
         # What only follows is explained as a trace is, and is no event.
-        [[*row, inferences]] = self.explain([FEEDS, "attic", "hall"])
-        self.assertEqual(row, ["explains", [], [[FEEDS, "attic", "hall"]], []])
+        [[*row, inferences, broken]] = self.explain([FEEDS, "attic", "hall"])
+        self.assertEqual((row, broken), (["explains", [], [[FEEDS, "attic", "hall"]], []], []))
         self.assertIn([[["RoomDrainsIntoRoom", "attic", "hall"]], "* Room1 feeds Room2 if Room1 drains into Room2",
                        [FEEDS, "attic", "hall"]], inferences)
         self.assertEqual(self.explain([WET, "shed"], events=[[FEEDS, "hall", "shed"]]),
                          [["fits no fact type", [[FEEDS, "hall", "shed"]]]])
+
+    def test_what_the_events_ought_not_to_do(self):
+        # An obligation rules nothing out: what breaks it still explains, and the row ends with what it breaks, as a
+        # write's answer names it. What breaks none says so.
+        rows = {tuple(map(tuple, events)): broken for _, events, *_, broken in self.explain([WET, "cellar"])}
+        ought = "It is forbidden that some Person turned some Valve that is in Room 'cellar'."
+        self.assertEqual({events: [name for name, _ in broken] for events, broken in rows.items()},
+                         {((TURNED, "ann", "v1"),): [], ((TURNED, "ann", "v2"),): [ought], ((TURNED, "bob", "v3"),): []})
+        [[*_, broken]] = self.explain([WET, "cellar"], events=[[TURNED, "ann", "v2"]])
+        self.assertEqual(broken, rows[((TURNED, "ann", "v2"),)])
+        # a write of the same answers the same
+        self.assertIn(["warnings", broken], self.call("assert", [[TURNED, "ann", "v2"]]))
 
     def test_values_listed_but_not_held(self):
         # No valve has jammed, so only the value constraint says what a setting can be.
@@ -287,7 +301,7 @@ class Laws(defaults.Defaults):
         transposition = "* Proposition1 is refuted if Proposition1 implies Proposition2 and Proposition2 is refuted"
         self.assertEqual(self.explain([refuted, sprinkler]), [["explains", [], [[refuted, sprinkler]], [], [
             [[[implies, sprinkler, tap], [refuted, tap]], transposition, [refuted, sprinkler]],
-            [[["PropositionIsRejected", tap]], "* Proposition is refuted if that Proposition is rejected", [refuted, tap]]]]])
+            [[["PropositionIsRejected", tap]], "* Proposition is refuted if that Proposition is rejected", [refuted, tap]]], []]])
         # An assertion is worked back through each inference that concludes it, link after link, to what can be given.
         # The sprinkler leads there too, but it is refuted, and the constraint leaves it out.
         self.assertEqual(self.found([asserted, shoes]),
@@ -296,18 +310,18 @@ class Laws(defaults.Defaults):
         self.assertEqual((tag, events), ("is inconsistent", [[given, sprinkler]]))
         self.assertEqual(name, "It is impossible that some Proposition is asserted and that Proposition is refuted.")
         # What else follows from an event is each link of the chain on the way.
-        also = {tuple(events[0]): sorted(more) for _, events, _, more, _ in self.explain([asserted, shoes])}
+        also = {tuple(events[0]): sorted(more) for _, events, _, more, *_ in self.explain([asserted, shoes])}
         self.assertEqual(also[given, rain], [[asserted, rain], [asserted, grass]])
         # Each link is an inference: the premisses, the rule, and the conclusion, all three asserted.
         inference = "* Proposition2 is asserted if Proposition1 is asserted and Proposition1 implies Proposition2"
-        chain = {tuple(events[0]): steps for _, events, _, _, steps in self.explain([asserted, shoes])}[given, rain]
+        chain = {tuple(events[0]): steps for _, events, _, _, steps, _ in self.explain([asserted, shoes])}[given, rain]
         self.assertEqual(chain, [
             [[[asserted, grass], [implies, grass, shoes]], inference, [asserted, shoes]],
             [[[asserted, rain], [implies, rain, grass]], inference, [asserted, grass]],
             [[[given, rain]], "* Proposition is asserted if that Proposition is given", [asserted, rain]]])
         # Once a premiss is given, the conclusion is inferred, and nothing is left to suppose.
         self.write("assert", [given, rain])
-        self.assertEqual(self.explain([asserted, shoes]), [["explains", [], [[asserted, shoes]], [], chain]])
+        self.assertEqual(self.explain([asserted, shoes]), [["explains", [], [[asserted, shoes]], [], chain, []]])
 
 
 for case in Explain, Laws:

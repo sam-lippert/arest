@@ -1330,6 +1330,42 @@ DEF("text:greeted",
 DOC("Whether a text has a title: a subject line, or a line between its first and its last of at most six words with no stop and no Markdown.");
 DEF("text:titled",
     S(A("COMP"), S(A("COND"), A("null"), K(A("F")), S(A("COND"), S(A("COMP"), A("fp:or_all"), S(A("ALPHA"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("subject:")))))), K(A("T")), S(A("COND"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(2)))), S(A("COMP"), S(A("COMP"), A("fp:or_all"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("gt"), S(A("CONS"), A("length"), K(N(6))))), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("theta:member"), S(A("CONS"), A("text:stop"), K(S(A("."), A("?"), A("!"), A(","), A(";"), A(":")))))), S(A("COMP"), A("not"), A("text:marked_line")), K(A("F"))), K(A("F"))))), A("tl"), A("tlr")), K(A("F"))))), A("text:lines")));
+DOC("<a piece of a sentence, what was read of the pieces after it> to what is read of both: the kind the piece before is, the words and the values. Two values with nothing between them are one, with the quote that it holds.");
+DEF("said:step",
+    S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("value")))), S(A("CONS"), K(A("words")), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("apndl"), S(A("CONS"), N(1), S(A("COMP"), N(3), N(2))))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("quote")))), S(A("CONS"), K(A("words")), S(A("COMP"), N(2), N(2)), S(A("COMP"), A("apndl"), S(A("CONS"), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("CONS"), N(1), K(A("'")), S(A("COMP"), N(1), N(3), N(2))))), S(A("COMP"), A("tl"), N(3), N(2))))), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("")))), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(3), N(2))), K(A("F"))), S(A("CONS"), K(A("quote")), S(A("COMP"), N(2), N(2)), S(A("COMP"), N(3), N(2))), S(A("CONS"), K(A("value")), S(A("COMP"), A("apndl"), S(A("CONS"), N(1), S(A("COMP"), N(2), N(2)))), S(A("COMP"), N(3), N(2)))))));
+DOC("A sentence to <\"value\", its runs of words, its values>: a value stands between single quotes, and a quote in one is written twice. Of a text whose quotes do not pair, or that opens with one, the first is another word.");
+DEF("said:read",
+    S(A("COMP"), S(A("INSERT"), A("said:step")), A("apndr"), S(A("CONS"), S(A("COMP"), A("text:pieces"), S(A("CONS"), K(A("'")), A("id"))), K(S(A("words"), PHI(), PHI())))));
+DOC("A text to its words with one space between each two.");
+DEF("said:spaced",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(" ")), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("")))), K(PHI()), S(A("CONS"), A("id")))), A("text:pieces"), S(A("CONS"), K(A(" ")), A("id"))))));
+DOC("A word without the hyphen that binds it to the word after it.");
+DEF("said:bare",
+    S(A("COND"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A(""))))), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("1r"), A("chars")), K(A("-")))), K(A("F"))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tlr"), A("chars")))), A("id")));
+DOC("A text to its words with one space between each two and no hyphen that binds, but for each what, which asks for a value.");
+DEF("said:unasked",
+    S(A("COMP"), A("implode"), S(A("CONS"), K(A(" ")), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("")))), K(A("T")), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("what")))), K(A("T")), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("What")))))), K(PHI()), S(A("CONS"), A("id")))), S(A("ALPHA"), A("said:bare")), A("text:pieces"), S(A("CONS"), K(A(" ")), A("id"))))));
+DOC("A sentence that says a fact, or asks for one, to the reading that it does so by: without its values, without what, without a hyphen that binds, and without the full stop or the question mark; none where its quotes do not pair.");
+DEF("said:wording",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("value")))), S(A("COMP"), A("said:unasked"), S(A("COND"), S(A("COND"), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A(""))))), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("1r"), A("chars")), K(A(".")))), K(A("T")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("1r"), A("chars")), K(A("?"))))), K(A("F"))), S(A("COMP"), A("implode"), S(A("CONS"), K(A("")), S(A("COMP"), A("tlr"), A("chars")))), A("id")), A("said:spaced"), A("implode"), S(A("CONS"), K(A(" ")), N(2))), K(PHI())), A("said:read")));
+DOC("A sentence to what it says at each place, in their order: <a value> where it gives one, and nothing where it asks with what; none where its quotes do not pair.");
+DEF("said:marks",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), K(A("value")))), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COMP"), A("theta:flatten"), S(A("CONS"), S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("what")))), K(A("T")), S(A("COMP"), A("eq"), S(A("CONS"), A("id"), K(A("What"))))), K(S(PHI())), K(PHI()))), A("text:pieces"), S(A("CONS"), K(A(" ")), N(1))), N(2)))), A("trans"), S(A("CONS"), N(2), S(A("COMP"), A("apndr"), S(A("CONS"), S(A("COMP"), S(A("ALPHA"), S(A("CONS"), S(A("CONS"), A("id")))), N(3)), K(PHI()))))), K(PHI())), A("said:read")));
+DOC("<a position from 1 on, a sentence> to what it says at that place, in a sequence of its own; empty where it has fewer.");
+DEF("said:at",
+    S(A("COMP"), A("theta:flatten"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), N(1), S(A("COMP"), A("ntoa"), N(1), N(2)))), S(A("COMP"), A("tl"), N(2)), K(PHI()))), A("distl"), S(A("CONS"), N(1), S(A("COMP"), A("trans"), S(A("CONS"), S(A("COMP"), A("theta:iota"), A("length")), A("id")), A("said:marks"), N(2)))));
+DOC("<a position from 1 on, a sentence> to the value that the sentence gives there; none where it asks for one, or has fewer.");
+DEF("said:value",
+    S(A("COMP"), S(A("COND"), A("null"), A("id"), N(1)), A("theta:flatten"), A("said:at")));
+DOC("<a position from 1 on, a sentence> to whether it asks for a value there.");
+DEF("said:open",
+    S(A("COMP"), S(A("COND"), A("null"), K(A("F")), S(A("COMP"), A("null"), N(1))), A("said:at")));
+DOC("A sentence to how many places it has, each with a value or with what.");
+DEF("said:count",
+    S(A("COMP"), A("ntoa"), A("length"), A("said:marks")));
+DOC("<a sentence, one that asks> to whether the first answers the second: in the same words, with a value at each place that the second asks for, and the same value at each other.");
+DEF("said:answers",
+    S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), N(1), N(2)))), S(A("COMP"), S(A("COND"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), A("length"), N(1)), S(A("COMP"), A("length"), N(2)))), S(A("COND"), S(A("COMP"), A("fp:or_all"), S(A("ALPHA"), A("null")), N(2)), S(A("COMP"), A("fp:and_all"), S(A("ALPHA"), S(A("COND"), S(A("COMP"), A("null"), N(2)), S(A("COMP"), A("not"), S(A("COMP"), A("null"), N(1))), A("eq"))), A("trans")), K(A("F"))), K(A("F"))), S(A("CONS"), S(A("COMP"), N(2), N(1)), S(A("COMP"), N(2), N(2)))), K(A("F"))), S(A("ALPHA"), S(A("CONS"), A("said:wording"), A("said:marks")))));
 DOC("AN ADDRESS OF THE INTERNET IS 128 BITS, and a block of addresses the first n of them (RFC 4291): an address written as four numbers is the 32 bits after ::ffff:0:0/96, which its last 32 bits spell in the other notation too. <number> to its 16 bits.");
 DEF("net:bits16",
     S(A("COMP"), S(A("ALPHA"), S(A("COMP"), S(A("COMP"), A("-"), S(A("CONS"), A("id"), S(A("COMP"), A("*"), S(A("CONS"), K(N(2)), S(A("COMP"), A("/"), S(A("CONS"), A("id"), K(N(2)))))))), A("/"))), A("distl"), S(A("CONS"), A("id"), K(S(N(32768), N(16384), N(8192), N(4096), N(2048), N(1024), N(512), N(256), N(128), N(64), N(32), N(16), N(8), N(4), N(2), N(1))))));

@@ -56,6 +56,8 @@ DEFS_OF("../../../../lambda/base", "text:contains", "text:within", "text:dashed"
   "text:greeted", "text:signed", "text:stop", "text:titled", "text:lines", "text:words", "text:pieces", "text:cut", "theta:stream", "fp:or_all",
   "chardown", "charisup", "charmap:pick", "chardown:pairs");
 
+DEFS_OF("../../../../lambda/base", "said:step", "said:read", "said:spaced", "said:bare", "said:unasked", "said:wording", "said:marks", "said:at", "said:value", "said:open", "said:count", "said:answers");
+
 DEFS_OF("../../../../lambda/base", "net:in_block", "net:address", "net:host", "net:colons", "net:quad", "net:digits",
   "net:hextet", "net:groups", "net:alldigits", "net:bits16", "net:upto_empty", "text:tail");
 
@@ -219,13 +221,17 @@ def coreTable : Defs :=
     |>.insert "value:power" L.«value:power» |>.insert "value:powered" L.«value:powered»
     |>.insert "dec:power" L.«dec:power» |>.insert "dec:power_by" L.«dec:power_by»
     |>.insert "dec:power_sq" L.«dec:power_sq»
+    |>.insert "said:step" L.«said:step» |>.insert "said:read" L.«said:read» |>.insert "said:spaced" L.«said:spaced» |>.insert "said:bare" L.«said:bare»
+    |>.insert "said:unasked" L.«said:unasked» |>.insert "said:wording" L.«said:wording» |>.insert "said:marks" L.«said:marks»
+    |>.insert "said:at" L.«said:at» |>.insert "said:value" L.«said:value» |>.insert "said:open" L.«said:open»
+    |>.insert "said:count" L.«said:count» |>.insert "said:answers" L.«said:answers»
 
 /-- The definitions the core leaves to the mu. -/
 def givenNames : List String :=
   ["ntoa", "value:text", "value:text_add", "value:plus", "value:minus", "value:times", "value:over", "value:rounded",
     "value:root", "value:power",
     "text:starts", "text:ends", "text:join", "time:shift", "text:contains", "text:dashed", "text:marked", "text:greeted",
-    "text:signed", "text:titled", "net:in_block"]
+    "text:signed", "text:titled", "net:in_block", "said:wording", "said:value", "said:open", "said:count", "said:answers"]
 
 /-- A definition the core leaves to the mu, as the mu's value: the lambda name, or for value:text_add the composition
 it names. -/
