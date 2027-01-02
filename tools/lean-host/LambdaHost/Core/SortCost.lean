@@ -203,12 +203,41 @@ end iota
 
 /-! ## theta:push and theta:pushed -/
 
-/-- A builder holding l in chunks none of which is empty, so no more chunks than members. -/
+/-- A builder holding l in chunks of one member, of two, of three and so on, and an open one of at most as many members as
+there are chunks. -/
 def BuiltN (st : V) (l : List V) : Prop :=
   ∃ (cs : List (List V)) (o : List V), st = .q #[.q (cs.map fun c => V.q c.toArray).toArray, .q o.toArray] ∧
-    cs.flatten ++ o = l ∧ ∀ c ∈ cs, c ≠ []
+    cs.flatten ++ o = l ∧ cs.map List.length = List.range' 1 cs.length ∧ o.length ≤ cs.length
 
-theorem builtN_empty : BuiltN (.q #[.q #[], .q #[]]) [] := ⟨[], [], rfl, rfl, by simp⟩
+theorem builtN_empty : BuiltN (.q #[.q #[], .q #[]]) [] := ⟨[], [], rfl, rfl, rfl, Nat.le_refl _⟩
+
+theorem chunk_ne {cs : List (List V)} (h : cs.map List.length = List.range' 1 cs.length) : ∀ c ∈ cs, c ≠ [] := by
+  rintro c hc rfl
+  have := List.mem_range'_1.mp (h ▸ List.mem_map_of_mem (f := List.length) hc)
+  simp at this
+
+theorem sum_range' : ∀ n : Nat, 2 * (List.range' 1 n).sum = n * (n + 1)
+  | 0 => rfl
+  | n + 1 => by
+    rw [List.range'_1_concat, List.sum_append, List.sum_singleton, Nat.mul_add, sum_range' n,
+      show (n + 1) * (n + 1 + 1) = n * (n + 1) + 2 * (n + 1) by rw [Nat.mul_comm (n + 1), Nat.add_mul, Nat.add_mul]; omega]
+    omega
+
+/-- WHAT A PUSH COPIES. A step of the mu counts one whatever the size of its operands, and a host's apndr copies the
+sequence it adds to. theta:push adds to the open chunk, and when it closes it, to the chunks: where the builder holds n
+members the two have at most √(8n) between them. -/
+theorem built_copies {st : V} {l : List V} (h : BuiltN st l) :
+    ∃ (cs : List (List V)) (o : List V), st = .q #[.q (cs.map fun c => V.q c.toArray).toArray, .q o.toArray] ∧
+      (cs.length + o.length) * (cs.length + o.length) ≤ 8 * l.length := by
+  obtain ⟨cs, o, rfl, hl, hn, ho⟩ := h
+  refine ⟨cs, o, rfl, ?_⟩
+  have e : 2 * cs.flatten.length = cs.length * (cs.length + 1) := by rw [List.length_flatten, hn, sum_range']
+  have le : cs.length * cs.length ≤ 2 * l.length := by rw [← hl, List.length_append]; rw [Nat.mul_add] at e; omega
+  have two : (cs.length + o.length) * (cs.length + o.length) ≤ (2 * cs.length) * (2 * cs.length) :=
+    Nat.mul_le_mul (by omega) (by omega)
+  rw [show (2 * cs.length) * (2 * cs.length) = 4 * (cs.length * cs.length) by
+    rw [Nat.mul_mul_mul_comm]] at two
+  omega
 
 section push
 variable {defs : Defs} {reg : Reg} (hd : DedupDefs defs)
@@ -217,7 +246,7 @@ include hd
 /-- theta:push: at most 62. -/
 theorem k_push {st : V} {l : List V} (h : BuiltN st l) (x : V) :
     ∃ st', Within defs reg (.s "theta:push") (.q #[st, x]) st' 62 ∧ BuiltN st' (l ++ [x]) := by
-  obtain ⟨cs, o, rfl, hl, hne⟩ := h
+  obtain ⟨cs, o, rfl, hl, hn, ho⟩ := h
   have hi : DenK defs reg (lam% S(A("CONS"), S(A("COMP"), N(1), N(1)), S(A("COMP"), A("apndr"),
       S(A("CONS"), S(A("COMP"), N(2), N(1)), N(2)))))
       (.q #[.q #[.q (cs.map fun c => V.q c.toArray).toArray, .q o.toArray], x]) =
@@ -243,19 +272,17 @@ theorem k_push {st : V} {l : List V} (h : BuiltN st l) (x : V) :
     simp only [Steps.compR, Option.bind_some, hi, hv, Option.map_some]
   by_cases hlt : (cs.length : Int) < o.length + 1
   · refine ⟨.q #[.q ((cs ++ [o ++ [x]]).map fun c => V.q c.toArray).toArray, .q #[]], ?_,
-      cs ++ [o ++ [x]], [], by simp, by simp [← hl], ?_⟩
+      cs ++ [o ++ [x]], [], by simp, by simp [← hl], ?_, Nat.zero_le _⟩
     · refine e1 _ 35 ?_ (Nat.le_refl _)
       have ha := k_apndr hd (reg := reg) (cs.map fun c => V.q c.toArray) (V.q (o ++ [x]).toArray)
       rw [kD hd.push_close, push_close_body, kIf hd.base, ht]
       simp only [Option.bind_some, isT_tv, hlt, decide_true, ite_true]
       simp only [kS hd.base, kK hd.base, seqK, ha, Option.bind_some, Option.map_some, List.map_append, List.map_cons,
         List.map_nil, List.length_cons, List.length_nil]
-    · intro c hc
-      rcases List.mem_append.mp hc with hc | hc
-      · exact hne c hc
-      · rw [List.mem_singleton.mp hc]; simp
+    · rw [List.map_append, hn, List.length_append, List.length_singleton, List.range'_1_concat, List.map_cons, List.map_nil,
+        List.length_append, List.length_singleton, show o.length + 1 = 1 + cs.length by omega]
   · refine ⟨.q #[.q (cs.map fun c => V.q c.toArray).toArray, .q (o ++ [x]).toArray], ?_,
-      cs, o ++ [x], rfl, by simp [← hl], hne⟩
+      cs, o ++ [x], rfl, by simp [← hl], hn, by rw [List.length_append, List.length_singleton]; omega⟩
     refine e1 _ 22 ?_ (by omega)
     rw [kD hd.push_close, push_close_body, kIf hd.base, ht]
     simp only [Option.bind_some, isT_tv, hlt, decide_false, Bool.false_eq_true, ite_false, kId hd.base, Option.map_some]
@@ -263,7 +290,8 @@ theorem k_push {st : V} {l : List V} (h : BuiltN st l) (x : V) :
 /-- theta:pushed of a builder that holds l: at most 24 + |l|. -/
 theorem k_pushed {st : V} {l : List V} (h : BuiltN st l) :
     Within defs reg (.s "theta:pushed") st (.q l.toArray) (24 + l.length) := by
-  obtain ⟨cs, o, rfl, hl, hne⟩ := h
+  obtain ⟨cs, o, rfl, hl, hn, _⟩ := h
+  have hne := chunk_ne hn
   have hf := k_flatten hd (reg := reg) (cs ++ [o])
   have ha := k_apndr hd (reg := reg) (cs.map fun c => V.q c.toArray) (V.q o.toArray)
   have he : (cs ++ [o]).flatten = l := by simp [hl]

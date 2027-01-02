@@ -53,7 +53,7 @@ DEFS_OF("../../../../lambda/base", "value:plus", "value:numbers", "value:minus",
   "time:zone", "time:past_fraction", "time:in_digits", "dec:ge", "dec:floor", "dec:floor2", "cn:atoi");
 
 DEFS_OF("../../../../lambda/base", "text:contains", "text:within", "text:dashed", "text:marked", "text:marked_line",
-  "text:greeted", "text:signed", "text:stop", "text:titled", "text:lines", "text:words", "text:pieces", "fp:or_all",
+  "text:greeted", "text:signed", "text:stop", "text:titled", "text:lines", "text:words", "text:pieces", "text:cut", "theta:stream", "fp:or_all",
   "chardown", "charisup", "charmap:pick", "chardown:pairs");
 
 DEFS_OF("../../../../lambda/base", "net:in_block", "net:address", "net:host", "net:colons", "net:quad", "net:digits",
@@ -188,7 +188,8 @@ def coreTable : Defs :=
     |>.insert "text:marked" L.«text:marked» |>.insert "text:marked_line" L.«text:marked_line»
     |>.insert "text:greeted" L.«text:greeted» |>.insert "text:signed" L.«text:signed»
     |>.insert "text:stop" L.«text:stop» |>.insert "text:titled" L.«text:titled» |>.insert "text:lines" L.«text:lines»
-    |>.insert "text:words" L.«text:words» |>.insert "text:pieces" L.«text:pieces» |>.insert "fp:or_all" L.«fp:or_all»
+    |>.insert "text:words" L.«text:words» |>.insert "text:pieces" L.«text:pieces» |>.insert "text:cut" L.«text:cut»
+    |>.insert "theta:stream" L.«theta:stream» |>.insert "fp:or_all" L.«fp:or_all»
     |>.insert "chardown" L.«chardown» |>.insert "charisup" L.«charisup» |>.insert "charmap:pick" L.«charmap:pick»
     |>.insert "chardown:pairs" L.«chardown:pairs» |>.insert "net:in_block" L.«net:in_block»
     |>.insert "net:address" L.«net:address» |>.insert "net:host" L.«net:host» |>.insert "net:colons" L.«net:colons»

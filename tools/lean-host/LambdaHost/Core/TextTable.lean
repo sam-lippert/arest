@@ -96,7 +96,8 @@ theorem OnBase.endDefs : Theta.EndDefs defs :=
 
 set_option maxRecDepth 8000 in
 theorem OnBase.pieceDefs : Theta.TextDefs defs :=
-  { toDedupDefs := h.dedupDefs, reverse := h.reversing, pieces := ext_some h (by core_get) }
+  { toDedupDefs := h.dedupDefs, reverse := h.reversing, pieces := ext_some h (by core_get),
+    cut_ := ext_some h (by core_get), stream := ext_some h (by core_get) }
 
 set_option maxRecDepth 8000 in
 theorem OnBase.findDefs : Theta.FindDefs defs :=

@@ -443,7 +443,7 @@ def thetaNamed : List (String × V) :=
    ("theta:keep_notmember", L.«theta:keep_notmember»), ("theta:setminus_scan", L.«theta:setminus_scan»),
    ("theta:setminus", L.«theta:setminus»), ("theta:dedup_on", L.«theta:dedup_on»), ("theta:proj1", L.«theta:proj1»),
    ("theta:assoc_at", L.«theta:assoc_at»), ("theta:keep_single_uc", L.«theta:keep_single_uc»),
-   ("theta:singles", L.«theta:singles»), ("theta:or", L.«theta:or»), ("theta:stream", L.«theta:stream»),
+   ("theta:singles", L.«theta:singles»), ("theta:or", L.«theta:or»),
    ("theta:groupby1", L.«theta:groupby1»), ("theta:groupby1_rest", L.«theta:groupby1_rest»),
    ("theta:gb_keys", L.«theta:gb_keys»), ("theta:gb_key_keep", L.«theta:gb_key_keep»),
    ("theta:gb_restof", L.«theta:gb_restof»), ("csdp:matches", L.«csdp:matches»),
@@ -492,7 +492,7 @@ set_option maxRecDepth 8000 in
 set_option maxHeartbeats 8000000 in
 theorem thetaNamed_fresh : ∀ p ∈ thetaNamed, coreTable[p.1]? = none ∧ Unresolved (fun _ => none) p.1 := by
   simp only [thetaNamed, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     exact ⟨by core_get, by decide, by decide, fun _ => rfl, rfl⟩
 
 /-- It extends lambda/base's definitions by names of its own, so what is proved of those holds of it. -/
@@ -521,7 +521,7 @@ theorem thetaNamed_defs {defs : Defs} (on : OnBase defs) (named : ∀ {k : Strin
     last := ext_none on (by core_get) (.inr (.inr rfl)),
     front := ext_none on (by core_get) (.inr (.inr rfl)), keep_notmember := named rfl,
     setminus_scan := named rfl, setminus := named rfl, dedup_on := named rfl, proj1 := named rfl,
-    assoc_at := named rfl, keep_single_uc := named rfl, singles := named rfl, or_ := named rfl, stream := named rfl,
+    assoc_at := named rfl, keep_single_uc := named rfl, singles := named rfl, or_ := named rfl, stream := ext_some on (by core_get),
     groupby1 := named rfl, groupby1_rest := named rfl, gb_keys := named rfl, gb_key_keep := named rfl,
     gb_restof := named rfl, matches_ := named rfl, matches_at := named rfl, keep_keyed_at := named rfl,
     natjoin1 := named rfl, pairs_lt := named rfl, headp := named rfl, descp := named rfl, rowp := named rfl,

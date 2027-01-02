@@ -1,5 +1,6 @@
 import LambdaHost.Core.Quoted
 import LambdaHost.Core.Hosts
+import LambdaHost.Core.SortCost
 /-
 A JSON TEXT READ (RFC 8259): what the grammar spells is the value that is read, and what follows it is left.
 -/
@@ -160,18 +161,24 @@ theorem Den_ascii_of (a b : Char) (n : Nat) (hn : n < 128) (ha : dig a = n / 16 
   refine congrArg (fun b => some (Mu.tv b)) ?_
   simp; omega
 
+/-- One more member pushed on a builder, which a loop keeps first. -/
+theorem Den_pushed {b x f v : V} {acc : List V} (hb : BuiltN b acc) (h1 : Den defs reg (.n 1) x = some b)
+    (h : Den defs reg f x = some v) :
+    ∃ b', Den defs reg (.q #[.s "COMP", .s "theta:push", .q #[.s "CONS", .n 1, f]]) x = some b' ∧ BuiltN b' (acc ++ [v]) := by
+  obtain ⟨b', hw, hb'⟩ := k_push hd.toDedupDefs (reg := reg) hb v
+  exact ⟨b', run2 hd.toDecDefs (both hd.toDecDefs h1 h) hw.den, hb'⟩
+
 /-- One more of a string's characters read, however it is spelled. -/
-theorem Den_step (c : Char) (p : List Char) (h : Piece c p) (acc t : List Char) (ht : t ≠ []) :
-    Den defs reg (.s "json:str_step") (.q #[chs acc, st (p ++ t)]) = some (.q #[chs (acc ++ [c]), st t]) := by
+theorem Den_step (c : Char) (p : List Char) (h : Piece c p) {b : V} {acc : List Char} (hb : BuiltN b (acc.map ch))
+    (t : List Char) (ht : t ≠ []) :
+    ∃ b', Den defs reg (.s "json:str_step") (.q #[b, st (p ++ t)]) = some (.q #[b', st t]) ∧
+      BuiltN b' ((acc ++ [c]).map ch) := by
   have hD := hd.toDecDefs
+  simp only [List.map_append, List.map_cons, List.map_nil]
   rw [Den_def defs reg hd.str_step]
-  have push : ∀ (f x : V) (c : Char), Den defs reg f x = some (ch c) → Den defs reg (.n 1) x = some (chs acc) →
-      Den defs reg (.q #[.s "COMP", .s "apndr", .q #[.s "CONS", .n 1, f]]) x = some (chs (acc ++ [c])) := fun f x c h h1 => by
-    have := run2 hD (both hD h1 h) (Den_apndr' hd.toDedupDefs (acc.map ch) (ch c))
-    rw [this, chs, List.map_append]; rfl
   have test : ∀ (x : Char) (r : List Char), r ≠ [] → Den defs reg (lam% S(A("COND"), S(A("COMP"), A("null"), N(2), N(2)), K(A("F")), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\\"))))))
-      (.q #[chs acc, st (x :: r)]) = some (Mu.tv (decide (x = '\\'))) := fun x r hr => by
-    have s2 := two (defs := defs) (reg := reg) (chs acc) (st (x :: r)) []
+      (.q #[b, st (x :: r)]) = some (Mu.tv (decide (x = '\\'))) := fun x r hr => by
+    have s2 := two (defs := defs) (reg := reg) b (st (x :: r)) []
     have n := run3 hD s2 (two (ch x) (st r) []) (st_null hd r)
     rw [show r.isEmpty = false by cases r with | nil => exact absurd rfl hr | cons => rfl] at n
     have q := run2 hD (both hD (run2 hD s2 (one (ch x) [st r])) (const hD (ch '\\') _)) (Den_eq_v hd.toDedupDefs _ _)
@@ -179,13 +186,14 @@ theorem Den_step (c : Char) (p : List Char) (h : Piece c p) (acc t : List Char) 
     exact goes hd n q
   cases h with
   | plain h1 h2 =>
-    have s1 := one (defs := defs) (reg := reg) (chs acc) [st (c :: t)]
-    have s2 := two (defs := defs) (reg := reg) (chs acc) (st (c :: t)) []
-    refine when hD _ (test c t ht) (fun h => absurd (of_decide_eq_true h) h2) fun _ => ?_
-    exact both hD (push _ _ c (run2 hD s2 (one _ [_])) s1) (run2 hD s2 (two _ _ []))
+    have s1 := one (defs := defs) (reg := reg) b [st (c :: t)]
+    have s2 := two (defs := defs) (reg := reg) b (st (c :: t)) []
+    obtain ⟨b', e, hb'⟩ := Den_pushed hd hb s1 (run2 hD s2 (one (ch c) [st t]))
+    refine ⟨b', when hD _ (test c t ht) (fun h => absurd (of_decide_eq_true h) h2) fun _ => ?_, hb'⟩
+    exact both hD e (run2 hD s2 (two _ _ []))
   | short e h =>
-    have s1 := one (defs := defs) (reg := reg) (chs acc) [st ('\\' :: e :: t)]
-    have s2 := two (defs := defs) (reg := reg) (chs acc) (st ('\\' :: e :: t)) []
+    have s1 := one (defs := defs) (reg := reg) b [st ('\\' :: e :: t)]
+    have s2 := two (defs := defs) (reg := reg) b (st ('\\' :: e :: t)) []
     have s3 := run2 hD s2 (two (ch '\\') (st (e :: t)) [])
     have se := run3 hD s2 (two (ch '\\') (st (e :: t)) []) (one (ch e) [st t])
     have u := run2 hD (both hD se (const hD (ch 'u') _)) (Den_eq_v hd.toDedupDefs _ _)
@@ -204,29 +212,31 @@ theorem Den_step (c : Char) (p : List Char) (h : Piece c p) (acc t : List Char) 
           when hD true (is 'b') (fun _ => const hD _ _) fun h => by cases h
       · exact when hD false (is 'n') (fun h => by cases h) fun _ => when hD false (is 't') (fun h => by cases h) fun _ => when hD false (is 'r') (fun h => by cases h) fun _ =>
           when hD false (is 'b') (fun h => by cases h) fun _ => when hD true (is 'f') (fun _ => const hD _ _) fun h => by cases h
-    refine when hD true (test '\\' (e :: t) (by simp)) (fun _ => ?_) fun h => by cases h
+    obtain ⟨b', e', hb'⟩ := Den_pushed hd hb s1 (run4 hD s2 (two (ch '\\') (st (e :: t)) []) (one (ch e) [st t]) un)
+    refine ⟨b', when hD true (test '\\' (e :: t) (by simp)) (fun _ => ?_) fun h => (by cases h), hb'⟩
     refine when hD _ u (fun h' => ?_) fun _ => ?_
     · have := of_decide_eq_true h'
       subst this
       simp at h
-    · exact both hD (push _ _ c (run4 hD s2 (two (ch '\\') (st (e :: t)) []) (one (ch e) [st t]) un) s1) (run3 hD s2 (two (ch '\\') (st (e :: t)) []) (two (ch e) (st t) []))
-  | coded a b h ha hb =>
-    have s1 := one (defs := defs) (reg := reg) (chs acc) [st ('\\' :: 'u' :: '0' :: '0' :: a :: b :: t)]
-    have s2 := two (defs := defs) (reg := reg) (chs acc) (st ('\\' :: 'u' :: '0' :: '0' :: a :: b :: t)) []
-    have back := two (defs := defs) (reg := reg) (ch '\\') (st ('u' :: '0' :: '0' :: a :: b :: t)) []
-    have se := run3 hD s2 back (one (ch 'u') [st ('0' :: '0' :: a :: b :: t)])
+    · exact both hD e' (run3 hD s2 (two (ch '\\') (st (e :: t)) []) (two (ch e) (st t) []))
+  | coded a d h ha hb0 =>
+    have s1 := one (defs := defs) (reg := reg) b [st ('\\' :: 'u' :: '0' :: '0' :: a :: d :: t)]
+    have s2 := two (defs := defs) (reg := reg) b (st ('\\' :: 'u' :: '0' :: '0' :: a :: d :: t)) []
+    have back := two (defs := defs) (reg := reg) (ch '\\') (st ('u' :: '0' :: '0' :: a :: d :: t)) []
+    have se := run3 hD s2 back (one (ch 'u') [st ('0' :: '0' :: a :: d :: t)])
     have u := run2 hD (both hD se (const hD (ch 'u') _)) (Den_eq_v hd.toDedupDefs _ _)
-    refine when hD true (test '\\' ('u' :: '0' :: '0' :: a :: b :: t) (by simp)) (fun _ => ?_) fun h => by cases h
+    have fo := Den_four hd (reg := reg) '0' '0' a d t
+    obtain ⟨b', hw, hb'⟩ := k_push hd.toDedupDefs (reg := reg) hb (ch c)
+    refine ⟨b', when hD true (test '\\' ('u' :: '0' :: '0' :: a :: d :: t) (by simp)) (fun _ => ?_) fun h => (by cases h), hb'⟩
     refine when hD true u (fun _ => ?_) fun h => by cases h
     rw [Den_def defs reg hd.numberedJ]
-    have s4 := run3 hD s2 back (two (ch 'u') (st ('0' :: '0' :: a :: b :: t)) [])
-    have fo := run4 hD s2 back (two (ch 'u') (st ('0' :: '0' :: a :: b :: t)) []) (Den_four hd '0' '0' a b t)
-    refine run3 hD (three hD s1 s4 fo) (four hD (run3 hD (third _ _ _ []) (one _ [_]) (Den_ascii_of hd a b c.toNat h ha hb)) (one _ _) (two _ _ _) (run2 hD (third _ _ _ []) (two _ _ []))) ?_
+    have s4 := run3 hD s2 back (two (ch 'u') (st ('0' :: '0' :: a :: d :: t)) [])
+    have fo := run4 hD s2 back (two (ch 'u') (st ('0' :: '0' :: a :: d :: t)) []) fo
+    refine run3 hD (three hD s1 s4 fo) (four hD (run3 hD (third _ _ _ []) (one _ [_]) (Den_ascii_of hd a d c.toNat h ha hb0)) (one _ _) (two _ _ _) (run2 hD (third _ _ _ []) (two _ _ []))) ?_
     rw [Char.ofNat_toNat]
     refine when hD false (run2 hD (one _ _) (Den_null_v hd.toDedupDefs [ch c])) (fun h => by cases h) fun _ => ?_
-    have := run2 hD (both hD (two (reg := reg) (.q #[ch c]) (chs acc) [st ('0' :: '0' :: a :: b :: t), st t]) (run2 hD (one _ _) (one (ch c) []))) (Den_apndr' hd.toDedupDefs (acc.map ch) (ch c))
-    rw [show (acc.map ch ++ [ch c]) = (acc ++ [c]).map ch by simp] at this
-    exact both hD this (nth [.q #[ch c], chs acc, st ('0' :: '0' :: a :: b :: t), st t] 3 (by simp))
+    exact both hD (run2 hD (both hD (two (reg := reg) (.q #[ch c]) b [st ('0' :: '0' :: a :: d :: t), st t]) (run2 hD (one _ _) (one (ch c) []))) hw.den)
+      (nth [.q #[ch c], b, st ('0' :: '0' :: a :: d :: t), st t] 3 (by simp))
 
 omit hd in
 /-- What ends a bare word. -/
@@ -260,16 +270,17 @@ theorem Den_not_at (a : V) (c e : Char) (cs : List Char) :
 theorem Den_str (cs s rest : List Char) (h : Body cs s) : Den defs reg (.s "json:str") (st (s ++ '"' :: rest)) = some (.q #[.s (String.ofList cs), st rest]) := by
   have hD := hd.toDecDefs
   rw [Den_def defs reg hd.str]
-  have go : ∀ acc, Den defs reg (lam% S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\"")))))),
-      A("json:str_step"))) (.q #[chs acc, st (s ++ '"' :: rest)]) = some (.q #[chs (acc ++ cs), st ('"' :: rest)]) := by
+  have go : ∀ acc b, BuiltN b (acc.map ch) → ∃ b', Den defs reg (lam% S(A("WHILE"), S(A("COND"), S(A("COMP"), A("null"), N(2)), K(A("F")), S(A("COMP"), A("not"), S(A("COMP"), A("eq"), S(A("CONS"), S(A("COMP"), N(1), N(2)), K(A("\"")))))),
+      A("json:str_step"))) (.q #[b, st (s ++ '"' :: rest)]) = some (.q #[b', st ('"' :: rest)]) ∧ BuiltN b' ((acc ++ cs).map ch) := by
     induction h with
     | nil =>
-      intro acc
+      intro acc b hb
       rw [List.append_nil]
-      exact W_stop hd.while_ (b := Mu.F) (Den_not_at hd _ '"' '"' rest) rfl
+      exact ⟨b, W_stop hd.while_ (b := Mu.F) (Den_not_at hd _ '"' '"' rest) rfl, hb⟩
     | @cons c p cs s hp _ ih =>
-      intro acc
-      have st1 := Den_step hd (reg := reg) c p hp acc (s ++ '"' :: rest) (by simp)
+      intro acc b hb
+      obtain ⟨b1, st1, hb1⟩ := Den_step hd (reg := reg) c p hp hb (s ++ '"' :: rest) (by simp)
+      obtain ⟨b2, st2, hb2⟩ := ih (acc ++ [c]) b1 hb1
       rw [List.append_assoc]
       have t : ∃ d r, p ++ (s ++ '"' :: rest) = d :: r ∧ d ≠ '"' := by
         cases hp with
@@ -278,12 +289,14 @@ theorem Den_str (cs s rest : List Char) (h : Body cs s) : Den defs reg (.s "json
         | coded a b => exact ⟨'\\', _, rfl, by decide⟩
       obtain ⟨d, r, e, hne⟩ := t
       rw [e] at st1 ⊢
-      refine (W_step hd.while_ (b := Mu.T) ((Den_not_at hd _ d '"' r).trans (by rw [decide_eq_false hne]; rfl)) rfl st1).trans ?_
-      refine (ih (acc ++ [c])).trans ?_
-      rw [List.append_assoc]; rfl
-  refine run3 hD (both hD (const hD (chs []) _) (eId hd.base _)) (go []) ?_
-  rw [Den_def defs reg hd.str_end, List.nil_append]
-  exact both hD (run2 hD (both hD (const hD (.s "") _) (one _ _)) (Letters.Den_joined hd.toCaseDefs cs)) (run2 hD (two _ _ []) (Den_rest hd '"' rest))
+      refine ⟨b2, (W_step hd.while_ (b := Mu.T) ((Den_not_at hd _ d '"' r).trans (by rw [decide_eq_false hne]; rfl)) rfl st1).trans st2, ?_⟩
+      rw [List.append_assoc] at hb2
+      exact hb2
+  obtain ⟨b, hgo, hb⟩ := go [] _ builtN_empty
+  refine run3 hD (both hD (const hD _ _) (eId hd.base _)) hgo ?_
+  rw [Den_def defs reg hd.str_end]
+  rw [List.nil_append] at hb
+  exact both hD (run2 hD (both hD (const hD (.s "") _) (run2 hD (one _ _) (k_pushed hd.toDedupDefs hb).den)) (Letters.Den_joined hd.toCaseDefs cs)) (run2 hD (two _ _ []) (Den_rest hd '"' rest))
 
 /-! ## Words -/
 
@@ -402,7 +415,8 @@ omit hd in
 /-- What the reader makes of a part, whatever stands after it: after one, the end or what ends a word. -/
 def Reads (defs : Defs) (reg : Reg) : Part → List Char → Prop
   | .one k v, s => ∀ rest, (∀ c, rest.head? = some c → Delim c) → Den defs reg (.s (item k)) (st (s ++ rest)) = some (.q #[v, st rest])
-  | .all k vs, s => ∀ acc rest, Den defs reg (many k) (.q #[.q acc.toArray, st (s ++ close k :: rest)]) = some (.q #[.q (acc ++ vs).toArray, st (close k :: rest)])
+  | .all k vs, s => ∀ b acc rest, BuiltN b acc →
+      ∃ b', Den defs reg (many k) (.q #[b, st (s ++ close k :: rest)]) = some (.q #[b', st (close k :: rest)]) ∧ BuiltN b' (acc ++ vs)
 
 omit hd in
 theorem close_delim (k : Kind) : Delim (close k) := by cases k <;> decide
@@ -427,16 +441,18 @@ theorem Den_next_comma (b b' cs : List Char) (hb : Blanks b) (hb' : Blanks b') (
   rw [Numerals.veq_ch] at q
   exact when hD false (st_null hd (',' :: (b' ++ cs))) (fun h => by cases h) fun _ => when hD true q (fun _ => run2 hD (two _ _ []) (Den_ws hd b' cs hb' h)) fun h => by cases h
 
-theorem many_step {k : Kind} {v : V} {s after r : List Char} (hs : ∃ c t, s = c :: t ∧ ¬ Delim c) (acc : List V)
-    (read : Den defs reg (.s (item k)) (st (s ++ after)) = some (.q #[v, st after])) (next : Den defs reg (.s "json:next") (st after) = some (st r)) :
-    Den defs reg (many k) (.q #[.q acc.toArray, st (s ++ after)]) = Den defs reg (many k) (.q #[.q (acc ++ [v]).toArray, st r]) := by
+theorem many_step {k : Kind} {v : V} {s after r : List Char} (hs : ∃ c t, s = c :: t ∧ ¬ Delim c) {b : V} {acc : List V}
+    (hb : BuiltN b acc) (read : Den defs reg (.s (item k)) (st (s ++ after)) = some (.q #[v, st after]))
+    (next : Den defs reg (.s "json:next") (st after) = some (st r)) :
+    ∃ b', Den defs reg (many k) (.q #[b, st (s ++ after)]) = Den defs reg (many k) (.q #[b', st r]) ∧ BuiltN b' (acc ++ [v]) := by
   have hD := hd.toDecDefs
   obtain ⟨c, t, rfl, hc⟩ := hs
-  refine W_step hd.while_ (b := Mu.T) ((Den_not_at hd _ c (close k) (t ++ after)).trans (by rw [decide_eq_false fun h : c = close k => hc (h ▸ close_delim k)]; rfl)) rfl ?_
+  have s2 := two (defs := defs) (reg := reg) b (.q #[v, st after]) []
+  obtain ⟨b', e, hb'⟩ := Den_pushed hd hb (one (reg := reg) b [.q #[v, st after]]) (run2 hD s2 (one v [st after]))
+  refine ⟨b', W_step hd.while_ (b := Mu.T) ((Den_not_at hd _ c (close k) (t ++ after)).trans (by rw [decide_eq_false fun h : c = close k => hc (h ▸ close_delim k)]; rfl)) rfl ?_, hb'⟩
   refine run2 hD (both hD (one _ _) (run2 hD (two _ _ []) read)) ?_
   rw [Den_def defs reg hd.more]
-  have s2 := two (defs := defs) (reg := reg) (.q acc.toArray) (.q #[v, st after]) []
-  exact both hD (run2 hD (both hD (one _ _) (run2 hD s2 (one v [st after]))) (Den_apndr' hd.toDedupDefs acc v)) (run3 hD s2 (two v (st after) []) next)
+  exact both hD e (run3 hD s2 (two v (st after) []) next)
 
 theorem many_stop (k : Kind) (acc : V) (rest : List Char) : Den defs reg (many k) (.q #[acc, st (close k :: rest)]) = some (.q #[acc, st (close k :: rest)]) :=
   W_stop hd.while_ (b := Mu.F) ((Den_not_at hd _ (close k) (close k) rest).trans (by rw [decide_eq_true rfl]; rfl)) rfl
@@ -487,17 +503,19 @@ theorem reads {p s} (h : Spells p s) : Reads defs reg p s := by
     refine val (by decide) (Den_pick hd '[' _ _ ?_)
     show Den defs reg (.s "json:arr") (st ((b ++ (s ++ [']'])) ++ rest)) = _
     rw [List.append_assoc, List.append_assoc, Den_def defs reg hd.arr]
-    refine run3 hD (both hD (const hD (.q #[]) _) (Den_ws hd b _ hb (all_starts (k := .value) hs.starts rest))) (ih [] rest) ?_
+    obtain ⟨b', e, hb'⟩ := ih _ [] rest builtN_empty
+    refine run3 hD (both hD (const hD _ _) (Den_ws hd b _ hb (all_starts (k := .value) hs.starts rest))) e ?_
     rw [Den_def defs reg hd.arr_end]
-    exact both hD (one _ _) (run2 hD (two _ _ []) (Den_rest hd ']' rest))
+    exact both hD (run2 hD (one _ _) (k_pushed hd.toDedupDefs hb').den) (run2 hD (two _ _ []) (Den_rest hd ']' rest))
   | @object b vs s hb hs ih =>
     intro rest _
     refine val (by decide) (Den_pick hd '{' _ _ ?_)
     show Den defs reg (.s "json:obj") (st ((b ++ (s ++ ['}'])) ++ rest)) = _
     rw [List.append_assoc, List.append_assoc, Den_def defs reg hd.obj]
-    refine run3 hD (both hD (const hD (.q #[]) _) (Den_ws hd b _ hb (all_starts (k := .member) hs.starts rest))) (ih [] rest) ?_
+    obtain ⟨b', e, hb'⟩ := ih _ [] rest builtN_empty
+    refine run3 hD (both hD (const hD _ _) (Den_ws hd b _ hb (all_starts (k := .member) hs.starts rest))) e ?_
     rw [Den_def defs reg hd.obj_end]
-    exact both hD (both hD (const hD (.s "{}") _) (one _ _)) (run2 hD (two _ _ []) (Den_rest hd '}' rest))
+    exact both hD (both hD (const hD (.s "{}") _) (run2 hD (one _ _) (k_pushed hd.toDedupDefs hb').den)) (run2 hD (two _ _ []) (Den_rest hd '}' rest))
   | @member cs n b b' v s hn hb hb' hs ih =>
     intro rest hr
     show Den defs reg (.s "json:member") (st (('"' :: (n ++ '"' :: (b ++ ':' :: (b' ++ s)))) ++ rest)) = _
@@ -513,27 +531,33 @@ theorem reads {p s} (h : Spells p s) : Reads defs reg p s := by
     have t2 := two (defs := defs) (reg := reg) (.s (String.ofList cs)) (.q #[v, st rest]) []
     exact both hD (both hD (one _ _) (run2 hD t2 (one _ _))) (run2 hD t2 (two _ _ []))
   | @none k =>
-    intro acc rest
+    intro b acc rest hb
     rw [List.append_nil]
-    exact many_stop hd k _ rest
+    exact ⟨b, many_stop hd k _ rest, hb⟩
   | @last k v s b hs hb ih =>
-    intro acc rest
+    intro a acc rest ha
     rw [List.append_assoc]
     have hk : ¬ Blank (close k) ∧ close k ≠ ',' := by cases k <;> decide
-    refine (many_step hd hs.starts acc (ih _ ?_) (Den_next hd b (close k) rest hb hk.1 hk.2)).trans (many_stop hd k _ rest)
-    intro c e
-    cases b with
-    | nil => cases e; exact close_delim k
-    | cons d b => cases e; exact (hb _ (by simp)).delim
+    have after : ∀ c, (b ++ close k :: rest).head? = some c → Delim c := by
+      intro c e
+      cases b with
+      | nil => cases e; exact close_delim k
+      | cons d b => cases e; exact (hb _ (by simp)).delim
+    obtain ⟨a', e, ha'⟩ := many_step hd hs.starts ha (ih _ after) (Den_next hd b (close k) rest hb hk.1 hk.2)
+    exact ⟨a', e.trans (many_stop hd k _ rest), ha'⟩
   | @more k v s b b' w vs r hs hb hb' hr ih ih' =>
-    intro acc rest
+    intro a acc rest ha
     rw [show (s ++ (b ++ ',' :: (b' ++ r))) ++ close k :: rest = s ++ (b ++ ',' :: (b' ++ (r ++ close k :: rest))) by simp]
-    refine (many_step hd hs.starts acc (ih _ ?_) (Den_next_comma hd b b' (r ++ close k :: rest) hb hb' (all_starts hr.starts rest))).trans ((ih' (acc ++ [v]) rest).trans ?_)
-    · intro c e
+    have after : ∀ c, (b ++ ',' :: (b' ++ (r ++ close k :: rest))).head? = some c → Delim c := by
+      intro c e
       cases b with
       | nil => cases e; decide
       | cons d b => cases e; exact (hb _ (by simp)).delim
-    · rw [List.append_assoc]; rfl
+    obtain ⟨a', e, ha'⟩ := many_step hd hs.starts ha (ih _ after)
+      (Den_next_comma hd b b' (r ++ close k :: rest) hb hb' (all_starts hr.starts rest))
+    obtain ⟨a'', e', ha''⟩ := ih' a' _ rest ha'
+    rw [List.append_assoc] at ha''
+    exact ⟨a'', e.trans e', ha''⟩
 
 /-- json:read: a JSON text, blanks around it or not, to the value that it spells. -/
 theorem Den_read {v : V} {b s b' : List Char} (hb : Blanks b) (hb' : Blanks b') (h : Spells (.one .value v) s) :

@@ -14,7 +14,7 @@ DEFS_OF("../../../../lambda/base", "theta:Filter", "theta:Project", "theta:selro
   "theta:natjoin", "theta:NatJoin", "theta:Restrict", "theta:AntiRestrict", "theta:tie_keep", "theta:Tie",
   "theta:firstseen", "theta:union", "theta:subset", "theta:seteq", "theta:keep_notmember", "theta:setminus_scan",
   "theta:setminus", "theta:dedup_on", "theta:proj1", "theta:assoc_at", "theta:keep_single_uc", "theta:singles",
-  "theta:or", "theta:stream", "theta:groupby1", "theta:groupby1_rest", "theta:gb_keys", "theta:gb_key_keep", "theta:gb_restof",
+  "theta:or", "theta:groupby1", "theta:groupby1_rest", "theta:gb_keys", "theta:gb_key_keep", "theta:gb_restof",
   "csdp:matches", "csdp:matches_at", "csdp:keep_keyed_at", "theta:natjoin1",
   "theta:pairs_lt", "theta:headp", "theta:descp", "theta:rowp", "theta:pairp", "theta:all_headp", "theta:all_descp",
   "theta:all_rowp", "theta:all_atomp", "theta:all_pairp", "theta:unfold_descs", "theta:unfold_heads", "theta:unfold_rows",
