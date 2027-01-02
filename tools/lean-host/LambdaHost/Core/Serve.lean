@@ -915,7 +915,9 @@ private def undoF (A : App) (m : Machine) (st : Step) : Form :=
   .cond (op "null" taken) (.prim "id") (listF [.sel 1, .comp undone (.pair (.sel 2)
     (.comp back (listF [.sel 1, .sel 2, .sel 3, uniq (col (st.pos + 1) taken)]))), .sel 3])
 
-/-- ⟨old, base⟩ to base without the Statuses and passages of the instances that are a machine's no more. -/
+/-- ⟨database, old, now⟩ to the same without the Statuses and passages of the instances that are a machine's no more, and
+without what followed from those. It is asked once the edit is settled (settleF): an instance that a derived fact still
+files has left nothing, and stands where it stood. -/
 private def leaveF (A : App) : Form :=
   let one (m : Machine) : Form :=
     let members (p : Form) := col 2 (pick (bin "eq" (.sel 3) (.const (.a m.ty))) (rows A.ik p))
@@ -924,7 +926,10 @@ private def leaveF (A : App) : Form :=
     .comp (.cond (op "null" (.sel 1)) nilF
         (byKey 2 (appendF (own A.cur (Moves.statuses m)) (own A.passed (m.steps.map (·.tr)))) (.sel 1)))
       (.pair (minusF (members (.sel 1)) (members (.sel 2))) (.sel 2))
-  minusF (.sel 2) (catF (A.ms.map one))
+  let gone := Form.comp (catF (A.ms.map one)) (.pair (.sel 2) (.sel 3))
+  .comp (.cond (op "null" (.sel 4)) (listF [.sel 1, .sel 2, .sel 3])
+      (.comp followedF (listF [.sel 1, .sel 2, .sel 3, minusF (.sel 3) (.sel 4)])))
+    (listF [.sel 1, .sel 2, .sel 3, gone])
 
 /-- ⟨database, old, now⟩ to the same with each membership the edit took that still stands. One is put back, with a
 row of its own and all that follows, where a fact that holds now files it, a default that stands again or a derived
@@ -992,16 +997,18 @@ def model (A : App) : Form :=
   if A.ms.isEmpty then filed (.comp (settleF A) (follow (editF A))) else
   let undone := (A.ms.flatMap fun m => m.steps.map (m, ·)).foldr (fun (m, st) later => .comp (undoF A m st) later)
     (listF [.sel 1, editF A, minusF (.sel 4) (.sel 3)])
-  let base := Form.cond (op "null" (.sel 4)) (editF A) (.comp (leaveF A) (.pair (.sel 2) (.comp (.sel 2) undone)))
+  let base := Form.cond (op "null" (.sel 4)) (editF A) (.comp (.sel 2) undone)
   let entering := minusF (pick triggerF (.sel 3)) (.sel 4)
   let stated := uniq (col 2 (rows A.cur (.sel 3)))
-  -- ⟨database, old, base, triggers, instances whose Status is stated, additions⟩
+  -- ⟨database, old, base, triggers, instances whose Status is stated, additions, withdrawals⟩
   let held := minusF (byKey 2 (rows A.cur (.sel 2)) (.sel 5)) (.sel 6)
   let placed := Form.cond (op "null" (.sel 5)) (.sel 3) (minusF (.sel 3) held)
-  let brought := listF [.sel 1, .sel 2, base, entering, stated, .sel 3]
+  let brought := listF [.sel 1, .sel 2, base, entering, stated, .sel 3, .sel 4]
   -- ⟨the state that the stated triggers find, triggers, stated, old⟩, and the state with them in its place and what
   -- they found last
-  let found := Form.comp (listF [filed (follow (minusF placed (.sel 4))), .sel 4, .sel 5, .sel 2]) brought
+  let edited := filed (follow (minusF placed (.sel 4)))
+  let settled := Form.cond (op "null" (.sel 7)) edited (.comp (leaveF A) (.comp (settleF A) edited))
+  let found := Form.comp (listF [settled, .sel 4, .sel 5, .sel 2]) brought
   let of := fun i => Form.comp (.sel i) (.sel 1)
   let there := appendF (of 3) (.sel 2)
   let arrived := Form.cond (op "null" (.sel 2)) (.sel 1) (filed (.comp followedF (listF [of 1, of 2, of 3, uniq there])))

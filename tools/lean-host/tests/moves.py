@@ -59,6 +59,21 @@ Status 'reserved' is terminal in State Machine Definition 'courier'.
 Status 'dropped' is terminal in State Machine Definition 'courier'.
 """ + "".join(TRANSITION.format(*step, "courier") for step in [
     ("reserve", "idle", "reserved", "Courier is booked"), ("drop", "idle", "dropped", "Courier is overbooked")]) + """
+Locker(.Name) is an entity type.
+Parcel(.id) is an entity type.
+Parcel is in Locker. +
+  Each Parcel is in at most one Locker.
+Parcel replaces Parcel.
+  Each Parcel replaces at most one Parcel.
+No Parcel replaces itself.
++ Parcel1 is in Locker if that Parcel1 replaces some Parcel2 and that Parcel2 is in that Locker.
+Parcel is bulky.
+Locker is full. *
+* Locker is full iff some Parcel is in that Locker and that Parcel is bulky.
+State Machine Definition 'locker' is for Object Type 'Locker'.
+Status 'empty' is initial in State Machine Definition 'locker'.
+Status 'closed' is terminal in State Machine Definition 'locker'.
+""" + TRANSITION.format("close locker", "empty", "closed", "Locker is full", "locker") + """
 Guard 'free' guards Transition 'reserve'.
 Guard 'free' references Fact Type 'Courier is free'.
 Order 'said' is reviewed.
@@ -593,6 +608,25 @@ class Moves(unittest.TestCase):
         self.assertEqual(self.facts("o1"), {})
         self.write("assert", [NOTE, "o1", "again"])
         self.stands("o1", "draft")
+        self.assertEqual(self.call("verify"), "T")
+
+    def test_an_instance_that_stays_stands_where_it_stood(self):
+        # A locker is filed by its parcels alone, and what parcel is in it is a fact that a rule can give too.
+        within = "ParcelIsInLocker"
+        self.write("assert", [within, "p1", "l1"], [within, "p2", "l1"], ["ParcelIsBulky", "p2"])
+        self.stands("l1", "closed", "close locker")
+        # One parcel goes, or goes to another locker, and the other one keeps the first locker as it was.
+        self.write("retract", ["Parcel", "p1"], [within, "l1"])
+        self.stands("l1", "closed", "close locker")
+        self.write("assert", [within, "p3", "l1"])
+        self.call("assert", [[within, "p3", "l2"]], [[within, "p3", "l1"]])
+        self.stands("l1", "closed", "close locker")
+        self.stands("l2", "empty")
+        # With its last parcel the locker goes, and its Status with it.
+        self.write("retract", ["Parcel", "p2"])
+        self.assertEqual(self.facts("l1"), {})
+        self.write("assert", [within, "p1", "l1"])
+        self.stands("l1", "empty")
         self.assertEqual(self.call("verify"), "T")
 
     def test_a_rule_gives_a_trigger(self):
