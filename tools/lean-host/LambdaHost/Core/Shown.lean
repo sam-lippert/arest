@@ -4,7 +4,8 @@ import LambdaHost.Core.SayAnswers
 WHAT resource ANSWERS. The verb by which a person's screen and an agent read a store answers what stands at the address
 (opened), cut down to what the store grants the caller (answer), each fact spoken in its readings, and where the entity
 has a status that a machine governs, that status (resource_run). It is one read: what is shown, what is said of it and
-what is offered are all of the same representation after the cut, so nothing said of it tells what was withheld.
+what is offered are all of the same representation after the cut, so nothing said of it tells what was withheld. The
+page of an entity tells its fields too, beside all of that (fielded_run).
 -/
 namespace Core.Serve.Commands
 open Mu Algebra Publication Reach Resource
@@ -318,14 +319,35 @@ theorem resource_run (hq : DedupDefs defs) {one many whole : List Obj} {quote : 
 
 end
 
+section
+variable {defs : Defs} {reg : Reg}
+
+/-- **The page of an entity tells its fields after all else that it tells, and any other page stays as it is.** -/
+theorem fielded_run (hd : CoreDefs defs) {m : Bootstrap.Mapping} {fts : List (String × List Verbalization.Words)}
+    {readings : List (String × String)} {design : List Fact} {read : Form} {x first fields : Obj} {kind : String} {rest : List Obj}
+    (h : Ans defs reg read x (.q (first :: .q [.a "kind", .a kind] :: rest)))
+    (told : kind = "item" → Ans defs reg (EntityFields.fieldsF m fts readings design) (.q (first :: .q [.a "kind", .a kind] :: rest)) fields) :
+    Ans defs reg (EntityFields.fielded m fts readings design read) x
+      (.q (first :: .q [.a "kind", .a kind] :: (rest ++ if kind = "item" then [.q [.a "fields", fields]] else []))) := by
+  refine .comp hd h (.when (b := kind == "item") hd rfl ?_ (fun yes => ?_) fun no => ?_)
+  · rfl
+  · have item := eq_of_beq yes
+    rw [ite_eq_left item]
+    exact .op hd rfl (.pair hd (.pure hd rfl rfl) (.cons hd (.pair hd (.const hd) (told item)) (.nil hd))) rfl
+  · rw [ite_eq_right (by simpa using no), List.append_nil]
+    exact .pure hd rfl rfl
+
+end
+
 /-- What is proved of a page: what stands at its address, what of that the caller is shown and what a page keeps
 back. -/
 structure Opening (reg : Reg) : Prop where
   read : ∀ defs, type_of% (@read_run defs reg)
   shown : Viewing reg
   answers : ∀ defs, type_of% (@resource_run defs reg)
+  fields : ∀ defs, type_of% (@fielded_run defs reg)
 
 theorem opening (reg : Reg) : Opening reg :=
-  ⟨fun defs => @read_run defs reg, viewing reg, fun defs => @resource_run defs reg⟩
+  ⟨fun defs => @read_run defs reg, viewing reg, fun defs => @resource_run defs reg, fun defs => @fielded_run defs reg⟩
 
 end Core.Serve.Commands

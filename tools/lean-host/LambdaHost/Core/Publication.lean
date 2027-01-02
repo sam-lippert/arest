@@ -266,7 +266,8 @@ def writer (rows : List Fact) (m : Bootstrap.Model) (s : CSchema) :
   let resource := Commands.resourceWith "app:say" mapping fts ms true true A.cur rules (captions A.says.rd) A.sealed
   let moments := FieldDesign.moments (A.S.lits ++ p) (A.fts.flatMap Prod.snd)
   let diagram := Commands.ranked fts s.ucs ((targets p entityInput).mergeSort.map (·.splitOn " ")) (captions A.says.rd)
-  let served : List (String × Form) := [("resource", Commands.diagrammed mapping fts diagram true (Commands.rooted mapping fts resource)),
+  let served : List (String × Form) := [("resource", Commands.diagrammed mapping fts diagram true (Commands.rooted mapping fts
+      (EntityFields.fielded mapping fts (captions A.says.rd) (A.S.lits ++ p ++ m.controls) resource))),
     ("navigate", navigateWith (SurfacePlan.resolve ((rows.filter fun f => SurfacePlan.relations.contains f.1).mergeSort Bootstrap.leRow))),
     ("panes", PaneProgram.verb), ("actions", Commands.actionsFor A moments),
     ("submit", Commands.submitWith A "app:submitAssert" moments)]

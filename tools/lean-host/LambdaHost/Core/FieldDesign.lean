@@ -236,6 +236,13 @@ def wire (d : Design) : Obj := .q (properties d)
 def descriptor (a : Asked) (noun : String) (flag := false) (submitKey := "") : Obj :=
   wire (a.design noun flag submitKey)
 
+/-- What the design of a field says to those who show its value and do not ask for it: its control and the data type of its
+values, as far as it has one. -/
+def shown (a : Asked) (noun : String) (flag := false) (submitKey := "") : List Obj :=
+  let d := a.design noun flag submitKey
+  ([("Control", d.widget.name), ("ConceptualDataType", d.conceptual), ("JSONType", d.jsonType), ("JSONFormat", d.jsonFormat),
+    ("Format", d.format), ("TextAlignment", d.alignment)].filter (·.2 != "")).map fun (k, v) => attr k v
+
 /-- The design of a role that only the writer fills: one choice, which the form that is offered names. -/
 def own (a : Asked) (noun : String) : Obj :=
   wire { a.design noun with widget := .choices, items := [] }

@@ -7,8 +7,9 @@ const { JSDOM } = require("jsdom");
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const path = ["Records", "one"];
-const item = value => ({
-  kind: "item", path, facts: [["Name", [["one", value]]]],
+const field = (name, said) => [name.toLowerCase(), Object.entries({ Text: name, ...said })];
+const item = (value, more = []) => ({
+  kind: "item", path, facts: [["Name", [["one", value]]]], fields: [field("Name", { Value: value }), ...more],
   readings: [[["forward", ["", "one", "has name", value, ""]], ["back", ["", value, "names", "one", ""]]]],
   commands: [Object.entries({ title: "Save changes", operation: "update", fields: [["name", "Name", value, "T"]],
     submit: ["submit", path, "update", [["name", value]]], confirmation: "" })]
@@ -32,7 +33,7 @@ function fixture() {
   return { fetch, Source, posts, streams, state };
 }
 
-test("Served viewer keeps the editor, selection, alternate reading and caret during a live refresh", async () => {
+test("Served viewer shows an entity's fields, and keeps the editor, selection and caret during a live refresh", async () => {
   const { fetch, Source, posts, streams, state } = fixture();
   const read = name => readFileSync(resolve(__dirname, "../java-runner", name), "utf8");
   const html = read("browser.html").replace("/* AREST_RESOURCE_CLIENT */", read("resource-client.mjs"));
@@ -44,25 +45,26 @@ test("Served viewer keeps the editor, selection, alternate reading and caret dur
   await tick();
   assert.equal(find("#collections [aria-current]").textContent, "Records");
   assert.equal(streams[0].url, "/events/Records/one");
-  const select = find(".statement select");
-  select.value = "back";
-  select.dispatchEvent(new window.Event("change"));
-  find("details summary").click();
-  await new Promise(resolve => setTimeout(resolve, 5));
+  const shown = () => [...window.document.querySelectorAll(".record")].map(r => r.textContent);
+  assert.deepEqual(shown(), ["NameOriginal"]);
+  find("[data-focus=edit]").click();
+  // While the fields are edited, their controls stand in their place.
+  assert.deepEqual(shown(), []);
   const input = find("form input");
   input.focus();
   input.value = "Draft";
   input.setSelectionRange(2, 4);
   input.dispatchEvent(new window.Event("input"));
-  state.doc = { ...item("Original"), state: "Changed", links: [["Listed only", []]] };
+  state.doc = { ...item("Original", [field("Paid", { Control: "switch", Value: "T" }), field("Owner", { Value: "c1", Called: "Ada", Path: ["People", "c1"] }),
+    field("Due", { Control: "datepicker", Value: "2026-06-12" })]), state: "Changed", links: [["Listed only", []]] };
   streams[0].emit();
   await tick();
   assert.equal(find(".state").textContent, "Changed");
-  assert.equal(find(".entry").textContent, "Listed only");
-  assert.equal(find(".entry").tagName, "SPAN");
-  assert.ok(!find(".entry a"));
-  assert.equal(find("details").open, true);
-  assert.equal(find(".statement select").value, "back");
+  assert.deepEqual(shown().slice(0, 2), ["PaidYes", "OwnerAda"]);
+  assert.equal(find(".record a").getAttribute("href"), "/People/c1");
+  assert.equal(find(".record time").dateTime, "2026-06-12");
+  // An entity's page lists no facts and no fact types.
+  assert.ok(!find(".statement") && !find(".entry"));
   const updated = find("form input");
   assert.equal(window.document.activeElement === updated, true);
   assert.equal(updated.value, "Draft");
@@ -71,8 +73,36 @@ test("Served viewer keeps the editor, selection, alternate reading and caret dur
   await tick();
   assert.deepEqual(posts, [["/submit", [path, "update", [["name", "Original"]], [["name", "Draft"]]]]]);
   assert.match(find(".feedback").textContent, /Saved/);
+  // What was saved is read as the entity's fields again.
+  assert.ok(!find("form.transition"));
+  assert.deepEqual(shown(), ["NameDraft"]);
   window.dispatchEvent(new window.Event("pagehide"));
   assert.equal(streams[0].closed, true);
+  window.close();
+});
+
+test("Served viewer speaks a fact in each of its readings, and keeps the chosen one", async () => {
+  const { fetch, Source, streams, state } = fixture();
+  const { commands, fields, ...fact } = item("Original");
+  state.doc = { ...fact, kind: "fact" };
+  const read = name => readFileSync(resolve(__dirname, "../java-runner", name), "utf8");
+  const html = read("browser.html").replace("/* AREST_RESOURCE_CLIENT */", read("resource-client.mjs"));
+  const { window } = new JSDOM(html, { url: "http://127.0.0.1/Records/one", runScripts: "outside-only" });
+  Object.assign(window, { fetch, EventSource: Source, matchMedia: () => ({ matches: false }) });
+  const find = selector => window.document.querySelector(selector);
+  window.eval(find("script[type=module]").textContent.replaceAll(/^export /gm, ""));
+  await tick();
+  assert.equal(find(".statement p").textContent, "one has name Original.");
+  const select = find(".statement select");
+  select.value = "back";
+  select.dispatchEvent(new window.Event("change"));
+  state.doc = { ...state.doc, state: "Changed" };
+  streams[0].emit();
+  await tick();
+  assert.equal(find(".state").textContent, "Changed");
+  assert.equal(find(".statement select").value, "back");
+  assert.equal(find(".statement p").textContent, "Original names one.");
+  window.dispatchEvent(new window.Event("pagehide"));
   window.close();
 });
 
@@ -115,7 +145,8 @@ test("React refreshes a subscribed form, requires review, submits the current wi
   ];
   const fields = design.map(([key]) => [key, key, key === "active" ? "T" : "", "F"]);
   state.doc = {
-    ...item("Draft"), references: [["Other", ["Records", "other"]]], explanations: [["1", "The rule."]],
+    ...item("Draft", [field("Other", { Value: "other", Called: "The other", Path: ["Records", "other"], Rules: ["The rule."] })]),
+    references: [["Other", ["Records", "other"]]], explanations: [["1", "The rule."]],
     commands: [Object.entries({ title: "Save changes", operation: "update", fields, design,
       submit: ["submit", path, "update", []], confirmation: "" })]
   };
@@ -127,8 +158,10 @@ test("React refreshes a subscribed form, requires review, submits the current wi
   assert.equal(find("input[name=price]").getAttribute("inputmode"), "decimal");
   assert.ok(find("input[type=date]"));
   assert.ok(find("input[type=time]"));
-  assert.equal(find("li details p").textContent, "The rule.");
-  assert.equal(find("li a").href, "http://127.0.0.1/Records/other");
+  assert.equal(find("dd details p").textContent, "The rule.");
+  assert.equal(find("dd a").href, "http://127.0.0.1/Records/other");
+  assert.equal(find("dd a").textContent, "The other");
+  assert.ok(!find("li"));
   find("form").closest("details").open = true;
   find("input[name=price]").focus();
   await act(async () => {

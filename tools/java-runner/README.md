@@ -375,6 +375,12 @@ Related role addresses are in `references` as pairs of caption and path.
 They can refer to objects without a visible item row. An explanation
 pairs a one-based fact position with a source rule, when available.
 
+An entity's page has its `fields`, and the browser page, the React
+adapter and the windows draw those. Each is a name and a property list:
+its `Text`, its `Type`, its `Control` and the data type of its values,
+with its `Value` or with the address of the `List` of its values. See
+[what an entity's page says](../../docs/25-navigation-graph.md#what-an-entitys-page-says).
+
 The browser and React adapter search, sort and page the links returned
 by the server. Selecting multiple entries for deletion starts a review.
 Each accepted deletion submits a separate server offer, with its own

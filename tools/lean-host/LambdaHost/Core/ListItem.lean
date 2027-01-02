@@ -1,9 +1,10 @@
-import LambdaHost.Core.Resource
+import LambdaHost.Core.EntityFields
 
 /- What an entry of a list shows of the instance it leads to, beside its name: the properties of iFactr's list items.
 An iItem has a Text and a Subtext, and a MessageItem adds a DateText and a MessageText. No app says how its lists look.
 A fact type fills one of them where its value is named for it, so an object type looks the same in every list. The page
-of an entity shows the same of the entity itself, its text in full, and says its fields and its lists by their readings. -/
+of an entity shows the same of the entity itself, its text in full, and calls its fields and its lists by their types
+(EntityFields). -/
 namespace Core.Serve.ListItem
 open Verbalization (Words)
 
@@ -29,12 +30,18 @@ def ways : List (String × List String) :=
   [("From", ["HasFrom", "IsFrom", "WasFrom"]), ("To", ["HasTo", "IsTo", "WasTo"])]
 
 /-- An instance that no text names is called by what it is for, before its own identifier: a cancellation by its customer,
-a request by the address it came from. The entity's page still says that as a field. -/
+a request by the address it came from. What that is called is said where the caller may read it. An identifier that a person
+can take in stands before it, `1001 · Ada Park`, and a list shows a longer one under it. In a list that belongs to what it is
+for, its own identifier says enough. The entity's page still says that as a field. -/
 def whose : List String := ["IsFor", "WasFor"]
 private def beside : Nat := 30000
 
+/-- The longest identifier that stands before such a name. A longer one is a machine's. -/
+private def brief : Nat := 20
+
 /-- A column that fills a property: its fact type, its table, and how well it fits, the least the best. Where an instance
-may have more values than one, they are in the fact type's own table, beside the instance in its column `of`. -/
+may have more values than one, they are in the fact type's own table, beside the instance in its column `of`. A value that
+names an entity is said by the Text of that, `called`: its table, the column and the fact type. -/
 structure Cell where
   property : String
   fact : String
@@ -42,6 +49,14 @@ structure Cell where
   column : String
   rank : Nat
   of : Option String := none
+  called : Option (String × String × String) := none
+
+/-- The fact types that a cell reads, each with the table of its facts. -/
+def Cell.reads (c : Cell) : List (String × String) :=
+  (c.fact, c.table) :: (c.called.map fun (t, _, k) => (k, t)).toList
+
+/-- Whether the entries of a type are said in another way in a list that belongs to an entity (fillSql). -/
+def ownWay (cs : List Cell) : Bool := cs.any fun c => c.property == "MessageText" || c.property == "Text" && beside ≤ c.rank
 
 /-- What a fact type's name says between the names of its two players. -/
 def between (k : String) (a b : Words) : Option String :=
@@ -89,7 +104,7 @@ def cells (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden : 
       | some fit@(_ :: _), [x, y] => if hidden.contains (" ".intercalate b) then none else some (String.join (m.top a), k, x, y, fit)
       | _, _ => none
     | _ => none
-  (m.tables.map Prod.fst).filter paged.contains |>.filterMap fun t =>
+  let filled := (m.tables.map Prod.fst).filter paged.contains |>.filterMap fun t =>
     let found := ((t :: (up.filter (·.1 == t)).map Prod.snd).zipIdx).flatMap fun (s, depth) =>
       ((many.filter (·.1 == s)).flatMap fun (_, k, x, y, fit) => fit.map fun (property, rank) =>
         ({ property, fact := k, table := m.own k, column := Sql.quote y, rank := rank + depth, of := some (Sql.quote x) } : Cell)) ++
@@ -105,6 +120,15 @@ def cells (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden : 
       let just := ofIt.filter (·.rank < 10000)
       if property != "DateText" || ofIt.length == 1 then ofIt.take 3 else just.take 3
     if best.isEmpty then none else some (t, best)
+  let texts := Std.HashMap.ofList (filled.filterMap fun (t, cs) =>
+    (cs.find? fun c => c.property == "Text" && c.table == t && c.of.isNone && c.rank < beside).map (t, ·))
+  filled.map fun (t, cs) => (t, cs.map fun c =>
+    if c.property != "Text" || c.rank < beside then c else
+      { c with called := do
+          let ns ← types[c.fact]?
+          let p ← ns[1]?
+          let own ← texts[String.join (m.top p)]?
+          return (own.table, own.column, own.fact) })
 
 /-- The status an entry stands in, for the tables whose instances, or those of a subtype or a supertype of theirs, a state
 machine governs. A caller who may read the entry may read it, as they do on its page. -/
@@ -183,7 +207,7 @@ def shows (m : Bootstrap.Mapping) (fts : List (String × List Words)) : Std.Hash
   let listed := lists m fts across
   let told := (tellings m fts [] across listed).foldl (fun h (page, _, ts) => h.insert page (h.getD page [] ++ ts.map (·.1.fact))) {}
   let filled := Std.HashMap.ofList ((cells m fts []).map fun (t, cs) =>
-    (t, (cs.flatMap fun c => c.fact :: names.getD c.table [c.table]).eraseDups))
+    (t, ((cs.flatMap Cell.reads).flatMap fun (k, s) => k :: names.getD s [s]).eraseDups))
   listed.foldl (fun h x => match filled[x.2.2]? with
     | some ks => h.insert x.1 (h.getD x.1 [] ++ ks)
     | none => h) told
@@ -195,33 +219,49 @@ private def line (x : String) : String :=
 
 /-- The statement that fills the entries i(k) of a list of one object type, or the one instance i(k) of a page, whose
 values are whole. The messages of a list that belongs to an entity are open: they keep their lines, so that a chat is read
-in place. Where the entries begin facts of more roles, the rest of those facts, one a line, stands in the place of the
-MessageText: rest is ⟨the fact type, ⟨entry k, rest t⟩ …⟩. The caller may read the fact types that may(t) names. An ordered set gives each of its members a
+in place, and an entry of it isn't called by that entity. Where the entries begin facts of more roles, the rest of those facts, one a line, stands in the place of the
+MessageText, and one of a few words beside the name, `Lamp · 2`: rest is ⟨the fact type, ⟨entry k, rest t⟩ …⟩. The caller may read the fact types that may(t) names. An ordered set gives each of its members a
 Position (Halpin 2001, section 9.7), so the entries that have one stand in that order. -/
 def fillSql (cs : List Cell) (whole : Bool := false) (open_ : Bool := false) (rest : Option (String × String) := none) : String :=
   let tables := ((cs.filter (·.of.isNone)).map (·.table)).eraseDups
   let place := fun s => s!"e{(tables.idxOf? s).getD 0}"
-  let first := fun property => match cs.filter (·.property == property) with
+  let may := fun (k : String) => s!"instr(may.t, '|{k.replace "'" "''"}|') > 0"
+  let among := fun (found : List Cell) => match found with
     | [] => "''"
     | found => "COALESCE(" ++ Sql.commas (found.map fun c =>
-        let value := match c.of with
+        let property := c.property
+        let held := match c.of with
           | some x => s!"(SELECT group_concat({c.column}, ', ') FROM {Sql.quote c.table} WHERE {x} = i.k)"
           | none => place c.table ++ "." ++ c.column
+        let value := match c.called with
+          | some (t, column, k) => s!"COALESCE((SELECT NULLIF(x.{column}, '') FROM {Sql.quote t} AS x WHERE x.{Sql.quote t} = {held} AND {may k}), {held})"
+          | none => held
+        let value := if open_ && beside ≤ c.rank then s!"CASE WHEN {held} = ?1 THEN NULL ELSE {value} END" else value
         let shown := if whole then value else if open_ && property == "MessageText" then
           s!"CASE WHEN length({value}) > 4000 THEN substr({value}, 1, 3999) || '…' ELSE {value} END" else line value
-        s!"CASE WHEN instr(may.t, '|{c.fact.replace "'" "''"}|') > 0 THEN NULLIF({shown}, '') END") ++ ", '')"
+        s!"CASE WHEN {may c.fact} THEN NULLIF({shown}, '') END") ++ ", '')"
+  let first := fun property => among (cs.filter (·.property == property))
   let ways := s!"trim({first "From"} || ' → ' || {first "To"}, ' →')"
   let subtext := if (cs.any (·.property == "Subtext")) then first "Subtext"
     else if cs.any (·.property == "Subject") then
       s!"trim(CASE WHEN {first "Subject"} = {first "Text"} THEN '' ELSE {first "Subject"} END || ' · ' || {ways}, ' ·')"
     else ways
+  -- One that is called by what it is for has its own identifier before that, or under it where it is long.
+  let (own, lent) := (cs.filter (·.property == "Text")).partition (·.rank < beside)
+  let subtext := if lent.isEmpty then subtext else
+    s!"COALESCE(NULLIF({subtext}, ''), CASE WHEN {among own} = '' AND {among lent} <> '' AND length(i.k) > {brief} THEN i.k ELSE '' END)"
   let joined := String.join (tables.map fun s => s!" LEFT JOIN {Sql.quote s} AS {place s} ON {place s}.{Sql.quote s} = i.k")
-  if whole then s!"SELECT i.k, {first "Text"}, {first "From"}, {first "To"}, {first "DateText"}, {first "MessageText"} FROM i CROSS JOIN may{joined}"
+  let name := if lent.isEmpty then first "Text" else
+    s!"CASE WHEN {among own} = '' AND {among lent} <> '' AND length(i.k) <= {brief} THEN i.k || ' · ' || {among lent} ELSE {first "Text"} END"
+  if whole then s!"SELECT i.k, {name}, {first "From"}, {first "To"}, {first "DateText"}, {first "MessageText"} FROM i CROSS JOIN may{joined}"
   else match rest with
-    | some (fact, facts) => s!"SELECT i.k AS k, {first "Text"}, {subtext}, '' AS d, CASE WHEN instr(may.t, '|{fact.replace "'" "''"}|') = 0 " ++
-        s!"THEN '' WHEN length(r.t) > 600 THEN substr(r.t, 1, 599) || '…' ELSE r.t END, '' AS p, '' FROM i CROSS JOIN may{joined} " ++
+    | some (fact, facts) =>
+      let few := s!"CASE WHEN {may fact} AND length(r.t) <= 60 THEN replace(r.t, char(10), ', ') ELSE '' END"
+      s!"SELECT i.k AS k, CASE WHEN {few} = '' THEN {first "Text"} ELSE COALESCE(NULLIF({first "Text"}, ''), i.k) END, " ++
+        s!"trim({subtext} || ' · ' || {few}, ' ·'), '' AS d, CASE WHEN NOT {may fact} OR length(r.t) <= 60 THEN '' " ++
+        s!"WHEN length(r.t) > 600 THEN substr(r.t, 1, 599) || '…' ELSE r.t END, '' AS p, '' FROM i CROSS JOIN may{joined} " ++
         s!"JOIN (SELECT k, group_concat(t, char(10)) AS t FROM ({facts}) GROUP BY k) AS r ON r.k = i.k WHERE i.k <> ''"
-    | none => s!"SELECT i.k AS k, {first "Text"}, {subtext}, {first "DateText"} AS d, {first "MessageText"}, {first "Position"} AS p, {first "Status"} " ++
+    | none => s!"SELECT i.k AS k, {name}, {subtext}, {first "DateText"} AS d, {first "MessageText"}, {first "Position"} AS p, {first "Status"} " ++
         s!"FROM i CROSS JOIN may{joined} WHERE i.k <> ''"
 
 /-- A list whose entries begin facts of more roles: what it is called among the fillings, the fact type, what fills the
@@ -258,41 +298,16 @@ def rests (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden : 
       let beside := (List.range cs.length).drop (n + 1) |>.filterMap fun i => (called i).map (·.2)
       ((name, n), ⟨s!"{name}/{n}", k, own ++ beside, fillSql own false false (some (k, one))⟩)
 
-/-- A reading as a page says it, without the hyphens that bind a word to a role. -/
-def plain (reading : String) : String :=
-  " ".intercalate (((reading.replace "- " " ").splitOn " ").filter (· != ""))
-
 /-- What a page is called: an object type by its name, and a list of facts by their reading. -/
 def titles (m : Bootstrap.Mapping) (fts : List (String × List Words)) (readings : List (String × String))
     (across : List Bootstrap.Turned := m.turned fts) : List (String × String) :=
-  let says := Std.HashMap.ofList (readings.map fun (k, s) => (k, plain s))
+  let says := Std.HashMap.ofList (readings.map fun (k, s) => (k, EntityFields.plain s))
   let nouns := ((eraseDupsH (fts.flatMap Prod.snd)).map fun n => (String.join n, " ".intercalate n)) ++
     m.links.map fun (a, _) => (String.join a, " ".intercalate a)
   let named := Std.HashMap.ofList nouns
   ((eraseDupsH (m.tables.map (·.1) ++ across.map (·.name))).filterMap fun t => (named[t]?).map (t, ·)) ++
     ((Sql.ownFts m.group fts).filterMap fun (k, _) => (says[k]?).map (m.own k, ·)) ++
     (across.filterMap fun c => if named.contains c.name then none else (says[c.fact]?).map (c.name, ·))
-
-/-- What a field of an entity's page is called: what the reading of its fact type says after the entity, and the noun of
-the value alone where the entity has it. A page that has one field of a noun calls it by the noun alone. -/
-def label (reading : String) (n : Words) : String :=
-  let rest := if reading.startsWith (" ".intercalate n ++ " ") then (reading.drop ((" ".intercalate n).length + 1)).toString else reading
-  plain (if rest.startsWith "has " then (rest.drop 4).toString else rest)
-
-/-- The noun of a value with the word that a hyphen binds to it: `Price Amount` for `has price- Amount` (Halpin 2001, section
-3.3). -/
-def bound (reading : String) (n : Words) : Option String :=
-  let noun := " ".intercalate n
-  match reading.splitOn ("- " ++ noun) with
-  | [said, ""] => (((said.splitOn " ").filter (· != "")).getLast?).map fun w => (w.replace "-" " ").capitalize ++ " " ++ noun
-  | _ => none
-
-/-- What a list of an entity's page is called: what the reading of its fact type says after the entity, `Replies to
-Message`, and the whole reading where that begins with another role. -/
-def heading (reading : String) (n : Words) : String :=
-  let l := label reading n
-  let l := ["is ", "was "].foldl (fun l w => if l.startsWith w then (l.drop w.length).toString else l) l
-  if l == plain reading then l else l.capitalize
 
 /-- The statement that gives the Transitions whose names stand between bars in ?1 their Text and their Style, where the
 readings say one: `Transition 'approve' has Label 'Approve'`. The offer of an action is the caller's already, so its name
@@ -333,14 +348,14 @@ def itemsF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden :
   let more := rests m fts hidden filled across entries
   let general := Std.HashMap.ofList more
   let kinds := Sql.keyed ((filled.flatMap fun (t, cs) =>
-      let facts := cs.map fun c =>
-        let of_ := if c.property == "Status" then t else c.table
-        .q [.a c.fact, .q ((names.getD of_ [of_]).map .a)]
+      let facts := cs.flatMap fun c => c.reads.map fun (k, s) =>
+        let of_ := if c.property == "Status" then t else s
+        .q [.a k, .q ((names.getD of_ [of_]).map .a)]
       [.q [.a t, .a (fillSql cs), .q facts], .q [.a (t ++ "/"), .a (fillSql cs true), .q facts]] ++
-        if cs.any (·.property == "MessageText") then [.q [.a (t ++ "//"), .a (fillSql cs false true), .q facts]] else []) ++
+        if ownWay cs then [.q [.a (t ++ "//"), .a (fillSql cs false true), .q facts]] else []) ++
     more.map fun (_, r) => .q [.a r.name, .a r.sql, .q (.q [.a r.fact, .q [.a (m.own r.fact)]] ::
       r.cells.map fun c => .q [.a c.fact, .q ((names.getD c.table [c.table]).map .a)])])
-  let told := Std.HashSet.ofList ((filled.filter fun x => x.2.any (·.property == "MessageText")).map Prod.fst)
+  let told := Std.HashSet.ofList ((filled.filter fun x => ownWay x.2).map Prod.fst)
   let pages := Sql.keyed ((entries.filter fun x => has.contains x.2.2 && (general[(x.1, x.2.1)]?).isNone).map (fun (page, n, t) =>
       .q [Resource.routeKey page n, .a (if 0 < n && told.contains t then t ++ "//" else t)]) ++
     (more.map fun ((page, n), r) => .q [Resource.routeKey page n, .a r.name]) ++
@@ -352,11 +367,8 @@ def itemsF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden :
   let called := Sql.keyed (titled.map fun (page, s) => .q [.a page, .a s])
   let says := Std.HashMap.ofList readings
   let types := Std.HashMap.ofList fts
-  let headed := Std.HashMap.ofList (titled ++ (Sql.ownFts m.group fts).filterMap (fun (k, ns) =>
-      (says[k]?).map fun s => (m.own k, heading s (ns.getD 0 []))) ++
-    across.filterMap fun c => match c.roles, types[c.fact]?, says[c.fact]? with
-      | role :: _, some ns, some s => some (c.name, heading s (ns.getD role []))
-      | _, _, _ => none)
+  let labels := EntityFields.fieldsOf m fts readings across
+  let headed := Std.HashMap.ofList (titled ++ EntityFields.listLabels labels)
   let headings := Sql.keyed (headed.toList.map fun (page, s) => .q [.a page, .a s])
   let texts := Std.HashSet.ofList ((filled.filter fun x => x.2.any fun c => c.property == "Text" || c.property == "From").map Prod.fst)
   let others := Sql.keyed (fts.filterMap fun (k, ns) => do
@@ -372,21 +384,16 @@ def itemsF (m : Bootstrap.Mapping) (fts : List (String × List Words)) (hidden :
       let ps := (players page n).filter fun x => texts.contains x.2
       if n < 2 || ps.isEmpty then none else
         some (.q [Resource.routeKey page n, .q (ps.map fun (i, t) => .q [.a (t ++ "/"), .n i])]))
-  let told := Bootstrap.items m.tables
+  let labeled := EntityFields.rowLabels labels
   let fields := Sql.keyed (fts.filterMap fun (k, ns) => do
-    guard (ns.length ≤ 2)
-    let s ← says[k]?
+    let label ← labeled[k]?
     let own := filled.lookup (m.player ns (m.home k ns))
     let fills := (own.getD []).filter fun c => c.fact == k && c.rank < beside
-    let home := m.home k ns
-    let other := ns.getD (1 - home) []
-    let noun := if ns.length = 2 && ((bound s other).isNone || told.contains (m.player ns (1 - home))) then
-      [.q [.a "Noun", .a ((" ".intercalate other).replace "- " " ")]] else []
-    return .q [.a k, .q ([.q [.a "Text", .a ((bound s other).getD (label s (ns.getD home [])))]] ++ noun ++
+    return .q [.a k, .q ([.q [.a "Text", .a label]] ++
       (fills.take 1).map fun c => .q [.a "Fills", .a c.property])])
   let sayings := Sql.keyed ((tellings m fts hidden across entries).map fun (page, n, found) =>
     let one := fun (t : Telling) (i j : Nat) =>
-      let h := heading ((says[t.fact]?).getD t.fact) (((types[t.fact]?).getD []).getD 0 [])
+      let h := EntityFields.beside ((says[t.fact]?).getD t.fact) ((types[t.fact]?).getD []) 0
       s!"SELECT '{h.replace "'" "''"}', {Sql.quote t.said} FROM {Sql.quote (m.own t.fact)}, may WHERE instr(may.t, '|{t.fact.replace "'" "''"}|') > 0 " ++
         s!"AND {Sql.quote t.one.2} = {Sql.param i} AND {Sql.quote t.other.2} = {Sql.param j} AND {Sql.param (n - 1)} IS NOT NULL"
     .q [Resource.routeKey page n, .a (" UNION ALL ".intercalate (found.map fun (t, i, j) => one t i j) ++ " LIMIT 12"),

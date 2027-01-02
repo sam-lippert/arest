@@ -2398,7 +2398,7 @@ def reportProgram (rows : List Core.Fact) (m : Core.Bootstrap.Model) (program : 
   if server then
     let keys : Core.Serve.OrientKeys := {}
     let resource := Core.Serve.Commands.resource mapping m.fts ms true false keys.cur []
-      (Core.Publication.captions (Core.Publication.speech m))
+      (Core.Publication.captions (Core.Publication.speech m)) (design := program.lits ++ m.controls ++ rows)
     let navigate := Core.Serve.navigateWith (Core.SurfacePlan.resolve rows)
     let navigation := [("resource", resource), ("navigate", navigate), ("panes", Core.PaneProgram.verb)]
     let access := Core.Serve.Commands.access mapping m.fts none names keys.inst false m.aliases
@@ -3805,11 +3805,11 @@ def carryOf (A : Core.Serve.App) (moves : List Core.Migration.Move) : V :=
 /-- The page verb of an app: its resources as the App starts with them, and its diagram. -/
 def resourceOf (A : Core.Serve.App) (mapping : Core.Bootstrap.Mapping) (fts : Core.Serve.NavPolicy.Types)
     (ms : List Core.Serve.Machine) (spoken : Bool) (entities : List String) (rules : List (String × String))
-    (known : Core.Obj) : Core.Form :=
+    (known : Core.Obj) (design : List Core.Fact) : Core.Form :=
   let captions := Core.Publication.captions A.says.rd
   Core.Serve.Commands.diagrammed mapping fts
     (Core.Serve.Commands.ranked fts A.S.ucs (entities.eraseDups.mergeSort.map (·.splitOn " ")) captions) true
-    (Core.Serve.Commands.resource mapping fts ms spoken true A.cur rules captions A.sealed known)
+    (Core.Serve.Commands.resource mapping fts ms spoken true A.cur rules captions A.sealed known (A.S.lits ++ design))
 
 /-- The collections whose ids the store gives, by the data types that are declared. -/
 def numberedIn (m : Core.Bootstrap.Model) (mapping : Core.Bootstrap.Mapping) (A : Core.Serve.App)
@@ -4959,6 +4959,7 @@ def censusMain (args : List String) (service : Option IO.FS.Stream := none) : IO
       [("say", fun _ => Core.Serve.sayOver (Core.Serve.widest b.model) (.prim Core.Worded.sayings)), ("consequences", fun _ => Core.Serve.consequencesF b.model)]
     let paged := Task.spawn fun _ => Core.Serve.Resource.plans mapping fts
     let resource := Task.spawn fun _ => resourceOf A mapping fts ms boot.isSome entities rules paged.get
+      (publication ++ said0.filter (·.1 == Core.Bootstrap.refMode))
     -- each verb, formed where it is written (Share.rowsOf)
     let more : List (String × (Unit → Core.Form)) :=
       if reads.isEmpty then [] else [("sync", fun (_ : Unit) => Core.Fed.syncF reads held)]

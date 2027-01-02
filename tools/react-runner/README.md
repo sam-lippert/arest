@@ -26,8 +26,12 @@ For a custom view, `useResource({base, path})` returns the current
 `resource`, `path`, `forms`, `busy`, `feedback`, `live` and `client`.
 In `resource.links`, an empty target grants the label alone. Display it
 as plain text. Render other links with `client.address(target)` and navigate
-with `client.open(target)`. The resource contains facts, optional alternate
-readings and any read-only forecasts. Only offered commands and
+with `client.open(target)`. An entity's page is its `fields`.
+`entityFields(resource, lists)` gives them in order, each with its `Text`, its
+`Type`, its `Control` and the data type of its values, and with its `Value` or
+the `page` of its `List`. The client reads those lists by itself into `lists`.
+`shownValue(field)` says a value as its type is read. The resource also contains
+its facts, optional alternate readings and any read-only forecasts. Only offered commands and
 transitions with submit links appear as forms.
 
 - The server pairs each field's key with a design. `field.design` contains
@@ -41,8 +45,8 @@ transitions with submit links appear as forms.
   server checks each write against the current offer and constraints.
 - Search, ordering and pages operate on the links returned for this
   resource. The default keeps server order. No partial page request is
-  sent to the server. Related entries and explanations appear only when
-  provided in `references` and `explanations`.
+  sent to the server. What a list is divided into appears only when
+  provided in `references`, and the rules behind a field in its `Rules`.
 - Apply an edit with `client.edit(form.key, field.role, text)`. Preserve
   optional empty values. The client sends roles in the server's order.
 - Submit with `client.submit(form.key, message => window.confirm(message))`.

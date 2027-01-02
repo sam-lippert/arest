@@ -1,7 +1,7 @@
 // node --test tools/js-runner-tests/resource-client.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createResourceClient, fieldControl, fieldIssue, fieldReturn, linkPage, listEntries, dateText } from "../java-runner/resource-client.mjs";
+import { createResourceClient, fieldControl, fieldIssue, fieldReturn, linkPage, listEntries, dateText, entityFields, shownValue } from "../java-runner/resource-client.mjs";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const reply = (doc, status = 200) => Response.json(doc, { status });
@@ -471,4 +471,48 @@ test("A changed location stops the remaining requests and ignores the previous s
   assert.equal(state().resource.kind, "root");
   assert.deepEqual(state().selected, []);
   assert.equal(state().deletion, null);
+});
+
+test("An entity's fields hold the lists that their links lead to, and the fields of its other pages", async () => {
+  const field = (name, said) => [name, Object.entries({ Text: name, ...said })];
+  const note = { kind: "collection", path: ["Note.2", path[1]], links: [["n1", ["Note", "n1"]]],
+    items: [["n1", [["Text", "Called back"]]]] };
+  const other = { kind: "item", path: ["Files", path[1]],
+    fields: [field("Size", { Value: "12" }), field("Name", { Value: "Old" }), field("Records", { List: path }), field("Tag", { List: ["Tag.1", path[1]] })] };
+  const pages = { "/my%20app/Note.2/a%2Bb%2Fc": note, "/my%20app/Files/a%2Bb%2Fc": other };
+  const page = { ...item(), fields: [field("Name", { Value: "Old" }), field("Paid", { Value: "T", Control: "switch" }),
+    field("Note", { List: note.path }), field("Files", { List: other.path }), field("Gone", { List: ["Gone.1", path[1]] })] };
+  const { client, state, apparent, calls, streams } = fixture(page);
+  apparent.get = url => url === target ? reply(page) : pages[url] ? reply(pages[url]) : reply({}, 403);
+  await client.open(path);
+  for (let i = 0; i < 10; i++) await tick();
+  assert.deepEqual(calls.map(([url]) => url).sort(), [target, ...Object.keys(pages), "/my%20app/Gone.1/a%2Bb%2Fc", "/my%20app/Tag.1/a%2Bb%2Fc"].sort());
+  const fields = entityFields(state().resource, state().lists);
+  assert.deepEqual(fields.map(f => f.name), ["Name", "Paid", "Note", "Size", "Tag", "Gone"]);
+  assert.deepEqual(listEntries(fields[2].page), [["n1", ["Note", "n1"], { Text: "Called back" }]]);
+  assert.deepEqual(listEntries(fields[5].page), []);
+  // A change in a list alone is seen too, and a page left behind takes its lists with it.
+  pages["/my%20app/Note.2/a%2Bb%2Fc"] = { ...note, links: [] };
+  streams[0].emit("invalidate");
+  for (let i = 0; i < 10; i++) await tick();
+  assert.deepEqual(listEntries(entityFields(state().resource, state().lists)[2].page), []);
+  apparent.get = () => reply(list);
+  await client.open(collection);
+  assert.equal(state().lists.size, 0);
+  client.close();
+});
+
+test("A value is said as its type is read", () => {
+  const said = (Value, more = {}) => shownValue({ Value, ...more });
+  assert.deepEqual(said("T", { Control: "switch" }), { text: "Yes" });
+  assert.deepEqual(said("secret", { Control: "passwordbox" }), { text: "••••••••" });
+  assert.equal(said("2026-06-12", { Control: "datepicker" }).moment, "2026-06-12");
+  assert.equal(said("ada@example.com", { JSONFormat: "email" }).href, "mailto:ada@example.com");
+  assert.equal(said("https://example.com/a", { Format: "uri" }).href, "https://example.com/a");
+  assert.equal(said("https://example.com/a").href, "https://example.com/a");
+  assert.equal(said("https://example.com/a", { Format: "plain" }).href, undefined);
+  assert.equal(said("javascript:alert(1)", { Format: "uri" }).href, undefined);
+  assert.equal(said("+1 (555) 010-0100", { Format: "phone" }).href, "tel:+15550100100");
+  assert.deepEqual(said("c1", { Called: "Ada Park" }), { text: "Ada Park", long: false });
+  assert.equal(said("one\ntwo").long, true);
 });

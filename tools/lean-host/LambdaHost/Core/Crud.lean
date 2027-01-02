@@ -111,7 +111,9 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
   let writable := fun (k : String) => declared.contains k && !reserved.contains k && allowed k
   let own := Std.HashMap.ofList ((Sql.ownFts m.group fts).map fun (k,_) => (m.own k, k)).reverse
   let typed := Std.HashMap.ofList A.fts.reverse
-  let spoken := Std.HashMap.ofList A.says.rd.reverse
+  let called := EntityFields.rowLabels (EntityFields.fieldsOf m fts (A.says.rd.reverse.map fun (k, h, mids, t, _) =>
+    -- render already supplies the noun at each role.
+    (k, " ".intercalate ((h :: mids ++ [t]).filter (!·.isEmpty)))))
   let must := Std.HashSet.ofList (A.S.mcs.map (·.2))
   let filled := Std.HashSet.ofList (A.signed.map (·.1))
   let players := Std.HashMap.ofList fts.reverse
@@ -135,12 +137,7 @@ def plan (m : Bootstrap.Mapping) (fts : NavPolicy.Types) (A : App)
         -- a subtype in its supertype's table needs its own facts, and an instance of the supertype may be none of it
         let required := must.contains (k,j) && (ns[j]?).any (String.join · == table)
         let mode := if ns.length == 1 then "flag" else if j == 0 then "forward" else "reverse"
-        let reading := match spoken[k]? with
-          | some (h, mids, t, _) =>
-            -- render already supplies the noun at each role.
-            " ".intercalate ((h :: mids ++ [t]).filter (!·.isEmpty))
-          | none => k
-        let label := reading
+        let label := called.getD k k
         let other := " ".intercalate ((ns[1-j]?).getD [])
         return Obj.q [.a k, .a label, .a mode, tv required, FieldDesign.descriptor metadata other (mode == "flag") k, F]
       else (typed.getD ft []).mapIdx fun i n =>

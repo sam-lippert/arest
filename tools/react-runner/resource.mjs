@@ -1,5 +1,5 @@
 import {
-  createResourceClient, fieldControl, inputValue, fieldIssue, fieldReturn, linkPage, listEntries, dateText
+  createResourceClient, fieldControl, inputValue, fieldIssue, fieldReturn, linkPage, listEntries, dateText, shownItems, entityFields, shownValue
 } from "../java-runner/resource-client.mjs";
 
 // Supply the application's own React (18+). No bundler, router, JSX transform,
@@ -61,13 +61,42 @@ export function createArestReact(React) {
     const [id, words] = choices?.find(([key]) => key === selected) || choices?.[0] || ["", [row.join(" · ")]];
     const rules = explanations.filter(([n]) => Number(n) === index + 1);
     return h("li", null, h("span", { "aria-live": "polite" },
-      words.map((word, i) => i % 2 ? h("strong", { key: i }, " " + word + " ") : word),
+      words.map((word, i) => i % 2 ? h("strong", { key: i }, " " + word + (words[i + 1] ? " " : "")) : word),
       /[.!?]$/.test(words.join("").trimEnd()) ? "" : "."),
       choices?.length > 1 && h("select", { value: id, "aria-label": "Reading for fact " + (index + 1),
         onChange: event => select(event.target.value) }, choices.map(([key], i) =>
         h("option", { key, value: key }, i ? "Alternate " + i : "Primary reading"))),
       rules.length > 0 && h("details", null, h("summary", null, "Why this fact?"),
         rules.map(([, text], i) => h("p", { key: i, style: { whiteSpace: "pre-wrap" } }, text))));
+  }
+
+  // An entity is its fields, each drawn by its type. A field of many values shows the first of them, and leads to its list.
+  function Fields({ resource, lists, link, hidden }) {
+    const few = 8;
+    const value = field => {
+      const { text, href, moment } = shownValue(field);
+      if (field.Path) return link(text, field.Path);
+      if (href) return h("a", { href, rel: "noopener noreferrer", target: href.startsWith("http") ? "_blank" : undefined }, text);
+      if (moment) return h("time", { dateTime: moment }, text);
+      return h("span", { style: { whiteSpace: "pre-wrap" } }, text);
+    };
+    const entries = field => listEntries(field.page);
+    const fields = entityFields(resource, lists).filter(f => f.List ? entries(f).length : !hidden.has(f.name));
+    const creates = entityFields(resource, lists).filter(f => (f.page?.commands || [])
+      .some(pairs => pairs.some(([k, v]) => k === "operation" && v === "create")));
+    return h(React.Fragment, null,
+      fields.length > 0 && h("dl", null, fields.map(field => h("div", { key: field.name + field.Text, title: field.Type },
+        h("dt", null, field.Text),
+        h("dd", null, !field.List ? value(field) : h("ul", null,
+          entries(field).slice(0, few).map(([name, target, { Text = name, Subtext, DateText, MessageText } = {}]) =>
+            h("li", { key: name }, target.length ? link(Text, target) : Text,
+              DateText && h("time", { dateTime: DateText }, " ", dateText(DateText)),
+              [Subtext, MessageText].filter(Boolean).map((text, i) => h("div", { key: i }, text)))),
+          entries(field).length > few && h("li", null, link("Show all " + entries(field).length, field.List))),
+        field.Rules && h("details", null, h("summary", null, "Why?"),
+          field.Rules.map((text, i) => h("p", { key: i, style: { whiteSpace: "pre-wrap" } }, text))))))),
+      creates.length > 0 && h("details", null, h("summary", null, "Add"),
+        h("ul", null, creates.map(f => h("li", { key: f.name }, link(f.Text, f.List))))));
   }
 
   function Selection({ client, selected, deletion, confirm, disabled }) {
@@ -125,7 +154,7 @@ export function createArestReact(React) {
   }
 
   function Resource({ confirm = message => globalThis.confirm(message), ...options } = {}) {
-    const { client, resource, forms, busy, feedback, live, path, selected, deletion } = useResource(options);
+    const { client, resource, lists, forms, busy, feedback, live, path, selected, deletion } = useResource(options);
     const link = (label, target) => {
       const href = client.address(target);
       if (!href) return label;
@@ -139,7 +168,8 @@ export function createArestReact(React) {
     const section = (heading, rows) => rows.length > 0 && h("section", null, h("h2", null, heading), rows);
     const { kind, state, facts = [], links = [], actions = [], readings = [],
       explanations = [], references = [] } = resource || {};
-    const title = kind === "root" ? "Collections" : path.at(-1);
+    const own = kind === "item" && shownItems(resource).get("") || {};
+    const title = kind === "root" ? "Collections" : own.Text || path.at(-1);
     const rows = facts.flatMap(([, tuples]) => tuples);
     const forecast = actions.map(row => Object.fromEntries(row)).filter(action => !action.submit);
     return h("article", { className: "arest-resource", "aria-busy": busy },
@@ -156,20 +186,21 @@ export function createArestReact(React) {
       kind === "error" ? h("p", { role: "alert" }, "Resource unavailable. ", link("All collections", [])) :
       resource && h(React.Fragment, null,
         h("h1", null, title), state && h("p", null, "Current status · ", h("strong", null, state)),
-        rows.length > 0 && h("section", null, h("h2", null, "Facts"),
+        kind === "item" && h(Fields, { resource, lists, link, hidden: new Set(state ? ["Status"] : []) }),
+        kind !== "item" && rows.length > 0 && h("section", null, h("h2", null, "Facts"),
           h("ul", null, rows.map((row, i) => h(Reading, { key: JSON.stringify([row, i]),
             choices: readings[i], row, index: i, explanations })))),
         section("Actions", forms.map(offer => h(Form, { key: offer.key, offer, client, confirm,
           disabled: busy || !!feedback?.reload }))),
         section("Transition forecast", forecast.map(a => h("p", { key: a.transition }, a.transition + " → " + a.to))),
         state && !actions.length && h("p", null, "No transitions available."),
-        links.length || deletion ? h(Links, { key: client.address(path), rows: listEntries(resource), link,
+        kind === "item" ? null : links.length || deletion ? h(Links, { key: client.address(path), rows: listEntries(resource), link,
           selection: (kind === "collection" || kind === "prefix") &&
             { client, selected, deletion, confirm, disabled: busy || !!feedback?.reload },
-          title: kind === "root" ? "Directory" : kind === "item" ? "Related facts" : "Values" })
+          title: kind === "root" ? "Directory" : "Values" })
           : (kind === "collection" || kind === "prefix") && h("p", null, "No values here yet."),
-        references.length > 0 && h(Links, { key: "refs" + client.address(path), rows: references, link,
-          title: "Related entries" })));
+        kind !== "item" && references.length > 0 && h(Links, { key: "refs" + client.address(path), rows: references, link,
+          title: kind === "fact" ? "About" : "Related lists" })));
   }
 
   return { useResource, Resource };

@@ -426,8 +426,9 @@ def diagrammed (mapping : Bootstrap.Mapping) (fts : NavPolicy.Types) (types : Li
 def resource (mapping : Bootstrap.Mapping) (fts : List (String × List Verbalization.Words))
     (ms : List Machine) (spoken writable : Bool) (cur : String)
     (rules : List (String × String) := []) (captions : List (String × String) := []) (hidden : List String := [])
-    (known : Obj := Resource.plans mapping fts) : Form :=
-  rooted mapping fts (resourceWith "verb:say" mapping fts ms spoken writable cur rules captions hidden known)
+    (known : Obj := Resource.plans mapping fts) (design : List Fact := []) : Form :=
+  rooted mapping fts (EntityFields.fielded mapping fts captions design
+    (resourceWith "verb:say" mapping fts ms spoken writable cur rules captions hidden known))
 
 /-- Direct actions[id] has no table hint. An item supplies its collection,
 so even the candidate guard probes are limited to that collection. The

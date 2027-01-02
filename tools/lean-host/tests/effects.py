@@ -1333,7 +1333,7 @@ class Effects(unittest.TestCase):
                 notice = dict(screen[4][1])
                 self.assertEqual(notice["Outcome"], "committed")
                 self.assertEqual(notice["Target"], gate)
-                self.assertEqual(notice["Message"], "Turnstile is powered — " + word)
+                self.assertEqual(notice["Message"], "Powered — " + word)
                 self.assertEqual(notice["State"], "latched")
             self.assertEqual(self.server.calls, [])
         finally:
@@ -1387,7 +1387,7 @@ class Effects(unittest.TestCase):
         self.assertEqual(self.call("assert", [[text, "row-1", "other"]])[0], "committed")
         create = self.menu("Piece")["create"]
         self.assertEqual([f[1] for f in create["fields"]],
-                         ["Piece", "Piece has Piece Rank", "Piece has Piece Text"])
+                         ["Piece", "Piece Rank", "Piece Text"])
         data = {"id": path[-1], text: "first", rank: "1"}
         # The server checks the new key without enumerating the collection
         # to rebuild the offer. Returning a collection still lists its rows.
@@ -1824,7 +1824,7 @@ class Effects(unittest.TestCase):
         self.env = dict(self.env, AREST_LOGIN="Ada")
         grant = "UserIsAuthorizedForPermissionOnFunction"
         path = ["Dispatch", "d1"]
-        self.assertEqual(self.call("assert", [["DispatchConcernsParcel", "d1", "box"]])[0], "committed")
+        self.assertEqual(self.call("assert", [["DispatchConcernsParcel", "d1", "crate-7"]])[0], "committed")
         offer = dict(self.call("resource", path))
         link = next(dict(a)["submit"] for a in offer["actions"] if dict(a)["transition"] == "release parcel")
         self.assertEqual(self.call("assert", [[grant, "Ada", "read", "Dispatch"],
@@ -1838,7 +1838,7 @@ class Effects(unittest.TestCase):
         ])[0], "committed")
         self.assertEqual(dict(self.call("resource", []))["links"], [["Dispatch", ["Dispatch"]]])
         restricted = dict(self.call("resource", path))
-        self.assertNotIn("box", str(restricted))
+        self.assertNotIn("crate-7", str(restricted))
         self.assertEqual([dict(a)["transition"] for a in restricted["actions"]], ["check parcel"])
         self.assertEqual(dict(self.call(*link, []))["status"], "409")
         self.assertEqual(self.call("assert", [

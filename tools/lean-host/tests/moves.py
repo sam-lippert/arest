@@ -394,7 +394,7 @@ class Moves(unittest.TestCase):
                                                   "DateText": pump["DateText"], "MessageText": body})
         # What no text names goes by what it is for.
         self.write("assert", ["RefundIsForAddress", "f1", "ada"])
-        self.assertEqual(items("Refund"), {"f1": {"Text": "ada"}})
+        self.assertEqual(items("Refund"), {"f1": {"Text": "f1 \u00b7 ada"}})
         self.assertEqual({k: v["Fills"] for k, v in items("Letter", "l1").items() if "Fills" in v},
                          {"LetterHasSubject": "Text", "LetterHasFromAddress": "From", "LetterHasToAddress": "To",
                           "LetterHasLetterBody": "MessageText", "LetterHasTimestamp": "DateText"})
@@ -419,6 +419,46 @@ class Moves(unittest.TestCase):
         self.assertEqual(items("Reply"), {"r1": {"Text": "fan.txt"}, "r2": {"Text": "old.txt"}})
         self.write("assert", [grant, "Ada", "read", "Letter"], [grant, "Ben", "read", "LetterHasToAddress"])
         self.assertEqual(items("Reply"), {"r1": {k: v for k, v in reply.items() if k != "Subtext"}, "r2": fan})
+
+    def test_an_entitys_page_shows_its_fields(self):
+        self.write("assert", *(["LetterHas" + k, "l1", v] for k, v in {
+                       "Subject": "Pump", "FromAddress": "ada", "ToAddress": "ben", "LetterBody": "It is loud.",
+                       "Timestamp": "2026-03-02T09:30:00Z"}.items()),
+                   ["ReplyHasFileName", "l1", "fan.txt"], ["LetterLiesInTray", "l1", "in"], ["TrayHasLabel", "in", "Incoming"],
+                   ["RefundIsForAddress", "f1", "ada"])
+
+        def fields(*path):
+            return {name: dict(said) for name, said in dict(self.call("resource", list(path))).get("fields", [])}
+
+        def said(*path, parts=("Text", "Type", "Value")):
+            return {name: tuple(f[p] for p in parts if p in f) for name, f in fields(*path).items()}
+        # What identifies the letter comes first, then each field by the noun of its value, or by the word bound to that.
+        self.assertEqual(list(said("Letter", "l1").items()), [
+            ("", ("Letter Id", "Letter Id", "l1")), ("LetterHasSubject", ("Subject", "Subject", "Pump")),
+            ("LetterHasFromAddress", ("From Address", "Address", "ada")), ("LetterHasToAddress", ("To Address", "Address", "ben")),
+            ("LetterHasLetterBody", ("Letter Body", "Letter Body", "It is loud.")),
+            ("LetterHasTimestamp", ("Timestamp", "Timestamp", "2026-03-02T09:30:00Z")),
+            ("Reply", ("Reply", "Reply")), ("LetterLiesInTray", ("Tray", "Tray"))])
+        self.assertEqual(fields("Letter", "l1")["LetterHasLetterBody"]["Control"], "textarea")
+        # A field of many values says where they are, and the entity as another of its types is led to in the same way.
+        self.assertEqual(said("Letter", "l1", parts=["List"])["LetterLiesInTray"], (["LetterLiesInTray", "l1"],))
+        self.assertEqual(said("Letter", "l1", parts=["List"])["Reply"], (["Reply", "l1"],))
+        self.assertEqual(said("Tray", "in"), {"": ("Name", "Name", "in"), "TrayHasLabel": ("Label", "Label", "Incoming"),
+                                              "LetterLiesInTray.2": ("Letter", "Letter")})
+        # A page of anything else has none.
+        self.assertEqual((fields("Letter"), fields("LetterLiesInTray", "l1"), fields()), ({}, {}, {}))
+        # The form that edits the letter calls its fields the same.
+        [update] = [dict(c) for c in dict(self.call("resource", ["Letter", "l1"]))["commands"] if dict(c)["operation"] == "update"]
+        named = said("Letter", "l1", parts=["Text"])
+        self.assertEqual([(name, (label,)) for name, label, *_ in update["fields"] if name in named],
+                         [(name, text) for name, text in named.items() if name.startswith("LetterHas")])
+        # A caller sees the fields that they may read.
+        grant = "UserIsAuthorizedForPermissionOnFunction"
+        self.write("assert", ["UserIsAuthenticated", "Ada"], [grant, "Ada", "read", "Letter"], [grant, "Ben", "read", "LetterHasToAddress"])
+        self.stop_host()
+        self.env = dict(self.env, AREST_LOGIN="Ada")
+        self.assertEqual(list(fields("Letter", "l1")),
+                         ["", "LetterHasSubject", "LetterHasFromAddress", "LetterHasLetterBody", "LetterHasTimestamp"])
 
     def test_the_pages_of_one_entity_are_led_to_by_their_grants(self):
         # A subtype with a table of its own and its supertype have a page each for one entity. Each leads to the other

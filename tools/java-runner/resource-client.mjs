@@ -17,6 +17,39 @@ export function listEntries(doc) {
   return (doc?.links || []).map(([name, path]) => items.has(name) ? [name, path, items.get(name)] : [name, path]);
 }
 
+// The fields of an entity's page, each with its Text, Type and Control, and with its Value or the List that holds its
+// values. lists has the pages that those lead to, as far as they are read. A list is given as the field's page. Another
+// page of the same entity, as another of its types, is no list: its fields are the entity's too.
+export function entityFields(doc, lists = new Map()) {
+  const seen = new Set([JSON.stringify(doc?.path)]), fields = [];
+  (function add(page) {
+    for (const [name, said] of page?.fields || []) {
+      const field = { name, ...Object.fromEntries(said) };
+      const key = JSON.stringify(field.List ?? [field.Text, field.Value, field.Path]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const list = field.List && lists.get(key);
+      if (list?.kind === "item") add(list);
+      else fields.push(list ? { ...field, page: list } : field);
+    }
+  })(doc);
+  return fields;
+}
+
+// A value as its type is read: what it says, and the address that it is, where it is one. A type without a format says
+// nothing of that, and then the value itself does.
+export function shownValue({ Value, Called, Control, JSONFormat, Format }) {
+  if (Control === "switch") return { text: "Yes" };
+  if (Control === "passwordbox") return { text: "••••••••" };
+  const text = Called || dateText(Value);
+  if (!Called && text !== Value) return { text, moment: Value };
+  const formats = [JSONFormat, Format].filter(Boolean), is = (...names) => !formats.length || formats.some(f => names.includes(f));
+  if (is("email") && /^[^\s@<>?&]+@[^\s@<>?&]+\.[^\s@<>?&]+$/.test(Value)) return { text, href: "mailto:" + Value };
+  if (is("uri", "url") && /^https?:\/\/\S+$/i.test(Value)) return { text, href: Value };
+  if (formats.length && is("phone", "tel") && /^\+?[\d\s().-]+$/.test(Value)) return { text, href: "tel:" + Value.replace(/[^\d+]/g, "") };
+  return { text, long: Control === "textarea" || /\n/.test(text) || text.length > 160 };
+}
+
 // A date or a moment in the reader's own words. Any other value is shown as it is.
 export function dateText(value) {
   const [, , , , time, zone] = /^(\d{4})-(\d\d)-(\d\d)([T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.exec(value) || [,,,, null];
@@ -147,7 +180,7 @@ function offeredForms(doc, previous = []) {
       });
       const signature = JSON.stringify([submit, fields, source.design]);
       const review = !!old && inputs.some(f => f.value !== f.initial) && (old.review || old.signature !== signature);
-      const heading = command && source.operation === "update" ? "Edit fields" : title;
+      const heading = command && source.operation === "update" ? "Edit" : title;
       result.push({ key, title, heading, command, source, submit, confirmation, fields: inputs, signature, review });
     }
   }
@@ -189,12 +222,15 @@ export function createResourceClient({
   const options = { mode: "same-origin", redirect: "error", cache: "no-store" };
   const listeners = new Set();
   const unselected = { selected: [], deletion: null };
-  let snapshot = { path: [], resource: null, forms: [], busy: false, feedback: null, live: "off", person: nobody, ...unselected };
-  let stream, reading, writing, outstanding, dirty = false;
+  let snapshot = { path: [], resource: null, lists: new Map(), forms: [], busy: false, feedback: null, live: "off", person: nobody, ...unselected };
+  let stream, reading, following, writing, outstanding, dirty = false;
   let reviewed;
   function publish(changes) {
+    const before = snapshot.resource;
     snapshot = { ...snapshot, ...changes };
+    if (address(before?.path ?? []) !== address(snapshot.resource?.path ?? [])) snapshot.lists = new Map();
     for (const listener of listeners) listener();
+    if (changes.resource !== undefined) follow();
   }
   function subscribe(listener) {
     listeners.add(listener);
@@ -208,6 +244,34 @@ export function createResourceClient({
     const doc = await response.json();
     if (!response.ok || !doc?.kind || address(doc.path) !== url) throw new Error("Invalid resource.");
     return doc;
+  }
+  // An entity's fields of many values stand in lists of their own, which are read as whoever follows their links does.
+  // They are shown together once all are read, and what stood there before is shown until then.
+  async function follow() {
+    following?.abort();
+    following = null;
+    const { resource } = snapshot;
+    if (resource?.kind !== "item") return;
+    const request = following = new AbortController();
+    const { signal } = request;
+    const found = new Map(), own = address(resource.path);
+    const wanted = doc => (doc.fields || []).map(([, said]) => said.find(([k]) => k === "List")?.[1]).filter(Boolean);
+    const queue = wanted(resource);
+    async function work() {
+      for (let path; (path = queue.shift());) {
+        const key = JSON.stringify(path), url = address(path);
+        if (!url || url === own || found.has(key)) continue;
+        found.set(key, { kind: "error", path });
+        try {
+          const doc = await read(path, signal);
+          found.set(key, doc);
+          if (doc.kind === "item") queue.push(...wanted(doc));
+        } catch { if (signal.aborted) return; }
+      }
+    }
+    await Promise.all([work(), work(), work(), work()]);
+    if (signal.aborted || following !== request) return;
+    if (JSON.stringify([...snapshot.lists]) !== JSON.stringify([...found])) publish({ lists: found });
   }
   // Who this browser is signed in as, at the address that says so. A host that has none serves one caller.
   async function whoami(signal) {
@@ -419,6 +483,8 @@ export function createResourceClient({
     stream = null;
     reading?.abort();
     reading = null;
+    following?.abort();
+    following = null;
     dirty = false;
     // Never cancel an accepted write. Its answer belongs to the old screen.
     writing = null;
@@ -453,7 +519,7 @@ export function createResourceClient({
         publish({ resource: doc, forms: offers(doc, snapshot.forms), feedback,
           selected: snapshot.selected.filter(url => links.has(url)),
           deletion: doc.kind !== "error" && snapshot.deletion?.phase === "complete" ? snapshot.deletion : null });
-      }
+      } else follow();
     } catch {
       if (!signal.aborted)
         publish({ feedback: issue("Couldn’t refresh this resource. Check the connection and try again.", [], true) });

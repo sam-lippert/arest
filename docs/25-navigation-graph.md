@@ -15,6 +15,7 @@ An entity offers the transitions it may take now, and the way to what it is rela
 
 In an answer of `resource`:
 
+- `fields` are what is known of the entity, each by its type. This is what a page draws (see [below](#what-an-entitys-page-says)).
 - `references` are the peers, and the lists that the entity is in.
 - `links` are its children and its collections: one link for each fact type in which it has facts that aren't on its own row, and one for each fact type with a table of its own in which a fact about it can be entered. That list may still be empty. Its page has the form for a new fact, with the entity already filled in.
 - `actions` are the transitions.
@@ -36,19 +37,36 @@ An entry of a list shows more than its name. `items` holds what each entry has: 
 | `DateText` | Timestamp, Date |
 | `MessageText` | Body, Description, Summary |
 
-A name that is just the word comes first, so *Letter has Subject* wins over *Letter has File Name*. If the first has no value for an entity, the next one fills in. An entity that no text names is called by what it is for: *Refund is for Email Address*. A longer date name, such as *Due Date*, counts only if it's the only date. Longer texts are cut to one line.
+A name that is just the word comes first, so *Letter has Subject* wins over *Letter has File Name*. If the first has no value for an entity, the next one fills in. An entity that no text names is called by what it is for: *Refund is for Email Address*. Its own identifier stands before that, as in `17 · ada@example.com`, since one address may have several refunds. A longer date name, such as *Due Date*, counts only if it's the only date. Longer texts are cut to one line.
 
 The answers leave out what the caller isn't authorized to see or do. An entity whose facts have been taken back offers nothing.
 
 ### What an entity's page says
 
-A window shows an entity's page in the order in which a person asks for it:
+An entity's page shows its fields, and never its facts as sentences or its fact types as links. Each entry of `fields` is a name and the properties of the field:
 
-1. Its status and its fields, each with the noun of its value as the label. A hyphen in the reading adds its word, so *Order has shipping- Address* is labeled `Shipping Address`. An entity that has a `Text` is called by it.
-2. What was said before it, its own text, and then its other lists, each under its reading and each entry with what it shows. The messages of a chat stand in the order of their dates, whole.
+| Property | What it holds |
+| --- | --- |
+| `Text` | What the field is called |
+| `Type` | The object type of its values. A unary fact has none |
+| `Control` | How a value is shown and edited: `textbox`, `textarea`, `datepicker`, `timepicker`, `selectlist`, `switch`, `passwordbox` and so on |
+| `ConceptualDataType`, `JSONType`, `JSONFormat`, `Format`, `TextAlignment` | What the readings say of the data type |
+| `Value` | The value, for a field of one value |
+| `Called`, `Path` | What the entity that the value names is called, and the address of its page |
+| `List` | The address of the page that holds the values, for a field of many |
+| `Rules` | The rules that the value follows from |
+
+A field is called by the noun of its value: *Order was placed on Date* is `Date`. A hyphen in the reading adds its word, so *Order has shipping- Address* is `Shipping Address`. A fact of more roles names each of them, so *Order contains Product in Quantity* is `Product · Quantity`, and a value of it is `Lamp · 2`. Where an entity has two fields of a noun, each is called by what its reading says: *Order is handled by Employee* and *Order was checked by Employee* are `Handled by Employee` and `Checked by Employee`. So are the two ends of one fact type: of *Plan upgrades to Plan*, the one plan has `Upgrades to Plan` and the other `Plan upgrades to`. The form that edits an entity and the lists that it has use the same words.
+
+The uniqueness constraints say how many values a field has. Each order is for at most one customer, so its `Customer` is a field with that value. An order contains many products, so that field has a `List`. A page shows the values of a list in the field, and the whole list on a page of its own if it is long.
+
+A page stands in the order in which a person asks for it:
+
+1. What the entity is called, its status and its fields. An entity that has a `Text` is called by it.
+2. What was said before it, its own text, and then its other fields whose values have a date or a text of their own, each under its name. The messages of a chat stand in the order of their dates, whole.
 3. What the caller may do. An action that asks for nothing but who does it is a button. Who does it is the caller, and isn't asked for.
-4. Under *Add*, the forms for new facts about it.
-5. Under *More*, what only holds or doesn't, the empty lists, and what the app does by itself.
+4. Under *Add*, the forms for new facts about it, and under *Edit* the form for its fields.
+5. In a window, under *More*, what the app does by itself and what is shown elsewhere on the page.
 
 Where one list says something about the entity and another, and the caller may enter a fact about the two, the entry leads to the form for it, which says it again. So a rule that holds a letter for a reason leads to the form in which a person says that the letter keeps the rule.
 

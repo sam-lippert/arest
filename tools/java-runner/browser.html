@@ -128,7 +128,7 @@ a.card:hover { border-color: #91c6bf; background: #f8fcfb; box-shadow: 0 2px 6px
 .bulk .danger { background: #a0382c; color: white }
 .bulk p { color: var(--muted); margin: 8px 0; font-size: 14px }
 .bulk .record { padding: 7px 0; font-size: 14px }
-.entry + .entry, .record + .record, .statement + .statement, .transition + .transition { border-top: 1px solid var(--line) }
+.entry + .entry, .statement + .statement, .transition + .transition { border-top: 1px solid var(--line) }
 .entry:first-child { border-radius: 11px 11px 0 0 }
 .entry:last-child { border-radius: 0 0 11px 11px }
 .pager { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: 10px; margin-top: 16px; color: var(--muted); font-size: 14px }
@@ -137,6 +137,27 @@ a.card:hover { border-color: #91c6bf; background: #f8fcfb; box-shadow: 0 2px 6px
 .pager select { margin-right: auto }
 .record { display: grid; grid-template-columns: minmax(120px, 35%) minmax(0, 1fr); gap: 18px; padding: 15px 18px }
 dt { font-size: 14px; color: var(--muted); font-weight: 550 }
+.endpoint + .fields, .commands + .fields { margin-top: 24px }
+.record + .record { border-top: 1px solid var(--line) }
+.record dd { min-width: 0 }
+.record dd a { color: var(--accent); font-weight: 550 }
+.record dd a:hover { text-decoration: underline }
+.record.wide { grid-template-columns: minmax(0, 1fr); gap: 6px }
+.record .long { white-space: pre-wrap }
+.record .flag { display: inline-flex; align-items: center; gap: 6px; font-weight: 550 }
+.record .flag svg { color: var(--accent); width: 16px; height: 16px }
+.record .choice { padding: 2px 9px; border-radius: 6px; background: #edf2f3; font-size: 14px }
+.record .number { font-variant-numeric: tabular-nums }
+.record ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px }
+.record li { padding: 0 }
+.record li span { color: var(--muted); font-size: 14px }
+.record details { margin: 6px 0 0; border: none }
+.record summary { padding: 0; font-size: 13px; color: var(--muted); display: inline-flex }
+.record details p { margin-top: 6px; color: var(--muted); font-size: 14px; white-space: pre-wrap }
+.title-tools { margin-left: auto }
+.thread .entry { align-items: start }
+.thread .under { white-space: pre-wrap }
+.adds { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 17px 15px }
 .statement, .transition { padding: 15px 18px }
 .statement { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; line-height: 1.75 }
 .statement strong { color: var(--accent); font-weight: 600; white-space: pre-wrap }
@@ -145,7 +166,6 @@ dt { font-size: 14px; color: var(--muted); font-weight: 550 }
 .transition > div { flex: 2 1 220px; min-width: 0 }
 .transition strong { font-weight: 600 }
 .transition .to { padding: 2px 7px; border-radius: 6px; color: var(--accent); background: var(--tint); font-size: 14px }
-.trigger { margin-top: 5px; font-size: 13px; color: var(--muted) }
 .transition label { display: grid; flex: 1 1 165px; min-width: 0; gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600 }
 .transition :is(input, select, textarea) { width: 100%; min-width: 0; border: 1px solid #a9babc; border-radius: 8px; padding: 8px 11px; color: var(--ink); font-size: 16px; font-weight: 400; background: white; accent-color: var(--accent) }
 .transition textarea { min-height: 90px; resize: vertical }
@@ -223,6 +243,7 @@ pre { margin-top: 28px; background: var(--paper); padding: 20px; white-space: pr
   <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M3 14.5h18M10 9v11"/></symbol>
   <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="yes" viewBox="0 0 24 24"><path d="m5 13 4.5 4.5L19 7"/></symbol>
   <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/></symbol>
 </svg>
 <a class="skip" href="#content">Skip to resource</a>
@@ -512,7 +533,8 @@ function statement(choices, row, index) {
   function speak([, words]) {
     sentence.replaceChildren();
     words.forEach((word, i) => {
-      if (i) sentence.append(" ");
+      if (word === "") return;
+      if (sentence.hasChildNodes()) sentence.append(" ");
       sentence.append(i % 2 ? el("strong", "", String(word)) : String(word));
     });
     if (!/[.!?]$/.test(sentence.textContent)) sentence.append(".");
@@ -686,11 +708,83 @@ function transitions(actions, forms, shown) {
   if (panel.childElementCount) content.append(section(forms.length ? "Actions" : "Transition forecast", n), panel);
   if (folded.childElementCount) content.append(expandable("folded", "More actions (" + folded.childElementCount + ")", folded));
 }
-// What the page's own item says beside its name: who wrote to whom, about what and when, and the whole message.
-function summary({ Subject, From, To, DateText, MessageText }) {
-  const rows = [["Subject", Subject], ["From", From], ["To", To], ["Date", DateText && dateText(DateText)]].filter(([, v]) => v);
-  if (rows.length) content.append(el("dl", "panel", ...rows.map(([name, v]) => el("div", "record", el("dt", "", name), el("dd", "", v)))));
-  if (MessageText) content.append(el("div", "panel message", MessageText));
+// A value as its type is drawn: a page's link, an address outside, a moment, a choice, a number, or its text.
+function valued(field) {
+  const { text, href, moment, long } = shownValue(field);
+  if (field.Control === "switch") return el("span", "flag", icon("yes"), text);
+  if (field.Path) { const to = link(field.Path, "", text); to.title = field.Value; return to; }
+  if (href) {
+    const to = el("a", "", text);
+    Object.assign(to, { href, rel: "noopener noreferrer", target: href.startsWith("http") ? "_blank" : "" });
+    return to;
+  }
+  if (moment) { const at = el("time", "", text); at.dateTime = at.title = moment; return at; }
+  return el("span", long ? "long" : field.Control === "selectlist" ? "choice" :
+    ["number", "integer"].includes(field.JSONType) ? "number" : "", text);
+}
+function record(field, ...shown) {
+  const dd = el("dd", "", ...shown);
+  if (field.Rules) dd.append(expandable(JSON.stringify(["rule", field.name]), "Why?", el("div", "", ...field.Rules.map(rule => el("p", "", rule)))));
+  const row = el("div", "record", el("dt", "", field.Text), dd);
+  if (field.Type && field.Type !== field.Text) row.title = field.Type;
+  return row;
+}
+// An entry of a field of many values: what it is called, and what else it says.
+function entryOf([name, path, shown = {}]) {
+  const { Text = name, Subtext, Status } = shown;
+  const text = path.length ? link(path, "", Text) : el("span", "", Text);
+  text.title = name;
+  return el("li", "", text, ...[Subtext, Status].filter(Boolean).map(more => el("span", "", " · " + more)));
+}
+const few = 8;
+const creates = field => (field.page?.commands || []).some(pairs => pairs.some(([k, v]) => k === "operation" && v === "create"));
+// An entity is its fields, each drawn by its type. A field of many values shows them in place, and one whose values have a
+// time or a text of their own stands under the others. While the fields are edited, their controls stand in their place.
+function entity(edits, act) {
+  const { lists, busy: active } = client.getSnapshot();
+  const fields = entityFields(resource, lists);
+  const update = edits.find(f => f.source.operation === "update");
+  const editing = update && (view.open.has(update.key) || update.review);
+  const asked = new Set(editing ? update.fields.map(f => f.role) : []);
+  const panel = el("dl", "panel fields");
+  if (editing) {
+    const cancel = el("button", "secondary", "Cancel");
+    cancel.type = "button";
+    cancel.onclick = () => { view.open.delete(update.key); client.review(update.key, true); redraw(); };
+    const form = editor(update);
+    form.append(cancel);
+    content.append(el("div", "commands", el("div", "panel", form)));
+  }
+  const shows = field => listEntries(field.page);
+  const thread = field => shows(field).some(([, , item]) => item?.DateText || item?.MessageText);
+  const single = fields.filter(f => f.Value !== undefined && !asked.has(f.name) && !(f.name === "Status" && resource.state));
+  const many = fields.filter(f => f.List && shows(f).length);
+  for (const field of [...single.filter(f => !shownValue(f).long), ...single.filter(f => shownValue(f).long)]) {
+    const row = record(field, valued(field));
+    if (shownValue(field).long) row.classList.add("wide");
+    panel.append(row);
+  }
+  for (const field of many.filter(f => !thread(f))) {
+    const entries = shows(field);
+    const values = el("ul", "", ...entries.slice(0, few).map(entryOf));
+    if (entries.length > few) values.append(el("li", "", link(field.List, "", "Show all " + entries.length.toLocaleString())));
+    panel.append(record(field, values));
+  }
+  if (panel.childElementCount) content.append(panel);
+  act();
+  for (const field of many.filter(thread)) {
+    const entries = shows(field);
+    const rows = entries.slice(-25).map(([name, path, shown]) => link(path, "entry", shown ? item(name, shown) : el("span", "", name), icon("next")));
+    const group = section(field.Text, entries.length);
+    if (entries.length > rows.length) group.append(link(field.List, "button", "Show all " + entries.length.toLocaleString()));
+    content.append(group, el("div", "panel thread", ...rows));
+  }
+  const adds = fields.filter(creates);
+  if (adds.length) content.append(expandable("add", "Add", el("div", "adds", ...adds.map(f => link(f.List, "button", f.Text)))));
+  const others = edits.filter(f => f !== update);
+  if (others.length) commands(others);
+  if (!panel.childElementCount && !editing && !many.length) panel.append(el("div", "record", el("dd", "", "Nothing is known of this yet."))), content.append(panel);
+  busy(active);
 }
 function render() {
   content.replaceChildren();
@@ -700,7 +794,7 @@ function render() {
     else content.append(notice("Loading resources…"));
     return;
   }
-  const {kind, path, links = [], columns = [], facts = [], readings = [], actions = [],
+  const {kind, path, columns = [], facts = [], readings = [], actions = [],
     references = [], explanations = []} = resource;
   const { forms } = client.getSnapshot();
   const shown = shownItems(resource);
@@ -715,13 +809,24 @@ function render() {
     state.title = "Current status";
     heading.append(state);
   }
+  const edits = forms.filter(f => f.command);
+  const update = kind === "item" && !raw && edits.find(f => f.source.operation === "update");
+  if (update && !view.open.has(update.key) && !update.review) {
+    const edit = el("button", "title-tools", update.heading);
+    edit.dataset.focus = "edit";
+    edit.onclick = () => {
+      view.open.add(update.key);
+      redraw();
+      content.querySelector(".commands :is(input, select, textarea)")?.focus();
+    };
+    heading.append(edit);
+  }
   content.append(heading, el("div", "endpoint", el("b", "", "GET"), route(location.pathname)));
   if (feedback) report();
   if (raw) {
     content.append(el("pre", "", JSON.stringify(resource, null, 2)));
     return;
   }
-  const edits = forms.filter(f => f.command);
   if (kind === "error") {
     const { signIn, user } = client.getSnapshot().person;
     const message = resource.status === 404 ? "This resource is no longer available."
@@ -736,20 +841,17 @@ function render() {
       el("div", "record", el("dt", "", identifier(columns[i] || "Role " + (i + 1))), el("dd", "", value)));
     if (parts.length) content.append(section("Roles", parts.length), el("dl", "panel", ...parts));
   }
-  summary(own);
-  // What a person came to the page to do stands with what it says, and what may be added or changed below its facts.
   if (kind === "item") {
-    if (actions.length) transitions(actions, forms.filter(f => !f.command), shown);
-    else if (resource.state) content.append(notice("Nothing to do here now."));
+    // What a person came to the page to do stands with what it says of itself.
+    return entity(edits, () => {
+      if (actions.length) transitions(actions, forms.filter(f => !f.command), shown);
+      else if (resource.state) content.append(notice("Nothing to do here now."));
+    });
   }
   if (edits.length) commands(edits);
-  if (kind === "collection" || kind === "prefix") {
-    children(listEntries(resource), columns[path.length - 1] || "Values");
-  }
+  if (kind === "collection" || kind === "prefix") children(listEntries(resource), columns[path.length - 1] || "Values");
   if (facts.length) showFacts(facts, readings, explanations);
-  else if (kind === "item" && !links.length) content.append(notice("No facts for this item."));
-  if (kind === "item" && links.length) children(listEntries(resource), "Related facts");
-  if (references.length) children(references, "Related entries", "references");
+  if (references.length) children(references, kind === "fact" ? "About" : "Related lists", "references");
   if (columns.length && (kind === "collection" || kind === "prefix")) {
     content.append(expandable("columns", "Columns (" + columns.length + ")",
       el("ol", "", ...columns.map(name => el("li", "", identifier(name))))));
@@ -798,7 +900,7 @@ client.subscribe(() => {
     live.textContent = statuses[next.live];
   }
   if (next.person !== previous.person) signed(next.person);
-  if (changed || next.person !== previous.person || feedback !== next.feedback || next.selected !== previous.selected || next.deletion !== previous.deletion) {
+  if (changed || next.person !== previous.person || feedback !== next.feedback || next.lists !== previous.lists || next.selected !== previous.selected || next.deletion !== previous.deletion) {
     resource = next.resource;
     feedback = next.feedback;
     if (resource && view.url !== address(next.path)) {

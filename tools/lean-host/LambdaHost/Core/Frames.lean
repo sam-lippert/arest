@@ -185,11 +185,11 @@ def editRows : Form :=
 
 /-- What the caller may enter or change on a page. It folds away beside what the page holds, and stands open where the
 page holds nothing else. -/
-private def commandRows : Form :=
+private def commandRows (title : String := "Changes") : Form :=
   let rows := Form.comp (.prim "concat") (.comp (.alpha editRows) (binary "distr" (value 10) (.pair (saidOf "Given") (saidOf "Told"))))
   .cond (binary "gt" (.prim "length") (num 9))
     (.cond (binary "eq" (atF 1 (.sel 10)) (text "commands"))
-      (.cond (.cond (binary "eq" (value 2) (text "prefix")) (isEmpty (value 4)) (.const F)) rows (groupRows "Changes" rows true)) empty) empty
+      (.cond (.cond (binary "eq" (value 2) (text "prefix")) (isEmpty (value 4)) (.const F)) rows (groupRows title rows true)) empty) empty
 
 def readTarget : Form := prop "NavigationLink" (link (.sel 2))
 
@@ -254,8 +254,26 @@ private def entries (inPlace : Bool := false) : Form :=
   let table := if inPlace then got "Leads" itself else .cond enters (text "") (got "Leads" itself)
   .comp (.cond (binary "eq" (.sel 2) (text "")) (.sel 1) (.comp (.alpha led) (.prim "distr"))) (.pair listed table)
 
+/-- The fields of an entity's page (EntityFields.fieldsF), each ⟨its name, ⟨property, value⟩ …⟩. -/
+private def fieldsP : Form :=
+  .comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (.comp (.filter (binary "eq" (.sel 1) (text "fields"))) (.prim "id"))
+
+/-- Whether a field has a value, and not a list of values. -/
+private def valued : Form := neg (binary "eq" (got "Value" (.sel 2)) (text ""))
+
+/-- Over a field with a value, its line: what it is called, the value as its type is read, and the address of the page of an
+entity that it names. A password is not shown. -/
+private def fieldLine : Form :=
+  let props := Form.sel 2
+  let control := fun (w : FieldDesign.Widget) => binary "eq" (got "Control" props) (text w.name)
+  let named := got "Called" props
+  let said := Form.cond (control .toggle) (text "Yes") (.cond (control .password) (text "••••••••")
+    (.cond (binary "eq" named (text "")) (got "Value" props) named))
+  binary "cat" (listF [got "Text" props, said]) (.comp (.cond (.prim "null") empty (listF [.prim "id"])) (got "Path" props empty))
+
 /-- The first input is a resource and the second its navigation rows. A list
-shows its entries before the lists it is in or is divided into.
+shows its entries before the lists it is in or is divided into, and an entity
+its fields before the lists that hold the others.
 Only an explicit Submit button collects input. -/
 private def body (action : Form) (current : Bool := true) : Form :=
   let is := fun (k : String) => binary "eq" (.comp (value 2) (.sel 1)) (text k)
@@ -265,11 +283,11 @@ private def body (action : Form) (current : Bool := true) : Form :=
     (listF [content (join "  " (listF [text "Current status", value 9]))]) empty
   let rows := Form.comp (.prim "concat") (listF [
     .comp state (.sel 1),
-    .comp (groupRows "Facts" factRows) (.sel 1),
-    .comp (transitionRows action) (.sel 1),
-    .cond (is "item") (groupRows "Related facts" (.sel 2)) (.sel 2),
+    .cond (is "item") (.comp (linesCell (.comp (.alpha fieldLine) (.comp (.filter valued) fieldsP))) (.sel 1))
+      (.comp (groupRows "Facts" factRows) (.sel 1)),
+    .comp (transitionRows action) (.sel 1), .sel 2,
     if current then .comp commandRows (.sel 1) else empty,
-    .cond (is "fact") (.comp (references "About" false) (.sel 1)) (.comp (references "Related lists" true) (.sel 1)),
+    .cond (is "fact") (.comp (references "About" false) (.sel 1)) (.cond (is "item") empty (.comp (references "Related lists" true) (.sel 1))),
     .comp explanations (.sel 1),
     .comp (groupRows "Columns" columns true) (.sel 1)])
   .comp (.cond (.prim "null") (listF [content (text "No entries")]) (.prim "id")) rows
@@ -295,35 +313,13 @@ def controls : Form := controlsFor (readButton caption) actionRows
 
 /-! ### An entity's page
 
-What an entity's page says stands in the order in which a person asks for it: what the entity is, its fields and its
-text; what the caller may do with it; and each list of its facts in place, under the reading that says them. What is
-empty, and what only says that something holds, folds away. The page reads each of its lists as the caller who follows
-its link does (Commands.resource), so a list shows what the caller may see there. -/
+What an entity's page says stands in the order in which a person asks for it: what the entity is, its fields, each by its
+type, and its text; what was said of it in the order of time; what the caller may do with it, and what they may add to it
+or change. A field of few values shows each of them, and one of more leads to its list. The page reads each of its lists as
+the caller who follows its link does (Commands.resource), so a field shows what the caller may see there. -/
 
 /-- The most entries of a list that stand in place, where none has a date. A longer list is a link away. -/
 def few : Nat := 8
-
-/-- Over a resource, the fields its facts say: ⟨label, value, the noun of the value, what the value is called⟩ of each fact of
-two roles, the value beside the entity's own name. A fact that fills the page's own text, date or names is not said twice, and what goes by the
-entity's own name says nothing beside it. -/
-private def factFields : Form :=
-  let index := Form.comp (.prim "theta:keyed") (.pair (num 1) (after 3))
-  -- Over ⟨⟨fact type, rows⟩, ⟨index, the entity, what the page shows of it⟩⟩.
-  let row := atF 1 (atF 2 (.sel 1))
-  let props := Form.comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (binary "theta:at_key" (atF 1 (.sel 1)) (atF 1 (.sel 2)))
-  let other := Form.cond (binary "eq" (.comp (.sel 1) row) (atF 2 (.sel 2))) (.comp (.sel 2) row) (.comp (.sel 1) row)
-  let line := listF [listF [.cond (binary "eq" (got "Text" props) (text "")) (atF 1 (.sel 1)) (got "Text" props), other, got "Noun" props, got "Called" props]]
-  let told := both (binary "eq" (.comp (.prim "length") row) (num 2)) (neg (binary "eq" other (atF 2 (.sel 2))))
-  let field := Form.cond told (.cond (binary "eq" (got "Fills" props) (text "")) line
-    (.cond (binary "member" other (.comp (.alpha (.sel 2)) (atF 3 (.sel 2)))) empty line)) empty
-  .comp (.prim "concat") (.comp (.alpha field) (binary "distr" (value 6) (listF [index, .comp (.sel 2) (value 3), itself])))
-
-/-- Over a resource, what its facts of one role say of the entity: `is accepted`. -/
-private def flags : Form :=
-  let index := Form.comp (.prim "theta:keyed") (.pair (num 1) (after 3))
-  let props := Form.comp (.cond (.prim "null") empty (atF 2 (.sel 1))) (binary "theta:at_key" (atF 1 (.sel 1)) (.sel 2))
-  .comp (.alpha (.cond (binary "eq" (got "Text" props) (text "")) (atF 1 (.sel 1)) (got "Text" props)))
-    (.comp (.filter (binary "eq" (.comp (.prim "length") (atF 1 (atF 2 (.sel 1)))) (num 1))) (binary "distr" (value 6) index))
 
 /-- Over a resource, what it is called: an entity by its type and its own text, or by its type and its name, and a list by
 what it is a list of. -/
@@ -334,35 +330,6 @@ def titleOf : Form :=
   .cond (isEmpty (value 3)) (text "AREST") (.cond (binary "eq" type (text "")) named
     (.cond (binary "eq" (value 2) (text "item"))
       (join " " (.cond (binary "eq" own (text "")) (listF [type, .comp (.sel 2) (value 3)]) (listF [type, text "·", own]))) type))
-
-/-- Over fields ⟨label, value, noun, called⟩, each noun's value once: two facts may say the same of the entity. -/
-private def once : Form :=
-  let named := neg (binary "eq" (atF 3 (.sel 1)) (text ""))
-  let same := Form.comp (.filter (binary "eq" (.comp (.prim "tl") (.sel 1)) (.comp (.prim "tl") (.sel 2)))) (binary "distr" (.sel 2) (.sel 1))
-  .comp (.alpha (.sel 1)) (.comp (.filter (.cond named (binary "eq" (.sel 1) (atF 1 (atF 1 same))) (.const T)))
-    (binary "distr" (.prim "id") (.prim "id")))
-
-/-- Over ⟨fields ⟨label, value, noun, called⟩ …, the references ⟨label, address⟩ …⟩, the lines ⟨label, value⟩ of the fields,
-and the address of the entity that a value names where a reference leads to it. An entity is said by what it is called, and one
-that is called something in one field is not named by its identifier in another. The only field of a noun is called by it. -/
-private def fieldLines : Form :=
-  let field := Form.sel 1
-  let alike := Form.comp (.filter (binary "eq" (atF 3 (.sel 1)) (.sel 2))) (binary "distr" (atF 1 (.sel 2)) (atF 3 field))
-  let only := both (neg (binary "eq" (atF 3 field) (text ""))) (binary "eq" (.comp (.prim "length") alike) (num 1))
-  let refs := Form.comp (.alpha (atF 2 (.sel 1))) (.comp (.filter (.cond (binary "eq" (.comp (.prim "length") (atF 2 (.sel 1))) (num 2))
-      (binary "eq" (atF 2 (atF 2 (.sel 1))) (.sel 2)) (.const F)))
-    (binary "distr" (atF 2 (.sel 2)) (atF 2 field)))
-  let squeezed := join "" (.comp (.filter (neg (binary "eq" (.prim "id") (text " ")))) (.comp (.prim "chars") (atF 3 field)))
-  let exact := Form.comp (.filter (binary "eq" (atF 1 (.sel 1)) (.sel 2))) (binary "distr" refs squeezed)
-  let address := Form.comp (.cond (isEmpty (.sel 1)) (.cond (binary "eq" (.comp (.prim "length") (.sel 2)) (num 1)) (.sel 2) empty)
-    (listF [atF 1 (atF 1 (.sel 1))])) (.pair exact refs)
-  let bare := binary "eq" (atF 4 field) (text "")
-  let shown := Form.cond bare (atF 2 field) (atF 4 field)
-  let called := Form.comp (.filter (both (binary "eq" (atF 2 (.sel 1)) (atF 2 (.sel 2))) (neg (binary "eq" (atF 4 (.sel 1)) (text "")))))
-    (binary "distr" (atF 1 (.sel 2)) field)
-  let twice := Form.cond bare (.cond (isEmpty address) (.const F) (neg (isEmpty called))) (.const F)
-  .comp (.alpha (binary "cat" (.pair (.cond only (atF 3 field) (atF 1 field)) shown) address))
-    (.comp (.filter (neg twice)) (binary "distr" (.sel 1) (.prim "id")))
 
 /-- The forms among the lists ⟨entry, list⟩ of an entity, ⟨the page, the values its fields have already, the roles that
 are left⟩: where the caller may say a new fact about the entity. -/
@@ -396,38 +363,44 @@ private def named_ : Form :=
     (listF [atF 1 (.sel 1), atF 2 (.sel 1), binary "apndl" (.pair (text "Text") (atF 2 (atF 1 (atF 1 found))))
       (.comp (.cond (binary "gt" (.prim "length") (num 2)) (.sel 3) empty) (.sel 1))]))
 
+/-- Over ⟨what a field is called, the entries of its list⟩, its lines: each entry by what it is called and what else its item
+says, with the address of its page. The first line says what the field is called, and the others go under it. -/
+private def entryLines : Form :=
+  let more := Form.cond (binary "gt" (.prim "length") (num 2)) (.cond titled (.comp (.prim "tl") (.sel 3)) (.sel 3)) empty
+  let said := join " · " (binary "apndl" caption (.comp (.alpha (.sel 2)) more))
+  let line := binary "cat" (listF [text "", said]) (.cond (isEmpty (.sel 2)) empty (listF [.sel 2]))
+  .comp (.cond (isEmpty (.sel 2)) empty (binary "apndl" (binary "apndl" (.sel 1) (.comp (.prim "tl") (atF 1 (.sel 2))))
+    (.comp (.prim "tl") (.sel 2)))) (.pair (.sel 1) (.comp (.alpha line) (.sel 2)))
+
 /-- Over ⟨resource, ⟨entry, the list it leads to⟩ …⟩: the rows of an entity's page. -/
 def entityRows (action : Form) : Form :=
   let page := fun (f : Form) => Form.comp f (.sel 1)
-  let given := fun (label : String) (name : String) =>
-    Form.comp (.cond (binary "eq" (.prim "id") (text "")) empty (listF [listF [text label, .prim "id", text label, text ""]])) (page (got name itself))
-  -- Over ⟨entry, list⟩. A page of the same entity, as another of its types, is no list.
+  -- Over ⟨entry, list⟩. A page of the same entity, as another of its types, is no list: its fields are the entity's too.
   let list := neg (binary "eq" (.comp (value 2) (.sel 2)) (text "item"))
-  let same := Form.comp (.filter (neg list)) (.sel 2)
-  let status := page (.cond hasState (listF [listF [text "Status", value 9, text "Status", text ""]]) empty)
-  let beside := Form.comp (.prim "concat") (.comp (.alpha (.comp factFields (.sel 2))) same)
-  -- The page's date is said as that, and not again by the fact that gives it to another of the entity's types.
-  let again := both (neg (binary "eq" (atF 3 (.sel 1)) (text "Date"))) (binary "eq" (atF 2 (.sel 1)) (.sel 2))
-  let fields := Form.comp (.alpha (.sel 1)) (.comp (.filter (neg again)) (binary "distr" (.comp once (.comp (.prim "dedup")
-    (.comp (.prim "concat") (listF [status, given "From" "From", given "To" "To", given "Date" "DateText", page factFields, beside]))))
-    (page (got "DateText" itself))))
+  let beside := Form.comp (.prim "concat") (.comp (.alpha (.comp fieldsP (.sel 2))) (.comp (.filter (neg list)) (.sel 2)))
+  let fields := Form.comp (.filter valued) (.comp (.prim "dedup") (binary "cat" (page fieldsP) beside))
   let own_ := page (got "MessageText" itself)
+  -- The entity's own text stands whole under its fields.
+  let lines := Form.comp (.prim "dedup") (.comp (.alpha (.comp fieldLine (.sel 1)))
+    (.comp (.filter (neg (binary "eq" (got "Value" (atF 2 (.sel 1))) (.sel 2)))) (binary "distr" fields own_)))
   let held := neg (isEmpty (.comp (value 4) (.sel 2)))
   let enters := Form.comp enters (.sel 2)
   -- From here on some rows are over ⟨⟨entry, list⟩, ⟨the forms, the entity's name, its date, its text, the texts that the
   -- lists in the order of time say, what the entity and those its fields name are called⟩⟩.
-  let shown := Form.comp (.alpha (.comp (dressed (readButton caption)) named_))
+  let listed := Form.comp (.alpha named_)
     (binary "distr" (.comp answered (.pair (atF 2 (.sel 1)) (atF 1 (.sel 2)))) (atF 6 (.sel 2)))
   let names := Form.comp (.filter (neg (binary "eq" (.sel 2) (text ""))))
     (binary "apndl" (page (.pair (.cond (isEmpty (value 3)) (text "") (atF 2 (value 3))) (got "Text" itself)))
-      (.comp (.alpha (.pair (.sel 2) (.sel 4))) fields))
+      (.comp (.alpha (.pair (got "Value" (.sel 2)) (got "Called" (.sel 2)))) fields))
   -- A list whose one entry goes by the entity's own name is of the entity itself, as another of its types.
   let itself_ := Form.comp (.cond (binary "eq" (.comp (.prim "length") (.sel 1)) (num 1)) (binary "eq" (atF 1 (atF 1 (.sel 1))) (.sel 2)) (.const F))
     (.pair (.comp (value 4) (atF 2 (.sel 1))) (atF 2 (.sel 2)))
   let says := Form.comp (.filter (neg (binary "eq" (.prim "id") (text "")))) (.comp (.alpha (got "MessageText" (.sel 2)))
     (.comp (.filter (neg (binary "eq" (.sel 1) (text "")))) (.comp (after 3) (.sel 2))))
+  let tells := fun (property : String) => neg (isEmpty (.comp (.filter (binary "member" (text property)
+    (.comp (.alpha (.sel 1)) (.sel 2)))) (.comp (after 3) (.sel 2))))
   -- What happened at a time is read in its order, so its list stands whole and before the others.
-  let dated := neg (isEmpty (.comp (.filter (binary "member" (text "DateText") (.comp (.alpha (.sel 1)) (.sel 2)))) (.comp (after 3) (.sel 2))))
+  let dated := tells "DateText"
   let chat := Form.comp (.prim "concat") (.comp (.alpha says) (.comp (.filter (both list dated)) (.sel 2)))
   let lists := binary "distr" (.sel 2) (listF [.comp forms (.sel 2), atF 2 (page (value 3)), page (got "DateText" itself), own_, chat, names])
   let ctx := fun (i : Nat) => atF i (.sel 2)
@@ -444,34 +417,27 @@ def entityRows (action : Form) : Form :=
     (listF [.comp says (.sel 1), ctx 5, .comp (.prim "length") (.comp (value 4) (atF 2 (.sel 1)))])
   let count := Form.comp (.prim "length") (.comp (value 4) (.sel 2))
   let long := both (neg dated) (binary "gt" count (num few))
+  -- What has a time or a text stands under a header of its type, and every other value among the lines of the fields.
+  let told := Form.cond dated (.const T) (both (tells "MessageText") (neg long))
   let header := prop "sectionheader" (listF [prop "Text" (.comp caption (.sel 1))])
-  let section_ := binary "apndl" (.comp header (.sel 1)) shown
-  let counted := prop "button" (listF [prop "Title" (join " · " (listF [.comp caption (.sel 1), .comp (.prim "system:numtext") count])),
-    prop "NavigationLink" (atF 2 (.sel 1))])
-  let longer := Form.comp (.alpha counted) (.comp (.filter (both list long)) (.sel 2))
-  let sections := fun (pred : Form) => Form.comp (.prim "concat") (.comp (.alpha section_)
-    (.comp (.filter (both (both (.comp (both list held) (.sel 1)) pred) (neg itself_))) lists))
-  let link_ := Form.comp (readButton caption) (.sel 1)
-  let links := fun (pred : Form) => Form.comp (.alpha link_) (.comp (.filter (both list pred)) (.sel 2))
-  let lone := Form.comp (.alpha (.comp link_ (.sel 1))) (.comp (.filter (both (.comp (both list held) (.sel 1)) itself_)) lists)
-  -- A reference that a field leads to already is not said again, and one that goes by the entity's own name is folded away.
-  let linked := Form.comp fieldLines (.pair fields (page (after 1)))
-  let entity := binary "eq" (.comp (.prim "length") (atF 2 (.sel 1))) (num 2)
-  let own := Form.cond entity (binary "eq" (atF 2 (atF 2 (.sel 1))) (atF 2 (.sel 2))) (.const F)
-  let shownTo := binary "member" (atF 2 (.sel 1)) (atF 1 (.sel 2))
-  let refs := fun (pred : Form) => Form.comp (.alpha (readButton (.sel 1))) (.comp (.alpha (.sel 1)) (.comp (.filter pred)
-    (binary "distr" (page (after 1)) (.pair (.comp (.alpha (.sel 3)) (.comp (.filter (binary "gt" (.prim "length") (num 2))) linked))
-      (atF 2 (page (value 3)))))))
-  let said := Form.comp (.cond (.prim "null") empty (listF [content (join ", " (.prim "id"))])) (.comp (.prim "dedup")
-    (binary "cat" (page flags) (.comp (.prim "concat") (.comp (.alpha (.comp flags (.sel 2))) same))))
+  let section_ := binary "apndl" (.comp header (.sel 1)) (.comp (.alpha (dressed (readButton caption))) listed)
   let at_ := fun (pred : Form) => Form.comp pred (.sel 1)
-  let repeated := Form.comp (.alpha (.comp counted (.sel 1))) (.comp (.filter (both (at_ (both (both list held) (neg dated))) again_)) lists)
+  let shown := fun (pred : Form) => Form.comp (.filter (both (both (at_ (both list held)) pred) (neg itself_))) lists
+  let sections := fun (pred : Form) => Form.comp (.prim "concat") (.comp (.alpha section_) (shown (both (at_ told) pred)))
+  let all := listF [listF [.comp caption (.sel 1), join " " (listF [text "Show all", .comp (.prim "system:numtext") count]), atF 2 (.sel 1)]]
+  let many := Form.comp (.prim "concat") (.comp (.alpha (.cond (at_ long) (at_ all)
+    (.comp entryLines (.pair (.comp caption (atF 1 (.sel 1))) listed)))) (shown (at_ (neg told))))
+  let link_ := Form.comp (readButton caption) (.sel 1)
+  let adds := Form.comp (.alpha link_) (.comp (.filter (both list enters)) (.sel 2))
+  let lone := Form.comp (.alpha (at_ link_)) (.comp (.filter (both (at_ (both list held)) itself_)) lists)
+  let repeated := Form.comp (.alpha (at_ link_)) (shown (both (at_ (both told (neg dated))) again_))
+  let elsewhere := Form.comp (.alpha (readButton (.sel 1))) (.comp (.prim "dedup")
+    (.comp (.alpha (.pair (got "Text" (.sel 2)) (got "List" (.sel 2) empty))) (.comp (.filter (neg valued)) beside)))
   .comp (.prim "concat") (listF [
-    linesCell linked, refs (both entity (both (neg own) (neg shownTo))), sections (both (at_ dated) earlier), whole,
-    sections (both (at_ dated) (neg earlier)), sections (both (at_ (both (neg dated) (neg long))) (neg again_)),
-    page (transitionRows action), groupRows "Add" (links enters) true, page commandRows,
-    groupRows "More" (.comp (.prim "concat") (listF [said, longer, repeated, lone, links (both (neg held) (neg enters)),
-      refs (.cond entity own (.const T)), page (appRows action)])) true,
+    linesCell (binary "cat" lines many), sections (both (at_ dated) earlier), whole,
+    sections (both (at_ dated) (neg earlier)), sections (both (at_ (neg dated)) (neg again_)),
+    page (transitionRows action), groupRows "Add" adds true, page (commandRows "Edit"),
+    groupRows "More" (binary "cat" (binary "cat" repeated lone) (binary "cat" elsewhere (page (appRows action)))) true,
     page (groupRows "Derivation rules" (.comp (.alpha (content (.sel 2))) (after 2)) true)])
 
 /-- The rows of the diagram: each rank under its header, and under the name of each of its types the functions that lead
